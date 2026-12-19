@@ -16,6 +16,7 @@ FOLDER_NAME="Pokemon Tectonic+"
 MOD="Plugins/Tectonic Plus"
 GAME_BIN="Game Linux.x86_64"
 ART_URL="https://cdn2.steamgriddb.com"
+ART_COPY="${TP_ART:-https://raw.githubusercontent.com/IconicRaven/tectonic-plus/main/install/art}"  # used if SteamGridDB can't be reached
 ART_FILES="Cover.png=grid/eed44561fd71c36265b9d1df7fbb080d.png
 Banner.png=grid/5faa1b19ac67ab52d5562010df6dab58.png
 Background.png=hero/306259d3e8f5080046a8bc3edeb97e46.png
@@ -168,8 +169,15 @@ art="$DEST/$MOD/Steam Library"; mkdir -p "$art"
 while IFS= read -r line; do
   name="${line%%=*}"
   [ -s "$art/$name" ] && continue
-  curl -fsSL -m 60 -o "$art/$name" "$ART_URL/${line#*=}" </dev/null 2>/dev/null || rm -f "$art/$name"
+  for from in "$ART_URL/${line#*=}" "$ART_COPY/$name"; do
+    curl -fsSL -m 60 -A "Mozilla/5.0 (X11; Linux x86_64) TectonicPlus" -o "$art/$name.part" "$from" </dev/null 2>/dev/null \
+      && [ "$(head -c 4 "$art/$name.part" | od -An -tx1 | tr -d ' ')" = 89504e47 ] \
+      && mv "$art/$name.part" "$art/$name" && break
+    rm -f "$art/$name.part"
+  done
 done <<< "$ART_FILES"
+got=0; for line in $ART_FILES; do [ -s "$art/${line%%=*}" ] && got=$((got+1)); done
+note "Steam artwork: $got of 5 pictures."
 
 steam_library() { # check|fix
   python3 - "$1" "$DEST" <<'PY'
