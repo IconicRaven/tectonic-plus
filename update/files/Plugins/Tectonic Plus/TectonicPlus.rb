@@ -31180,6 +31180,57 @@ module DeckOnlineUpdate
   end
 end
 
+#-------------------------------------------------------------------------------
+# Summary Skills: the ability has the whole box under the stats. Tribes are its second
+# page, a push down on the right stick away
+#-------------------------------------------------------------------------------
+class PokemonSummary_Scene
+  def draw_skills(bmp)
+    stats = [["HP", @pokemon.totalhp, :HP], ["Attack", @pokemon.attack, :ATTACK], ["Defense", @pokemon.defense, :DEFENSE],
+             ["Sp. Atk", @pokemon.spatk, :SPECIAL_ATTACK], ["Sp. Def", @pokemon.spdef, :SPECIAL_DEFENSE], ["Speed", @pokemon.speed, :SPEED]]
+    most = [stats.map { |stat| stat[1] }.max, 1].max
+    prime = DeckPrime.of(@pokemon)
+    step = 24
+    DeckUI.tiny_text(bmp, 218, 60, prime ? "STATS FROM #{DeckPrime.name(prime)}" : "STATS", DeckTheme[:accent])
+    DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width("STYLE"), 60, "STYLE", DeckTheme[:accent])
+    pbSetSmallFont(bmp)
+    DeckStyle.column(bmp, stats.map { |stat| _INTL(stat[0]) }, 76)
+    stats.each_with_index do |(label, value, id), i|
+      y = 74 + i * step
+      DeckUI.tiny_text(bmp, 218, y + 12, _INTL(label).upcase, DeckTheme[:soft])
+      DeckStyle.write(bmp, 284, y, 42, value, :text, 2)
+      bmp.fill_rect(334, y + 12, 120, 8, DeckTheme[:slot])
+      bmp.fill_rect(334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
+      DeckStyle.write(bmp, 460, y, 34, @pokemon.ev[id], :accent, 2) if @pokemon.ev[id] != 0
+    end
+    pbSetSystemFont(bmp)
+    top = 80 + step * 6
+    bmp.fill_rect(216, top, 280, 2, DeckTheme[:line])
+    box = top + 2
+    tall = 374 - box
+    ability = @pokemon.ability
+    tribes = @pokemon.tribes
+    tribe_words = if tribes.empty? then _INTL("None")
+                  elsif tribes.length == GameData::Tribe.legal_tribes_count then _INTL("All")
+                  else tribes.map { |tribe| getTribeName(tribe) }.join(", ")
+                  end
+    DeckPages.show(bmp, 216, box, 280, tall, [:ability, :tribes], proc do |page|
+      if page == :ability
+        if ability
+          DeckStyle.write(bmp, 218, box, 262, ability.name, :accent)
+          words = addBattleKeywordHighlighting(ability.description, :isAbility => true)
+          DeckStyle.write_marked(bmp, 218, box + 30, 262, tall - 30, words)
+        else
+          DeckStyle.write(bmp, 218, box, 262, _INTL("No ability"), :soft)
+        end
+      else
+        DeckUI.tiny_text(bmp, 218, box + 8, "TRIBES", DeckTheme[:accent])
+        DeckStyle.write_marked(bmp, 218, box + 24, 262, tall - 24, tribe_words)
+      end
+    end)
+  end
+end
+
 # The updater only adds files, so pictures from older versions that nothing uses are cleared here
 begin
   old = "Plugins/Tectonic Plus/Camp"
