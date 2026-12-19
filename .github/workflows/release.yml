@@ -1,0 +1,19 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the release, with the Steam Deck installer attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "download/Install Tectonic+.desktop" "Install-Tectonic-Plus.desktop"
+          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
+          gh release create "$GITHUB_REF_NAME" "Install-Tectonic-Plus.desktop#Install Tectonic+ (Steam Deck)" \
+            --title "Tectonic+ ${GITHUB_REF_NAME#v}" --notes-file update/notes.txt --latest
