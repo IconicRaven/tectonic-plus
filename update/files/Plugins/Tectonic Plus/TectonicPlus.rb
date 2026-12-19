@@ -29216,8 +29216,11 @@ module DeckCredits
   def self.picture
     chicago = DeckUI.chicago?
     mine = DeckNotes.version
-    path = FOLDER + "credits #{Settings::GAME_VERSION} #{mine} #{chicago ? "c" : "t"}2.png"
-    if !File.exist?(path)
+    # One name that never changes: the engine only finds files that were there when it started,
+    # so a new file wouldn't show until the next time. The picture inside is redrawn when needed
+    path = FOLDER + "credits.png"
+    stamp = "#{Settings::GAME_VERSION} #{mine} #{chicago ? "c" : "t"}2"
+    if !File.exist?(path) || (File.read(FOLDER + "credits.txt") rescue "") != stamp
       Dir.glob(FOLDER + "credits *.png").each { |old| File.delete(old) rescue nil }
       Dir.glob(FOLDER + "splash *.png").each { |old| File.delete(old) rescue nil }
       bmp = Bitmap.new(512, 384)
@@ -29241,6 +29244,7 @@ module DeckCredits
       tiny.call(326, "PLEASE SUPPORT THE OFFICIAL GAME", grey)
       bmp.to_file(path)
       bmp.dispose
+      File.write(FOLDER + "credits.txt", stamp)
     end
     return "../../" + path.sub(/\.png\z/, "")
   rescue StandardError
@@ -29578,11 +29582,13 @@ module DeckOnlineUpdate
     bmp.fill_rect(32, top + tall - 46, Graphics.width - 64, 2, DeckTheme[:line])
     DeckStyle.write(bmp, 34, top + tall - 42, Graphics.width - 68, hint, :soft)
     answer = nil
-    loop do
-      Graphics.update
-      Input.update
-      if Input.trigger?(Input::USE) then answer = :update; break
-      elsif Input.trigger?(Input::BACK) then answer = :later; break
+    DeckUI.during(:update_card) do   # The card says what A and B do, so the bar has nothing of the map's
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::USE) then answer = :update; break
+        elsif Input.trigger?(Input::BACK) then answer = :later; break
+        end
       end
     end
     pbPlayDecisionSE
@@ -31001,6 +31007,78 @@ module DeckOnlineUpdate
       parts[0].to_i >= 10 ? [0] + parts : parts
     end
     return (plain.call(theirs) <=> plain.call(mine)) == 1
+  end
+end
+
+#-------------------------------------------------------------------------------
+# The update card shows in the overworld, once you can move, not on the title screen (which
+# Welcome Back skips). The check runs in the background, and A saves the game first
+#-------------------------------------------------------------------------------
+module DeckOnlineUpdate
+  WAIT = 180 unless const_defined?(:WAIT, false)   # Frames on the map before it shows: three seconds
+
+  def self.check; end   # The title screen no longer asks
+
+  # Starts looking, once a session, without holding up the game
+  def self.look
+    return if $deck_update_checked || !DeckStyle.on? || !defined?(HTTPLite)
+    $deck_update_checked = true
+    @found = nil
+    work = proc do
+      begin
+        found = manifest
+        @found = found if found && newer?(found[0], DeckNotes.version)
+      rescue StandardError, MKXPError
+        @found = nil
+      end
+    end
+    begin
+      @thread = Thread.new(&work)
+    rescue StandardError
+      work.call
+    end
+  end
+
+  # On the map, when nothing else is going on: the card, once
+  def self.overworld
+    look
+    @frames = (@frames || 0) + 1
+    return if !@found || @frames < WAIT || (@thread && @thread.alive?)
+    return if $game_temp.in_menu || $game_temp.message_window_showing || $game_player.moving?
+    return if ($game_system.map_interpreter.running? rescue false)
+    return if $game_system.save_disabled   # It saves first, so it waits until saving is allowed
+    found = @found
+    @found = nil
+    offer_here(*found)
+  rescue StandardError => e
+    DeckUI.note_error("Online update", e)
+  end
+
+  def self.offer_here(version, files, notes)
+    list = DeckNotes.sections(notes, DeckNotes.version)
+    list = [[version, ["Fixes and improvements."]]] if list.empty?
+    answer = card("UPDATE AVAILABLE", "Tectonic+ #{version} is out", list, "A: save and update    B: later") { |button| button }
+    return if answer != :update
+    saved = (Game.save rescue false)
+    if !saved
+      card("UPDATE", "The game couldn't save here", [], "A: keep playing. It asks again next time") { :ok }
+      return
+    end
+    changed = files.reject { |path, size, crc| File.size?(path) == size && local_crc(path) == crc }
+    if download(changed)
+      card("UPDATED", "Saved, and Tectonic+ #{version} is in", [], "A: close the game. Open it again to play") { :ok }
+      $scene = nil   # Closes the game. The new version opens next time
+    else
+      card("UPDATE", "The download didn't finish", [], "A: keep playing. It asks again next time") { :ok }
+    end
+  end
+end
+
+class Scene_Map
+  deck_online_update = instance_method(:update)
+  define_method(:update) do
+    deck_online_update.bind(self).call
+    DeckOnlineUpdate.overworld if $scene.equal?(self)
   end
 end
 
