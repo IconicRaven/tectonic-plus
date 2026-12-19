@@ -30607,6 +30607,7 @@ class PokeBattle_Scene
   def pbCommandMenuEx(idxBattler, texts, mode = 0)
     cw = @sprites["commandWindow"]
     return deck_command_ex_before_five(idxBattler, texts, mode) if !cw.is_a?(DeckCommandMenu) || !DeckStyle.on? || CommandMenuDisplay::MODES[mode][1] != 8
+    cw.asking = @battle.battlers[idxBattler].name if @battle.battlers[idxBattler]   # "What will Mareep do?"
     pbShowWindow(COMMAND_BOX)
     cw.setTexts(texts)
     start = @lastCmd[idxBattler]
