@@ -9,4 +9,4 @@ Version 1.0
 - Your Journey, Trainer Level, the Field Report, Area Complete and the Photo Album
 - Battle Nearby and Trade Nearby with another player on the same Wi-Fi
 - Settings in six pages with Quick Setup, Search and recommended choices
-- Tectonic+ checks for updates on the title screen and downloads only what changed
+- Tectonic+ checks for updates while you play, offers them on the map, and downloads only what changed (Settings > Game > More turns this off)
