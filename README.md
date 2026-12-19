@@ -10,7 +10,7 @@ The installer downloads the official Pokémon Tectonic 3.4.2 from the Tectonic t
 
 ### Steam Deck
 1. Press the Steam button, then Power, then **Switch to Desktop**.
-2. Open this page in the Deck's browser and download **[Install Tectonic+.desktop](https://github.com/IconicRaven/tectonic-plus/raw/main/download/Install%20Tectonic+.desktop)**.
+2. Open this page in the Deck's browser and download **[Install Tectonic+.desktop](https://github.com/IconicRaven/tectonic-plus/releases/latest/download/Install-Tectonic-Plus.desktop)** from the latest release.
 3. Double-click it in Downloads, and choose **Execute** if asked.
 4. Choose where to install, and wait for it to finish.
 5. Go back to Gaming Mode. **Pokemon Tectonic+** is in your library, under Non-Steam.
