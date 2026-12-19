@@ -1,0 +1,12 @@
+Version 1.0
+- The first public release of Tectonic+, an unofficial fan version of Pokémon Tectonic 3.4.2
+- A new look for every menu, in Chicago letters, with color themes, patterns and Dark or Light mode. Classic keeps Tectonic's own menus, and True Classic is Tectonic as it was
+- Side art and a button bar around the game on wide screens, with the clock and battery
+- Screen types like an old TV or a Game Boy, on the Steam Deck
+- Fast-forward on L2, quicksave, photos with the right stick, and Quick Items
+- Prime Pokémon, the Catch Card, the Level-Up Panel, Level in a Pokémon's menu, Compare, Tags and Titles
+- The PC: Quick Swap, Pick Several, Donate for gifts, and My Teams
+- Your Journey, Trainer Level, the Field Report, Area Complete and the Photo Album
+- Battle Nearby and Trade Nearby with another player on the same Wi-Fi
+- Settings in six pages with Quick Setup, Search and recommended choices
+- Tectonic+ checks for updates on the title screen and downloads only what changed

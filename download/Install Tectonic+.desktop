@@ -1,0 +1,8 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Name=Install Tectonic+
+Comment=Installs Pokémon Tectonic+, an unofficial fan version of Pokémon Tectonic
+Exec=bash -c 'curl -fsSL "https://raw.githubusercontent.com/IconicRaven/tectonic-plus/main/install/install-deck.sh" -o /tmp/tectonic-plus-install.sh && bash /tmp/tectonic-plus-install.sh; echo; read -r -p "Press Enter to close this window. "'
+Icon=applications-games
+Terminal=true
+Type=Application

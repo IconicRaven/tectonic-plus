@@ -1,0 +1,32 @@
+Pokémon Tectonic+
+An unofficial fan version of Pokémon Tectonic, by IconicRaven.
+Not made or supported by the Tectonic team. Please support the official game:
+https://www.tectonic-game.com
+
+POKÉMON TECTONIC
+Made by the Tectonic team, used with their permission:
+  Brickbat (Project Lead), Zinnia (Lead Programmer, Lead Design),
+  Wakarimasensei (Lead Writer), Agentbla (Lead Mapper), Divock (Lead Animator),
+  Drawingbox (Lead Artist), Dedrum (Lead Composer), Steeb (Lead Battle Designer),
+  and everyone else who worked on it.
+Tectonic is licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0.
+Tectonic+ uses the same license: see LICENSE.txt. It is free, and may never be sold.
+
+POKÉMON ESSENTIALS
+Maruno (2011-2021), Peter O. (2007-2010), based on work by Flameguru.
+
+CHICAGO LETTERS
+From Polished Crystal, by Rangi and its team, used with permission:
+https://github.com/Rangi42/polishedcrystal
+
+ENGINE
+mkxp-z, licensed under the GNU General Public License v2 or later:
+https://github.com/mkxp-z/mkxp-z
+
+STEAM LIBRARY ARTWORK
+By Keni_Rainseeker, on SteamGridDB: https://www.steamgriddb.com/game/5447958
+The Steam Deck installer downloads it from there when it adds the game to Steam.
+
+POKÉMON
+Pokémon and all related names are trademarks of Nintendo, Creatures Inc. and
+GAME FREAK inc. Tectonic+ is a non-commercial fan project with no connection to them.
