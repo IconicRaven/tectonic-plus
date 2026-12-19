@@ -31090,6 +31090,42 @@ class Scene_Map
   end
 end
 
+#===============================================================================
+# Tectonic+ 1.0.1: a new screen.frag reaches the engine by itself
+#===============================================================================
+# The screen types live inside the engine. An update brings a new screen.frag, and
+# this puts it in: a new copy of the engine is written next to it and then takes its
+# place, which Linux allows while the game is running. It counts from the next start.
+module DeckScreen
+  FRAG = "Plugins/Tectonic Plus/screen.frag" unless const_defined?(:FRAG, false)
+
+  def self.refresh_engine
+    return if !DeckUI.on_deck? || !File.file?(FRAG) || !File.file?(PLACE) || !File.file?(ENGINE)
+    place = File.read(PLACE).to_i
+    return if place <= 0
+    mine = File.binread(FRAG)
+    data = File.binread(ENGINE)
+    return if data[place, MARK.length] != MARK
+    finish = data.index("\0", place)
+    return if finish.nil?
+    room = finish - place
+    return if mine.bytesize > room   # Too big to fit: keep the one that's there
+    wanted = mine + ("\n" * (room - mine.bytesize))
+    return if data.byteslice(place, room) == wanted
+    data[place, room] = wanted
+    fresh = ENGINE + ".new"
+    File.binwrite(fresh, data)
+    File.chmod(File.stat(ENGINE).mode & 07777, fresh)
+    File.rename(fresh, ENGINE)
+    echoln("Tectonic Plus: the screen types were updated. They change the next time the game opens.")
+  rescue StandardError => e
+    File.delete(ENGINE + ".new") rescue nil
+    DeckUI.note_error("Screen", e)
+  end
+end
+
+DeckScreen.refresh_engine
+
 # The updater only adds files, so pictures from older versions that nothing uses are cleared here
 begin
   old = "Plugins/Tectonic Plus/Camp"

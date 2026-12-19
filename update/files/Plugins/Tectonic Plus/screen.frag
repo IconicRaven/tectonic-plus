@@ -229,6 +229,25 @@ void main()
 	if (screen < 0.5) { screen = second; second = 0.0; }
 	vec3 color;
 
+	// A screen type needs every pixel the same size, or its lines can't be even. Where the display
+	// isn't a whole number of times bigger (a 1080p TV is 2.7 times), the picture is drawn at the
+	// biggest whole size that fits, in the middle, with black around it.
+	float whole = floor(min(scale.x, scale.y) + 0.01);
+	if (screen > 0.5 && white >= 0.02 && whole >= 1.0 && abs(min(scale.x, scale.y) - whole) > 0.01)
+	{
+		vec2 dot = v_texCoord * sourceSize * scale;
+		vec2 margin = floor((sourceSize * scale - sourceSize * whole) * 0.5);
+		vec2 inPicture = (dot - margin) / whole;
+		if (inPicture.x < 0.0 || inPicture.y < 0.0 || inPicture.x >= sourceSize.x || inPicture.y >= sourceSize.y)
+		{
+			gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+			return;
+		}
+		uv = inPicture / sourceSize;
+		spot = inPicture;
+		scale = vec2(whole);
+	}
+
 	// Arcade CRT: the glass bulges, so the picture curves away at the corners
 	if (screen > 13.5 || second > 13.5)
 	{
