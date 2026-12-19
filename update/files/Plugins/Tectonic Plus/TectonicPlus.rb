@@ -25193,7 +25193,7 @@ class DeckStorageScene
 
   def pbChooseSearch(msg)
     methods = [_INTL("Cancel"), _INTL("Name"), _INTL("Species"), _INTL("Type"), _INTL("Tribe")]
-    methods.push(_INTL("Tag")) if DeckTags.on?
+    methods.push(_INTL("Tag")) if DeckTags.on? && !DeckTags.list.empty?   # Nothing to find with no tags yet
     choice = pbShowCommands(msg, methods)
     return choice if choice != 5
     find_tag
@@ -31248,6 +31248,23 @@ class PokemonPokedexInfo_Scene
       DeckUI.tiny_text(bmp, 496 - DeckUI.tiny_width(words), 62, words, DeckTheme[:soft])
     end
     draw_abilities(bmp)
+  end
+end
+
+#-------------------------------------------------------------------------------
+# Tags: a new game starts with none. Players make their own. Saves that already have
+# tags keep them
+#-------------------------------------------------------------------------------
+module DeckTags
+  remove_const(:STARTING) if const_defined?(:STARTING, false)
+  STARTING = [].freeze
+end
+
+# With no tags yet, there's nothing to manage
+class DeckTagPicker
+  def rows
+    return DeckTags.list if @finding
+    return DeckTags.list + (DeckTags.list.empty? ? [:new] : [:new, :manage])
   end
 end
 

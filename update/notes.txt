@@ -1,3 +1,6 @@
+Version 1.0.5
+- Tags: a new game starts with none, so you can make your own. Games that already have tags keep them
+
 Version 1.0.4
 - MasterDex, Entry: abilities come first. The Pokédex entry, tribes, height and weight are its second page: push the right stick down
 
