@@ -1,0 +1,4 @@
+installer exit code: 0
+Version   = 1.0
+PASS: the game is still running after a minute
+commit: 97c88aa56481a27c40328dd1c9eb9420736f5be5
