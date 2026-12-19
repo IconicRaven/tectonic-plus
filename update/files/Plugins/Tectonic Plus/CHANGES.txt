@@ -1,3 +1,6 @@
+Version 1.0.2
+- Check Now, in Settings > Game > More under Updates: looks for a new Tectonic+ right away, also when Check for Updates is off. In a game, it can save and update right there
+
 Version 1.0.1
 - Screen types on a TV: the lines are now even. Where the TV isn't a whole number of times bigger than the game, the picture is drawn at the biggest whole size that fits, with black around it
 - Updates now bring new screen types by themselves. They change the next time the game opens

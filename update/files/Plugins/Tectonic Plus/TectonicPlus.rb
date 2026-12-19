@@ -29708,7 +29708,7 @@ module DeckOptions
     ["Game",     ["Autosave", :resume, :report, :prime, "Pokémon Follow", :breaks, :language, :appearance],
                  ["FIELD REPORT (L3)", [:report_quest, :report_pokemon, :report_trainers, :report_items]],
                  ["SHARING", ["Team Snapshots", "Name on Showcase"]], ["WORLD", ["Color Shifts", "World Weather", "Force Time"]],
-                 ["LISTS", ["Bag Sorting", "Hide Unseen Species"]], ["UPDATES", [:updates]]],
+                 ["LISTS", ["Bag Sorting", "Hide Unseen Species"]], ["UPDATES", [:updates, :update_now]]],
     ["Messages", ["Text Speed", :talk, :battle_msgs, :new_pokemon, :leveling, :toasts, :area_title, :banner],
                  ["BATTLE MESSAGES", ["Effect. Messages", "Weather Messages", "Status Messages", "Move Messages", "Avatar Messages"]],
                  ["NEW POKEMON", [:catch_card, "Nicknaming Prompt", "Dex Register Popup", "Trait Unlock Popups"]],
@@ -29840,6 +29840,8 @@ module DeckOptions
           get == 0 ? "Looks for a new Tectonic+ once each time you play, and asks on the map before it downloads anything." : "Never looks for a new Tectonic+. Turn it back on to get fixes and new features."
         end
       end
+    when :update_now
+      return DeckPageOption.new("Check Now", "You have Tectonic+ #{DeckNotes.version}. Press #{DeckUI::ICONS[:A]} to look for a newer one right away.", proc { "Tectonic+ #{DeckNotes.version}" }) { DeckOnlineUpdate.check_now }
     when :frame, :textskin
       option = deck_ours_before_groups(key)
       return greyed(option) { DeckStyle.on? ? "For the Classic style." : nil }
@@ -31125,6 +31127,58 @@ module DeckScreen
 end
 
 DeckScreen.refresh_engine
+
+#-------------------------------------------------------------------------------
+# Check Now, in Settings > Game > More, under Updates: looks right away, also when
+# Check for Updates is off. In a game it can update there; elsewhere it asks on the map
+#-------------------------------------------------------------------------------
+module DeckOnlineUpdate
+  # A small card that says it's busy, while the check runs
+  def self.busy(text)
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 999_999
+    sprite = Sprite.new(view)
+    bmp = sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    top = (Graphics.height - 120) / 4 * 2
+    DeckStyle.box(bmp, 16, top, Graphics.width - 32, 120)
+    DeckUI.tiny_text(bmp, 34, top + 18, "UPDATES", DeckTheme[:accent])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 34, top + 28, Graphics.width - 68, text)
+    Graphics.update
+    return yield
+  ensure
+    sprite.bitmap.dispose if sprite && sprite.bitmap
+    sprite.dispose if sprite
+    view.dispose if view
+  end
+
+  def self.can_update_here?
+    return $scene.is_a?(Scene_Map) && $game_system && !$game_system.save_disabled && $Trainer
+  end
+
+  def self.check_now
+    return card("UPDATES", "This copy can't update itself", [], "A: OK") { :ok } if !defined?(HTTPLite)
+    found = busy("Looking for a new Tectonic+...") { (manifest rescue nil) }
+    if !found
+      return card("UPDATES", "Couldn't check right now", [], "Check the Wi-Fi and try again.    A: OK") { :ok }
+    end
+    if !newer?(found[0], DeckNotes.version)
+      return card("UPDATES", "Tectonic+ #{DeckNotes.version} is the newest", [], "A: OK") { :ok }
+    end
+    if can_update_here?
+      offer_here(*found)
+      exit if $scene.nil?   # It updated: the game closes, already saved
+    else
+      @found = found
+      @frames = 0
+      $deck_update_checked = true
+      card("UPDATES", "Tectonic+ #{found[0]} is out", [], "Load your game, and it asks on the map.    A: OK") { :ok }
+    end
+  rescue StandardError, MKXPError => e
+    raise if e.is_a?(SystemExit)
+    DeckUI.note_error("Online update", e)
+  end
+end
 
 # The updater only adds files, so pictures from older versions that nothing uses are cleared here
 begin
