@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in Tectonic+ looks wrong, plays wrong or crashes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping make Tectonic+ better! Please report only Tectonic+ problems here, not to the Tectonic team.
+  - type: input
+    id: version
+    attributes:
+      label: Tectonic+ version
+      description: Settings > Game > More shows it, next to Check Now.
+      placeholder: "1.0.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: style
+    attributes:
+      label: Style
+      description: Settings > Look.
+      options: [New, Classic, True Classic, "Not sure"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead. A screenshot or photo helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing?
+      description: The screen or place in the game, and the buttons you pressed just before.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Tectonic Plus notes.txt
+      description: Drag in the file `Save Game/Tectonic Plus notes.txt` from the game folder. It lists your settings and any errors, and helps the most.

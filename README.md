@@ -4,6 +4,10 @@ An unofficial fan version of [Pokémon Tectonic](https://www.tectonic-game.com) 
 
 **Not made or supported by the Tectonic team.** Please report Tectonic+ problems here, not to them.
 
+**How it was made:** Tectonic+ was planned, played and tested by IconicRaven on a Steam Deck. Much of its code and art was made with help from AI (Claude). If something looks or plays wrong, please [tell me](#problems).
+
+<!-- Screenshots: put the pictures in a screenshots/ folder and list them here, e.g. ![Menus](screenshots/menus.png) -->
+
 ## Install
 
 The installer downloads the official Pokémon Tectonic 3.4.2 from the Tectonic team's own link, then adds Tectonic+ to it. Your Tectonic saves aren't touched.
@@ -19,11 +23,13 @@ Windows and Mac aren't supported yet.
 
 ## Updates
 
-Tectonic+ checks for updates on the title screen. When there's a new version, it shows what's new and downloads only the files that changed.
+Tectonic+ checks for updates while you play. When there's a new version, it offers it on the map, shows what's new and downloads only the files that changed.
+
+To look right away, use **Check Now** in Settings > Game > More. **Check for Updates** in the same place turns the checks off.
 
 ## Problems
 
-Open an [issue](../../issues) with what happened and what you were doing. The file `Save Game/Tectonic Plus notes.txt` in the game folder helps too.
+Open a [bug report](../../issues/new/choose) and say what happened and what you were doing. The form asks for your Tectonic+ version (Settings > Game > More shows it) and the file `Save Game/Tectonic Plus notes.txt` from the game folder, which helps the most.
 
 ## Credits and license
 
