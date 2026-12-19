@@ -31231,6 +31231,26 @@ class PokemonSummary_Scene
   end
 end
 
+#-------------------------------------------------------------------------------
+# MasterDex Entry: abilities first, the Pokédex entry on its second page
+#-------------------------------------------------------------------------------
+class PokemonPokedexInfo_Scene
+  def draw_entry_pages(bmp)
+    DeckPages.show(bmp, 184, 56, 312, 318, [0, 1], proc { |page| page == 0 ? draw_ability_page(bmp) : draw_entry(bmp) })
+    words = @showShinyForms ? "SHINY" : nil
+    DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width(words), 64, words, DeckTheme[:accent]) if words
+  end
+
+  def draw_ability_page(bmp)
+    label(bmp, 62, "ABILITIES")
+    if @available && @available.length > 1
+      words = "FORM #{form_place + 1} OF #{@available.length}"
+      DeckUI.tiny_text(bmp, 496 - DeckUI.tiny_width(words), 62, words, DeckTheme[:soft])
+    end
+    draw_abilities(bmp)
+  end
+end
+
 # The updater only adds files, so pictures from older versions that nothing uses are cleared here
 begin
   old = "Plugins/Tectonic Plus/Camp"

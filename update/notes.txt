@@ -1,3 +1,6 @@
+Version 1.0.4
+- MasterDex, Entry: abilities come first. The Pokédex entry, tribes, height and weight are its second page: push the right stick down
+
 Version 1.0.3
 - Summary, Skills: the ability has the whole box under the stats, so its words fit. Tribes are its second page: push the right stick down
 
