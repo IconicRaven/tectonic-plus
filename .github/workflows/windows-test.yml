@@ -100,10 +100,10 @@ jobs:
           Copy-Item report.txt, *.png $out -ErrorAction SilentlyContinue
           "commit: $env:GITHUB_SHA" | Add-Content "$out\report.txt"
           Get-Content "$out\report.txt" | Add-Content $env:GITHUB_STEP_SUMMARY
+          # A separate little repository, so the checkout above isn't touched
+          New-Item -ItemType Directory -Force C:\push | Out-Null; Set-Location C:\push
+          git init -q -b test-results
           git config user.name "windows-test"; git config user.email "windows-test@users.noreply.github.com"
-          git fetch --depth 1 origin test-results 2>$null
-          git switch --orphan results-tmp
-          Remove-Item * -Recurse -Force -Exclude .git -ErrorAction SilentlyContinue
           Copy-Item "$out\*" .
           git add -A; git commit -qm "Windows test of $env:GITHUB_SHA"
-          git push -f origin HEAD:test-results
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:test-results
