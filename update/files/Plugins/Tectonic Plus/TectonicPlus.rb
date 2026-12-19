@@ -29708,7 +29708,7 @@ module DeckOptions
     ["Game",     ["Autosave", :resume, :report, :prime, "Pokémon Follow", :breaks, :language, :appearance],
                  ["FIELD REPORT (L3)", [:report_quest, :report_pokemon, :report_trainers, :report_items]],
                  ["SHARING", ["Team Snapshots", "Name on Showcase"]], ["WORLD", ["Color Shifts", "World Weather", "Force Time"]],
-                 ["LISTS", ["Bag Sorting", "Hide Unseen Species"]]],
+                 ["LISTS", ["Bag Sorting", "Hide Unseen Species"]], ["UPDATES", [:updates]]],
     ["Messages", ["Text Speed", :talk, :battle_msgs, :new_pokemon, :leveling, :toasts, :area_title, :banner],
                  ["BATTLE MESSAGES", ["Effect. Messages", "Weather Messages", "Status Messages", "Move Messages", "Avatar Messages"]],
                  ["NEW POKEMON", [:catch_card, "Nicknaming Prompt", "Dex Register Popup", "Trait Unlock Popups"]],
@@ -29834,6 +29834,12 @@ module DeckOptions
       return DeckGroupOption.new("Leveling Up", "", [["Full", { :level_panel => 0, "Show Stat Changes" => 0, "Prompt Level Moves" => 0, "Quick Evolution" => 1 }],
                                                      ["Quick", { :level_panel => 0, "Show Stat Changes" => 1, "Prompt Level Moves" => 0, "Quick Evolution" => 0 }]],
                                  ["The level-up panel, stat changes, new moves and the whole evolution.", "The level-up panel, new moves and short evolutions."])
+    when :updates
+      return EnumOption2.new("Check for Updates", "", ["On", "Off"], proc { DeckUI.setting(:updates).to_i }, proc { |value| DeckUI.set(:updates, value) }).tap do |option|
+        option.define_singleton_method(:description) do
+          get == 0 ? "Looks for a new Tectonic+ once each time you play, and asks on the map before it downloads anything." : "Never looks for a new Tectonic+. Turn it back on to get fixes and new features."
+        end
+      end
     when :frame, :textskin
       option = deck_ours_before_groups(key)
       return greyed(option) { DeckStyle.on? ? "For the Classic style." : nil }
@@ -29847,7 +29853,7 @@ module DeckUI
   RECOMMENDED = {
     :fast => 2, :style => 0, :theme => 0, :theme_mix => 2, :outline => 1, :title_look => 0, :side_art => :themed, :battle_teams => 0, :team => 1, :side_team => 2,
     :breaks => 1, :fades => 1, :mode => 0, :title_color => 0, :filter => 3, :filter_opacity => 40, :colors => 1, :colors_part => 40, :party => 1, :bar_keys => 0,
-    :shading => 1, :help => 0, :clock_mix => 1, :motion_mix => 0, :battle_help => 0, :report => 0, :battle_msgs => 0, :new_pokemon => 0, :leveling => 0,
+    :shading => 1, :help => 0, :clock_mix => 1, :motion_mix => 0, :battle_help => 0, :report => 0, :battle_msgs => 0, :new_pokemon => 0, :leveling => 0, :updates => 0,
     "Bag Sorting" => 1, "Hide Unseen Species" => 0
   }.freeze
 end
@@ -31022,6 +31028,7 @@ module DeckOnlineUpdate
   # Starts looking, once a session, without holding up the game
   def self.look
     return if $deck_update_checked || !DeckStyle.on? || !defined?(HTTPLite)
+    return if DeckUI.setting(:updates).to_i == 1   # Check for Updates is off
     $deck_update_checked = true
     @found = nil
     work = proc do
