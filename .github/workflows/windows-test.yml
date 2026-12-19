@@ -1,0 +1,109 @@
+# Installs Tectonic+ on a fresh Windows machine with the real installer, opens the game,
+# and writes a short pass/fail report (with screenshots) to the "test-results" branch.
+name: Windows test
+
+on:
+  push:
+    branches: [main]
+    paths: ["update/**", "download/**", ".github/workflows/windows-test.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-test
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: download
+
+      # The official game, downloaded once and then kept, so Google Drive isn't asked every time
+      - name: Official Tectonic zip (cached)
+        id: game
+        uses: actions/cache@v4
+        with:
+          path: ~\Downloads\Pokemon Tectonic 3.4.2.zip
+          key: tectonic-3.4.2
+      - name: Download the official Tectonic
+        if: steps.game.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          $r = [Net.HttpWebRequest]::Create("https://bit.ly/tectonic_342"); $r.AllowAutoRedirect = $false
+          $res = $r.GetResponse(); $to = $res.Headers["Location"]; $res.Close()
+          if ($to -notmatch '/file/d/([A-Za-z0-9_-]+)') { throw "The download link changed: $to" }
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\Downloads" | Out-Null
+          Invoke-WebRequest -UseBasicParsing "https://drive.usercontent.google.com/download?id=$($Matches[1])&export=download&confirm=t" -OutFile "$env:USERPROFILE\Downloads\Pokemon Tectonic 3.4.2.zip"
+
+      # Software drawing, as these machines have no graphics card (kept between runs too)
+      - name: Mesa (cached)
+        id: mesa
+        uses: actions/cache@v4
+        with:
+          path: C:\mesa
+          key: mesa-llvmpipe-1
+      - name: Download Mesa
+        if: steps.mesa.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $asset = (gh api repos/pal1000/mesa-dist-win/releases/latest | ConvertFrom-Json).assets | Where-Object { $_.name -match 'release-msvc\.7z$' } | Select-Object -First 1
+          Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile mesa.7z
+          7z x mesa.7z -oC:\mesa-all | Out-Null
+          New-Item -ItemType Directory -Force C:\mesa | Out-Null
+          Copy-Item C:\mesa-all\x64\*.dll C:\mesa\
+
+      - name: Install with Tectonic+ Setup.exe
+        shell: pwsh
+        run: |
+          $p = Start-Process "download\Tectonic+ Setup.exe" -ArgumentList "/S", "/D=C:\TectonicPlus" -PassThru -Wait
+          "installer exit code: $($p.ExitCode)" | Tee-Object -FilePath report.txt
+          if (-not (Test-Path "C:\TectonicPlus\Plugins\Tectonic Plus\meta.txt")) { "FAIL: Tectonic+ isn't in the game folder" | Tee-Object -Append report.txt; exit 1 }
+          if (-not (Test-Path "$env:USERPROFILE\Desktop\Pokemon Tectonic+.lnk")) { "FAIL: no desktop shortcut" | Tee-Object -Append report.txt }
+          (Get-Content "C:\TectonicPlus\Plugins\Tectonic Plus\meta.txt") -match 'Version' | Tee-Object -Append report.txt
+
+      - name: Open the game
+        shell: pwsh
+        run: |
+          Copy-Item C:\mesa\*.dll C:\TectonicPlus\
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $img.Save("$name.png"); $img.Dispose()
+          }
+          $game = Start-Process "C:\TectonicPlus\Game.exe" -WorkingDirectory "C:\TectonicPlus" -PassThru
+          Start-Sleep 25; Shot "1-credits"
+          Start-Sleep 35; Shot "2-title"
+          $alive = -not $game.HasExited
+          if ($alive) { "PASS: the game is still running after a minute" | Tee-Object -Append report.txt } else { "FAIL: the game closed (exit code $($game.ExitCode))" | Tee-Object -Append report.txt }
+          foreach ($f in "C:\TectonicPlus\errorlog.txt", "C:\TectonicPlus\Save Game\Tectonic Plus notes.txt", "$env:APPDATA\Pokemon Tectonic\errorlog.txt") {
+            if (Test-Path $f) { "--- $f" | Tee-Object -Append report.txt; Get-Content $f -Tail 40 | Tee-Object -Append report.txt }
+          }
+          if ($alive) { Stop-Process -Id $game.Id -Force }
+
+      - name: Save the report
+        if: always()
+        shell: pwsh
+        run: |
+          $out = "C:\results"; New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item report.txt, *.png $out -ErrorAction SilentlyContinue
+          "commit: $env:GITHUB_SHA" | Add-Content "$out\report.txt"
+          Get-Content "$out\report.txt" | Add-Content $env:GITHUB_STEP_SUMMARY
+          git config user.name "windows-test"; git config user.email "windows-test@users.noreply.github.com"
+          git fetch --depth 1 origin test-results 2>$null
+          git switch --orphan results-tmp
+          Remove-Item * -Recurse -Force -Exclude .git -ErrorAction SilentlyContinue
+          Copy-Item "$out\*" .
+          git add -A; git commit -qm "Windows test of $env:GITHUB_SHA"
+          git push -f origin HEAD:test-results

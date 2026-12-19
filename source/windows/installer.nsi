@@ -48,13 +48,14 @@ Section "Install"
   DetailPrint "Getting Pokemon Tectonic 3.4.2..."
   InitPluginsDir
   File "/oname=$PLUGINSDIR\getgame.ps1" "getgame.ps1"
+  ; A zip of the game already in Downloads is used instead of downloading it again
   nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\getgame.ps1" -Dest "$INSTDIR"'
   Pop $0
   ${If} $0 == "2"
-    MessageBox MB_ICONINFORMATION "The automatic download didn't work (Google Drive sometimes limits busy files).$\r$\n$\r$\nThe official download page is open in your browser. Download Pokemon Tectonic 3.4.2 there, leave the zip in Downloads, and run this installer again. It will use that file."
+    MessageBox MB_ICONINFORMATION "The automatic download didn't work (Google Drive sometimes limits busy files).$\r$\n$\r$\nThe official download page is open in your browser. Download Pokemon Tectonic 3.4.2 there, leave the zip in Downloads, and run this installer again. It will use that file." /SD IDOK
     Abort "Not installed: the game couldn't be downloaded."
   ${ElseIf} $0 != "0"
-    MessageBox MB_ICONSTOP "Pokemon Tectonic couldn't be set up. The details are in the list above.$\r$\n$\r$\nRun the installer again to retry."
+    MessageBox MB_ICONSTOP "Pokemon Tectonic couldn't be set up. The details are in the list above.$\r$\n$\r$\nRun the installer again to retry." /SD IDOK
     Abort "Not installed."
   ${EndIf}
 
@@ -86,7 +87,7 @@ Section "Uninstall"
   RMDir /r "$SMPROGRAMS\Pokemon Tectonic+"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   ${If} ${FileExists} "$INSTDIR\Save Game\*.*"
-    MessageBox MB_YESNO|MB_ICONQUESTION "Delete your saves too?$\r$\n$\r$\nNo keeps the Save Game folder in $INSTDIR." IDYES wipe
+    MessageBox MB_YESNO|MB_ICONQUESTION "Delete your saves too?$\r$\n$\r$\nNo keeps the Save Game folder in $INSTDIR." /SD IDNO IDYES wipe
     Rename "$INSTDIR\Save Game" "$TEMP\Tectonic Plus Saves"
     RMDir /r "$INSTDIR"
     CreateDirectory "$INSTDIR"
