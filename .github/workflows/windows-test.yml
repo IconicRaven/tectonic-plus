@@ -2,10 +2,8 @@
 # and writes a short pass/fail report (with screenshots) to the "test-results" branch.
 name: Windows test
 
+# On hold with the Windows version: it only runs when started by hand
 on:
-  push:
-    branches: [main]
-    paths: ["update/**", "download/**", ".github/workflows/windows-test.yml"]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: download
+          sparse-checkout: source
 
       # The official game, downloaded once and then kept, so Google Drive isn't asked every time
       - name: Official Tectonic zip (cached)
@@ -64,7 +62,7 @@ jobs:
       - name: Install with Tectonic+ Setup.exe
         shell: pwsh
         run: |
-          $p = Start-Process "download\Tectonic+ Setup.exe" -ArgumentList "/S", "/D=C:\TectonicPlus" -PassThru -Wait
+          $p = Start-Process "source\windows\Tectonic+ Setup.exe" -ArgumentList "/S", "/D=C:\TectonicPlus" -PassThru -Wait
           "installer exit code: $($p.ExitCode)" | Tee-Object -FilePath report.txt
           if (-not (Test-Path "C:\TectonicPlus\Plugins\Tectonic Plus\meta.txt")) { "FAIL: Tectonic+ isn't in the game folder" | Tee-Object -Append report.txt; exit 1 }
           if (-not (Test-Path "$env:USERPROFILE\Desktop\Pokemon Tectonic+.lnk")) { "FAIL: no desktop shortcut" | Tee-Object -Append report.txt }
