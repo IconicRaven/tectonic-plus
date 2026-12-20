@@ -31282,3 +31282,260 @@ end
 
 DeckTheme.begin_dark
 DeckUI.watch_screens
+
+#===============================================================================
+# Tectonic+ 1.0.6: pages inside pages. A long ability on the Summary's Skills has pages of
+# its own, inside the box's own pages (Ability, Tribes). The stick now turns the inner
+# ones first, then the box, so they never draw over each other, and one set of arrows
+# at the box's edge says where more is.
+#===============================================================================
+module DeckPages
+  def self.inside?(inner, outer)
+    return false if inner.equal?(outer) || !inner[:bmp].equal?(outer[:bmp])
+    ix, iy = inner[:spot]
+    ox, oy = outer[:spot]
+    return ix >= ox && iy >= oy && ix + inner[:wide] <= ox + outer[:wide] + 16 && iy + inner[:tall] <= oy + outer[:tall]
+  end
+
+  def self.parent_of(one); return @list.find { |other| inside?(one, other) }; end
+  def self.kids(one); return @list.select { |other| inside?(other, one) }; end
+
+  def self.render(one)
+    bmp = one[:bmp]
+    return if bmp.disposed?
+    @list.reject! { |other| inside?(other, one) && (other[:back].dispose || true) }   # Drawn again below, if this page has them
+    x, y = one[:spot]
+    bmp.clear_rect(x, y, one[:wide] + 16, one[:tall])
+    bmp.blt(x, y, one[:back], one[:back].rect)
+    font = [bmp.font.name, bmp.font.size]
+    bmp.font.name, bmp.font.size = one[:font]
+    one[:draw].call(one[:pages][one[:page]])
+    bmp.font.name, bmp.font.size = font
+    parent = parent_of(one)
+    arrows(parent || one)
+  end
+
+  # ▲ and ▼ at the outer box's edge, for its own pages and those inside it
+  def self.arrows(one)
+    bmp = one[:bmp]
+    x, y = one[:spot]
+    right = x + one[:wide] + 4
+    bmp.clear_rect(right, y, 12, one[:tall])
+    bmp.blt(right, y, one[:back], Rect.new(one[:wide] + 4, 0, 12, one[:tall]))
+    inner = kids(one)
+    up = one[:page] > 0 || inner.any? { |kid| kid[:page] > 0 }
+    down = one[:page] < one[:pages].length - 1 || inner.any? { |kid| kid[:page] < kid[:pages].length - 1 }
+    DeckUI.paint(bmp, ARROW_UP, right, y + 4, 2, DeckTheme[:accent], nil) if up
+    DeckUI.paint(bmp, ARROW_DOWN, right, y + one[:tall] - 10, 2, DeckTheme[:accent], nil) if down
+  end
+
+  def self.turn(way)
+    @list.reject! { |one| one[:bmp].disposed? }
+    moved = false
+    @list.reject { |one| parent_of(one) }.each do |top|
+      kid = kids(top).find { |one| (one[:page] + way).between?(0, one[:pages].length - 1) }
+      if kid
+        kid[:page] += way
+        render(kid)
+        moved = true
+        next
+      end
+      page = (top[:page] + way).clamp(0, top[:pages].length - 1)
+      next if page == top[:page]
+      top[:page] = page
+      render(top)
+      if way < 0   # Back up into a page with its own pages: its last one, where the reader left it
+        kids(top).each do |one|
+          one[:page] = one[:pages].length - 1
+          render(one)
+        end
+      end
+      moved = true
+    end
+    pbPlayCursorSE if moved
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.0.6: Area Complete's counts along the bottom always fit. Each is measured,
+# and the card grows when they need more room than its pictures do.
+#===============================================================================
+module DeckAreas
+  def self.card(now, news)
+    whole = [0, 2].all? { |i| now[i] == now[i + 1] }
+    @line = []
+    groups = []
+    groups.push([trainer_pictures, 46, 54, 10]) if now[1] > 0 && (whole || news.include?(0))
+    groups.push([wild_pictures, 56, 52, 8]) if now[3] > 0 && (whole || news.include?(2))
+    rows = groups.flat_map { |list, step, tall, most| list.each_slice([(list.length / (list.length / most.to_f).ceil.to_f).ceil, 1].max).map { |some| [some, step, tall] } }
+    # The counts first: their widths decide how wide the card has to be
+    facts = [["Trainers", now[0], now[1]], ["Wild", now[2], now[3]]].select { |_name, _done, all| all > 0 }
+    ruler = Bitmap.new(8, 8)
+    pbSetSmallFont(ruler)
+    facts = facts.map { |name, done, all| [name, "#{done} of #{all}", done == all, ruler.text_size(name).width, ruler.text_size("#{done} of #{all}").width] }
+    ruler.dispose
+    gap = 8
+    space = 28   # Between the two counts
+    line = facts.sum { |fact| fact[3] + gap + fact[4] } + (facts.length - 1) * space
+    needed = line + 48   # And room at each side, so nothing nears the edge
+    title = whole ? "AREA COMPLETE" : news[0] == 0 ? "EVERY TRAINER PERFECTED" : "EVERY POKEMON CAUGHT"
+    wide = [rows.map { |some, step, _tall| some.length * step }.max.to_i + 40, 300, needed, DeckUI.tiny_width(title) + 40].max
+    wide = (wide / 4.0).ceil * 4
+    bmp = Bitmap.new(wide, 96 + rows.sum { |_some, _step, tall| tall })
+    DeckStyle.box(bmp, 0, 0, bmp.width, bmp.height)
+    DeckUI.tiny_text(bmp, (wide - DeckUI.tiny_width(title)) / 4 * 2, 12, title, DeckTheme[:accent])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 14, 22, wide - 28, DeckTrainers.name_of($game_map.map_id), :text, 1)
+    y = 56
+    rows.each do |some, step, tall|
+      left = (wide - some.length * step) / 2
+      some.each_with_index do |picture, i|   # Standing on the same line, however tall they are
+        sprite = DeckUI.raw { Sprite.new(@view) }
+        sprite.bitmap = picture
+        @line.push([sprite, (left + i * step + (step - picture.width) / 2) / 2 * 2, (y + tall - picture.height) / 2 * 2])
+      end
+      y += tall
+    end
+    bmp.fill_rect(14, y + 6, wide - 28, 2, DeckTheme[:line])
+    pbSetSmallFont(bmp)
+    x = (wide - line) / 4 * 2   # One line, in the middle
+    facts.each do |name, words, done, name_wide, words_wide|
+      bmp.font.color = DeckStyle[:soft]
+      bmp.draw_text(x, y + 7, name_wide + 4, 32, name)
+      bmp.font.color = DeckStyle[done ? :good : :text]
+      bmp.draw_text(x + name_wide + gap, y + 7, words_wide + 4, 32, words)
+      x += (name_wide + gap + words_wide + space) / 2 * 2
+    end
+    return bmp
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.0.6: the Field Report with no quest. Its box is tall enough for "No quests
+# right now", and each part has the same room it takes when drawn.
+#===============================================================================
+module DeckQuestLog
+  # Each part has room around it: where you are, what's left here, and the quest
+  def self.draw(bmp, list, here)
+    bmp.clear
+    quest = DeckUI.setting(:report_quest).to_i == 0 ? list[here] : nil
+    left = 46
+    wide = 420
+    lines = DeckFieldReport.lines
+    pbSetSmallFont(bmp)
+    told = quest ? DeckStyle.wrap(bmp, $quest_data.getStageDescription(quest.id, quest.stage), wide) : []
+    if quest   # Where to go, on as many lines as it needs, next to its arrow
+      location = $quest_data.getStageLocation(quest.id, quest.stage).to_s
+      words, arrow = way_to(location)
+      place = ["", "nil"].include?(location) ? "Somewhere" : location
+      where = DeckStyle.wrap(bmp, "#{place}: #{words}", wide - (arrow ? 22 : 0))
+    end
+    tall = 64
+    tall += 28 + lines.length * 26 if !lines.empty?
+    tall += 72 + (told.length + where.length) * 24 + 4 if quest
+    tall += 12 + 26 + 8 if !quest && DeckUI.setting(:report_quest).to_i == 0
+    top = [(Graphics.height - tall) / 2, 12].min / 2 * 2
+    DeckStyle.box(bmp, 28, top, 456, tall, DeckTheme[:edge], DeckTheme[:box])
+    y = top + 14
+    DeckUI.tiny_text(bmp, left, y, "YOU'RE IN", DeckTheme[:soft])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, left, y + 10, wide, here_name, :accent)
+    y += 50
+    if !lines.empty?
+      bmp.fill_rect(left - 4, y, wide + 8, 2, DeckTheme[:line])
+      y += 12
+      DeckUI.tiny_text(bmp, left, y, "IN THIS AREA", DeckTheme[:soft])
+      y += 12
+      pbSetSmallFont(bmp)
+      lines.each do |words, done|
+        DeckStyle.write(bmp, left, y, wide, words, done ? :good : :text)
+        y += 26
+      end
+      y += 4   # So the last count doesn't touch the line under it
+    end
+    if DeckUI.setting(:report_quest).to_i == 0
+      bmp.fill_rect(left - 4, y, wide + 8, 2, DeckTheme[:line])
+      y += 12
+      if !quest
+        pbSetSmallFont(bmp)
+        DeckStyle.write(bmp, left, y, wide, "No quests right now", :faint)
+        return pbSetSystemFont(bmp)
+      end
+      tracked = $PokemonGlobal.quests.selected_quest_id == quest.id
+      count = (tracked ? "TRACKED QUEST" : "QUEST") + (list.length > 1 ? "  #{here + 1} OF #{list.length}" : "")
+      DeckUI.tiny_text(bmp, left, y, count, DeckTheme[tracked ? :good : quest.story ? :accent : :soft])
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, left, y + 10, wide, $quest_data.getName(quest.id), :text)
+      y += 46
+      pbSetSmallFont(bmp)
+      told.each do |line|
+        DeckStyle.write(bmp, left, y, wide, line, :soft)
+        y += 24
+      end
+      x = left
+      if arrow
+        DeckUI.paint(bmp, arrow, x, y + 8, 2, DeckTheme[:accent], nil)
+        x += 22
+      end
+      where.each do |line|
+        DeckStyle.write(bmp, x, y + 2, left + wide - x, line, :accent)
+        y += 24
+      end
+    end
+    pbSetSystemFont(bmp)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.0.6: party cards. The name runs across the top of the card, with the picture
+# under it, so every name is in full-size letters. One item gets the whole width.
+#===============================================================================
+class DeckPartyCard
+  def refresh
+    return if disposed? || !bitmap || bitmap.height < 116
+    tall = @short ? 104 : 116
+    bitmap.clear
+    look = @selected ? [:edge, :lit] : @preselected ? [:edge, :slot] : [:slot, :slot]
+    DeckStyle.box(bitmap, 0, 0, WIDE, tall, DeckStyle[look[0]], DeckStyle[look[1]])
+    @icon.selected = @selected ? true : false
+    up = @short ? 4 : 0
+    # Across the top of the card, over the picture's corner, so every name fits in full-size letters
+    DeckStyle.write_name(bitmap, 12, 4 - up / 2, 224, @pokemon, :text, false)
+    if !@pokemon.egg?
+      hp = (@currentHP || @pokemon.hp).to_i
+      right = write_signs(236, 36 - up)
+      DeckStyle.hp_bar(bitmap, 84, 40 - up, right - 84, hp, @pokemon.totalhp)
+      DeckStyle.write(bitmap, 84, 48 - up, 152, "#{hp}/#{@pokemon.totalhp}", :text, 2)
+      pbSetSmallFont(bitmap)
+      DeckStyle.write(bitmap, 84, 51 - up, 76, "Lv #{@pokemon.level}", DeckUI.level_color(@pokemon))
+      pbSetSystemFont(bitmap)
+    end
+    line = tall - 34
+    bitmap.fill_rect(10, line, 225, 2, DeckStyle[:line])
+    if @text && !@text.empty?
+      return DeckStyle.write(bitmap, 12, line + 2, 222, @text, @text == _INTL("ABLE") ? :good : :soft)
+    end
+    write_items(line + 2) if !@pokemon.egg?
+  end
+end
+class DeckPartyCard
+  # A little lower, under the name
+  def y=(value)
+    Sprite.instance_method(:y=).bind(self).call(value)
+    @icon.y = value + (@short ? 46 : 54) if @icon
+  end
+end
+class DeckPartyCard
+  # One item, or two of them below each other. One gets the card's whole width, so every
+  # item a Pokémon can hold fits in full-size letters
+  def write_items(y)
+    items = @pokemon.items.first(2)
+    pbSetSmallFont(bitmap)
+    if items.length > 1
+      items.each_with_index { |item, i| DeckUI.tiny_text(bitmap, 12, y + 5 + i * 13, getItemName(item), DeckTheme[:soft]) }
+    else
+      DeckStyle.write(bitmap, 12, y, 228, items.empty? ? "No item" : getItemName(items[0]), items.empty? ? :faint : :soft)
+    end
+    pbSetSystemFont(bitmap)
+  end
+end

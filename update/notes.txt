@@ -1,3 +1,9 @@
+Version 1.0.6
+- Summary, Skills: a long ability has pages of its own again. The right stick goes through them, then to Tribes, and never draws one over the other
+- Party: names go across the top of each card, so every name is in full-size letters. One held item gets the whole width, so every item fits
+- Area Complete: the trainer and wild counts sit on one line with room to spare, and the card grows when it needs to
+- Field Report: with no quest, "No quests right now" fits inside its box. A long place for a quest goes onto a second line
+
 Version 1.0.5
 - Tags: a new game starts with none, so you can make your own. Games that already have tags keep them
 
