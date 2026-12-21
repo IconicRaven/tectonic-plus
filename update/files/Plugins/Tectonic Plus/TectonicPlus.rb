@@ -32816,3 +32816,52 @@ module DeckUI
     end
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.1.5: one evolution on the PC's Evolves page reads at a glance: its picture,
+# "Lv 20 → 42" with how many to go, and a bar that fills as it gets there
+#===============================================================================
+class DeckStorageScene
+  def deck_evo_icon(species)
+    @deck_evo_icons ||= {}
+    return @deck_evo_icons[species] if @deck_evo_icons[species] && !@deck_evo_icons[species].disposed?
+    return @deck_evo_icons[species] = Bitmap.new(GameData::Species.icon_filename(species))
+  rescue StandardError
+    return nil
+  end
+
+  alias_method :deck_draw_page_before_glance, :deck_draw_page if !method_defined?(:deck_draw_page_before_glance)
+  def deck_draw_page(bmp, pokemon, page)
+    return deck_draw_page_before_glance(bmp, pokemon, page) if PAGES[page] != "Evolves"
+    evos = pokemon.species_data.get_evolutions.reject { |evo| evo[1] == :None }
+    return deck_draw_page_before_glance(bmp, pokemon, page) if evos.length != 1
+    into, method, parameter = evos[0]
+    icon = deck_evo_icon(into)
+    bmp.blt(430, 300, icon, Rect.new(0, 0, icon.height, icon.height)) if icon
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 254, 292, 172, GameData::Species.get(into).name, :accent)
+    pbSetSmallFont(bmp)
+    words = deck_evo_words(method, parameter)
+    need = words[/\ALv (\d+)/, 1]
+    if !need   # A stone, a trade, a place: how, in words
+      DeckStyle.write_fit(bmp, 254, 330, 172, words, :soft, 2, true)
+      return pbSetSmallFont(bmp)
+    end
+    need = need.to_i
+    extra = words.sub(/\ALv \d+(, | \+ )?/, "")
+    left = need - pokemon.level
+    DeckStyle.write(bmp, 254, 314, 172, "Lv #{pokemon.level} \u2192 #{need}", :text)
+    bmp.fill_rect(254, 338, 172, 8, DeckTheme[:hollow])
+    bmp.fill_rect(256, 340, 168, 4, DeckStyle[:line])
+    part = [pokemon.level / need.to_f, 1.0].min
+    bmp.fill_rect(256, 340, [(168 * part / 2).round * 2, 2].max, 4, DeckStyle[left > 0 ? :good : :gold]) if pokemon.level > 0
+    below = left > 0 ? "#{left} to go" : "Ready!"
+    together = extra.empty? ? below : "#{below}, #{extra}"
+    if bmp.text_size(together).width <= 172 then below = together
+    elsif !extra.empty?   # What else it needs goes under its picture, small
+      words = "+ #{extra.upcase}"
+      DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 360, words, DeckTheme[:soft])
+    end
+    DeckStyle.write(bmp, 254, 348, 172, below, left > 0 ? :soft : :accent)
+  end
+end

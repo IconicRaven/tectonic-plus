@@ -1,3 +1,6 @@
+Version 1.1.5
+- PC Evolves page, for one evolution: its picture, "Lv 20 → 42", a bar that fills as it gets there, and how many levels to go. Anything else it needs, like an item, is under the picture
+
 Version 1.1.4
 - The opening credits are no longer bent and glowing until a button is pressed: the screen type stays as you set it the whole time
 - The title screen has no button bar
