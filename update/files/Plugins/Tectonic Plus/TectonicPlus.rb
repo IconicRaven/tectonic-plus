@@ -33263,3 +33263,237 @@ class PokemonEvolutionScene
     return deck_success_before_card(*args)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.1: one kind of menu for "what to do with this". The tiles of the PC's menu,
+# in a panel of their own, now also for an item in the Bag and for a box in the PC. A Cancel
+# at the end isn't shown: B does it, as everywhere
+#===============================================================================
+module DeckTiles
+  TILE_W = 128 unless const_defined?(:TILE_W, false)
+  TILE_H = 58 unless const_defined?(:TILE_H, false)
+  GAP = 14 unless const_defined?(:GAP, false)
+
+  module_function
+
+  def height_for(commands, title = nil)
+    shown = DeckChoosing.leaves?(commands) ? commands[0...-1] : commands
+    cols = shown.length >= 3 ? 2 : [shown.length, 1].max
+    rows = (shown.length + cols - 1) / cols
+    return rows * TILE_H + (rows - 1) * GAP + 20 + (title ? 26 : 0)
+  end
+
+  # Gives back the index of what was picked, or -1 for B. `right` and `top` place the panel
+  def choose(commands, index = 0, title = nil, right = 494, top = nil, viewport_z = 99_999)
+    shown = DeckChoosing.leaves?(commands) ? commands[0...-1] : commands
+    return -1 if shown.empty?
+    cols = shown.length >= 3 ? 2 : shown.length
+    rows = (shown.length + cols - 1) / cols
+    head = title ? 26 : 0
+    measure = Bitmap.new(8, 8)
+    pbSetSystemFont(measure)
+    tile_w = [[shown.map { |name| measure.text_size(name.to_s).width + 24 }.max, TILE_W].max, 200].min / 2 * 2   # Every name whole
+    measure.dispose
+    wide = cols * tile_w + (cols - 1) * GAP + 20
+    tall = rows * TILE_H + (rows - 1) * GAP + 20 + head
+    left = right - wide
+    top ||= [(Graphics.height - 96 - tall) / 2, 8].max / 2 * 2
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = viewport_z
+    sprite = Sprite.new(view)
+    sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    here = [[index, 0].max, shown.length - 1].min
+    draw = lambda do
+      bmp = sprite.bitmap
+      bmp.clear
+      DeckStyle.box(bmp, left, top, wide, tall, DeckTheme[:edge], DeckTheme[:box])
+      DeckUI.tiny_text(bmp, left + 12, top + 12, title.to_s.upcase, DeckTheme[:accent]) if title && DeckUI.tiny_width(title.to_s.upcase) <= wide - 24
+      shown.each_with_index do |name, i|
+        x = left + 10 + i % cols * (tile_w + GAP)
+        y = top + 10 + head + i / cols * (TILE_H + GAP)
+        chosen = i == here
+        fill = chosen ? DeckTheme[:edge] : DeckTheme[:slot]
+        DeckStyle.box(bmp, x, y, tile_w, TILE_H, fill, fill)
+        pbSetSystemFont(bmp)
+        DeckStyle.write_fit(bmp, x + 10, y + (TILE_H - 32) / 2, tile_w - 16, name.to_s, chosen ? :dark : :text, 2)
+      end
+    end
+    draw.call
+    picked = -1
+    DeckUI.during(:tiles) do
+      loop do
+        Graphics.update
+        Input.update
+        yield if block_given?
+        was = here
+        if Input.trigger?(Input::USE)
+          pbPlayDecisionSE
+          picked = commands.index(shown[here]) || here
+          break
+        elsif Input.trigger?(Input::BACK)
+          pbPlayCancelSE
+          break
+        elsif Input.repeat?(Input::LEFT) && cols > 1 && here % cols > 0 then here -= 1
+        elsif Input.repeat?(Input::RIGHT) && cols > 1 && here % cols < cols - 1 && here + 1 < shown.length then here += 1
+        elsif Input.repeat?(Input::UP) then here = here - cols >= 0 ? here - cols : here
+        elsif Input.repeat?(Input::DOWN) then here = here + cols < shown.length ? here + cols : here
+        end
+        if here != was
+          pbPlayCursorSE
+          draw.call
+        end
+      end
+    end
+    Input.update
+    return picked
+  ensure
+    sprite.bitmap.dispose if sprite && sprite.bitmap
+    sprite.dispose if sprite
+    view.dispose if view
+  end
+end
+
+DeckUI::HINTS[:tiles] = [[:A, "Select"], [:B, "Back"]]
+
+class PokemonBag_Scene
+  alias_method :deck_commands_before_tiles, :deck_pbShowCommands if !method_defined?(:deck_commands_before_tiles)
+  def deck_pbShowCommands(help, commands, index = 0)
+    return deck_commands_before_tiles(help, commands, index) if !DeckStyle.on?
+    item = entries[place_in_pocket]
+    name = item ? GameData::Item.get(item[0]).name : nil
+    ret = DeckTiles.choose(commands, index, name, 494, 78) { pbUpdate }
+    return ret < 0 && DeckChoosing.leaves?(commands) ? commands.length - 1 : ret
+  end
+end
+
+# The PC's own lists, like what to do with a box, in the same tiles
+class DeckStorageScene
+  alias_method :deck_commands_before_tiles, :pbShowCommands if !method_defined?(:deck_commands_before_tiles)
+  def pbShowCommands(words, commands, index = 0)
+    return deck_commands_before_tiles(words, commands, index) if !DeckStyle.on?
+    shown = commands.each_index.reject { |i| commands[i] == _INTL("Wallpaper") }
+    names = shown.map { |i| commands[i] }
+    title = words.to_s.gsub(/\\[a-z]+\[[^\]]*\]|<[^>]*>/, "")
+    title = nil if title.length > 30
+    title = @storage[@storage.currentBox].getName(@storage.currentBox) if @area == :name   # What it's about, not the question
+    ret = DeckTiles.choose(names, shown.index(index) || 0, title, 494, [(Graphics.height - DeckTiles.height_for(names, title)) / 4 * 2, 8].max) { step }
+    return ret < 0 ? -1 : shown[ret]   # B, as before
+  end
+end
+
+# Finding a tag shows it in place of the box's name again (1.1.2's new heading had dropped it),
+# and the way of picking stays readable on the lit heading
+class DeckStorageScene
+  alias_method :deck_title_plain, :draw_title if !method_defined?(:deck_title_plain)
+  def draw_title
+    deck_title_plain
+    bmp = @sprites["box"].bitmap
+    if @area == :name && !@finding && !@carried
+      tag = deck_mode_tag
+      DeckUI.tiny_text(bmp, 480 - DeckUI.tiny_width(tag), 33, tag, DeckTheme[:text])
+    end
+    return if !@finding
+    tint = DeckTags.color(@finding)
+    here = @storage[@storage.currentBox].pokemon.count { |one| one && DeckTags.has?(one, @finding[:id]) }
+    total = DeckTags.everyone.count { |one| DeckTags.has?(one, @finding[:id]) }
+    bmp.clear_rect(92, 10, 414, 36)
+    DeckStyle.box(bmp, 92, 10, 414, 36, tint, DeckTheme[@area == :name ? :lit : :box])
+    bmp.fill_rect(104, 24, 14, 8, tint)
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 126, 12, 170, @storage[@storage.currentBox].getName(@storage.currentBox), :text)
+    pbSetSmallFont(bmp)
+    DeckStyle.write(bmp, 250, 14, 244, "#{@finding[:name]}: #{here} here, #{total} in all", :soft, 2)
+    pbSetSystemFont(bmp)
+  end
+end
+
+# Summary: Tags and Marks have small labels like Species, OT and ID No. above them
+class PokemonSummary_Scene
+  alias_method :deck_info_before_labels, :draw_info if method_defined?(:draw_info) && !method_defined?(:deck_info_before_labels)
+  def draw_info(bmp)
+    deck_info_before_labels(bmp)
+    return if @battle
+    bmp.clear_rect(218, 150, 76, 30)
+    DeckUI.tiny_text(bmp, 218, 160, (DeckTags.on? ? "TAGS" : "MARKS"), DeckTheme[:soft])
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.1: the MasterDex's Evolves cards say how in the PC's short words, like
+# "Lv 36, via Ivysaur", so it fits on the card's one line instead of being cut off
+#===============================================================================
+class PokemonPokedexInfo_Scene
+  def deck_short_evo(method, value)
+    return DeckStorageScene.instance_method(:deck_evo_words).bind(DeckStorageScene.allocate).call(method, value)
+  rescue StandardError
+    return describeEvolutionMethod(method, value)
+  end
+
+  def family
+    return @lists[:family] ||= begin
+      list = @data.get_prevolutions.map { |species, method, value| [species, "EVOLVES FROM", deck_short_evo(method, value)] if species && method }
+      getEvolutionsRecursive(@data).each do |from, evolutions|
+        evolutions.each do |species, method, value|
+          next if !species || !method
+          words = deck_short_evo(method, value)
+          words += ", " + _INTL("via {1}", GameData::Species.get(from).name) if from != @data.species
+          list.push([species, "EVOLVES INTO", words])
+        end
+      end
+      list.compact
+    end
+  end
+end
+
+# The party's lists, like in battle and Modify, in the same tiles
+class PokemonParty_Scene
+  alias_method :deck_commands_before_party_tiles, :pbShowCommands if !method_defined?(:deck_commands_before_party_tiles)
+  def pbShowCommands(*args)
+    words, commands, index = args
+    return deck_commands_before_party_tiles(*args) if !DeckStyle.on? || !commands.is_a?(Array) || commands.any? { |one| !one.is_a?(String) }
+    who = @party && @party.find { |one| one && words == _INTL("Do what with {1}?", one.name) }
+    title = who ? who.name : words.to_s.gsub(/<[^>]*>/, "")
+    title = nil if title.length > 26
+    @sprites["helpwindow"].visible = false if @sprites && @sprites["helpwindow"]
+    return DeckTiles.choose(commands, index || 0, title, 494, [(Graphics.height - DeckTiles.height_for(commands, title)) / 4 * 2, 8].max) { update }
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.1: MasterDex matchups. Types that count twice have a row of their own,
+# with an X4 (or X1/4) tag in front, and the rest an X2 (or X1/2) tag. No more white squares
+#===============================================================================
+class PokemonPokedexInfo_Scene
+  def deck_tag(bmp, x, y, words, color)
+    wide = DeckUI.tiny_width(words) + 8
+    DeckStyle.box(bmp, x, y + 7, wide, 14, DeckTheme[color], DeckTheme[color])
+    DeckUI.tiny_text(bmp, x + 4, y + 10, words, DeckTheme[:dark])
+  end
+
+  def draw_types(bmp, groups)
+    y = 88
+    groups.each_with_index do |(title, types, double), i|
+      label(bmp, y, title, i == 0 ? :accent : :soft)
+      y += 14
+      if types.empty?
+        pbSetSmallFont(bmp)
+        DeckStyle.write(bmp, 190, y - 4, 200, _INTL("None"), :faint)
+        y += 39
+        next
+      end
+      weak = i == 0
+      twice = types.select { |type| double.include?(type) }
+      rows = twice.empty? ? [[nil, types, 4]] : [[weak ? "X4" : "X1/4", twice, 3], [weak ? "X2" : "X1/2", types - twice, 3]]
+      rows.each do |tag, list, across|
+        next if list.empty?
+        left = tag ? 236 : 192
+        deck_tag(bmp, 190, y, tag, weak ? :accent : :good) if tag
+        list.each_with_index do |type, n|
+          DeckStyle.type_badge(bmp, left + n % across * 77, y + n / across * 33, type)
+        end
+        y += (list.length + across - 1) / across * 33
+      end
+      y += 6
+    end
+  end
+end

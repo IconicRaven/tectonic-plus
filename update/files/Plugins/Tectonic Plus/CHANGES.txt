@@ -1,3 +1,10 @@
+Version 1.2.1
+- One kind of menu for "what to do": the tiles of the PC's menu, now also for an item in the Bag, a box in the PC, and a Pokémon in battle or in Modify. Each tile is wide enough for its whole name, and B does what Cancel did
+- MasterDex matchups: types that count twice have their own row with an X4 or X1/4 tag, and the rest X2 or X1/2, in place of a white square
+- MasterDex evolutions say how in short words, like "Lv 36, via Ivysaur", so nothing is cut off
+- Summary: Tags has a small label like Species, OT and ID No.
+- PC: finding a tag shows it in the box's heading again
+
 Version 1.2.0
 - Saving has its own card, like the title's Continue: where you are, your time, badges, MasterDex and team, with your choices in buttons like the PC's menus. B backs out, as everywhere
 - Choosing a save file uses the same card
