@@ -31539,3 +31539,232 @@ class DeckPartyCard
     pbSetSystemFont(bitmap)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.0.7: the Summary's held item. Full-size letters beside its picture, on two
+# lines when needed, or across the whole panel for the longest names.
+#===============================================================================
+class PokemonSummary_Scene
+  def draw_basics(bmp)
+    prime = DeckPrime.of(@pokemon)
+    if @portrait_of != @pokemon
+      @portrait.dispose if @portrait
+      @portrait = DeckStyle.portrait(@pokemon, 180, prime ? 126 : 148)   # Below the label
+      @portrait_of = @pokemon
+    end
+    bmp.blt((102 - @portrait.width / 2) / 2 * 2, 210 - @portrait.height, @portrait, @portrait.rect) if @portrait
+    file = "Graphics/Pictures/Summary/icon_ball_#{@pokemon.poke_ball}"
+    if pbResolveBitmap(file)
+      ball = Bitmap.new(file)
+      bmp.blt(8, 56, ball, ball.rect)
+      ball.dispose
+    end
+    DeckPrime.badge(bmp, 44, 62) if prime
+    DeckStyle.status_badge(bmp, 150, 62, @pokemon.getStatusImageIndex)
+    if @pokemon.onHotStreak?
+      streak = Bitmap.new("Graphics/Pictures/Summary/hot_streak")
+      bmp.blt(176, 84, streak, streak.rect)
+      streak.dispose
+    end
+    bmp.fill_rect(16, 214, 172, 2, DeckTheme[:line])
+    DeckStyle.write_name(bmp, 16, 214, @pokemon.shiny? ? 152 : 172, @pokemon)
+    if !@pokemon.egg?
+      DeckStyle.write(bmp, 16, 238, 110, DeckUI.level_words(@pokemon), DeckUI.level_color(@pokemon))
+      DeckStyle.write(bmp, 80, 238, 108, "#{@pokemon.hp}/#{@pokemon.totalhp}", :text, 2)
+      DeckStyle.hp_bar(bmp, 16, 270, 172, @pokemon.hp, @pokemon.totalhp)
+      types = @pokemon.types.uniq.first(2)
+      DeckStyle.type_row(bmp, 102, 284, types, true)
+    end
+    bmp.fill_rect(16, 318, 172, 2, DeckTheme[:line])
+    items = @pokemon.items.first(2)
+    return DeckStyle.write(bmp, 16, 332, 172, "No item", :faint, 1) if items.empty?
+    if items.length == 1
+      deck_item_name(bmp, items[0], item_words(items[0]))
+    else
+      pbSetSmallFont(bmp)
+      items.each_with_index { |item, i| DeckStyle.write(bmp, 16, 320 + i * 26, 172, item_words(item), :text, 1) }
+      pbSetSystemFont(bmp)
+    end
+  end
+
+  # Full-size letters next to the item's picture, on two lines when the name needs them. A
+  # name too long for that gets the panel's whole width, still in full-size letters
+  def deck_item_name(bmp, item, words)
+    beside = deck_item_lines(bmp, words, 126)
+    if beside
+      DeckFavorites.draw_item(bmp, item, 38, 347)
+      return DeckStyle.write(bmp, 66, 332, 126, beside[0]) if beside.length == 1
+      return beside.each_with_index { |line, i| DeckStyle.write(bmp, 66, 320 + i * 24, 126, line) }
+    end
+    whole = deck_item_lines(bmp, words, 172)
+    return whole.each_with_index { |line, i| DeckStyle.write(bmp, 16, (whole.length == 1 ? 332 : 320) + i * 24, 172, line, :text, 1) } if whole
+    DeckFavorites.draw_item(bmp, item, 38, 347)
+    DeckStyle.write(bmp, 66, 332, 126, words)
+  end
+
+  # One or two lines that fit, or nil
+  def deck_item_lines(bmp, words, wide)
+    lines = [""]
+    words.split(/(?<= )|(?<=-)/).each do |part|   # Breaks after a space, or after a hyphen of its own like Heavy-Duty
+      lines.push("") if !lines[-1].empty? && bmp.text_size((lines[-1] + part).rstrip).width > wide
+      lines[-1] += part
+    end
+    lines.map!(&:rstrip)
+    return nil if lines.length > 2 || lines.any? { |line| bmp.text_size(line).width > wide }
+    return lines
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.0.7: the DexNav's count at the top right takes the room it needs, so it
+# stays in full-size letters on every tab, and the place has the rest
+#===============================================================================
+class DeckDexNav
+  # Where it is, and how much there's left to do. The count takes the room it needs, and the
+  # place has the rest, so both stay in full-size letters
+  def draw_place(back)
+    if @view == :items
+      @items ||= item_list.map(&:first)
+      done, count, word = @items.count(true), @items.length, "found"
+    else
+      done, count = @view == :pokemon ? @total : [DeckTrainers.perfect(@people), @people.length]
+      word = @view == :pokemon ? "caught" : "perfected"
+    end
+    words = count == 0 ? "" : "#{done} of #{count} #{word}"
+    pbSetSmallFont(back)
+    count_wide = words.empty? ? 0 : back.text_size(words).width
+    DeckStyle.write(back, 494 - count_wide - 2, 54, count_wide + 4, words, done == count ? :good : :soft, 2)
+    pbSetSystemFont(back)
+    DeckStyle.write(back, 18, 52, 494 - count_wide - 18 - 14, @place)
+    back.fill_rect(16, 82, 480, 2, DeckTheme[:line])
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.0.7: the Donation Log's rewards header. "donated" and how many more are
+# measured, so both stay in full-size letters, and the bar fills the room between them.
+#===============================================================================
+class DeckDonateLog
+  def draw_rewards(bmp)
+    count = DeckDonate.given[:count]
+    goal = DeckDonate.next_step
+    before = @steps.select { |step| step <= count }[-1] || 0
+    number = count.to_s
+    DeckStyle.write(bmp, 18, 60, 100, number, :accent)
+    left = 18 + bmp.text_size(number).width + 8
+    pbSetSmallFont(bmp)
+    # Each measured, with the bar in the room between them
+    given = bmp.text_size("donated").width
+    DeckStyle.write(bmp, left, 62, given + 4, "donated", :soft)
+    words = "#{goal - count} more to #{goal}"
+    goal_wide = bmp.text_size(words).width
+    DeckStyle.write(bmp, 494 - goal_wide - 2, 62, goal_wide + 4, words, :soft, 2)
+    from = (left + given + 14) / 2 * 2
+    long = [(494 - goal_wide - 14 - from) / 2 * 2, 40].max
+    bmp.fill_rect(from, 70, long, 12, DeckTheme[:slot])
+    bmp.fill_rect(from, 70, ((count - before) * long / (goal - before).to_f / 2).floor * 2, 12, DeckTheme[:good])
+    pbSetSystemFont(bmp)
+    @steps[@above, rows].each_with_index { |step, i| draw_step(bmp, step, @above + i == @here, 108 + i * 44) }
+    scroll_bar(bmp, 108, 264, @steps.length, rows)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.0.7: the PC's Moves page. A long move name goes onto two lines, not into
+# tiny letters
+#===============================================================================
+class DeckStorageScene
+  def deck_draw_page(bmp, pokemon, page)
+    case PAGES[page]
+    when "Tags"
+      if DeckTags.of(pokemon).empty?
+        DeckStyle.write(bmp, 250, 292, 68, "Tags", :soft)
+        return DeckStyle.write(bmp, 320, 292, 176, "None", :faint, 2)
+      end
+      DeckTags.chip_lines(bmp, 250, 300, 246, pokemon)
+    when "Moves"
+      pokemon.moves.first(4).each_with_index do |move, i|
+        x = 250 + i % 2 * 124
+        y = 296 + i / 2 * 36
+        DeckStyle.write_fit(bmp, x, y, 120, move.name, :text, 2, true)   # A long name goes onto two lines, not into tiny letters
+        pbSetSmallFont(bmp)
+      end
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.0.7: the PC and party menus for a Pokémon match. Both have Summary, Item, Level,
+# Modify and Compare in the same spots, with Tags inside Modify, and what's only for that
+# place last: Move and Donate in the PC, Send to PC in the party. The MasterDex is X on the
+# Summary, in both.
+#===============================================================================
+module DeckMenus
+  SHARED = [:SUMMARY, :ITEM, :LEVEL, :MODIFY, :COMPARE].freeze unless const_defined?(:SHARED, false)
+
+  def self.order(buttons, last)
+    ordered = {}
+    (SHARED + last).each { |key| ordered[key] = buttons[key] if buttons[key] }
+    buttons.each { |key, button| ordered[key] ||= button }
+    return ordered
+  end
+
+  # Tags at the top of Modify's list. Gives back true if Tags was picked
+  def self.with_tags(menu, scene)
+    picked = false
+    scene.define_singleton_method(:pbShowCommands) do |help, commands, *rest|
+      singleton_class.send(:remove_method, :pbShowCommands)
+      ret = pbShowCommands(help, [_INTL("Tags")] + commands, *rest)
+      if ret == 0
+        picked = true
+        next commands.length - 1   # Cancel, for the game's own list
+      end
+      next ret < 0 ? ret : ret - 1
+    end
+    result = yield
+    return picked ? :tags : result
+  ensure
+    scene.singleton_class.send(:remove_method, :pbShowCommands) if scene && scene.singleton_methods(false).include?(:pbShowCommands)
+  end
+end
+
+class TilingCardsStorageInteractionMenu_Scene
+  deck_cards_matched = instance_method(:initializeMenuButtons)
+  define_method(:initializeMenuButtons) do
+    deck_cards_matched.bind(self).call
+    next if !DeckStyle.on? || !@storageScene.is_a?(DeckStorageScene) || !@pkmn || @heldpoke
+    @cardButtons.delete(:TAGS)        # It's in Modify now
+    @cardButtons.delete(:MASTERDEX)   # X on the Summary
+    if !@pkmn.egg?
+      @cardButtons[:LEVEL] = {
+        :label => "Level", :active_proc => proc { teamEditingAllowed? },
+        :press_proc => proc { |_scene|
+          hideTileMenu
+          DeckLevel.level_up(@pkmn, nil)
+          @storageScene.pbHardRefresh if @storageScene.respond_to?(:pbHardRefresh)
+          next true
+        }
+      }
+    end
+    @cardButtons = DeckMenus.order(@cardButtons, [:MOVE, :RELEASE])
+  end
+
+  alias_method :deck_modify_before_tags, :modifyCommandMenu if !method_defined?(:deck_modify_before_tags)
+  def modifyCommandMenu
+    return deck_modify_before_tags if !DeckTags.on? || !@storageScene.is_a?(DeckStorageScene) || !@pkmn || @pkmn.egg?
+    result = DeckMenus.with_tags(self, self) { deck_modify_before_tags }
+    return result if result != :tags
+    hideTileMenu
+    @storageScene.deck_pick_tags(@pkmn)
+    return true
+  end
+end
+
+class TilingCardsPokemonMenu_Scene
+  deck_cards_matched = instance_method(:initializeMenuButtons)
+  define_method(:initializeMenuButtons) do
+    deck_cards_matched.bind(self).call
+    next if !@deck_modify_more
+    @cardButtons = DeckMenus.order(@cardButtons, [:SEND_PC, :SWITCH])
+  end
+end

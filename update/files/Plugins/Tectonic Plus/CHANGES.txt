@@ -1,3 +1,11 @@
+Version 1.0.7
+- PC and party: a Pokémon's menu is the same in both. Summary, Item, Level, Modify and Compare are in the same spots, Tags is inside Modify, and Move and Donate (PC) or Send to PC (party) come last. The MasterDex is X on the Summary
+- PC: Level is in a Pokémon's menu, like in the party
+- Summary: a held item's name stays in full-size letters, on two lines beside its picture when needed
+- DexNav: the count at the top right stays in full-size letters on every tab
+- Donation Log: "donated" and how many more to the next reward fit in full-size letters, with the bar between them
+- PC, Moves page: a long move name goes onto two lines instead of into tiny letters
+
 Version 1.0.6
 - Summary, Skills: a long ability has pages of its own again. The right stick goes through them, then to Tribes, and never draws one over the other
 - Party: names go across the top of each card, so every name is in full-size letters. One held item gets the whole width, so every item fits
