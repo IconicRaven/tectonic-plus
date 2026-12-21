@@ -1,3 +1,12 @@
+Version 1.1.0
+- Controls made for the Steam Deck, like a GBA game with more buttons. While walking: A talks, hold B to run, Start opens the menu, Select your registered items, Y Quick Items, X your party, R2 the Bag, L1 the Field Report, R1 the DexNav, L2 the Town Map, L3 quicksaves and R3 takes a photo. Your buttons were reset to these
+- The back buttons and trackpads work with the Tectonic+ Steam layout: L4 quicksaves, R4 runs, L5 opens the Town Map and R5 the DexNav. The right trackpad has a menu of shortcuts, and the left one scrolls through lists
+- Fast-forward is set in Settings, Controls, and is on while walking and in battles at that speed. A ⏩ by the battery shows it's on
+- The button bar is always there in menus, and no longer shows fast-forward
+- New is the only style: Classic and True Classic are gone
+- The Button Guide has the new buttons, five to a page, and a page for the back buttons
+- PC: a new Evolves page (R2) shows what each Pokémon evolves into, and how
+
 Version 1.0.8
 - PC: the info panel is laid out again so everything is in full-size letters. The name has the whole width, with the gender sign after the types. The ability and the item have their labels above them, so even the longest fit, and the level is at the top right
 - Party, List style: the name has its row's whole line, with the gender sign by the HP bar. Ability and Item have their labels above them, and the PP always fits

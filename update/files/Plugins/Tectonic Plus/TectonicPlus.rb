@@ -32006,3 +32006,433 @@ class PokemonParty_Scene
     pbSetSystemFont(bmp)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.1.0: ONE STYLE, AND CONTROLS MADE FOR THE STEAM DECK
+# New is the only style. The buttons work like a GBA game's, with the Deck's extra buttons
+# on top: A talks, B held runs, Start is the menu and Select the registered items. The back
+# buttons and trackpads send keys that a Steam layout sets up, and the game listens for them.
+# Fast-forward is set in Settings alone, and the button bar is always there in menus.
+#===============================================================================
+module DeckUI
+  # Each action on the button of the same name. Quicksave is back on L3 and the registered
+  # items on Select, like the GBA's Select
+  remove_const(:HOME_BUTTONS) if const_defined?(:HOME_BUTTONS, false)
+  HOME_BUTTONS = [:A, :B, :X, :Y, :L1, :R1, :L2, :R2, :VIEW, :MENU, :LS, :RS].to_h { |b| [b, b] }.freeze
+  # Shift is the run key now, for the back button that runs, so it's no longer X
+  remove_const(:KEYS) if const_defined?(:KEYS, false)
+  KEYS = {
+    :A => [:C, :RETURN, :KP_ENTER], :B => [:X, :ESCAPE], :X => [:Z], :Y => [:D], :L1 => [:A], :R1 => [:S],
+    :L2 => [:LCTRL, :RCTRL], :R2 => [:W], :LS => [:Q], :RS => [:E], :VIEW => [:TAB], :MENU => [:ESCAPE]
+  }.freeze
+  # What the Steam layout's back buttons and right trackpad send
+  EXTRA_KEYS = {
+    :save => [:F5], :run => [:LSHIFT, :RSHIFT], :map => [:M], :nav => [:N], :bag => [:B], :party => [:P],
+    :dex => [:K], :report => [:R], :photo => [:H]
+  }.freeze
+
+  class << self
+    # New is the only style. A save from before is moved to it once, with the new buttons
+    # and the bar always on
+    alias_method :deck_setting_before_one_style, :setting if !method_defined?(:deck_setting_before_one_style)
+    def setting(key)
+      saved = $Options ? $Options.instance_variable_get(:@deck_settings) : nil
+      if saved && !saved[:one_style]
+        saved[:style] = 0
+        saved.delete(:buttons)
+        saved[:bar] = 0
+        saved[:bar_auto] = 1
+        saved[:one_style] = true
+      end
+      case key
+      when :style, :bar then return 0
+      when :bar_auto then return 1
+      end
+      return deck_setting_before_one_style(key)
+    end
+
+    def true_classic?; return false; end
+
+    # On whenever a speed is set. Menus stay at normal speed
+    def fast?; return fast_rate > 1; end
+
+    # Pressed this frame, or held, on the Steam layout's keys. Not while typing
+    def extra?(what)
+      return false if Input.text_input
+      return EXTRA_KEYS[what].any? { |key| Input.triggerex?(key) }
+    end
+
+    def extra_held?(what)
+      return false if Input.text_input
+      return EXTRA_KEYS[what].any? { |key| Input.pressex?(key) }
+    end
+
+    # Once one of them is pressed, the back buttons are set up, and the guide shows them
+    def note_back_buttons
+      return if setting(:back_buttons) || Input.text_input
+      set(:back_buttons, true) if EXTRA_KEYS.each_value.any? { |keys| keys.any? { |key| Input.triggerex?(key) } }
+    end
+
+    # The bar: in every menu, never while walking, and without fast-forward, which is in Settings
+    alias_method :deck_hints_before_always, :hints_now if !method_defined?(:deck_hints_before_always)
+    def hints_now
+      return nil if context == :map
+      hints = deck_hints_before_always
+      return hints && hints.reject { |_button, text| text == "Fast" || text == "Hide" }
+    end
+
+    # The back buttons, drawn like the bumpers
+    alias_method :deck_shape_before_back, :build_shape if !method_defined?(:deck_shape_before_back)
+    def build_shape(name)
+      return pill(name.to_s.chars, false) if [:L4, :L5, :R4, :R5].include?(name)
+      return deck_shape_before_back(name)
+    end
+  end
+  LETTERS["4"] ||= %w[#.## #.## #.## #### ..## ..## ..##]
+  LETTERS["5"] ||= %w[#### ##.. ##.. ###. ..## ..## ###.]
+
+  HINTS[:map] = [[:A, "Interact"], [:B, "Run"], [:MENU, "Menu"], [:X, "Party"], [:Y, "Items"], [:VIEW, "Registered"],
+                 [:L1, "Report"], [:R1, "Nav"], [:L2, "Map"], [:R2, "Bag"], [:LS, "Save"], [:RS, "Photo"]]
+end
+
+module DeckUI
+    def self.update_pad
+      @pad_on = pad? || keys?
+      return (@held.clear; @let_go.clear) if !@pad_on
+      @quiet = touched? ? 0 : (@quiet || 99) + 1
+      chord = raw_down?(:L1) && raw_down?(:R1)
+      PAD.each_key do |b|
+        down = raw_down?(b)
+        # With both bumpers held, View and Menu belong to the soft reset chord, so
+        # reaching for it can never quicksave over the moment you want to redo.
+        down = false if chord && (b == :VIEW || b == :MENU)
+        @let_go[b] = !down && (@held[b] || 0) > 0
+        @since[b] = Process.clock_gettime(Process::CLOCK_MONOTONIC) if down && (@held[b] || 0) == 0
+        @held[b] = down ? (@held[b] || 0) + 1 : 0
+        @held[b] = 2 if @held[b] == 1 && keys? && Input.text_input   # So the last key doesn't also choose something
+      end
+      reset = chord && raw_down?(:VIEW) && raw_down?(:MENU)
+      note_back_buttons
+      take_photo if setting(:stick) == 0 && trigger?(shown(:RS)) && photo_time?
+      @reset_pending = true if reset && !@chord_held
+      @chord_held = reset
+      # Raised on every frame until a scene catches it, in case an event swallows it.
+      raise SoftReset if @reset_pending
+    end
+  
+end
+
+# B held runs, like on a GBA, and so does the run key a back button sends
+class Game_Player
+  def pbCanRun?
+    return false if $game_temp.in_menu
+    return false if $game_temp.in_battle
+    return false if @move_route_forcing
+    return false if $game_temp.message_window_showing
+    return false if pbMapInterpreterRunning?
+    return false unless $Trainer.has_running_shoes
+    return false if jumping?
+    return false if $PokemonGlobal.diving
+    return false if $PokemonGlobal.bicycle
+    return false if $game_player.forcedWalkByTerrain?
+    held = DeckUI.pad_on? ? DeckUI.press?(DeckUI.shown(:B)) : Input.press?(Input::BACK)
+    held ||= DeckUI.extra_held?(:run)
+    return ($Options.runstyle == 1) ^ held
+  end
+end
+
+# Walking: Select uses a registered item, L1 opens the Field Report, X the party, L2 the Town
+# Map and R2 the Bag. The keys from the Steam layout open their own things
+class Scene_Map
+  def deck_calls
+    chord = DeckUI.press?(DeckUI.shown(:L1)) && DeckUI.press?(DeckUI.shown(:R1))   # The soft reset
+    wanted = nil
+    if !chord
+      wanted = :favorites if DeckUI.trigger?(DeckUI.shown(:VIEW)) && !DeckUI.press?(DeckUI.shown(:L1)) && !DeckUI.press?(DeckUI.shown(:R1))
+      wanted ||= :quest if DeckUI.trigger?(DeckUI.shown(:L1)) && !DeckUI.press?(DeckUI.shown(:R1))
+      wanted ||= :party if DeckUI.trigger?(DeckUI.shown(:X))
+      wanted ||= :town_map if DeckUI.trigger?(DeckUI.shown(:L2))
+    end
+    wanted ||= { :save => :save, :map => :town_map, :nav => :nav, :bag => :bag, :party => :party, :dex => :dex,
+                 :report => :quest, :photo => :photo }.find { |key, _what| DeckUI.extra?(key) }&.last
+    if $game_player.moving?
+      wanted ||= Input.trigger?(Input::SPECIAL) ? :items : Input.trigger?(Input::AUX1) ? :save : nil
+      return if !wanted
+      @deck_wanted = wanted
+      return DeckUI.stop_for(20)
+    end
+    wanted = @deck_wanted if DeckUI.stopping? && @deck_wanted
+    return if !wanted
+    DeckUI.stop_for(nil)
+    @deck_wanted = nil
+    return if $game_system.menu_disabled || pbMapInterpreterRunning? || $game_temp.message_window_showing
+    case wanted
+    when :items then $PokemonTemp.keyItemCalling = true
+    when :save
+      return showSaveBlockMessage if !savingAllowed?
+      $game_temp.save_calling = true
+      $game_temp.menu_beep = true
+    when :favorites
+      $game_player.straighten
+      DeckFavorites.open
+    when :quest
+      $game_player.straighten
+      DeckQuestLog.open
+    when :party then deck_open(false)
+    when :bag then deck_open(true)
+    when :nav then deck_dexnav
+    when :town_map then deck_town_map
+    when :dex then deck_masterdex
+    when :photo then DeckUI.take_photo if DeckUI.photo_time?
+    end
+  end
+
+  # R2 opens the Bag
+  def deck_shortcut; deck_open(true); end
+
+  def deck_open(bag)
+    return pbPlayBuzzerSE if !bag && $Trainer.party_count == 0
+    item = nil
+    $game_temp.in_menu = true
+    $game_player.straighten
+    $game_map.update
+    pbPlayDecisionSE
+    DeckUI.during_shortcut do
+      pbFadeOutIn {
+        if bag
+          item = PokemonBagScreen.new(PokemonBag_Scene.new, $PokemonBag).pbStartScreen
+        else
+          PokemonPartyScreen.new(PokemonParty_Scene.new, $Trainer.party).pbPokemonScreen
+        end
+      }
+    end
+    $game_temp.in_menu = false
+    pbUseKeyItemInField(item) if item
+  end
+
+  def deck_town_map
+    return pbPlayBuzzerSE if !$PokemonBag.pbHasItem?(:TOWNMAP)
+    $game_player.straighten
+    pbPlayDecisionSE
+    $game_temp.in_menu = true
+    pbShowMap(-1, false)
+    $game_temp.in_menu = false
+  end
+
+  def deck_masterdex
+    return pbPlayBuzzerSE if !$Trainer.has_pokedex
+    $game_player.straighten
+    pbPlayDecisionSE
+    $game_temp.in_menu = true
+    pbFadeOutIn { PokemonPokedexScreen.new(PokemonPokedex_Scene.new).pbStartScreen }
+    $game_temp.in_menu = false
+  end
+end
+
+# The left trackpad, as a mouse wheel, moves through lists: up and down, one step a notch
+module Input
+  class << self
+    alias_method :deck_wheel_update, :update unless method_defined?(:deck_wheel_update)
+    def update(*args)
+      deck_wheel_update(*args)
+      turned = (scroll_v rescue 0).to_i
+      @deck_wheel = turned > 0 ? Input::UP : turned < 0 ? Input::DOWN : nil
+    end
+
+    %i[trigger? repeat? press?].each do |name|
+      deck_wheel_way = instance_method(name)
+      define_method(name) do |button|
+        next true if @deck_wheel && button == @deck_wheel
+        deck_wheel_way.bind(self).call(button)
+      end
+    end
+
+    alias_method :deck_wheel_dir4, :dir4 unless method_defined?(:deck_wheel_dir4)
+    def dir4
+      return @deck_wheel if @deck_wheel
+      return deck_wheel_dir4
+    end
+  end
+end
+
+# Settings: no Style, no Classic Style, no Button Help or fast-forward switching, and R2 is the Bag
+module DeckOptions
+  GONE = [:style, :help, :opens, :fast_split, :frame, :textskin].freeze unless const_defined?(:GONE, false)
+  pages = NEW_PAGES.map do |title, *parts|
+    parts = parts.map do |part|
+      next part.reject { |key| GONE.include?(key) } if !part[1].is_a?(Array)   # The ones up front, with no heading
+      heading, keys = part
+      next nil if heading == "CLASSIC STYLE"
+      [heading == "FIELD REPORT (L3)" ? "FIELD REPORT (L1)" : heading, keys.reject { |key| GONE.include?(key) }]
+    end
+    [title, *parts.compact]
+  end
+  remove_const(:NEW_PAGES)
+  NEW_PAGES = pages.freeze
+
+  class << self
+    alias_method :deck_ours_before_one_style, :ours if !method_defined?(:deck_ours_before_one_style)
+    def ours(key)
+      return nil if GONE.include?(key)
+      if key == :fast
+        return DeckStepOption.new("Fast-Forward", "How fast walking, battles and their messages go. Menus stay at normal speed. A ⏩ by the clock shows it's on.",
+                                  DeckUI::SPEEDS.map { |rate| rate == 0 ? "Off" : "#{DeckUI.speed_name(rate)}x" },
+                                  proc { DeckUI.fast_choice }, proc { |value| DeckUI.set(key, value) })
+      end
+      return deck_ours_before_one_style(key)
+    end
+  end
+end
+if defined?(DeckAbout) && DeckAbout.const_defined?(:WORDS, false)
+  words = DeckAbout::WORDS.merge("Default Movement" => ["You walk. Hold [B] to run.", "You run. Hold [B] to walk."])
+  DeckAbout.send(:remove_const, :WORDS)
+  DeckAbout.const_set(:WORDS, words.freeze)
+end
+
+# Button Layout: what each button does now
+class DeckButtonsScene
+  remove_const(:ROWS) if const_defined?(:ROWS, false)
+  ROWS = [
+    [:A, "Confirm", "Choose things, talk to people and move through text."],
+    [:B, "Back / Run", "Cancel, go back, or close a menu. While walking, hold it to run."],
+    [:X, "Info / Party", "More about what's picked: MasterDex, move info, cries. While walking, opens your party."],
+    [:Y, "Quick Items / Tools", "Sort, search and more in lists. While walking, your registered items."],
+    [:L1, "Page Up / Field Report", "Jump up a page or tab. While walking, shows where you are, your quest and which way it is."],
+    [:R1, "Page Down / DexNav", "Jump down a page or tab. While walking, opens the DexNav."],
+    [:L2, "Town Map", "While walking, opens the Town Map."],
+    [:R2, "Item Bag", "While walking, opens your Bag."],
+    [:VIEW, "Registered Items", "While walking, shows four registered items on the D-pad. Use one with a direction."],
+    [:MENU, "Start Menu", "Open the Start menu while walking, and close it again."],
+    [:LS, "Quicksave", "Save right away while walking."],
+    [:RS, "Photo", "Takes a picture for your Photo Album, or what you choose in Settings, Controls."],
+    [:swap, "Swap Confirm and Back", "Trade the two, like on a Nintendo console."],
+    [:defaults, "Reset to Default", "Put every button back where it started."],
+    [:exit, "Exit", "Go back to Options."]
+  ].freeze
+end
+
+# The Button Guide: the new buttons, five to a page, and the back buttons on a page of their own
+class DeckGuide
+  remove_const(:TITLES) if const_defined?(:TITLES, false)
+  TITLES = %w[WALKING SHORTCUTS MENUS MORE STEAM].freeze
+
+  def rows
+    stick = [["Photo", "Click the right stick to take one."], ["Button Guide", "Click the right stick to see this."]][DeckUI.setting(:stick)]
+    walking = [[[:DPAD], "Move", "The left stick works too."], [[:A], "Talk and Check", "People, signs, items and doors."],
+               [[:B], "Run", "Hold it to go faster."], [[:MENU], "Start Menu", "Pokémon, Bag, Settings, saving."],
+               [[:VIEW], "Registered", "Four items on the D-pad."]]
+    quick = [[[:Y], "Quick Items", "Your registered items."], [[:X], "Party", "Opens your party."],
+             [[:R2], "Item Bag", "Opens your Bag."], [[:L1], "Field Report", "Where you are and your quest."],
+             [[:R1], "DexNav", "Nearby Pokémon and trainers."]]
+    menus = [[[:A], "Select", "Moves text along too."], [[:B], "Back", "Cancels, or closes a menu."],
+             [[:X], "Info", "MasterDex, move info and more."], [[:Y], "Tools", "Sort, search, move and more."],
+             [[:L1, :R1], "Pages", "Switch tabs or skip ahead."]]
+    more = [[[:L2], "Town Map", "Where you've been."], [[:LS], "Quicksave", "Saves right away."], stick && [[:RS], *stick],
+            [[:L1, :R1, :VIEW, :MENU], "Title Screen", "Hold all four. Save first!"],
+            [[:STEAM], "Steam Button", "With #{DeckUI::ICONS[:"=R1"]} it takes a screenshot."]]
+    steam = [[[:L4], "Quicksave", "Saves right away."], [[:R4], "Run", "Hold it to go faster."],
+             [[:L5], "Town Map", "Where you've been."], [[:R5], "DexNav", "Nearby Pokémon and trainers."],
+             [[:STEAM], DeckUI.setting(:back_buttons) ? "Steam Layout" : "Set Them Up", "Choose it in Steam."]]
+    return [walking, quick, menus, more, steam].map(&:compact)
+  end
+end
+
+# Fast-forward by the battery: a ⏩ in the menus' color while it's on, and nothing when it's off
+module DeckUI
+  class << self
+    alias_method :deck_split_before_one_style, :draw_split if !method_defined?(:deck_split_before_one_style)
+    def draw_split(status)
+      deck_split_before_one_style(status)
+      return if !status || !status[1]
+      _left, right = split_sprites
+      bmp = right.bitmap
+      back, words, _edge, _plain = bar_colors
+      text = stand_out(clock_color || words, back, 90)
+      top = BAR_LOOKS[setting(:bar_look)] == "Line" ? 2 : 1
+      percent = "#{status[1]}%"
+      x = (bmp.width - 16 - tiny_width(percent)) / 4 * 2
+      bmp.clear_rect(x - 2, 0, 16, bmp.height - 2)   # The mark the old way drew
+      bmp.blt(x - 2, 0, @split_back.bitmap, Rect.new(@split_back.bitmap.width - bmp.width + x - 2, 0, 16, bmp.height - 2)) if @split_back && @split_back.bitmap
+      if fast_rate <= 1   # No mark: the percent alone, in the middle like the time
+        whole = @split_back && @split_back.bitmap
+        bmp.clear_rect(0, 0, bmp.width, bmp.height - 2)
+        bmp.blt(0, 0, whole, Rect.new(whole.width - bmp.width, 0, bmp.width, bmp.height - 2)) if whole
+        if status[2]
+          green = stand_out(Color.new(96, 216, 120), back, 70)
+          halo = blend(back, green, 0.4)
+          middle = (bmp.width - tiny_width(percent)) / 4 * 2
+          [[-2, 0], [2, 0], [0, -2], [0, 2]].each { |dx, dy| tiny_text(bmp, middle + dx, top + 2 + dy, percent, halo) }
+          tiny_text(bmp, middle, top + 2, percent, green)
+        else
+          tiny_text(bmp, (bmp.width - tiny_width(percent)) / 4 * 2, top + 2, percent, text)
+        end
+        return
+      end
+      color = fast? && fast_context? ? stand_out(DeckTheme[:accent], back, 80) : blend(back, text, 0.35)
+      FAST_MARK.each_with_index { |line, j| line.each_char.with_index { |dot, i| bmp.fill_rect(x + i * 2, top + 3 + j * 2, 2, 2, color) if dot == "#" } }
+    end
+  end
+end
+
+# The PC's pages have one more: what it evolves into, and how
+class DeckStorageScene
+  remove_const(:PAGES) if const_defined?(:PAGES, false)
+  PAGES = ["Details", "Gifts", "Tags", "Moves", "Evolves", "Origin"].freeze
+
+  # The way it evolves, in a few words: "Lv 16", "Water Stone", "Lv 38, Origin Ore"
+  def deck_evo_words(method, parameter)
+    words = describeEvolutionMethod(method, parameter).to_s
+    words = words.sub(/\Aat level (\d+) if you spend an? (.+)\z/, 'Lv \1, \2')
+                 .sub(/\Aat level (\d+) if it's male\z/, 'Lv \1, male').sub(/\Aat level (\d+) if it's female\z/, 'Lv \1, female')
+                 .sub(/\Aat level (\d+) during the day\z/, 'Lv \1, by day').sub(/\Aat level (\d+) during nighttime\z/, 'Lv \1, at night')
+                 .sub(/\Aat level (\d+) while raining\z/, 'Lv \1, in rain').sub(/\Aat level (\d+)\z/, 'Lv \1')
+                 .sub(/\Aby using an? /, "").sub(/\Awhen traded holding an? (.+)\z/, 'Trade with \1').sub(/\Awhen traded\z/, "Trade")
+                 .sub(/\Awhen leveled up while it has high happiness\z/, "Level up, happy").sub(/\Awhen leveled up while it has maximum happiness\z/, "Level up, very happy")
+                 .sub(/\Awhen leveled up while it knows the move (.+)\z/, 'Knowing \1').sub(/\Awhen leveled up while an? (.+) is also in the party\z/, 'With \1 in party')
+                 .sub(/\Awhen leveled up near a special location\z/, "A special place")
+                 .sub(/\Aat level (\d+) if it has more attack than defense\z/, 'Lv \1, Atk over Def').sub(/\Aat level (\d+) if it has more defense than attack\z/, 'Lv \1, Def over Atk')
+                 .sub(/\Aat level (\d+) if it has attack equal to defense\z/, 'Lv \1, Atk = Def')
+                 .sub(/\Aat level (\d+) if it has the first of its possible abilities\z/, 'Lv \1, 1st ability').sub(/\Aat level (\d+) if it has the second of its possible abilities\z/, 'Lv \1, 2nd ability')
+                 .sub(/\Aalso if you have an empty Poké Ball and party slot\z/, "Spare Ball and room")
+    return words[0].upcase + words[1..-1]
+  end
+
+  alias_method :deck_draw_page_before_evolves, :deck_draw_page if !method_defined?(:deck_draw_page_before_evolves)
+  def deck_draw_page(bmp, pokemon, page)
+    return deck_draw_page_before_evolves(bmp, pokemon, page) if PAGES[page] != "Evolves"
+    evos = pokemon.species_data.get_evolutions.reject { |evo| evo[1] == :None }
+    if evos.empty?
+      DeckUI.tiny_text(bmp, 254, 298, "EVOLVES", DeckTheme[:soft])
+      return DeckStyle.write(bmp, 246, 308, 250, "It doesn't evolve", :faint, 2)
+    end
+    if evos.length <= 2   # Each with its name, and how below it
+      evos.each_with_index do |(into, method, parameter), i|
+        y = evos.length == 1 ? 300 : 286 + i * 42
+        pbSetSystemFont(bmp)
+        DeckStyle.write(bmp, 254, y, 242, GameData::Species.get(into).name, :accent)
+        pbSetSmallFont(bmp)
+        DeckStyle.write(bmp, 254, y + 20, 242, deck_evo_words(method, parameter), :soft)
+      end
+      return
+    end
+    # Many ways: their names, as many as fit on two lines, and the MasterDex for how
+    DeckUI.tiny_text(bmp, 254, 296, "EVOLVES INTO", DeckTheme[:soft])
+    pbSetSystemFont(bmp)
+    names = evos.map { |evo| GameData::Species.get(evo[0]).name }
+    lines = [""]
+    names.each_with_index do |name, i|
+      left = names.length - i - 1
+      piece = lines[-1].empty? ? name : ", #{name}"
+      tail = left > 0 && lines.length == 2 ? " +#{left}" : ""
+      if bmp.text_size(lines[-1] + piece + (lines.length == 2 ? tail : "")).width > 242
+        break lines[-1] += " +#{left + 1}" if lines.length == 2
+        lines.push(name)
+      else
+        lines[-1] += piece
+      end
+    end
+    lines.each_with_index { |line, i| DeckStyle.write(bmp, 254, 302 + i * 24, 242, line, :accent) }
+    pbSetSmallFont(bmp)
+    DeckStyle.write(bmp, 254, 350, 242, "How: see MasterDex", :faint)
+  end
+end
