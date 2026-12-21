@@ -33074,3 +33074,192 @@ class DeckRegionMap
     return hints[0, 1] + [[:L1, ""], [:R1, "Places"]] + hints[1..-1]
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.0: SAVING. A card like the title's Continue: where you are, your time and
+# your team, with what you can do in buttons underneath, like the PC's menus
+#===============================================================================
+module DeckSaveCard
+  HEADS = { "Just Save" => "SAVE", "Save current save file" => "SAVE TO", "Delete One Save" => "DELETE" }.freeze
+
+  module_function
+
+  def for?(commands)
+    return DeckStyle.on? && commands.is_a?(Array) && commands.any? { |one| HEADS.keys.any? { |key| one == _INTL(key) } }
+  end
+
+  def head(commands)
+    key = HEADS.keys.find { |one| commands.include?(_INTL(one)) }
+    return key == "Save current save file" ? "SAVE TO WHICH FILE?" : HEADS[key] || "SAVE"
+  end
+
+  def choose(commands, cancel)
+    gone = cancel > 0 ? cancel - 1 : -1
+    commands = commands[0...-1] if DeckChoosing.leaves?(commands)   # B does what Cancel did, as everywhere
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 99_999
+    dim = Sprite.new(view)
+    dim.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    dim.bitmap.fill_rect(dim.bitmap.rect, Color.new(0, 0, 0, 150))
+    card = Sprite.new(view)
+    card.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    @top = (Graphics.height - (108 + 10 + commands.length * 38 + 12)) / 4 * 2
+    here = 0
+    draw(card.bitmap, commands, here, head(commands))
+    DeckUI.during(:savecard) do
+      loop do
+        Graphics.update
+        Input.update
+        was = here
+        if Input.trigger?(Input::USE)
+          pbPlayDecisionSE
+          return here
+        elsif Input.trigger?(Input::BACK)
+          pbPlayCancelSE
+          return gone
+        elsif Input.repeat?(Input::UP) then here = (here - 1) % commands.length
+        elsif Input.repeat?(Input::DOWN) then here = (here + 1) % commands.length
+        end
+        if here != was
+          pbPlayCursorSE
+          draw(card.bitmap, commands, here, head(commands))
+        end
+      end
+    end
+  ensure
+    [card, dim].each { |one| one.bitmap.dispose if one && one.bitmap; one.dispose if one }
+    view.dispose if view
+  end
+
+  def draw(bmp, commands, here, head)
+    bmp.clear
+    top = @top
+    DeckStyle.box(bmp, 22, top, 468, 108, DeckTheme[:edge], DeckTheme[:box])
+    DeckUI.tiny_text(bmp, 40, top + 16, head, DeckTheme[:accent])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 40, top + 30, 140, ($game_map ? $game_map.name : ""))
+    minutes = Graphics.frame_count / Graphics.frame_rate / 60
+    who = DeckUI.tiny_width($Trainer.name) > 90 || $Trainer.name =~ /[^A-Za-z0-9 .-]/ ? "" : $Trainer.name
+    DeckUI.tiny_text(bmp, 40, top + 72, [who, format("%d:%02d", minutes / 60, minutes % 60)].reject(&:empty?).join("  "), DeckTheme[:soft])
+    facts = ["BADGES #{$Trainer.badge_count}"]
+    facts.push("DEX #{$Trainer.pokedex.owned_count}/#{$Trainer.pokedex.seen_count}") if $Trainer.has_pokedex
+    DeckUI.tiny_text(bmp, 40, top + 86, facts.join("  "), DeckTheme[:soft])
+    $Trainer.party.first(6).each_with_index do |pkmn, i|
+      icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pkmn))
+      size = icon.height
+      bmp.stretch_blt(Rect.new(184 + i * 46, top + 20, 64, 64), icon, Rect.new(0, 0, size, size))
+      icon.dispose
+    end
+    y0 = top + 118
+    DeckStyle.box(bmp, 22, y0, 468, commands.length * 38 + 12, DeckTheme[:edge], DeckTheme[:box])
+    commands.each_with_index do |name, i|
+      x = 30
+      y = y0 + 8 + i * 38
+      wide = 452
+      chosen = i == here
+      DeckStyle.box(bmp, x, y, wide, 34, chosen ? DeckTheme[:edge] : DeckTheme[:rim], chosen ? DeckTheme[:edge] : DeckTheme[:page])
+      DeckStyle.write(bmp, x + 14, y + 1, wide - 28, name, chosen ? :dark : :text)
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Save card", e)
+  end
+end
+
+alias deck_save_message_before_card pbCustomMessageForSave if !defined?(deck_save_message_before_card)
+def pbCustomMessageForSave(message, commands, index, &block)
+  return DeckSaveCard.choose(commands, index) if DeckSaveCard.for?(commands)
+  return deck_save_message_before_card(message, commands, index, &block)
+end
+DeckUI::HINTS[:savecard] = [[:A, "Select"], [:B, "Back"]]
+
+# Lists of choices beside a message stand a little clear of the screen's edge and of the
+# message, like the boxes on every other screen
+alias deck_near_message_before_room pbPositionNearMsgWindow if !defined?(deck_near_message_before_room)
+def pbPositionNearMsgWindow(window, message, side)
+  deck_near_message_before_room(window, message, side)
+  return if !DeckStyle.on? || !window || !message
+  window.x += window.x <= 0 ? 8 : -8 if window.x <= 0 || window.x + window.width >= Graphics.width
+  window.y -= 6
+end
+
+# The old card of facts beside it isn't needed: the save card has them
+class PokemonSave_Scene
+  alias_method :deck_start_before_card, :pbStartScreen if !method_defined?(:deck_start_before_card)
+  def pbStartScreen
+    deck_start_before_card
+    @sprites["card"].visible = false if DeckStyle.on? && @sprites && @sprites["card"]
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.0: boxes for the same side sit flush, one on the other. The thin gap between
+# them let a move's flash show through for a moment, like a white line under the HP numbers
+#===============================================================================
+class DeckDataBox
+  alias_method :deck_init_before_flush, :initialize if !private_method_defined?(:deck_init_before_flush)
+  def initialize(battler, side, viewport = nil, down = 0)
+    deck_init_before_flush(battler, side, viewport, down)
+    team = battler.battle.battlers.select { |other| other && other.index % 2 == battler.index % 2 }
+    tall = team.map { |other| [other.index, DeckDataBox.plan(other, side)[:tall]] }
+    @spriteY = @own ? 286 - tall.sum { |index, size| index >= battler.index ? size : 0 } :
+                      6 + tall.sum { |index, size| index < battler.index ? size : 0 }
+    self.y = @spriteY if respond_to?(:y=)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.0: evolving has a card at the top, like saving: EVOLVING, and what it
+# becomes. It says EVOLVED once it has, and STOPPED if B kept it as it was
+#===============================================================================
+class PokemonEvolutionScene
+  alias_method :deck_start_before_card, :pbStartScreen if !method_defined?(:deck_start_before_card)
+  def pbStartScreen(pokemon, newspecies, *rest)
+    result = deck_start_before_card(pokemon, newspecies, *rest)
+    if DeckStyle.on? && @msgviewport
+      card = @sprites["deck_card"] = Sprite.new(@msgviewport)
+      card.bitmap = Bitmap.new(Graphics.width, 72)
+      card.z = 50
+      deck_draw_card("EVOLVING", :accent)
+    end
+    return result
+  end
+
+  def deck_draw_card(head, tint)
+    card = @sprites && @sprites["deck_card"]
+    return if !card || card.disposed?
+    bmp = card.bitmap
+    bmp.clear
+    from = from_name
+    into = GameData::Species.get(@newspecies).name
+    pbSetSystemFont(bmp)
+    wide = [[bmp.text_size("#{from} \u2192 #{into}").width + 40, 296].max, 496].min / 2 * 2   # Clear of the stats on the right when it can be
+    DeckStyle.box(bmp, 8, 8, wide, 60, DeckTheme[:edge], DeckTheme[:box])
+    DeckUI.tiny_text(bmp, 24, 20, head, DeckTheme[tint])
+    x = 24
+    [[from, :soft], [" \u2192 ", :soft], [into, :accent]].each do |words, color|
+      wide = bmp.text_size(words).width
+      DeckStyle.write(bmp, x, 32, wide + 4, words, color)
+      x += wide
+    end
+    pbSetSystemFont(bmp)
+  rescue StandardError => e
+    DeckUI.note_error("Evolution card", e)
+  end
+
+  def from_name; return @deck_from || GameData::Species.get(@pokemon.species).name; end
+
+  alias_method :deck_evolution_before_card, :pbEvolution if !method_defined?(:deck_evolution_before_card)
+  def pbEvolution(*args)
+    @deck_from = GameData::Species.get(@pokemon.species).name
+    result = deck_evolution_before_card(*args)
+    grown = @pokemon.species == @newspecies
+    deck_draw_card(grown ? "EVOLVED" : "STOPPED", grown ? :accent : :soft) if !grown
+    return result
+  end
+
+  alias_method :deck_success_before_card, :pbEvolutionSuccess if !method_defined?(:deck_success_before_card)
+  def pbEvolutionSuccess(*args)
+    deck_draw_card("EVOLVED", :accent)
+    return deck_success_before_card(*args)
+  end
+end

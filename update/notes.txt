@@ -1,3 +1,10 @@
+Version 1.2.0
+- Saving has its own card, like the title's Continue: where you are, your time, badges, MasterDex and team, with your choices in buttons like the PC's menus. B backs out, as everywhere
+- Choosing a save file uses the same card
+- Lists of answers beside a message, like Yes and No, stand a little clear of the screen's edge and the message
+- Evolving has a card at the top: EVOLVING, and what it becomes, with EVOLVED once it has
+- Battle: the info boxes on one side sit flush against each other, so a move's flash can't show through as a white line
+
 Version 1.1.6
 - Screen Types line up with the art: everything is moved onto the game's own pixel pairs, so a grid or scanline never cuts through the middle of a pixel. Pokémon icons, PC rows, party cards and text all fixed
 - Title: the team on the Continue card stays inside its outline
