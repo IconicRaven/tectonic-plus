@@ -1,4 +1,4 @@
-// TECTONIC SCREEN 1
+// TECTONIC SCREEN 2
 // What the picture looks like on the way to the display: colors that pop, and the
 // screens of older handhelds. The pixels of the game are squares, and the lines of a grid
 // always fall between two of them. Whatever is drawn finer than that keeps all its detail.
@@ -173,14 +173,6 @@ vec3 look(float screen, vec3 color, vec2 spot, vec2 uv, vec2 cell, vec2 inside, 
 		color = mix(color, pico(color), part);
 		color *= 1.0 - max(edge.x, edge.y) * part * 0.15;
 	}
-	else if (screen > 13.5)   // Arcade CRT: thick lines, glow and dark corners
-	{
-		float middle = abs(inside.y - 0.5 + 0.5 / dots.y) * 2.0;
-		color += max(spill((cell + 0.5) * 2.0) - 0.05, 0.0) * part * 0.6;
-		color *= mix(1.0, 1.5 - 1.2 * middle * middle, part);
-		vec2 off = uv - 0.5;
-		color *= 1.0 - dot(off, off) * 1.4 * part;
-	}
 	else                     // Game Gear
 	{
 		color = mix(color, pop(pixel(spot - vec2(2.0, 0.0)), tint, tinted), 0.28);
@@ -226,6 +218,9 @@ void main()
 	vec3 g = dots3(7.0, white);
 	vec3 h = dots3(8.0, white);
 	float second = g.r + g.g * 2.0 + g.b * 4.0 + h.r * 8.0;
+	if (screen > 13.5) screen = 0.0;   // Arcade CRT is gone
+	if (second > 13.5) second = 0.0;
+	if (white < 0.02) { screen = 0.0; second = 0.0; }   // Nothing could be read: show the picture plainly
 	if (screen < 0.5) { screen = second; second = 0.0; }
 	vec3 color;
 
@@ -248,14 +243,6 @@ void main()
 		scale = vec2(whole);
 	}
 
-	// Arcade CRT: the glass bulges, so the picture curves away at the corners
-	if (screen > 13.5 || second > 13.5)
-	{
-		vec2 d = uv - 0.5;
-		uv = 0.5 + d * (1.0 + 0.11 * part * dot(d, d) * 4.0);
-		if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-		spot = uv * sourceSize;
-	}
 		// The bar can go on top: the strip along the bottom is shown first, then everything above it
 	if (f.b > 0.5 && white >= 0.02) spot.y = spot.y < 16.0 ? spot.y + sourceSize.y - 16.0 : spot.y - 16.0;
 

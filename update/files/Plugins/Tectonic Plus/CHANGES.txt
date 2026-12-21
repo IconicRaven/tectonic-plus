@@ -1,3 +1,8 @@
+Version 1.2.2
+- Fixed: the picture could start bent and glowing, as if Arcade CRT were on. The screen's settings had moved a row out of place in 1.1.6
+- Arcade CRT, with its curved glass, is gone. If you had it picked, the Screen Type is now Off. Nothing curves the picture anymore
+- Fixed: the game could crash on the title screen. The update check asked the internet alongside the game, and now it asks once, during the opening credits
+
 Version 1.2.1
 - One kind of menu for "what to do": the tiles of the PC's menu, now also for an item in the Bag, a box in the PC, and a Pokémon in battle or in Modify. Each tile is wide enough for its whole name, and B does what Cancel did
 - MasterDex matchups: types that count twice have their own row with an X4 or X1/4 tag, and the rest X2 or X1/2, in place of a white square

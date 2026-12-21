@@ -33497,3 +33497,77 @@ class PokemonPokedexInfo_Scene
     end
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.2: no Arcade CRT. Its curved glass is gone, and anyone who had it picked has
+# no Screen Type now. The screen's settings dots also keep their exact place again: 1.1.6's
+# move of everything onto even pixels put them a row too high, so the screen read nothing,
+# took that for every setting on, and bent the picture
+#===============================================================================
+module DeckScreen
+  if SCREENS.include?("Arcade CRT")
+    keep = SCREENS.index("Arcade CRT")
+    names = SCREENS[0...keep]
+    words = ABOUT[0...keep]
+    send(:remove_const, :SCREENS)
+    send(:remove_const, :ABOUT)
+    const_set(:SCREENS, names.freeze)
+    const_set(:ABOUT, words.freeze)
+  end
+
+  class << self
+    alias_method :deck_update_before_free, :update if !method_defined?(:deck_update_before_free)
+    def update(sprite)
+      [:filter, :filter2].each { |key| DeckUI.set(key, 0) if DeckUI.setting(key).to_i >= SCREENS.length }
+      sprite.instance_variable_set(:@deck_free, true)   # Exactly on the last row, odd or not
+      result = deck_update_before_free(sprite)
+      sprite.y = DeckUI.picture_height - 1 if sprite.y != DeckUI.picture_height - 1
+      return result
+    end
+  end
+end
+
+class Sprite
+  def x=(value); deck_x_before_snap(@deck_free ? value : DeckSnap.even(value)); end
+  def y=(value); deck_y_before_snap(@deck_free ? value : DeckSnap.even(value)); end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.2: the update check no longer runs alongside the game. Asking the internet
+# from a second thread could crash the engine, most often on the title screen. It asks once,
+# while the opening credits are up and the screen is dark anyway
+#===============================================================================
+module DeckOnlineUpdate
+  def self.look
+    return if $deck_update_checked || !DeckStyle.on? || !defined?(HTTPLite)
+    return if DeckUI.setting(:updates).to_i == 1   # Check for Updates is off
+    $deck_update_checked = true
+    @thread = nil
+    @found = nil
+    begin
+      found = manifest
+      @found = found if found && newer?(found[0], DeckNotes.version)
+    rescue StandardError, MKXPError
+      @found = nil
+    end
+  end
+end
+
+module DeckCredits
+  class << self
+    alias_method :deck_play_before_check, :play if !method_defined?(:deck_play_before_check)
+    def play
+      DeckOnlineUpdate.look rescue nil
+      return deck_play_before_check
+    end
+  end
+end
+
+class IntroEventScene
+  alias_method :deck_splash_before_check, :open_splash if !method_defined?(:deck_splash_before_check)
+  def open_splash(*args)
+    result = deck_splash_before_check(*args)
+    DeckOnlineUpdate.look rescue nil
+    return result
+  end
+end
