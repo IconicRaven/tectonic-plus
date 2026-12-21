@@ -32763,10 +32763,17 @@ class DeckStorageScene
     if evos.length <= 2   # Each with its name, and how below it
       evos.each_with_index do |(into, method, parameter), i|
         y = evos.length == 1 ? 300 : 286 + i * 42
+        name = GameData::Species.get(into).name
         pbSetSystemFont(bmp)
-        DeckStyle.write(bmp, 254, y, 238 - (i == 0 ? now_wide + 8 : 0), GameData::Species.get(into).name, :accent)
+        beside = i == 0 && evos.length == 2   # One: the level has a line of its own, below
+        tiny = beside && bmp.text_size(name).width > 230 - now_wide   # A long name: the level in small letters
+        room = !beside ? 238 : tiny ? 230 - DeckUI.tiny_width(now.upcase) : 230 - now_wide
+        DeckStyle.write(bmp, 254, y, room, name, :accent)
         pbSetSmallFont(bmp)
-        DeckStyle.write(bmp, 492 - now_wide, y + 2, now_wide, now, :soft) if i == 0
+        if tiny then DeckUI.tiny_text(bmp, 492 - DeckUI.tiny_width(now.upcase), y + 10, now.upcase, DeckTheme[:soft])
+        elsif beside then DeckStyle.write(bmp, 492 - now_wide, y + 2, now_wide, now, :soft)
+        end
+        DeckStyle.write(bmp, 254, y + 42, 238, now, :soft) if evos.length == 1
         words = deck_evo_words(method, parameter)
         longer = deck_evo_left(pokemon, words)
         words = longer if bmp.text_size(longer).width <= 238   # Too long with the count: the level's still up top
@@ -32776,5 +32783,36 @@ class DeckStorageScene
     end
     deck_draw_page_before_level_now(bmp, pokemon, page)   # Many: the level goes beside "EVOLVES INTO"
     DeckUI.tiny_text(bmp, 492 - DeckUI.tiny_width(now), 296, now, DeckTheme[:soft])
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.1.4: the screen's settings always reach it. They're dots in the picture's last
+# row, and the opening credits and the dark before the title covered them, which the screen
+# read as every setting on: a bent, glowing picture until a button was pressed. Now they're
+# over everything. And the title screen has no button bar.
+#===============================================================================
+module DeckUI
+  class << self
+    alias_method :deck_parts_before_dots, :frame_parts if !method_defined?(:deck_parts_before_dots)
+    def frame_parts
+      parts = deck_parts_before_dots
+      if !@dots_view || @dots_view.disposed? || parts[:sprites][3].viewport != @dots_view
+        old = parts[:sprites][3]
+        @dots_view = raw { Viewport.new(0, 0, picture_width, picture_height) } if !@dots_view || @dots_view.disposed?
+        @dots_view.z = 2_000_000_000   # Over the credits, the curtain and everything else
+        parts[:sprites][3] = raw { Sprite.new(@dots_view) }
+        old.bitmap.dispose if old.bitmap && !old.bitmap.disposed?
+        old.dispose
+        DeckScreen.instance_variable_set(:@shown, nil)
+      end
+      return parts
+    end
+
+    alias_method :deck_hints_before_title, :hints_now if !method_defined?(:deck_hints_before_title)
+    def hints_now
+      return nil if context == :title
+      return deck_hints_before_title
+    end
   end
 end

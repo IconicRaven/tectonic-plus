@@ -1,3 +1,8 @@
+Version 1.1.4
+- The opening credits are no longer bent and glowing until a button is pressed: the screen type stays as you set it the whole time
+- The title screen has no button bar
+- PC Evolves page: a long name like Papellumen stays in full-size letters. With one evolution the level is on a line of its own
+
 Version 1.1.3
 - PC: the Evolves page says "Lv 18 + Ability 1" for Pokémon like Wurmple and Burmy, whose ability decides what they become
 
