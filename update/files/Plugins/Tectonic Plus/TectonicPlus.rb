@@ -32739,3 +32739,42 @@ module DeckStyle
     end
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.1.2: the PC's Evolves page shows the Pokémon's level now, and for a level
+# evolution, how many levels are left
+#===============================================================================
+class DeckStorageScene
+  def deck_evo_left(pokemon, words)
+    need = words[/\ALv (\d+)/, 1]
+    return words if !need
+    left = need.to_i - pokemon.level
+    return words + (left > 0 ? ", #{left} to go" : ", ready")
+  end
+
+  alias_method :deck_draw_page_before_level_now, :deck_draw_page if !method_defined?(:deck_draw_page_before_level_now)
+  def deck_draw_page(bmp, pokemon, page)
+    return deck_draw_page_before_level_now(bmp, pokemon, page) if PAGES[page] != "Evolves"
+    evos = pokemon.species_data.get_evolutions.reject { |evo| evo[1] == :None }
+    return deck_draw_page_before_level_now(bmp, pokemon, page) if evos.empty?
+    now = "Now Lv #{pokemon.level}"
+    pbSetSmallFont(bmp)
+    now_wide = bmp.text_size(now).width
+    if evos.length <= 2   # Each with its name, and how below it
+      evos.each_with_index do |(into, method, parameter), i|
+        y = evos.length == 1 ? 300 : 286 + i * 42
+        pbSetSystemFont(bmp)
+        DeckStyle.write(bmp, 254, y, 238 - (i == 0 ? now_wide + 8 : 0), GameData::Species.get(into).name, :accent)
+        pbSetSmallFont(bmp)
+        DeckStyle.write(bmp, 492 - now_wide, y + 2, now_wide, now, :soft) if i == 0
+        words = deck_evo_words(method, parameter)
+        longer = deck_evo_left(pokemon, words)
+        words = longer if bmp.text_size(longer).width <= 238   # Too long with the count: the level's still up top
+        DeckStyle.write(bmp, 254, y + 20, 238, words, :soft)
+      end
+      return
+    end
+    deck_draw_page_before_level_now(bmp, pokemon, page)   # Many: the level goes beside "EVOLVES INTO"
+    DeckUI.tiny_text(bmp, 492 - DeckUI.tiny_width(now), 296, now, DeckTheme[:soft])
+  end
+end

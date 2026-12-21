@@ -1,3 +1,6 @@
+Version 1.1.2
+- PC: the Evolves page shows the Pokémon's level now, and for evolving by level, how many levels are left
+
 Version 1.1.1
 - One rule for X and Y in every menu: X shows more about what's picked (MasterDex, info, Showcase), and Y is the list's tools (Search, Sort, Mode, Move). In the party, Bag, PC, MasterDex, DexNav, Town Map and the title screen's saves, they traded places where they were the other way
 - Only the Steam Deck's buttons are shown: the Controller setting is gone

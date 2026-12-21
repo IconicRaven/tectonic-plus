@@ -1,6 +1,6 @@
-version 1.1.1
-Data/PluginScripts.rxdata	2008263	680045724
-Plugins/Tectonic Plus/CHANGES.txt	5886	57964169
+version 1.1.2
+Data/PluginScripts.rxdata	2008601	3544782365
+Plugins/Tectonic Plus/CHANGES.txt	6008	2770406781
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
 Plugins/Tectonic Plus/Examples/area_card_0.png	8198	2757380141
@@ -123,7 +123,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	1451583	2396040685
+Plugins/Tectonic Plus/TectonicPlus.rb	1453540	3392266326
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844
@@ -152,5 +152,5 @@ Plugins/Tectonic Plus/Title/plate_7.png	8211	2091225651
 Plugins/Tectonic Plus/Title/plate_8.png	7321	2640614584
 Plugins/Tectonic Plus/Title/plate_9.png	3255	4288915458
 Plugins/Tectonic Plus/Title/splash.png	3334	167410691
-Plugins/Tectonic Plus/meta.txt	99	240817909
+Plugins/Tectonic Plus/meta.txt	99	665182297
 Plugins/Tectonic Plus/screen.frag	13043	318540367
