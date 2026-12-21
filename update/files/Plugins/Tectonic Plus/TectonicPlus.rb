@@ -31790,7 +31790,7 @@ class DeckStorageScene
       return DeckStyle.write(bmp, 20, 317, 472, words, @targets ? :text : :faint, 1)
     end
     if !pokemon
-      words = donating? && gathering? && @area != :name ? "Press Y to donate the #{picked.length == 1 ? "one" : picked.length} you picked" :
+      words = donating? && gathering? && @area != :name ? "Press X to donate the #{picked.length == 1 ? "one" : picked.length} you picked" :
               donating? && @area == :name ? "Press A to #{box_picked? ? "unpick" : "pick"} everyone in this box" : @area == :name ? "Press A for what you can do with this box" : @command == 4 ? "Pick a Pokémon" : gathering? ? "Press A for what to do with #{picked.length == 1 ? "the one" : "the #{picked.length}"} you picked" : "Empty"
       return DeckStyle.write(bmp, 20, 317, 472, words, :faint, 1)
     end
@@ -32434,5 +32434,308 @@ class DeckStorageScene
     lines.each_with_index { |line, i| DeckStyle.write(bmp, 254, 302 + i * 24, 242, line, :accent) }
     pbSetSmallFont(bmp)
     DeckStyle.write(bmp, 254, 350, 242, "How: see MasterDex", :faint)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.1.1: ONE RULE FOR X AND Y, AND ONLY THE DECK'S BUTTONS
+# X shows more about what's picked: the MasterDex, info, a cry, the Showcase. Y is the list's
+# own tools: Search, Sort, Mode, Move, Pin. Where a screen had them the other way, they trade
+# places, along with the button bar and the words that name them.
+#===============================================================================
+module DeckUI
+  SWAP_XY = [:mainmenu, :battleinfo, :party, :bag, :dexnav_people, :dexnav_places, :moves, :style,
+             :box, :boxparty, :townmap, :dex, :movedex, :movefavorite].freeze
+
+  class << self
+    def swap_xy?; return SWAP_XY.include?(context); end
+
+    alias_method :deck_mapped_before_swap, :mapped_for if !method_defined?(:deck_mapped_before_swap)
+    def mapped_for(input)
+      if swap_xy?
+        return shown(:Y) if input == Input::ACTION
+        return shown(:X) if input == Input::SPECIAL
+      end
+      return deck_mapped_before_swap(input)
+    end
+
+    alias_method :deck_hints_before_swap, :hints_now if !method_defined?(:deck_hints_before_swap)
+    def hints_now
+      hints = deck_hints_before_swap
+      return hints if !hints || !swap_xy?
+      hints = hints.map { |button, text| [button == :X ? :Y : button == :Y ? :X : button, text] }
+      return hints.sort_by { |button, _text| ORDER[button] || 5 }
+    end
+
+    # The Deck's buttons, always
+    alias_method :deck_setting_before_deck_only, :setting if !method_defined?(:deck_setting_before_deck_only)
+    def setting(key)
+      return 0 if key == :pad
+      return deck_setting_before_deck_only(key)
+    end
+  end
+
+  {
+    "ACTION/Z to search." => "[Y] to search.", "ACTION/Z to search further." => "[Y] to search further.",
+    "ACTION/Z to hide Totems" => "[Y] to hide Totems", "ACTION/Z to view Totems" => "[Y] to view Totems",
+    "Choose a Pokémon. (D for Showcase)" => "Choose a Pokémon. ([X] Showcase)",
+    "When in the MasterDex, you can press your Special keybind (default Shift or Z) to open the first search page. There's dozens of searches to experiment with!" =>
+      "When in the MasterDex, you can press [Y] to open the first search page. There's dozens of searches to experiment with!"
+  }.each { |from, to| TEXT[from] = to if TEXT.key?(from) }
+end
+
+module DeckOptions
+  remove_const(:GONE) if const_defined?(:GONE, false)
+  GONE = [:style, :help, :opens, :fast_split, :frame, :textskin, :pad].freeze
+  pages = NEW_PAGES.map { |title, *parts| [title, *parts.map { |part| part[1].is_a?(Array) ? [part[0], part[1] - [:pad]] : part - [:pad] }] }
+  remove_const(:NEW_PAGES)
+  NEW_PAGES = pages.freeze
+end
+
+# The words that name X and Y, where they traded places
+module DeckTips
+  words = WORDS.merge(:party => "New: Level in a Pokémon's menu uses stored EXP and EXP Candies to reach the level you pick. Y moves Pokémon around.",
+                      :pc => "New: R2 shows a Pokémon's details, gifts, tags, moves, evolutions or origin. Tags are in Modify, and Search > Tag finds them in every box.")
+  remove_const(:WORDS)
+  WORDS = words.freeze
+end
+
+class DeckBattleGuide
+  entries = ENTRIES.map do |key, name, words|
+    words = case key
+            when :donate then words.sub("press [X] and choose Donate", "press [Y] and choose Donate")
+            when :log then words.sub("Press [Y] while donating", "Press [X] while donating")
+            when :several then words.sub("press [X] and choose Pick Several", "press [Y] and choose Pick Several").sub("then [Y] and Move", "then [X] and Move")
+            when :trainers then words.sub("[X] there shows every area", "[Y] there shows every area")
+            else words
+            end
+    [key, name, words]
+  end
+  remove_const(:ENTRIES)
+  ENTRIES = entries.freeze
+  fixes = FIXES.transform_values { |words| words.sub("In battle, it's [Y] on a Pokémon in Info", "In battle, it's [X] on a Pokémon in Info") }
+  remove_const(:FIXES)
+  FIXES = fixes.freeze
+end
+
+# The MasterDex list: the two abilities, each on a line in full-size letters. Tribes are on the
+# entry, where there's room for them
+class PokemonPokedex_Scene
+  def deck_pbRefresh
+    bmp = @sprites["overlay"].bitmap
+    bmp.clear
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 18, 12, 200, @searchResults ? _INTL("Search results") : _INTL("MasterDex"), :accent)
+    region = pbGetPokedexRegion
+    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Owned #{$Trainer.pokedex.owned_count(region)}"
+    words = "#{@dexlist.length} found" if @searchResults
+    DeckStyle.write(bmp, 220, 12, 274, words, :text, 2)
+    @portrait_in = nil
+    data = deck_shown
+    if !data
+      DeckStyle.write(bmp, 24, 290, 464, _INTL("Unknown"), :text, 1)
+      pbSetSmallFont(bmp)
+      DeckStyle.write(bmp, 24, 326, 464, "You haven't seen this one yet.", :soft, 1)
+      return pbSetSystemFont(bmp)
+    end
+    DeckStyle.write(bmp, 112, 290, 150, data.real_name)
+    DeckStyle.type_row(bmp, 112, 332, [data.type1, data.type2].compact.uniq)
+    bmp.fill_rect(270, 294, 2, 72, DeckTheme[:line])
+    pbSetSmallFont(bmp)
+    lines = [[_INTL("{1} Pokémon", data.category), :soft]]
+    data.abilities.compact.uniq.each do |one|
+      DeckStyle.wrap(bmp, GameData::Ability.get(one).name, 216).each { |line| lines.push([line, :accent]) }
+    end
+    lines = lines[1..-1] if lines.length > 3   # Room for the abilities first
+    step = DeckStyle.line_step(lines.length, 80)
+    top = 290 + (72 - lines.length * step) / 4 * 2
+    lines.each_with_index { |(line, color), i| DeckStyle.write(bmp, 284, top + i * step, 216, line, color) }
+    pbSetSystemFont(bmp)
+    @portraits.key?(data.id) ? draw_portrait(data) : @portrait_in = 5
+  end
+end
+
+# The Battle Guide's first list: the words beside it stay inside their box, however wide the list is
+class DeckBattleGuide
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 340, @title, :accent)
+    words = "#{@here + 1} OF #{@list.length}"
+    DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:soft])
+    pbSetSmallFont(bmp)
+    (@list[@above, ROWS] || []).each_with_index do |(name, _text), i|
+      y = 54 + i * 32
+      here = @above + i == @here
+      DeckStyle.box(bmp, 8, y, @wide - 12, 32, DeckTheme[:edge], DeckTheme[:edge]) if here
+      DeckStyle.write(bmp, 18, y + 4, @wide - 28, DeckBattleGuide.short_name(name), here ? :dark : :text)
+    end
+    if @list.length > ROWS
+      size = 316 * ROWS / @list.length / 2 * 2
+      bmp.fill_rect(@wide - 2, 56, 2, 316, DeckTheme[:slot])
+      bmp.fill_rect(@wide - 2, 56 + (316 - size) * @above / (@list.length - ROWS) / 2 * 2, 2, size, DeckTheme[:soft])
+    end
+    _name, text, key = @list[@here]
+    picture = picture_of(key)
+    top = 58
+    left = @wide + 18
+    if picture   # All of the screen, at exactly half its size, which keeps every dot
+      bmp.fill_rect(@wide + 22, 60, picture.width + 4, picture.height + 4, DeckTheme[:line])
+      bmp.blt(@wide + 24, 62, picture, picture.rect)
+      top = 262
+    end
+    text = DeckBattleGuide.words(text)
+    if @chapters then DeckStyle.write_block(bmp, left, top, 480 - @wide, 366 - top, text)
+    else
+      DeckStyle.write_block(bmp, left, top, 480 - @wide, 370 - top, text)
+    end
+    pbSetSystemFont(bmp)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.1.2: typing a name works like the Steam Deck's own keyboard. A types, X deletes,
+# Y is a space, L2 switches capitals, and B or Start finishes. R1 shows the other letters
+#===============================================================================
+class PokemonEntryScene2
+  def deck_hints
+    return [[:ENTER, "Done"]] + (@minlength == 0 ? [[:ESC, "Cancel"]] : []) if @typed
+    return [[:L2, "Shift"], [:R1, "More"], [:A, "Type"], [:X, "Delete"], [:Y, "Space"],
+            [:B, @untouched && @minlength == 0 ? "Cancel" : "Done"]]
+  end
+
+  def deck_pbEntry
+    before = DeckStyle.reader
+    DeckStyle.reader = self
+    return deck_typed if DeckUI.keys?
+    loop do
+      Graphics.update
+      Input.update
+      pbUpdateSpriteHash(@sprites)
+      if Input.trigger?(Input::USE)
+        return finish if press == :done
+      elsif DeckUI.trigger?(DeckUI.shown(:MENU))
+        return finish if done?
+      elsif Input.trigger?(Input::BACK)
+        if @untouched && @minlength == 0   # Opened by mistake
+          pbPlayCancelSE
+          Input.update
+          return ""
+        end
+        return finish if done?
+      elsif Input.repeat?(Input::ACTION) then erase
+      elsif Input.repeat?(Input::SPECIAL) then type(" ")
+      elsif DeckUI.trigger?(DeckUI.shown(:L2)) then change_shift
+      elsif Input.trigger?(Input::JUMPUP) then change_page(-1)
+      elsif Input.trigger?(Input::JUMPDOWN) then change_page(1)
+      else move_key
+      end
+    end
+  ensure
+    DeckStyle.reader = before
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.1.2: the PC always says which way of picking is on, under the count, so a
+# renamed box keeps the whole left side for its name. R2 names the view that's showing.
+# A long one-word name, like Manyneedle, breaks onto two lines instead of tiny letters.
+#===============================================================================
+class DeckStorageScene
+  MODE_TAGS = { :Default => "SELECT", :QuickSwap => "QUICK SWAP", :MultiSelect => "PICK SEVERAL", :Donate => "DONATE" }.freeze
+
+  def deck_mode_tag
+    return "MOVING #{@carried.length}" if @carried
+    return "#{picked.length} PICKED" if @cursormode == :MultiSelect && gathering?
+    return "DONATING #{picked.length}" if donating? && gathering?
+    return MODE_TAGS[@cursormode] || "SELECT"
+  end
+
+  def draw_title
+    bmp = @sprites["box"].bitmap
+    chosen = @area == :name
+    bmp.clear_rect(92, 10, 414, 36)
+    bmp.fill_rect(92, 10, 414, 36, DeckTheme[:lit]) if chosen
+    6.times do |i|
+      bmp.fill_rect(100 + i * 2, 27 - i * 2, 2, i * 4 + 2, DeckTheme[:edge])
+      bmp.fill_rect(496 - i * 2, 27 - i * 2, 2, i * 4 + 2, DeckTheme[:edge])
+    end
+    box = @storage[@storage.currentBox]
+    tag = deck_mode_tag
+    color = @carried ? :accent : @cursormode == :Default ? :soft : picking? ? :half : cursor_color
+    tag_wide = DeckUI.tiny_width(tag)
+    pbSetSmallFont(bmp)
+    count = "#{box.nitems}/#{box.length}"
+    count = "#{count} LOCKED" if box.isLocked?
+    right = [tag_wide, bmp.text_size(count).width].max
+    DeckStyle.write(bmp, 480 - right, 9, right, count, :soft, 2)
+    DeckUI.tiny_text(bmp, 480 - tag_wide, 33, tag, DeckTheme[color])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 122, 12, 470 - right - 122, box.getName(@storage.currentBox), chosen ? :text : :accent)
+  end
+
+  alias_method :deck_hints_before_view_name, :deck_hints if !method_defined?(:deck_hints_before_view_name)
+  def deck_hints
+    return deck_hints_before_view_name.map { |button, words| button == :R2 && PAGES.include?(words) ? [:R2, PAGES[DeckStorageScene.page]] : [button, words] }
+  end
+end
+
+# The PC's Moves page: a little more room between its two rows, for names on two lines
+class DeckStorageScene
+  alias_method :deck_draw_page_before_rows, :deck_draw_page if !method_defined?(:deck_draw_page_before_rows)
+  def deck_draw_page(bmp, pokemon, page)
+    return deck_draw_page_before_rows(bmp, pokemon, page) if PAGES[page] != "Moves"
+    pokemon.moves.first(4).each_with_index do |move, i|
+      DeckStyle.write_fit(bmp, 254 + i % 2 * 122, 298 + i / 2 * 38, 118, move.name, :text, 2, true)
+      pbSetSmallFont(bmp)
+    end
+  end
+end
+
+# Where a long one-word name breaks best: its own hyphen, a word inside it, or between
+# two consonants
+module DeckHyphen
+  PARTS = %w[bolt burst form roller quake thrower beam break breaker clap shock blast slash screen guard power splitter cracker star scape
+             felling stopper wounding needle shards shelter shell storm stone mortar therapy kinesis noise sensory zooka hammer thrash geist powder
+             dance location mancy theosis frost pause mate lanche merang batics sonic version ment nome tion sion scope derie blasting clack flage scission eroo fellows thermiate pressure
+             dict chloro blast weave wrack web melee light fang lash claw drain wing ball punch kick beam strike drive dash fall rush]
+             .sort_by { |part| -part.length }.freeze
+  PAIRS = %w[ch sh th ph wh ck gh qu ng].freeze
+  VOWEL = "aeiouy"
+
+  def self.rank(text, i)
+    a, b = text[i - 1].downcase, text[i].downcase
+    return 0 if a == "-"
+    tail = text[i..-1].downcase
+    return 1 if PARTS.any? { |part| tail == part }
+    return 2 if !VOWEL.include?(a) && !VOWEL.include?(b) && !PAIRS.include?(a + b) && a != b && b != "-"
+    return 2 if a == b && i > 1 && VOWEL.include?(text[i - 2].downcase)   # Doubled: "Submis-sion"
+    return 3 if VOWEL.include?(a) && !VOWEL.include?(b) && !PAIRS.include?(b + (text[i + 1] || "").downcase)
+    return 4
+  end
+end
+
+module DeckStyle
+  class << self
+    alias_method :deck_fit_before_hyphen, :write_fit if !method_defined?(:deck_fit_before_hyphen)
+    def write_fit(bmp, x, y, wide, text, color = :text, lines = 1, small = false)
+      text = text.to_s
+      if lines > 1 && !text.include?(" ") && text.length >= 6
+        pbSetSystemFont(bmp)
+        fits = !small && bmp.text_size(text).width <= wide
+        pbSetSmallFont(bmp)
+        fits ||= bmp.text_size(text).width <= wide
+        if !fits   # One long word: a hyphen where it reads best, about halfway
+          dash = ->(i) { text[i - 1] == "-" ? "" : "-" }   # Self-Destruct breaks at its own hyphen
+          cuts = (3..text.length - 3).select { |i| bmp.text_size(text[0, i] + dash[i]).width <= wide && bmp.text_size(text[i..-1]).width <= wide }
+          if !cuts.empty?
+            cut = cuts.min_by { |i| [DeckHyphen.rank(text, i), (text.length / 2.0 - i).abs] }
+            write(bmp, x, y - 6, wide, text[0, cut] + dash[cut], color)
+            write(bmp, x, y + 12, wide, text[cut..-1], color)
+            return pbSetSystemFont(bmp)
+          end
+        end
+      end
+      return deck_fit_before_hyphen(bmp, x, y, wide, text, color, lines, small)
+    end
   end
 end

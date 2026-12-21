@@ -1,3 +1,12 @@
+Version 1.1.1
+- One rule for X and Y in every menu: X shows more about what's picked (MasterDex, info, Showcase), and Y is the list's tools (Search, Sort, Mode, Move). In the party, Bag, PC, MasterDex, DexNav, Town Map and the title screen's saves, they traded places where they were the other way
+- Only the Steam Deck's buttons are shown: the Controller setting is gone
+- MasterDex: the panel under the list shows the kind of Pokémon and its abilities, each on a line, so it always fits. Tribes are on the entry
+- Battle Guide: the words beside the first list stay inside their box
+- Typing a name works like the Steam Deck's keyboard: A types, X deletes, Y is a space, L2 switches capitals, R1 shows more letters, and B or Start finishes. No Steam keyboard pops up
+- PC: the way of picking (Select, Quick Swap, Pick Several, Donate) always shows under the box's count, so a renamed box keeps room for its name. R2 in the button bar names the view that's showing
+- A long one-word name, like Manyneedle, breaks onto two lines with a hyphen instead of shrinking into tiny letters
+
 Version 1.1.0
 - Controls made for the Steam Deck, like a GBA game with more buttons. While walking: A talks, hold B to run, Start opens the menu, Select your registered items, Y Quick Items, X your party, R2 the Bag, L1 the Field Report, R1 the DexNav, L2 the Town Map, L3 quicksaves and R3 takes a photo. Your buttons were reset to these
 - The back buttons and trackpads work with the Tectonic+ Steam layout: L4 quicksaves, R4 runs, L5 opens the Town Map and R5 the DexNav. The right trackpad has a menu of shortcuts, and the left one scrolls through lists
