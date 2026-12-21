@@ -32865,3 +32865,212 @@ class DeckStorageScene
     DeckStyle.write(bmp, 254, 348, 172, below, left > 0 ? :soft : :accent)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.1.6: the team on the title's Continue card stays inside its outline, and the
+# title's menu bar fades in after A
+#===============================================================================
+class PokemonLoad_Scene
+  # Six across, each a little closer, so the last one is clear of the outline
+  alias_method :deck_save_before_room, :draw_save if !method_defined?(:deck_save_before_room)
+  def draw_save(bmp)
+    party = @save && @save[:party]
+    return deck_save_before_room(bmp) if !party
+    @save[:party] = []
+    deck_save_before_room(bmp)
+    @save[:party] = party
+    party.first(6).each_with_index do |pkmn, i|
+      icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pkmn))
+      size = icon.height
+      bmp.stretch_blt(Rect.new(184 + i * 46, 232, 64, 64), icon, Rect.new(0, 0, size, size))
+      icon.dispose
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Main menu", e)
+  end
+end
+module DeckUI
+  class << self
+    # After A on the title, the bar fades in with the menu, so Y for the saves is there to see
+    alias_method :deck_frame_before_bar_fade, :update_frame if !method_defined?(:deck_frame_before_bar_fade)
+    def update_frame(*args)
+      result = deck_frame_before_bar_fade(*args)
+      bar = @parts && @parts[:sprites] && @parts[:sprites][2]
+      return result if !bar || bar.disposed?
+      if $scene.is_a?(Scene_Intro) && context == :mainmenu
+        bar.opacity = 0 if !@bar_fading
+        @bar_fading = true
+        bar.opacity = [bar.opacity + 255 / [Graphics.frame_rate / 3, 1].max + 1, 255].min
+      elsif @bar_fading
+        @bar_fading = nil
+        bar.opacity = 255
+      end
+      return result
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.1.6: everything lands on the game's own pixels. The art is drawn two pixels to
+# one, and the Screen Types draw their lines around those pairs. Anything that started on an
+# odd pixel showed a line through the middle of its pixels, so it moves by one to an even one.
+#===============================================================================
+module DeckSnap
+  def self.even(n); return n.is_a?(Integer) ? n & ~1 : n.is_a?(Float) ? n.floor & ~1 : n; end
+  def self.span(from, size)   # Both ends on even pixels, and never less than two wide
+    return [from, size] if !from.is_a?(Numeric) || !size.is_a?(Numeric) || size <= 0
+    start = even(from)
+    finish = (from + size).ceil
+    finish += 1 if finish.odd?
+    return [start, [finish - start, 2].max]
+  end
+end
+
+class Bitmap
+  alias_method :deck_blt_before_snap, :blt if !method_defined?(:deck_blt_before_snap)
+  def blt(x, y, *rest); deck_blt_before_snap(DeckSnap.even(x), DeckSnap.even(y), *rest); end
+
+  alias_method :deck_stretch_before_snap, :stretch_blt if !method_defined?(:deck_stretch_before_snap)
+  def stretch_blt(dest, *rest)
+    x, w = DeckSnap.span(dest.x, dest.width)
+    y, h = DeckSnap.span(dest.y, dest.height)
+    deck_stretch_before_snap(Rect.new(x, y, w, h), *rest)
+  end
+
+  alias_method :deck_fill_before_snap, :fill_rect if !method_defined?(:deck_fill_before_snap)
+  def fill_rect(*args)
+    if args.length == 2 && args[0].is_a?(Rect)
+      x, w = DeckSnap.span(args[0].x, args[0].width)
+      y, h = DeckSnap.span(args[0].y, args[0].height)
+      return deck_fill_before_snap(x, y, w, h, args[1])
+    end
+    return deck_fill_before_snap(*args) if args.length != 5
+    x, w = DeckSnap.span(args[0], args[2])
+    y, h = DeckSnap.span(args[1], args[3])
+    deck_fill_before_snap(x, y, w, h, args[4])
+  end
+
+  alias_method :deck_text_before_snap, :draw_text if !method_defined?(:deck_text_before_snap)
+  def draw_text(*args)
+    args = [args[0].x, args[0].y, args[0].width, args[0].height] + args[1..-1] if args[0].is_a?(Rect)
+    x, y, w, h, text, align = args
+    x = DeckSnap.even(x)
+    y = DeckSnap.even(y)
+    if (align == 1 || align == 2) && w.is_a?(Numeric)   # Centered or to the right: where it starts is even too
+      tw = text_size(text.to_s).width
+      start = align == 2 ? x + w - tw : x + (w - tw) / 2
+      w -= align == 2 ? 1 : 2 if start.odd?
+    end
+    deck_text_before_snap(x, y, w, h, text, *args[5..-1])
+  end
+end
+
+class Sprite
+  alias_method :deck_x_before_snap, :x= if !method_defined?(:deck_x_before_snap)
+  alias_method :deck_y_before_snap, :y= if !method_defined?(:deck_y_before_snap)
+  def x=(value); deck_x_before_snap(DeckSnap.even(value)); end
+  def y=(value); deck_y_before_snap(DeckSnap.even(value)); end
+end
+class Sprite
+  alias_method :deck_ox_before_snap, :ox= if !method_defined?(:deck_ox_before_snap)
+  alias_method :deck_oy_before_snap, :oy= if !method_defined?(:deck_oy_before_snap)
+  def ox=(value); deck_ox_before_snap(DeckSnap.even(value)); end
+  def oy=(value); deck_oy_before_snap(DeckSnap.even(value)); end
+end
+class Bitmap
+  # A picture an odd number of pixels wide ends in half a pixel: it gets the other half
+  alias_method :deck_init_before_snap, :initialize if !private_method_defined?(:deck_init_before_snap)
+  def initialize(*args)
+    args = args.map { |n| n.odd? ? n + 1 : n } if args.length == 2 && args.all? { |n| n.is_a?(Integer) }
+    deck_init_before_snap(*args)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.1.6: your Pokémon's HP numbers have room above the EXP bar
+#===============================================================================
+class DeckDataBox
+  def refreshHP
+    return if !@battler.pokemon
+    draw_bars
+    return if !@showHP || @shown == hp.to_i
+    @shown = hp.to_i
+    lift = @side == 1 && @showExp ? 4 : 0   # Clear of the EXP bar under them
+    y = @plan[:low] - (@side == 1 ? 4 : 5) - lift
+    tall = @side == 1 ? 22 : 20
+    top = [y + 2, @plan[:bar] + (@side == 1 ? 10 : 8)].max
+    bitmap.fill_rect(WIDE - 90, top, 80, y + tall - 2 - top + lift, fill)
+    DeckStyle.write_digits(bitmap, WIDE - 12, y, "#{@shown}/#{@battler.totalhp}")
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.1.6: the Town Map. Its "Gym" key is in the game's letters, the cursor moves
+# twice as fast and faster still while held, and L1 / R1 jump from place to place
+#===============================================================================
+class DeckRegionMap
+  alias_method :deck_start_before_key, :pbStartScene if !method_defined?(:deck_start_before_key)
+  def pbStartScene(*args)
+    result = deck_start_before_key(*args)
+    deck_redo_key if result && @map && @map[1].to_s.include?("Makya")
+    return result
+  end
+
+  # The key's word was drawn into the picture in another typeface: the sea goes back over it
+  def deck_redo_key
+    bmp = @sprites["map"].bitmap
+    bmp.fill_rect(400, 38, 54, 26, Color.new(56, 160, 184))
+    pbSetSmallFont(bmp)
+    bmp.font.color = Color.new(41, 41, 41)
+    bmp.draw_text(402, 34, 60, 32, _INTL("Gym"))
+  end
+
+  def moving?
+    goal = [@mapX * SQUAREWIDTH, @mapY * SQUAREHEIGHT]
+    view = view_for(goal[0])
+    return false if @at == goal && @view == view
+    @held = Input.dir8 != 0 ? (@held || 0) + 1 : 0
+    speed = (@held > Graphics.frame_rate / 3 ? 16.0 : 8.0) * 40 / Graphics.frame_rate
+    @at = @at.zip(goal).map { |from, to| from < to ? [from + speed, to].min : [from - speed, to].max }
+    @view = @view < view ? [@view + speed * 1.5, view].min : [@view - speed * 1.5, view].max
+    place_all
+    return @at != goal
+  end
+
+  # The towns, and the places with something to visit, left to right. Islands that might not
+  # be found yet aren't among them
+  def deck_places
+    return @deck_places if @deck_places
+    named = {}
+    (@map[2] || []).each do |point|
+      name = point[2].to_s
+      next if name.empty? || named[name]
+      named[name] = [point[0], point[1]] if !point[3].to_s.empty? || name =~ /Town|City|Villa|Village|Harbor/
+    end
+    return @deck_places = named.values.uniq.sort_by { |x, y| [x, y] }
+  end
+
+  def deck_jump(way)
+    spots = deck_places
+    return if spots.empty?
+    here = spots.index([@mapX, @mapY])
+    there = here ? (here + way) % spots.length : way > 0 ? spots.index { |x, y| (x <=> @mapX).nonzero? ? x > @mapX : y > @mapY } || 0 : spots.rindex { |x, y| (x <=> @mapX).nonzero? ? x < @mapX : y < @mapY } || spots.length - 1
+    @mapX, @mapY = spots[there]
+    pbPlayCursorSE
+    draw_place
+  end
+
+  alias_method :deck_look_before_jump, :look_around if !method_defined?(:deck_look_before_jump)
+  def look_around
+    return deck_jump(-1) if Input.trigger?(Input::JUMPUP)
+    return deck_jump(1) if Input.trigger?(Input::JUMPDOWN)
+    deck_look_before_jump
+  end
+
+  alias_method :deck_hints_before_jump, :deck_hints if !method_defined?(:deck_hints_before_jump)
+  def deck_hints
+    hints = deck_hints_before_jump
+    return hints if deck_places.length < 2
+    return hints[0, 1] + [[:L1, ""], [:R1, "Places"]] + hints[1..-1]
+  end
+end

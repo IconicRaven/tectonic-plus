@@ -1,3 +1,10 @@
+Version 1.1.6
+- Screen Types line up with the art: everything is moved onto the game's own pixel pairs, so a grid or scanline never cuts through the middle of a pixel. Pokémon icons, PC rows, party cards and text all fixed
+- Title: the team on the Continue card stays inside its outline
+- Title: no button bar on the first screen. After A, it fades in with the menu, so Y for your saves is easy to find
+- Town Map: the Gym key is in the game's letters. The cursor moves twice as fast, and faster while held. L1 and R1 jump between towns
+- Battle: your Pokémon's HP numbers have room above the EXP bar
+
 Version 1.1.5
 - PC Evolves page, for one evolution: its picture, "Lv 20 → 42", a bar that fills as it gets there, and how many levels to go. Anything else it needs, like an item, is under the picture
 
