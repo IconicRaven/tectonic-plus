@@ -1,3 +1,14 @@
+Version 1.2.3
+- Fewer settings, now that it's Steam Deck only. Gone: Screen Size, Button Layout (Steam Input does this), the keyboard key looks, Text Entry and Bar on Top; the classic Title, Main Menu, Intro, Talking, pop-up and Area Name choices; and Party Style, Start Menu, Boxes, Menu Shading, type tag and type outline looks. Each stays the way the game looks now
+- Sprite outlines are gone, except the line around your team's icons along the side in battle
+- No recommended settings for now: no stars, and no Use Recommended
+- Achievements always show as a banner: that choice is gone too
+- MasterDex: the tabs are shorter (INFO, STATS, TYPES, MOVES, EVOLVES, AREA), so they have room between them
+- Bag: the pocket list fits on the screen, three across, every name in full-size letters
+- Party and Trainer Card: the thin gaps between cards and tiles are back
+- Trainer Card: a long name goes onto two lines instead of tiny letters
+- Every item has a picture: the Donation Log's Dusk Balls are Nest Balls, and the Daily Wish's Oran Berries Lum Berries
+
 Version 1.2.2
 - Fixed: the picture could start bent and glowing, as if Arcade CRT were on. The screen's settings had moved a row out of place in 1.1.6
 - Arcade CRT, with its curved glass, is gone. If you had it picked, the Screen Type is now Off. Nothing curves the picture anymore

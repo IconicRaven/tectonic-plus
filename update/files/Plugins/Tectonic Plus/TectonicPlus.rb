@@ -23884,7 +23884,7 @@ end
 #===============================================================================
 module DeckDonate
   TRACK = [[:QUICKBALL, 5], [:EXPCANDYM, 5], [:RARECANDY, 5], [:ULTRABALL, 5], [:LUCKYEGG, 1],
-           [:ABILITYCAPSULE, 2], [:EXPCANDYL, 4], [:DUSKBALL, 10], [:RARECANDY, 5], [:PRISMSTONE, 1],
+           [:ABILITYCAPSULE, 2], [:EXPCANDYL, 4], [:NESTBALL, 10], [:RARECANDY, 5], [:PRISMSTONE, 1],
            [:NUGGET, 3], [:EXPCANDYL, 6], [:FIGMENT, 1], [:RARECANDY, 8], [:GLEAMPOWDER, 1],
            [:ULTRABALL, 15], [:EXPCANDYXL, 2], [:BIGNUGGET, 1], [:ABILITYCAPSULE, 3], [:SWEETTOOTH, 1],
            [:RARECANDY, 10], [:EXPCANDYXL, 3], [:FIGMENT, 2], [:QUICKBALL, 20], [:RELICVASE, 1],
@@ -24449,7 +24449,7 @@ class DeckSettings
       @rows += ["EVERY SETTING", [:all, DeckPageOption.new(ALL, "Set every setting that has a star to its recommended choice.", proc { "Use" }) { use_recommended }, ALL]]
     else
       @rows = @pages[@page - 1][1].flat_map { |heading, list| [heading] + list.map { |key, option| [key, option, DeckOptions::SHORT[key] || option.name] } }
-      @rows += ["THIS PAGE", [:reset, DeckPageOption.new(RESET, "Set everything on this page back to how a new game starts, which is the recommended choices.", proc { "Reset" }) { reset_page }, RESET]]
+      @rows += ["THIS PAGE", [:reset, DeckPageOption.new(RESET, "Set everything on this page back to how a new game starts.", proc { "Reset" }) { reset_page }, RESET]]
     end
     @choices = @rows.each_index.select { |i| @rows[i].is_a?(Array) }
   end
@@ -26012,7 +26012,7 @@ end
 # rarer. What comes is decided by the day, so saving and trying again gives the same.
 #===============================================================================
 module DeckWish
-  ITEMS = [[:POKEBALL, 5], [:GREATBALL, 3], [:ULTRABALL, 2], [:ORANBERRY, 3], [:SITRUSBERRY, 2], [:POTION, 3], [:SUPERPOTION, 2], [:REPEL, 2]].freeze unless const_defined?(:ITEMS, false)
+  ITEMS = [[:POKEBALL, 5], [:GREATBALL, 3], [:ULTRABALL, 2], [:LUMBERRY, 2], [:SITRUSBERRY, 2], [:POTION, 3], [:SUPERPOTION, 2], [:REPEL, 2]].freeze unless const_defined?(:ITEMS, false)
   LUCK = [[:NUGGET, 1, 40], [:PEARL, 2, 25], [:BIGPEARL, 1, 15], [:STARDUST, 2, 12], [:ABILITYCAPSULE, 1, 5], [:BIGNUGGET, 1, 3]].freeze unless const_defined?(:LUCK, false)
 
   module_function
@@ -29988,7 +29988,7 @@ class DeckSettings
         count = rest.sum { |_heading, list| list.count { |key, option| !hidden?(key, option) } }
         @rows.push([:more, DeckPageOption.new(MORE, "Everything else on this page, to fine-tune it.", proc { "#{count} more" }) { open_more }, MORE]) if count > 0
       end
-      @rows.push([:reset, DeckPageOption.new(RESET, "Set everything on this page back to how a new game starts, which is the recommended choices.", proc { "Reset" }) { reset_page }, RESET])
+      @rows.push([:reset, DeckPageOption.new(RESET, "Set everything on this page back to how a new game starts.", proc { "Reset" }) { reset_page }, RESET])
     else
       @rows = @rows.reject { |one| one.is_a?(Array) && hidden?(one[0], one[1]) }
       @rows = @rows.each_with_index.reject { |one, i| !one.is_a?(Array) && (!@rows[i + 1] || !@rows[i + 1].is_a?(Array)) }.map(&:first)
@@ -30826,7 +30826,7 @@ end
 class PokemonPokedexInfo_Scene
   remove_const(:DECK_PAGES) if const_defined?(:DECK_PAGES, false)
   remove_const(:DECK_KINDS) if const_defined?(:DECK_KINDS, false)
-  DECK_PAGES = [["ENTRY", []], ["STATS", []], ["MATCHUPS", []], ["MOVES", []], ["EVOLVES", []], ["AREA", []]].freeze
+  DECK_PAGES = [["INFO", []], ["STATS", []], ["TYPES", []], ["MOVES", []], ["EVOLVES", []], ["AREA", []]].freeze   # Short, so the tabs have room between them
   DECK_KINDS = [[:draw_entry_pages], [:draw_base], [:draw_matchups], [:draw_moves] * 4, [:draw_evolves], [:draw_area]].freeze
   MOVE_KINDS = ["LEVEL UP", "PHYSICAL", "SPECIAL", "STATUS"].freeze unless const_defined?(:MOVE_KINDS, false)
 
@@ -32917,11 +32917,11 @@ end
 #===============================================================================
 module DeckSnap
   def self.even(n); return n.is_a?(Integer) ? n & ~1 : n.is_a?(Float) ? n.floor & ~1 : n; end
-  def self.span(from, size)   # Both ends on even pixels, and never less than two wide
+  def self.span(from, size)   # Both ends on even pixels, never wider than asked (so gaps stay), and never less than two
     return [from, size] if !from.is_a?(Numeric) || !size.is_a?(Numeric) || size <= 0
     start = even(from)
-    finish = (from + size).ceil
-    finish += 1 if finish.odd?
+    finish = (from + size).floor
+    finish -= 1 if finish.odd?
     return [start, [finish - start, 2].max]
   end
 end
@@ -32978,10 +32978,10 @@ class Sprite
   def oy=(value); deck_oy_before_snap(DeckSnap.even(value)); end
 end
 class Bitmap
-  # A picture an odd number of pixels wide ends in half a pixel: it gets the other half
+  # A picture an odd number of pixels wide ends in half a pixel: it loses it
   alias_method :deck_init_before_snap, :initialize if !private_method_defined?(:deck_init_before_snap)
   def initialize(*args)
-    args = args.map { |n| n.odd? ? n + 1 : n } if args.length == 2 && args.all? { |n| n.is_a?(Integer) }
+    args = args.map { |n| n.odd? ? n - 1 : n } if args.length == 2 && args.all? { |n| n.is_a?(Integer) && n >= 4 }   # Tiny ones, like the screen's dots, stay exact   # A pixel narrower, so the gap beside it stays
     deck_init_before_snap(*args)
   end
 end
@@ -33278,24 +33278,28 @@ module DeckTiles
 
   def height_for(commands, title = nil)
     shown = DeckChoosing.leaves?(commands) ? commands[0...-1] : commands
-    cols = shown.length >= 3 ? 2 : [shown.length, 1].max
+    many = shown.length > 8
+    cols = many ? 3 : shown.length >= 3 ? 2 : [shown.length, 1].max
     rows = (shown.length + cols - 1) / cols
-    return rows * TILE_H + (rows - 1) * GAP + 20 + (title ? 26 : 0)
+    return rows * (many ? 44 : TILE_H) + (rows - 1) * (many ? 8 : GAP) + 20 + (title ? 26 : 0)
   end
 
   # Gives back the index of what was picked, or -1 for B. `right` and `top` place the panel
   def choose(commands, index = 0, title = nil, right = 494, top = nil, viewport_z = 99_999)
     shown = DeckChoosing.leaves?(commands) ? commands[0...-1] : commands
     return -1 if shown.empty?
-    cols = shown.length >= 3 ? 2 : shown.length
+    many = shown.length > 8   # Like the Bag's pockets: three across and shorter, so all of them fit on the screen
+    cols = many ? 3 : shown.length >= 3 ? 2 : shown.length
     rows = (shown.length + cols - 1) / cols
     head = title ? 26 : 0
+    gap = many ? 8 : GAP
+    tile_h = many ? 44 : TILE_H
     measure = Bitmap.new(8, 8)
     pbSetSystemFont(measure)
-    tile_w = [[shown.map { |name| measure.text_size(name.to_s).width + 24 }.max, TILE_W].max, 200].min / 2 * 2   # Every name whole
+    tile_w = many ? 150 : [[shown.map { |name| measure.text_size(name.to_s).width + 24 }.max, TILE_W].max, 200].min / 2 * 2   # Every name whole
     measure.dispose
-    wide = cols * tile_w + (cols - 1) * GAP + 20
-    tall = rows * TILE_H + (rows - 1) * GAP + 20 + head
+    wide = cols * tile_w + (cols - 1) * gap + 20
+    tall = rows * tile_h + (rows - 1) * gap + 20 + head
     left = right - wide
     top ||= [(Graphics.height - 96 - tall) / 2, 8].max / 2 * 2
     view = Viewport.new(0, 0, Graphics.width, Graphics.height)
@@ -33309,13 +33313,13 @@ module DeckTiles
       DeckStyle.box(bmp, left, top, wide, tall, DeckTheme[:edge], DeckTheme[:box])
       DeckUI.tiny_text(bmp, left + 12, top + 12, title.to_s.upcase, DeckTheme[:accent]) if title && DeckUI.tiny_width(title.to_s.upcase) <= wide - 24
       shown.each_with_index do |name, i|
-        x = left + 10 + i % cols * (tile_w + GAP)
-        y = top + 10 + head + i / cols * (TILE_H + GAP)
+        x = left + 10 + i % cols * (tile_w + gap)
+        y = top + 10 + head + i / cols * (tile_h + gap)
         chosen = i == here
         fill = chosen ? DeckTheme[:edge] : DeckTheme[:slot]
-        DeckStyle.box(bmp, x, y, tile_w, TILE_H, fill, fill)
+        DeckStyle.box(bmp, x, y, tile_w, tile_h, fill, fill)
         pbSetSystemFont(bmp)
-        DeckStyle.write_fit(bmp, x + 10, y + (TILE_H - 32) / 2, tile_w - 16, name.to_s, chosen ? :dark : :text, 2)
+        DeckStyle.write_fit(bmp, x + 10, y + (tile_h - 32) / 2, tile_w - 16, name.to_s, chosen ? :dark : :text, 2)
       end
     end
     draw.call
@@ -33360,8 +33364,11 @@ class PokemonBag_Scene
   def deck_pbShowCommands(help, commands, index = 0)
     return deck_commands_before_tiles(help, commands, index) if !DeckStyle.on?
     item = entries[place_in_pocket]
-    name = item ? GameData::Item.get(item[0]).name : nil
-    ret = DeckTiles.choose(commands, index, name, 494, 78) { pbUpdate }
+    names = (PokemonBag.pocketNames rescue []).map(&:to_s)
+    pockets = commands.length > 2 && (commands.map(&:to_s) - names - [_INTL("Cancel")]).empty?   # Picking a pocket, not something to do with the item
+    name = pockets ? _INTL("Pockets") : item ? GameData::Item.get(item[0]).name : nil
+    top = pockets ? [(Graphics.height - DeckTiles.height_for(commands, name)) / 4 * 2, 8].max : 78
+    ret = DeckTiles.choose(commands, index, name, commands.length > 8 ? 500 : 494, top) { pbUpdate }
     return ret < 0 && DeckChoosing.leaves?(commands) ? commands.length - 1 : ret
   end
 end
@@ -33570,4 +33577,141 @@ class IntroEventScene
     DeckOnlineUpdate.look rescue nil
     return result
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.3: a long name on the Trainer Card's team goes onto two lines at full size,
+# like the others, instead of tiny capitals
+#===============================================================================
+class PokemonTrainerCard_Scene
+  def draw_team(bmp)
+    DeckUI.tiny_text(bmp, 192, 18, "TEAM", DeckTheme[:accent])
+    6.times do |i|
+      x = 186 + i % 3 * 105
+      y = 33 + i / 3 * 89
+      DeckStyle.box(bmp, x, y, 103, 87, DeckTheme[:slot], DeckTheme[:slot])
+      pokemon = $Trainer.party[i]
+      next if !pokemon
+      pbSetSmallFont(bmp)
+      name = pokemon.name
+      lines = [name]
+      if bmp.text_size(name).width > 95
+        cuts = (2..name.length - 2).select { |n| bmp.text_size(name[0, n] + "-").width <= 95 && bmp.text_size(name[n..-1]).width <= 95 }
+        cut = cuts.min_by { |n| [name[n - 1] == " " || name[n] == " " ? -1 : DeckHyphen.rank(name, n), (name.length / 2.0 - n).abs] }
+        lines = cut ? [name[0, cut].rstrip + (name[cut - 1] == " " || name[cut] == " " || name[cut - 1] == "-" ? "" : "-"), name[cut..-1].lstrip] : [name]
+      end
+      icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pokemon))
+      lift = lines.length > 1 ? 10 : 0   # Up a little to make room for the second line
+      bmp.blt(x + (103 - icon.height) / 2 / 2 * 2, y - 4 - lift, icon, Rect.new(0, 0, icon.height, icon.height))
+      icon.dispose
+      lines.each_with_index do |line, n|
+        DeckStyle.write(bmp, x + 3, y + 57 - lift + n * 18 - (lines.length > 1 ? 4 : 0), 97, line, :text, 1)
+      end
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.3: every item has a picture. Two rewards were items Tectonic left out, with
+# no picture (a question mark): the Donation Log's Dusk Balls are Nest Balls now, and the Daily
+# Wish's Oran Berries Lum Berries. Any other ball or berry without one borrows the Poké Ball's
+# or a berry's
+#===============================================================================
+module GameData
+  class Item
+    class << self
+      alias_method :deck_icon_before_fallback, :icon_filename if !method_defined?(:deck_icon_before_fallback)
+      def icon_filename(item)
+        found = deck_icon_before_fallback(item)
+        return found if !found.to_s.end_with?("000") || !exists?(item)
+        name = get(item).id.to_s
+        return "Graphics/Items/POKEBALL" if name.end_with?("BALL")
+        return "Graphics/Items/SITRUSBERRY" if name.end_with?("BERRY") && pbResolveBitmap("Graphics/Items/SITRUSBERRY")
+        return found
+      rescue StandardError
+        return found
+      end
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.3: FEWER SETTINGS, NOW THAT IT'S STEAM DECK ONLY. What the Deck makes pointless
+# (Screen Size, Button Layout, keyboard keys, Text Entry, the bar on top), the classic choices
+# (title, main menu, intro, talking, pop-ups, area names), and the looks that split the design
+# (party style, start menu, boxes, shading, type tags and their outline) are each kept at the
+# one way the game looks now, for everyone. Sprite outlines are gone too, except the line
+# around your team's icons along the side in battle, which was never a setting
+#===============================================================================
+module DeckUI
+  FIXED = {
+    :buttons => {}, :key_fill => 0, :glyph_keys => nil, :bar_keys => -1, :bar_top => 0,
+    :title_look => 0, :main_menu => 0, :intro => 0, :talk => 0, :toasts => 0, :area_title => 0,
+    :party => 1, :start_look => 1, :soft => 0, :shading => 1, :types => 0, :outline => 1, :outline_color => 0,
+    :outline_battle => 0, :outline_map => 0, :outline_summary => 0, :outline_party => 0, :outline_pc => 0, :sprite_tint => 0,
+    :banner => 0   # Achievements: the banner
+  }.freeze unless const_defined?(:FIXED, false)
+
+  class << self
+    alias_method :deck_setting_before_fixed, :setting if !method_defined?(:deck_setting_before_fixed)
+    def setting(key)
+      return FIXED[key] if FIXED.key?(key)
+      return deck_setting_before_fixed(key)
+    end
+  end
+end
+
+module DeckOutline
+  def self.on?(_place); return false; end
+end
+
+module DeckOptions
+  cut = DeckUI::FIXED.keys + [:outlines, "Screen Size", "Text Entry"]
+  gone = (GONE + cut).uniq.freeze
+  remove_const(:GONE)
+  GONE = gone
+  pages = NEW_PAGES.map do |title, *parts|
+    parts = parts.map do |part|
+      next part.reject { |key| GONE.include?(key) } if !part[1].is_a?(Array)
+      keys = part[1].reject { |key| GONE.include?(key) }
+      keys.empty? ? nil : [part[0], keys]   # A heading with nothing left under it goes too
+    end
+    [title, *parts.compact]
+  end
+  remove_const(:NEW_PAGES)
+  NEW_PAGES = pages.freeze
+end
+
+#===============================================================================
+# Tectonic+ 1.2.3: no recommended settings for now, while the settings keep changing. No stars,
+# and no Use Recommended. A new game and Reset This Page still start where they always did
+#===============================================================================
+module DeckOptions
+  def self.recommended?(_key, _option); return false; end
+end
+
+class DeckSettings
+  send(:remove_const, :STAR) if const_defined?(:STAR, false)
+  STAR = [].freeze
+
+  def draw_row(bmp, one, y, here)
+    deck_draw_row_before_star(bmp, one, y, here)
+  end
+
+  alias_method :deck_read_before_no_recommended, :read_settings if !method_defined?(:deck_read_before_no_recommended)
+  def read_settings(*args)
+    result = deck_read_before_no_recommended(*args)
+    if @rows
+      @rows = @rows.reject { |row| row.is_a?(Array) && row[0] == :all }
+      @rows = @rows.each_with_index.reject { |row, i| row.is_a?(String) && (@rows[i + 1].nil? || @rows[i + 1].is_a?(String)) }.map(&:first)   # No heading left on its own
+      @choices = @rows.each_index.select { |i| @rows[i].is_a?(Array) }
+    end
+    return result
+  end
+end
+
+module DeckTips
+  words = WORDS.merge(:settings => "New: The basics are on each page, and the rest under More Settings at the bottom.")
+  remove_const(:WORDS)
+  WORDS = words.freeze
 end
