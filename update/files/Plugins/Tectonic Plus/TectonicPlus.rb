@@ -32392,7 +32392,7 @@ class DeckStorageScene
                  .sub(/\Awhen leveled up near a special location\z/, "A special place")
                  .sub(/\Aat level (\d+) if it has more attack than defense\z/, 'Lv \1, Atk over Def').sub(/\Aat level (\d+) if it has more defense than attack\z/, 'Lv \1, Def over Atk')
                  .sub(/\Aat level (\d+) if it has attack equal to defense\z/, 'Lv \1, Atk = Def')
-                 .sub(/\Aat level (\d+) if it has the first of its possible abilities\z/, 'Lv \1, 1st ability').sub(/\Aat level (\d+) if it has the second of its possible abilities\z/, 'Lv \1, 2nd ability')
+                 .sub(/\Aat level (\d+) if it has the first of its possible abilities\z/, 'Lv \1 + Ability 1').sub(/\Aat level (\d+) if it has the second of its possible abilities\z/, 'Lv \1 + Ability 2')
                  .sub(/\Aalso if you have an empty Poké Ball and party slot\z/, "Spare Ball and room")
     return words[0].upcase + words[1..-1]
   end
