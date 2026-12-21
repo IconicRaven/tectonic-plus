@@ -31768,3 +31768,241 @@ class TilingCardsPokemonMenu_Scene
     @cardButtons = DeckMenus.order(@cardButtons, [:SEND_PC, :SWITCH])
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.0.8: the PC's info panel. The name has the whole width to the line, with the
+# gender sign after the types. The ability and the item have their labels above them, so
+# both have the panel's whole width, and the level is at the top right.
+#===============================================================================
+class DeckStorageScene
+  def deck_draw_rest_before_tags
+    bmp = @sprites["box"].bitmap
+    bmp.clear_rect(6, 292, 500, 82)
+    if @area == :name   # Nobody's picked, but someone may be held
+      @sprites["picked"].bitmap = nil
+      place_picked(nil, 270, 16, 66, 43) if @screen.pbHeldPokemon
+      @sprites["held"].bitmap = nil if !@screen.pbHeldPokemon
+    end
+    pokemon = @screen.pbHeldPokemon || pokemon_at(@area, @spot)
+    pbSetSystemFont(bmp)
+    if @carried
+      words = @targets ? "Press A to put #{@carried.length == 1 ? "it" : "them"} down" : "There's no room here"
+      return DeckStyle.write(bmp, 20, 317, 472, words, @targets ? :text : :faint, 1)
+    end
+    if !pokemon
+      words = donating? && gathering? && @area != :name ? "Press Y to donate the #{picked.length == 1 ? "one" : picked.length} you picked" :
+              donating? && @area == :name ? "Press A to #{box_picked? ? "unpick" : "pick"} everyone in this box" : @area == :name ? "Press A for what you can do with this box" : @command == 4 ? "Pick a Pokémon" : gathering? ? "Press A for what to do with #{picked.length == 1 ? "the one" : "the #{picked.length}"} you picked" : "Empty"
+      return DeckStyle.write(bmp, 20, 317, 472, words, :faint, 1)
+    end
+    icon = icon_of(pokemon)
+    bmp.blt(12, 288, icon, Rect.new(0, 0, icon.height, icon.height))
+    DeckStyle.write(bmp, 80, 293, 158, pokemon.name)   # The whole width to the line: the gender sign is by the types
+    return DeckStyle.write(bmp, 250, 317, 246, _INTL("Egg"), :soft) if pokemon.egg?
+    DeckStyle.hp_bar(bmp, 12, 358, 64, pokemon.hp, pokemon.totalhp)
+    status = pokemon.getStatusImageIndex(true)
+    DeckStyle.status_badge(bmp, 22, 338, status + 1) if status >= 0
+    DeckStyle.type_row(bmp, 84, 332, [pokemon.type1, pokemon.type2].compact.uniq)
+    deck_sex_mark(bmp, 332, pokemon)
+    bmp.fill_rect(244, 300, 2, 66, DeckTheme[:line])
+    item = pokemon.items.map { |one| GameData::Item.get(one).name }.join(", ")
+    facts = [[_INTL("Level"), DeckUI.level_words(pokemon).sub("Lv ", ""), DeckUI.level_color(pokemon) == :gold ? :gold : :text], [_INTL("Ability"), pokemon.ability ? pokemon.ability.name : "---", :text],
+             [_INTL("Item"), item.empty? ? _INTL("None") : item, item.empty? ? :faint : :text]]
+    if donating?
+      candies = DeckDonate.candy_words(pokemon)
+      facts = [["Rarity", pokemon.shiny? ? "Shiny" : DeckDonate::GIFTS[DeckDonate.rarity(pokemon)][0], pokemon.shiny? ? :accent : :text], ["Gift", "#{DeckDonate.gift(pokemon).name} #{DeckDonate.chance(pokemon)}%", :text], ["Candies", candies || _INTL("None"), candies ? :text : :faint]]
+    end
+    page = DeckStorageScene.page
+    facts = deck_page_facts(pokemon, page) if page > 0
+    pbSetSmallFont(bmp)
+    refused = page == 0 && donating? && DeckDonate.refusal(pokemon)
+    if refused
+      facts = []
+      DeckStyle.write_block(bmp, 254, 296, 238, 72, refused, true)
+    end
+    deck_draw_page(bmp, pokemon, page)
+    if page == 0 && !donating? && !refused && facts.length == 3
+      # The ability and the item each have their label above them, so they have the whole
+      # width and stay in full-size letters. The level is at the top right
+      level, ability, item = facts
+      DeckStyle.pair(bmp, 376, 288, 120, *level)
+      DeckUI.tiny_text(bmp, 254, 298, ability[0].upcase, DeckTheme[:soft])
+      DeckStyle.write(bmp, 246, 308, 250, ability[1], ability[2], 2)
+      DeckUI.tiny_text(bmp, 254, 338, item[0].upcase, DeckTheme[:soft])
+      DeckStyle.write(bmp, 246, 346, 250, item[1], item[2], 2)
+    else
+      facts.each_with_index do |(name, value, color), i|
+        DeckStyle.pair(bmp, 254, 292 + i * 26, 242, name, value, color)
+      end
+    end
+    prime = page == 0 && DeckPrime.of(pokemon)
+    DeckPrime.badge(bmp, 320, 300) if prime
+    DeckStyle.write_marks(bmp, prime ? 380 : 312, 300, pokemon.markings) if page == 0 && pokemon.markings != 0 && !DeckTags.on?
+    pbSetSystemFont(bmp)
+  end
+
+  # The gender sign and shiny star, just after the type badges
+  def deck_sex_mark(bmp, y, pokemon)
+    return if pokemon.egg?
+    types = [pokemon.type1, pokemon.type2].compact.uniq
+    x = 84
+    if DeckStyle.full_types?
+      x += types.sum { |type| [DeckStyle.tag_width(GameData::Type.get(type).name) + 12, 44].max } + 8 * (types.length - 1)
+    else
+      x += types.length * 72 - 6
+    end
+    x += 6
+    if pokemon.male? || pokemon.female?
+      DeckStyle.write(bmp, x, y - 2, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female)
+      x += 18
+    end
+    DeckStyle.write_star(bmp, x, y + 6, pokemon) if pokemon.shiny?
+  end
+
+  # Tags go under the name, and the types (with the gender sign) move up a little for them
+  def draw_rest
+    deck_draw_rest_before_tags
+    return if @carried || !DeckTags.on?
+    pokemon = @screen.pbHeldPokemon || pokemon_at(@area, @spot)
+    return if !pokemon || pokemon.egg? || DeckTags.of(pokemon).empty? || (donating? && DeckDonate.refusal(pokemon))
+    bmp = @sprites["box"].bitmap
+    bmp.clear_rect(80, 320, 162, 52)
+    DeckStyle.type_row(bmp, 84, 318, [pokemon.type1, pokemon.type2].compact.uniq)
+    deck_sex_mark(bmp, 318, pokemon)
+    DeckTags.chips(bmp, 84, 350, 156, pokemon)
+  end
+
+  def deck_draw_page(bmp, pokemon, page)
+    case PAGES[page]
+    when "Tags"
+      if DeckTags.of(pokemon).empty?
+        DeckStyle.write(bmp, 254, 292, 68, "Tags", :soft)
+        return DeckStyle.write(bmp, 324, 292, 172, "None", :faint, 2)
+      end
+      DeckTags.chip_lines(bmp, 254, 300, 242, pokemon)
+    when "Moves"
+      pokemon.moves.first(4).each_with_index do |move, i|
+        x = 254 + i % 2 * 122
+        y = 296 + i / 2 * 36
+        DeckStyle.write_fit(bmp, x, y, 118, move.name, :text, 2, true)   # A long name goes onto two lines, not into tiny letters
+        pbSetSmallFont(bmp)
+      end
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.0.8: the List and Lineup party styles. In the List, the name has its row's
+# whole line, with the gender sign by the HP bar. Ability and Item have their labels above
+# them in both, like the PC, so each has the whole width. The PP has room for 30/30.
+#===============================================================================
+class DeckPartyRow
+  def refresh
+    return if disposed? || !bitmap
+    bitmap.clear
+    edge = DeckStyle[:edge]
+    if @selected
+      DeckStyle.box(bitmap, 0, 0, @wide, 58, edge, DeckStyle[:lit])
+    elsif @preselected   # On its way to another place
+      DeckStyle.box(bitmap, 0, 0, @wide, 58, edge, DeckStyle[:slot])
+    end
+    @icon.selected = @selected ? true : false
+    DeckStyle.write(bitmap, 60, 2, @wide - 64, @pokemon.name)   # The whole line: the gender sign is on the line below, by the HP bar
+    return if @pokemon.egg? && !@text
+    if @text && !@text.empty?
+      DeckStyle.write(bitmap, 68, 26, @wide - 76, @text, @text == _INTL("ABLE") ? :good : :soft)
+      return
+    end
+    hp = (@currentHP || @pokemon.hp).to_i
+    right = @wide - 10
+    if @numbers
+      DeckStyle.write(bitmap, right - 74, 26, 76, "#{hp}/#{@pokemon.totalhp}", :soft, 2)
+      right -= 80
+    end
+    right = write_signs(right, 34)
+    left = 68
+    if @pokemon.male? || @pokemon.female?
+      DeckStyle.write(bitmap, 66, 26, 18, @pokemon.male? ? "♂" : "♀", @pokemon.male? ? :male : :female)
+      left = 86
+    end
+    DeckStyle.hp_bar(bitmap, left, 38, right - left, hp, @pokemon.totalhp)
+  end
+end
+class PokemonParty_Scene
+  def draw_details
+    return if @style == 1
+    shown = (0...Settings::MAX_PARTY_SIZE).find { |i| @sprites["pokemon#{i}"].selected }
+    pokemon = shown && @party[shown]
+    now = pokemon && look_of(pokemon) + [@asking, pokemon.level, pokemon.hp, pokemon.totalhp, pokemon.ability_id, pokemon.items.clone, pokemon.types, pokemon.getStatusImageIndex,
+                          pokemon.moves.map { |move| [move.id, move.pp, move.total_pp] }]
+    return if @details_now == now
+    @details_now = now
+    bmp = @sprites["details"].bitmap
+    bmp.clear
+    return if !pokemon
+    return draw_lineup(bmp, pokemon) if @style == 2
+    picture = portrait_of(pokemon)
+    bmp.blt((96 - picture.width / 2).clamp(6, 96) / 2 * 2, 150 - picture.height, picture, picture.rect) if picture
+    pbSetSystemFont(bmp)
+    return DeckStyle.write(bmp, 12, 160, 250, pokemon.name, :text, 1) if pokemon.egg?
+    DeckStyle.status_badge(bmp, 12, 12, pokemon.getStatusImageIndex)
+    DeckStyle.write(bmp, 150, 6, 114, DeckUI.level_words(pokemon), DeckUI.level_color(pokemon), 2)
+    DeckStyle.write(bmp, 166, 32, 98, "#{pokemon.hp}/#{pokemon.totalhp}", :text, 2)
+    pokemon.types.uniq.first(2).each_with_index { |type, i| DeckStyle.type_badge(bmp, 200, 70 + i * 34, type) }
+    bmp.fill_rect(12, 152, 250, 2, DeckStyle[:line])
+    bmp.fill_rect(12, 216, 250, 2, DeckStyle[:line])
+    # Each with its label above it, so it has the whole width, like in the PC
+    ability = GameData::Ability.try_get(pokemon.ability_id)
+    items = pokemon.items.map { |item| getItemName(item) }
+    DeckUI.tiny_text(bmp, 14, 158, _INTL("Ability").upcase, DeckStyle[:soft])
+    DeckStyle.write(bmp, 12, 162, 252, ability ? ability.name : "", :text)
+    DeckUI.tiny_text(bmp, 14, 188, _INTL("Item").upcase, DeckStyle[:soft])
+    DeckStyle.write(bmp, 12, 192, 252, items.empty? ? "Nothing" : items.join(", "), items.empty? ? :soft : :text)
+    pokemon.moves.first(4).each_with_index do |move, i|
+      y = @asking ? 216 + i * 28 : 222 + i * 36   # Closer together with a question below
+      DeckStyle.type_badge(bmp, 12, y + 2, move.type)
+      DeckStyle.write_fit(bmp, 84, y, 114, move.name, :text, @asking ? 1 : 2)
+      pbSetSmallFont(bmp)
+      DeckStyle.write(bmp, 196, y + 3, 68, "#{move.pp}/#{move.total_pp}", move.pp == 0 ? :low : :soft, 2)
+      pbSetSystemFont(bmp)
+    end
+  end
+
+  def draw_lineup(bmp, pokemon)
+    up = @asking ? 34 : 0   # There's a question below
+    DeckStyle.box(bmp, 8, 8, 180, 246 - up, DeckStyle[:slot], DeckStyle[:slot])
+    picture = portrait_of(pokemon)
+    bmp.blt((98 - picture.width / 2) / 2 * 2, 206 - up - picture.height, picture, picture.rect) if picture
+    pbSetSystemFont(bmp)
+    DeckStyle.write_name(bmp, 200, 6, 200, pokemon)
+    return if pokemon.egg?
+    DeckStyle.status_badge(bmp, 18, 18, pokemon.getStatusImageIndex)
+    types = pokemon.types.uniq.first(2)
+    DeckStyle.type_row(bmp, 98, 216 - up, types, true)
+    DeckStyle.write(bmp, 392, 6, 100, DeckUI.level_words(pokemon), DeckUI.level_color(pokemon), 2)
+    DeckStyle.hp_bar(bmp, 200, 42, 292, pokemon.hp, pokemon.totalhp)
+    DeckStyle.write(bmp, 372, 50, 120, "#{pokemon.hp}/#{pokemon.totalhp}", :text, 2)
+    bmp.fill_rect(200, 84, 292, 2, DeckStyle[:line])
+    ability = GameData::Ability.try_get(pokemon.ability_id)
+    items = pokemon.items.map { |item| getItemName(item) }
+    DeckUI.tiny_text(bmp, 200, 90, _INTL("Ability").upcase, DeckStyle[:soft])
+    DeckStyle.write(bmp, 200, 94, 292, ability ? ability.name : "")
+    DeckUI.tiny_text(bmp, 200, 120, _INTL("Item").upcase, DeckStyle[:soft])
+    DeckStyle.write(bmp, 200, 124, 292, items.empty? ? "Nothing" : items.join(", "), items.empty? ? :soft : :text)
+    bmp.fill_rect(200, 150, 292, 2, DeckStyle[:line])
+    pbSetSmallFont(bmp)
+    pokemon.moves.first(4).each_with_index do |move, i|
+      if @asking
+        DeckStyle.short_type(bmp, 198 + i % 2 * 150, 163 + i / 2 * 30, move.type)
+        DeckStyle.write(bmp, 238 + i % 2 * 150, 156 + i / 2 * 30, 112, move.name)
+        next
+      end
+      x = 200 + i % 2 * 150
+      y = 154 + i / 2 * 50
+      DeckStyle.write_fit(bmp, x, y - 3, 144, move.name, :text, 1, true)
+      pbSetSmallFont(bmp)
+      DeckStyle.short_type(bmp, x - 2, y + 29, move.type)
+      DeckStyle.write(bmp, x + 40, y + 22, 80, "#{move.pp}/#{move.total_pp}", move.pp == 0 ? :low : :soft)
+    end
+    pbSetSystemFont(bmp)
+  end
+end

@@ -1,3 +1,8 @@
+Version 1.0.8
+- PC: the info panel is laid out again so everything is in full-size letters. The name has the whole width, with the gender sign after the types. The ability and the item have their labels above them, so even the longest fit, and the level is at the top right
+- Party, List style: the name has its row's whole line, with the gender sign by the HP bar. Ability and Item have their labels above them, and the PP always fits
+- Party, Lineup style: Ability and Item have their labels above them, so both fit in full-size letters, with labels that match
+
 Version 1.0.7
 - PC and party: a Pokémon's menu is the same in both. Summary, Item, Level, Modify and Compare are in the same spots, Tags is inside Modify, and Move and Donate (PC) or Send to PC (party) come last. The MasterDex is X on the Summary
 - PC: Level is in a Pokémon's menu, like in the party
