@@ -1,2 +1,5 @@
-Version 1.2.8
-- Registered Items: X picks an item up and A puts it down, the same as the other menus. B still puts it back
+Version 1.2.9
+- Registered Items: only the item's name, with no amount beside it. Using it says how much is left, so a big number never runs out of room
+- Items Tectonic took out stay out: a following Pokémon and the item ball in the LuxTech Sewers give a Repel in place of a Max Repel. Max Repels and Super Repels already in the Bag become Repels, and PP Ups become Pearl Strings
+- Collections rewards: a Pearl String and Balm Mushrooms in place of PP Ups, which Tectonic doesn't use
+- Before a battle over the link, the bar shows A to go on to the battle

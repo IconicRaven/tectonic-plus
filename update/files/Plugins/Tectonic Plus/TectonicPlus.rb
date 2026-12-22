@@ -35025,10 +35025,10 @@ module DeckCollections
   REWARDS = {
     :pokemon => [[:ULTRABALL, 5], [:EXPCANDYL, 3], [:ABILITYCAPSULE, 2], [:MASTERBALL, 1]],
     :trainers => [[:NUGGET, 2], [:EXPCANDYM, 5], [:BIGNUGGET, 2], [:LUCKYEGG, 1]],
-    :areas => [[:QUICKBALL, 5], [:STARPIECE, 2], [:PPUP, 3], [:ABILITYCAPSULE, 1]],
+    :areas => [[:QUICKBALL, 5], [:STARPIECE, 2], [:PEARLSTRING, 2], [:ABILITYCAPSULE, 1]],
     :legends => [[:TIMERBALL, 5], [:STARPIECE, 3], [:BIGNUGGET, 3], [:MASTERBALL, 1]],
     :quests => [[:EXPCANDYM, 3], [:NUGGET, 3], [:EXPCANDYL, 3], [:ABILITYCAPSULE, 2]],
-    :achievements => [[:QUICKBALL, 5], [:PPUP, 2], [:BIGNUGGET, 2], [:RARECANDY, 3]]
+    :achievements => [[:QUICKBALL, 5], [:BALMMUSHROOM, 2], [:BIGNUGGET, 2], [:RARECANDY, 3]]
   }.freeze unless const_defined?(:REWARDS, false)
 
   class << self
@@ -37921,6 +37921,7 @@ class DeckPartnerCard
   def initialize(mine, theirs, title = nil)
     @mine = mine
     @theirs = theirs
+    @battle = !title.nil?   # Before a battle, A goes on to it
     @title = title || _INTL("Partner Card")
   end
 
@@ -37930,7 +37931,7 @@ class DeckPartnerCard
     page = Sprite.new(view)
     bmp = page.bitmap = Bitmap.new(Graphics.width, Graphics.height)
     draw(bmp)
-    DeckUI::HINTS[:partner_card] = [[:B, "Back"]]
+    DeckUI::HINTS[:partner_card] = @battle ? [[:A, "Battle"]] : [[:B, "Back"]]
     DeckUI.during(:partner_card) do
       loop do
         Graphics.update
@@ -38256,10 +38257,8 @@ module DeckRegistry
       DeckStyle.box(bmp, 12, y, @wide - 24, 72, DeckTheme[:edge], DeckTheme[:see])
       item = @items[@here]
       name = GameData::Item.get(item).name
-      words = DeckFavorites.words_for(item)
-      words_wide = words ? bmp.text_size(words).width + 4 : 0
-      DeckStyle.write(bmp, 24, y + 4, @wide - 52 - words_wide, name, :text)
-      DeckStyle.write(bmp, @wide - 28 - words_wide, y + 4, words_wide, words, :accent, 2) if words
+      # Just the name: using it says how much is left
+      DeckStyle.write(bmp, 24, y + 4, @wide - 48, name, :text)
       DeckStyle.write(bmp, 24, y + 36, @wide - 48, @moving ? _INTL("Where should it go?") : _INTL("Change them in your Bag."), :soft)
     end
   end
@@ -38518,3 +38517,55 @@ module DeckUI
   end
 end
 
+# Items Tectonic took out stay out. Max Repel and Super Repel were cut, with Repel the only
+# one left, but a following Pokémon and an item ball in the LuxTech Sewers still had Max Repels
+# to give. Those give a Repel now. PP Up came from an older Tectonic+ reward and is a Pearl String
+module DeckCutItems
+  SWAP = { :MAXREPEL => :REPEL, :SUPERREPEL => :REPEL, :PPUP => :PEARLSTRING }.freeze unless const_defined?(:SWAP, false)
+
+  module_function
+
+  def swap(item)
+    key = item.is_a?(Symbol) ? item : (GameData::Item.try_get(item)&.id rescue nil)
+    return SWAP[key] || item
+  end
+
+  # Once for each save: whatever was already in the Bag changes over
+  def tidy
+    return if !$PokemonBag || $PokemonBag.instance_variable_get(:@deck_cut_tidy)
+    SWAP.each do |old, new|
+      next if !GameData::Item.exists?(old) || !GameData::Item.exists?(new)
+      count = $PokemonBag.pbQuantity(old)
+      next if count <= 0
+      $PokemonBag.pbUnregisterItem(old) if $PokemonBag.pbIsRegistered?(old)
+      $PokemonBag.pbDeleteItem(old, count)
+      $PokemonBag.pbStoreItem(new, count)
+    end
+    $PokemonBag.instance_variable_set(:@deck_cut_tidy, true)
+  end
+end
+
+alias deck_item_ball_before_cut pbItemBall if !defined?(deck_item_ball_before_cut)
+def pbItemBall(item, quantity = 1)
+  return deck_item_ball_before_cut(DeckCutItems.swap(item), quantity)
+end
+
+alias deck_receive_before_cut pbReceiveItem if !defined?(deck_receive_before_cut)
+def pbReceiveItem(item, quantity = 1)
+  return deck_receive_before_cut(DeckCutItems.swap(item), quantity)
+end
+
+if defined?(pbPokemonFound)
+  alias deck_found_before_cut pbPokemonFound if !defined?(deck_found_before_cut)
+  def pbPokemonFound(item, quantity = 1, message = "")
+    return deck_found_before_cut(DeckCutItems.swap(item), quantity, message)
+  end
+end
+
+class Scene_Map
+  deck_update_cut = instance_method(:update)
+  define_method(:update) do
+    DeckCutItems.tidy
+    deck_update_cut.bind(self).call
+  end
+end
