@@ -611,7 +611,7 @@ module DeckUI
     "ACTION/Z to view Totems" => "[X] to view Totems",
     "Choose a Pokémon. (D for Showcase)" => "Choose a Pokémon. ([Y] Showcase)",
     "An item in the Bag can be registered to this key for instant use." =>
-      "An item in the Bag can be registered to [Y] for instant use.",
+      "Register items in your Bag with [VIEW] to use them from here.",
     "Choose a card, or check opponent with Z." => "Choose a card, or check opponent with [X].",
     "Part 1, X for Next Page" => "Part 1, [B] for Next Page",
     "Part 2, X to exit" => "Part 2, [B] to exit",
@@ -8791,8 +8791,7 @@ class PokemonBag_Scene
         DeckStyle.write(bmp, 354, y + 7, 70, DeckCatch.words(part[1]), ink == :dark ? :dark : DeckCatch.color(part[1]), 2)
         right = 350
       end
-      button = DeckFavorites.way_of(item) ? :L1 :   # Which one brings it up while walking
-               @bag.respond_to?(:pbIsRegistered?) && @bag.pbIsRegistered?(item) ? :Y : nil
+      button = @bag.respond_to?(:pbIsRegistered?) && @bag.pbIsRegistered?(item) ? :VIEW : nil   # Select shows it while walking
       if button
         DeckStyle.write(bmp, right - 40, y + 7, 40, DeckUI::ICONS[button], ink == :dark ? :dark : :soft, 2)
         right -= 30
@@ -8864,6 +8863,7 @@ class PokemonBag_Scene
       else
         next deck_page(Input.repeat?(Input::LEFT) ? -1 : 1) if Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
         next deck_pick_pocket if Input.trigger?(Input::SPECIAL) && DeckStyle.on?
+        next deck_register if DeckUI.trigger?(DeckUI.shown(:VIEW)) && DeckStyle.on?
         step = Input.repeat?(Input::JUMPUP) ? -1 : Input.repeat?(Input::JUMPDOWN) ? 1 : 0
         next move_in_pocket if step == 0
         next if !next_pocket(step)
@@ -9914,6 +9914,10 @@ class DeckDexNav
         return true if ask
       elsif Input.trigger?(Input::ACTION)
         DeckChain.register(picked)
+        draw
+      elsif Input.trigger?(Input::SPECIAL)
+        DeckDexNav.shiny = !DeckDexNav.shiny
+        DeckDexNav.shiny ? pbSEPlay("Anim/PRSFX- Shiny") : pbPlayCancelSE
         draw
       elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
         move_row(Input.repeat?(Input::UP) ? -1 : 1)
@@ -20956,7 +20960,7 @@ class DeckBattleGuide
     [:trainers, "Area Trainers", "The DexNav's other page: who's left to beat or perfect. [X] there shows every area."],
     [:prime, "Prime Pokémon", "Stay as Prime keeps a Pokémon as it is, with an evolution's stats: an Eevee with Flareon's strength. [X] tells all of it."],
     [:fast, "Fast-Forward", "[L2] speeds up walking and battles, and stops it again. How fast is in Settings, under Controls."],
-    [:quick, "Quick Items", "[Y] shows the items you registered in your Bag. [X] puts one on the [DPAD], and [L1] and a direction uses it."],
+    [:quick, "Registered Items", "In the Bag, [VIEW] registers up to four items. While walking, [VIEW] shows them, and [A] uses one."],
     [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
     [:hints, "Matchup Hints", "When you choose a move, it says how well it works on the other Pokémon."],
     [:area, "Area Complete", "Catch everyone in an area, or perfect all its trainers, and there's a little party."],
@@ -30602,7 +30606,9 @@ class PokemonBag_Scene
     return [[:A, "Place"], [:B, "Cancel"]] if @sorting || (!new_look && list && list.sorting)
     pages = new_look ? [[:L1, ""], [:R1, "Pocket"]] : []
     movable = !@choosing && !DeckCatch.open? && $Options.bag_sorting == 0 && (new_look || (list && list.active))
-    return pages + [[:A, "Select"]] + (movable ? [[:X, "Move"]] : []) + (new_look ? [[:Y, "Pockets"]] : []) + [[:B, "Back"]]
+    item = new_look && list && respond_to?(:entries) && !@choosing && !entries.empty? ? entries[place_in_pocket][0] : nil
+    register = item && pbCanRegisterItem?(item) ? [[:VIEW, @bag.pbIsRegistered?(item) ? "Unregister" : "Register"]] : []
+    return pages + [[:A, "Select"]] + (movable ? [[:X, "Move"]] : []) + (new_look ? [[:Y, "Pockets"]] : []) + register + [[:B, "Back"]]
   end
 end
 
@@ -32167,14 +32173,14 @@ class Scene_Map
     chord = DeckUI.press?(DeckUI.shown(:L1)) && DeckUI.press?(DeckUI.shown(:R1))   # The soft reset
     wanted = nil
     if !chord
-      wanted = :favorites if DeckUI.trigger?(DeckUI.shown(:VIEW)) && !DeckUI.press?(DeckUI.shown(:L1)) && !DeckUI.press?(DeckUI.shown(:R1))
+      wanted = :items if DeckUI.trigger?(DeckUI.shown(:VIEW)) && !DeckUI.press?(DeckUI.shown(:L1)) && !DeckUI.press?(DeckUI.shown(:R1))
       wanted ||= :quest if DeckUI.trigger?(DeckUI.shown(:L1)) && !DeckUI.press?(DeckUI.shown(:R1))
       wanted ||= :town_map if DeckUI.trigger?(DeckUI.shown(:L2))
     end
     wanted ||= { :save => :save, :map => :town_map, :nav => :nav, :bag => :bag, :party => :party, :dex => :dex,
                  :report => :quest, :photo => :photo }.find { |key, _what| DeckUI.extra?(key) }&.last
     if $game_player.moving?
-      wanted ||= Input.trigger?(Input::SPECIAL) ? :items : Input.trigger?(Input::AUX1) ? :save : nil
+      wanted ||= Input.trigger?(Input::AUX1) ? :save : nil
       return if !wanted
       @deck_wanted = wanted
       return DeckUI.stop_for(20)
@@ -32312,14 +32318,14 @@ class DeckButtonsScene
   remove_const(:ROWS) if const_defined?(:ROWS, false)
   ROWS = [
     [:A, "Confirm", "Choose things, talk to people and move through text."],
-    [:B, "Back / Quick Items", "Cancel, go back, or close a menu. While walking, the Aid Kit and your registered items."],
+    [:B, "Back", "Cancel, go back, or close a menu."],
     [:X, "Info / Run", "More about what's picked: MasterDex, move info, cries. While walking, hold it to run."],
     [:Y, "Tools / Party", "Sort, search and more in lists. While walking, opens your party."],
     [:L1, "Page Up / Field Report", "Jump up a page or tab. While walking, shows where you are, your quest and which way it is."],
     [:R1, "Page Down / DexNav", "Jump down a page or tab. While walking, opens the DexNav."],
     [:L2, "Town Map", "While walking, opens the Town Map."],
     [:R2, "Item Bag", "While walking, opens your Bag."],
-    [:VIEW, "Registered Items", "While walking, shows four registered items on the D-pad. Use one with a direction."],
+    [:VIEW, "Registered Items", "While walking, shows your four registered items. In the Bag, registers one."],
     [:MENU, "Start Menu", "Open the Start menu while walking, and close it again."],
     [:LS, "Quicksave", "Save right away while walking."],
     [:RS, "Photo", "Takes a picture for your Photo Album, or what you choose in Settings, Controls."],
@@ -32338,8 +32344,8 @@ class DeckGuide
     stick = [["Photo", "Click the right stick to take one."], ["Button Guide", "Click the right stick to see this."]][DeckUI.setting(:stick)]
     walking = [[[:DPAD], "Move", "The left stick works too."], [[:A], "Talk and Check", "People, signs, items and doors."],
                [[:X], "Run", "Hold it to go faster."], [[:MENU], "Start Menu", "Pokémon, Bag, Settings, saving."],
-               [[:VIEW], "Registered", "Four items on the D-pad."]]
-    quick = [[[:B], "Quick Items", "The Aid Kit and your registered items."], [[:Y], "Party", "Opens your party."], [[:R2], "Item Bag", "Opens your Bag."], [[:L1], "Field Report", "Where you are and your quest."],
+               [[:VIEW], "Registered Items", "Up to four, ready to use."]]
+    quick = [[[:Y], "Party", "Opens your party."], [[:R2], "Item Bag", "Opens your Bag."], [[:L1], "Field Report", "Where you are and your quest."],
              [[:R1], "DexNav", "Nearby Pokémon and trainers."]]
     menus = [[[:A], "Select", "Moves text along too."], [[:B], "Back", "Cancels, or closes a menu."],
              [[:X], "Info", "MasterDex, move info and more."], [[:Y], "Tools", "Sort, search, move and more."],
@@ -34682,7 +34688,7 @@ class Game_Player
 end
 
 module DeckUI
-  HINTS[:map] = [[:A, "Interact"], [:X, "Run"], [:B, "Items"], [:Y, "Party"], [:MENU, "Menu"], [:VIEW, "Registered"],
+  HINTS[:map] = [[:A, "Interact"], [:X, "Run"], [:Y, "Party"], [:MENU, "Menu"], [:VIEW, "Registered"],
                  [:L1, "Report"], [:R1, "Nav"], [:L2, "Map"], [:R2, "Bag"], [:LS, "Save"], [:RS, "Photo"]]
 end
 
@@ -34709,7 +34715,7 @@ class Scene_Map
   def update
     return deck_update_before_swap if !DeckStyle.on? || DeckUI.context != :map || $game_temp.in_menu
     party = DeckUI.trigger?(DeckUI.shown(:Y))
-    items = DeckUI.trigger?(DeckUI.shown(:B))
+    items = false   # B only cancels now. Select opens the registered items
     DeckUI.hush_special = true
     begin
       deck_update_before_swap
@@ -35902,7 +35908,7 @@ class DeckDexNav
   end
 end
 
-DeckUI::HINTS[:dexnav_tiles] = [[:L1, ""], [:R1, "Page"], [:A, "Select"], [:X, "Focus"], [:B, "Back"]]
+DeckUI::HINTS[:dexnav_tiles] = [[:L1, ""], [:R1, "Page"], [:A, "Select"], [:X, "Focus"], [:Y, "Shiny"], [:B, "Back"]]
 
 # R1 opens the DexNav, as it used to
 class Scene_Map
@@ -37552,3 +37558,910 @@ module DeckPlusDocs
     pbFadeOutIn { DeckGuideBook.new("Tectonic+", chapters).main }
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.6: LINK. Find the other player on the same Wi-Fi from anywhere (X on your
+# Trainer Card, or Link in a Pokémon Center's Cable Club), and stay linked. From there, Trade
+# and Battle work as they always have, and there's more: Send a Gift, a Partner Card beside your
+# own, and trading from your PC, where the Pokémon your partner hasn't caught shine. No bonuses for
+# playing together: everything is the same as playing alone
+#===============================================================================
+module DeckLink
+  MARK = "TECTONIC LINK" unless const_defined?(:MARK, false)
+  CHOICES = [[:trade, "Trade"], [:battle, "Battle"], [:gift, "Send a Gift"], [:card, "Partner Card"],
+             [:bye, "Unlink"]].freeze unless const_defined?(:CHOICES, false)
+  ABOUT = { :trade => "Trade from your party or PC. The ones your partner hasn't caught have a gold frame.",
+            :battle => "Battle with copies of your teams. After a battle, Rematch plays the same kind again.",
+            :gift => "Send items from your Bag. Your partner says yes first.",
+            :card => "Your Trainer Card beside your partner's: levels, badges, collections and teams.",
+            :bye => "End the link." }.freeze unless const_defined?(:ABOUT, false)
+
+  module_function
+
+  def open
+    require "socket"
+    Meeting.new.main
+  rescue LoadError
+    pbMessage(_INTL("This version of the game can't use the network."))
+  end
+
+  # Everything the other one sees about you: plain values only
+  def profile
+    kept = DeckCollections.everyone_kept rescue $Trainer.party
+    held = kept.reject { |one| one.egg? }.map { |one| one.species.to_s }.uniq
+    owned = GameData::Species.keys.select { |s| GameData::Species.get(s).form == 0 && $Trainer.owned?(s) }.map(&:to_s)
+    cards = (DeckCollections::KINDS.map { |kind, name| done, of, _l = DeckCollections.summary(kind); [name, done.to_i, of.to_i] } rescue [])
+    team = $Trainer.party.map { |one| [one.species.to_s, one.form.to_i, one.shiny? ? true : false, one.level.to_i, one.egg? ? true : false] }
+    return { :name => $Trainer.name, :id => $Trainer.public_ID($Trainer.id), :level => DeckTrainerLevel.level, :badges => $Trainer.badge_count,
+             :owned => owned, :held => held, :cards => cards, :team => team }
+  end
+
+  def good_profile?(data)
+    return false if !data.is_a?(Hash)
+    return false if !data[:name].is_a?(String) || data[:name].length > 24 || data[:name] =~ /[[:cntrl:]]/
+    return false if ![:owned, :held, :cards, :team].all? { |key| data[key].is_a?(Array) } || data[:team].length > 6
+    return false if ![:level, :badges, :id].all? { |key| data[key].is_a?(Integer) }
+    return data[:owned].all? { |s| s.is_a?(String) } && data[:held].all? { |s| s.is_a?(String) }
+  end
+
+  def species_name(text)
+    key = text.to_s.to_sym
+    return GameData::Species.exists?(key) ? GameData::Species.get(key).name : nil
+  end
+
+  class Meeting < DeckTrade::Meeting
+    def mark; return MARK; end
+    def place; return _INTL("Link"); end
+    def asking; return _INTL("Who do you want to link with?"); end
+
+    def main
+      return say(_INTL("You need a Pokémon to link.")) if $Trainer.party.empty?
+      @finder = DeckTrade::Finder.new(mark)
+      @link = find
+      return if !@link
+      @here = 0
+      loop do
+        swap_profiles
+        break if !hub
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Link", e) if !e.is_a?(DeckTrade::Left) && !e.is_a?(DeckTrade::Lost)
+      if e.is_a?(DeckTrade::Left) then say(_INTL("{1} ended the link.", @name))
+      elsif e.is_a?(DeckTrade::Lost) then say(_INTL("The link with {1} was lost.", @name))
+      elsif @link then say(_INTL("Something went wrong between the two games."))
+      else say(_INTL("Couldn't use the Wi-Fi. Check that it's on, then try again."))
+      end
+    ensure
+      @link.close if @link
+      @finder.close if @finder
+    end
+
+    # Both send what's new about them, which also has both arrive back here together
+    # Anything left over from a trade or battle that one side ended is let go here
+    def swap_profiles
+      @mine = DeckLink.profile
+      @link.send(:profile, @mine)
+      over = after(30)
+      message = wait(_INTL("Linking with {1}...", @name), false) do
+        one = @link.next
+        next [:late] if !one && over.call
+        next one if one && [:profile, :unlink].include?(one[0])
+        next nil
+      end
+      raise DeckTrade::Lost if message[0] == :late
+      raise DeckTrade::Left if message[0] == :unlink
+      theirs = message[1]
+      raise DeckTrade::Broken, "bad profile" if !DeckLink.good_profile?(theirs)
+      @theirs = theirs
+      @name = DeckTrade.harmless(theirs[:name])
+    end
+
+    #--- The link's own menu, which keeps listening the whole time
+
+    def hub
+      view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      view.z = 99_999
+      page = Sprite.new(view)
+      page.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      @page = page
+      result = nil
+      DeckUI::HINTS[:link_hub] = [[:A, "Choose"], [:B, "Unlink"]]
+      DeckUI.during(:link_hub) do
+        draw_hub
+        loop do
+          Graphics.update
+          Input.update
+          message = @link.next
+          if message
+            result = heard(message)
+            break if result
+            draw_hub
+            next
+          end
+          before = @here
+          if Input.repeat?(Input::UP) then @here = (@here - 1) % CHOICES.length
+          elsif Input.repeat?(Input::DOWN) then @here = (@here + 1) % CHOICES.length
+          elsif Input.trigger?(Input::BACK)
+            pbPlayCancelSE
+            result = leave
+            break if result
+          elsif Input.trigger?(Input::USE)
+            pbPlayDecisionSE
+            result = choose(CHOICES[@here][0])
+            break if result
+            draw_hub
+          end
+          if before != @here
+            pbPlayCursorSE
+            draw_hub
+          end
+        end
+      end
+      return result == :again
+    ensure
+      if page
+        page.bitmap.dispose
+        page.dispose
+      end
+      view.dispose if view
+      @page = nil
+    end
+
+    def draw_hub
+      return if !@page
+      bmp = @page.bitmap
+      bmp.clear
+      bmp.fill_rect(bmp.rect, DeckTheme[:page])
+      pbSetSystemFont(bmp)
+      DeckStyle.box(bmp, 4, 8, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+      DeckStyle.write(bmp, 18, 12, 300, _INTL("Linked with {1}", @name), :accent)
+      DeckStyle.write(bmp, 300, 12, 194, "Lv. #{@theirs[:level]}", :text, 2)
+      DeckStyle.box(bmp, 4, 52, 504, 180, DeckTheme[:edge], DeckTheme[:box])
+      CHOICES.each_with_index do |(_key, name), i|
+        y = 58 + i * 28
+        DeckStyle.box(bmp, 10, y, 486, 26, DeckTheme[:edge], DeckTheme[:edge]) if i == @here
+        DeckStyle.write(bmp, 20, y - 3, 466, _INTL(name), i == @here ? :dark : :text)
+      end
+      DeckStyle.box(bmp, 4, 236, 504, 144, DeckTheme[:edge], DeckTheme[:box])
+      key, name = CHOICES[@here]
+      DeckStyle.write(bmp, 18, 240, 476, _INTL(name), :accent)
+      DeckStyle.wrap(bmp, _INTL(ABOUT[key]), 476).first(4).each_with_index { |line, n| DeckStyle.write(bmp, 18, 268 + n * 26, 476, line, :text) }
+    end
+
+    def leave
+      return nil if !pbConfirmMessage(_INTL("End the link with {1}?", @name))
+      @link.send(:unlink)
+      return :done
+    end
+
+    #--- Asking the other one, and being asked
+
+    def choose(key)
+      case key
+      when :card then return show_card
+      when :bye then return leave
+      when :trade
+        if !savingAllowed?
+          say(_INTL("The game can't be saved here, so you can't trade."))
+          return nil
+        end
+        return nil if !pbConfirmMessage(_INTL("Trading saves your game. Is that okay?"))
+        return nil if !ask(:trade)
+        return activity(:trade)
+      when :battle
+        if $Trainer.party.none? { |one| !one.egg? }
+          say(_INTL("You need a Pokémon to battle."))
+          return nil
+        end
+        return nil if !ask(:battle)
+        return activity(:battle)
+      when :gift
+        gift = pick_gift
+        return nil if !gift
+        return nil if !ask(:gift, *gift)
+        return send_gift(*gift)
+      end
+      return nil
+    end
+
+    # Gives back whether they said yes. If both asked at once, the host's question goes first
+    def ask(key, *what)
+      @link.send(:ask, key, *what)
+      theirs = nil
+      message = wait(_INTL("Waiting for {1}...", @name)) do
+        one = @link.next
+        if one && one[0] == :ask
+          if @link.host then @link.send(:answer, false)   # Ours goes first
+          else theirs = one
+          end
+          next nil
+        end
+        next one if one && [:answer, :unlink].include?(one[0])
+        next nil
+      end
+      if message == :stop
+        @link.send(:cancel)
+        return false
+      end
+      raise DeckTrade::Left if message[0] == :unlink
+      if message[1] != true
+        say(_INTL("{1} said no.", @name)) if !theirs
+        @link.put_back(theirs) if theirs
+        return false
+      end
+      @link.send(:go)
+      return true
+    end
+
+    # Something came while the menu was open
+    def heard(message)
+      case message[0]
+      when :unlink then raise DeckTrade::Left
+      when :ask
+        _ask, key, *what = message
+        yes = answer_for(key, what) ? true : false
+        @link.send(:answer, yes)
+        return nil if !yes
+        over = after(30)
+        go = wait(_INTL("Waiting for {1}...", @name), false) do
+          one = @link.next
+          next [:late] if !one && over.call
+          next one if one && [:go, :cancel, :unlink].include?(one[0])
+          next nil
+        end
+        raise DeckTrade::Lost if go[0] == :late
+        raise DeckTrade::Left if go[0] == :unlink
+        if go[0] == :cancel
+          say(_INTL("{1} changed their mind.", @name))
+          return nil
+        end
+        return key == :gift ? take_gift(*what) : activity(key)
+      end
+      return nil   # Old answers and the like
+    end
+
+    def answer_for(key, what)
+      case key
+      when :trade
+        if !savingAllowed?
+          say(_INTL("{1} wants to trade, but the game can't be saved where you are.", @name))
+          return false
+        end
+        return pbConfirmMessage(_INTL("{1} wants to trade. Trading saves your game. Okay?", @name))
+      when :battle
+        return false if $Trainer.party.none? { |one| !one.egg? }
+        return pbConfirmMessage(_INTL("{1} wants to battle. Okay?", @name))
+      when :gift
+        item, count = what
+        return false if !item.is_a?(Symbol) || !GameData::Item.exists?(item) || !count.is_a?(Integer) || !count.between?(1, 999)
+        return false if !$PokemonBag.pbCanStore?(item, count)
+        name = count > 1 ? "#{GameData::Item.get(item).name} x#{count}" : GameData::Item.get(item).name
+        return pbConfirmMessage(_INTL("{1} wants to give you {2}. Accept?", @name, name))
+      end
+      return false
+    end
+
+    #--- Trading and battling, on the same link, then back to the menu
+
+    def activity(key)
+      inner = key == :trade ? DeckTrade::Meeting.new : DeckBattle::Meeting.new
+      inner.instance_variable_set(:@finder, @finder)
+      inner.instance_variable_set(:@link, @link)
+      inner.instance_variable_set(:@name, @name)
+      begin
+        inner.greet
+        inner.settle_old
+        if key == :trade
+          nil while inner.trade
+        else
+          inner.swap_cards
+          inner.instance_variable_set(:@round, 0)
+          inner.instance_variable_set(:@deck_cards, [@mine, @theirs])
+          nil while inner.round
+        end
+      rescue DeckTrade::Left
+        say(key == :trade ? _INTL("{1} stopped trading.", @name) : _INTL("{1} stopped battling.", @name))
+      end
+      return :again
+    end
+
+    #--- Gifts: the sender picks, the other says yes, the sender's go, then theirs arrive
+
+    def pick_gift
+      item = pbChooseItem
+      return nil if !item
+      data = GameData::Item.get(item)
+      if data.is_key_item? || data.is_important?
+        say(_INTL("{1} can't be given away.", data.name))
+        return nil
+      end
+      have = $PokemonBag.pbQuantity(item)
+      count = 1
+      if have > 1
+        params = ChooseNumberParams.new
+        params.setRange(1, [have, 999].min)
+        params.setDefaultValue(1)
+        count = pbMessageChooseNumber(_INTL("How many {1} for {2}?", data.name_plural, @name), params)
+        return nil if count <= 0
+      end
+      return [item, count]
+    end
+
+    def send_gift(item, count)
+      $PokemonBag.pbDeleteItem(item, count)
+      DeckTrade.save
+      @link.send(:given, item, count)
+      expect(_INTL("Sending..."), [:thanks], 30)
+      name = count > 1 ? "#{GameData::Item.get(item).name} x#{count}" : GameData::Item.get(item).name
+      say(_INTL("{1} got your {2}!", @name, name))
+      return :again
+    end
+
+    def take_gift(item, count)
+      _given, sent, many = expect(_INTL("Waiting for the gift..."), [:given], 30)
+      raise DeckTrade::Broken, "different gift" if sent != item || many != count
+      $PokemonBag.pbStoreItem(item, count)
+      DeckTrade.save
+      @link.send(:thanks)
+      pbMessage(_INTL("\\me[Item get]You got {1} from {2}!\\wtnp[30]", count > 1 ? "#{GameData::Item.get(item).name} x#{count}" : GameData::Item.get(item).name, @name))
+      return :again
+    end
+
+    #--- What's shown without asking
+
+    def show_card
+      pbFadeOutIn { DeckPartnerCard.new(@mine, @theirs).main }
+      return nil
+    end
+  end
+end
+
+# Yours beside your partner's
+class DeckPartnerCard
+  def initialize(mine, theirs, title = nil)
+    @mine = mine
+    @theirs = theirs
+    @title = title || _INTL("Partner Card")
+  end
+
+  def main
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 99_999
+    page = Sprite.new(view)
+    bmp = page.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    draw(bmp)
+    DeckUI::HINTS[:partner_card] = [[:B, "Back"]]
+    DeckUI.during(:partner_card) do
+      loop do
+        Graphics.update
+        Input.update
+        break pbPlayCloseMenuSE if Input.trigger?(Input::BACK) || Input.trigger?(Input::USE)
+      end
+    end
+  ensure
+    page.bitmap.dispose if page && page.bitmap
+    page.dispose if page
+    view.dispose if view
+  end
+
+  def draw(bmp)
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    pbSetSystemFont(bmp)
+    DeckStyle.box(bmp, 4, 8, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 18, 12, 476, @title, :accent)
+    # Names on top of the two columns
+    DeckStyle.box(bmp, 4, 52, 504, 214, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 186, 56, 150, DeckTrade.harmless(@mine[:name]), :accent, 2)
+    DeckStyle.write(bmp, 344, 56, 150, DeckTrade.harmless(@theirs[:name]), :accent, 2)
+    bmp.fill_rect(18, 84, 476, 2, DeckTheme[:line])
+    rows = [[_INTL("Trainer Lv."), @mine[:level], @theirs[:level]], [_INTL("Badges"), @mine[:badges], @theirs[:badges]]]
+    (@mine[:cards] || []).first(6).each_with_index do |(name, done, _of), i|
+      other = (@theirs[:cards] || [])[i]
+      rows.push([name, done, other ? other[1] : 0])
+    end
+    rows.first(7).each_with_index do |(name, a, b), i|
+      y = 86 + i * 25
+      DeckStyle.write(bmp, 18, y, 168, name, :text)
+      DeckStyle.write(bmp, 186, y, 150, a.to_s, :text, 2)
+      DeckStyle.write(bmp, 344, y, 150, b.to_s, :text, 2)
+    end
+    # Both teams
+    [[@mine, 270], [@theirs, 326]].each do |who, y|
+      DeckStyle.box(bmp, 4, y, 504, 54, DeckTheme[:edge], DeckTheme[:box])
+      (who[:team] || []).first(6).each_with_index do |(species, form, shiny, _level, egg), i|
+        key = species.to_s.to_sym
+        next if !GameData::Species.exists?(key)
+        file = egg ? GameData::Species.icon_filename(key, form, 0, false, false, true) : GameData::Species.icon_filename(key, form, 0, shiny) rescue nil
+        icon = file ? (Bitmap.new(file) rescue nil) : nil
+        next if !icon
+        bmp.blt(132 + i * 62, y - 6, icon, Rect.new(0, 0, icon.height, icon.height))
+        icon.dispose
+      end
+      DeckStyle.write(bmp, 18, y + 11, 110, DeckTrade.harmless(who[:name]), :soft)
+    end
+  end
+end
+
+# X on the Trainer Card links with someone nearby
+class PokemonTrainerCard_Scene
+  def deck_hints; return [[:X, "Link"], [:Y, "Trainer Level"], [:B, "Back"]]; end
+
+  def pbTrainerCard
+    return deck_card_before_level if !@deck
+    before = DeckStyle.reader
+    DeckStyle.reader = self
+    pbSEPlay("GUI trainer card open")
+    loop do
+      Graphics.update
+      Input.update
+      pbUpdate
+      if Input.trigger?(Input::BACK)
+        pbPlayCloseMenuSE
+        break
+      elsif Input.trigger?(Input::SPECIAL)
+        pbPlayDecisionSE
+        explain_level
+      elsif Input.trigger?(Input::ACTION)
+        pbPlayDecisionSE
+        DeckLink.open
+      end
+    end
+  ensure
+    DeckStyle.reader = before
+  end
+end
+
+# Link comes first in a Pokémon Center's Cable Club too
+def pbCableClubPCMenu
+  command = 0
+  loop do
+    choices = [_INTL("Link"), _INTL("Trade Nearby"), _INTL("Battle Nearby"), _INTL("Battle Online"), _INTL("Customize"), _INTL("Cancel")]
+    command = pbMessage(_INTL("What do you want to do?"), choices, -1, nil, command)
+    case command
+    when 0 then DeckLink.open
+    when 1 then DeckTrade.open
+    when 2 then DeckBattle.open
+    when 3 then pbCableClub
+    when 4 then pbCableClubCustomMenu
+    else break
+    end
+  end
+end
+
+# Rematch: after a battle, the host can play the same kind again in one step
+module DeckBattle
+  class Meeting
+    alias_method :deck_offer_before_rematch, :offer_rules if !method_defined?(:deck_offer_before_rematch)
+    def offer_rules
+      if @last_rules
+        format, even = @last_rules
+        kind = even ? _INTL("{1}, everyone at {2}", _INTL(FORMATS[format][0]), TOP_LEVEL) : _INTL(FORMATS[format][0])
+        pick = pbMessage(_INTL("Battle {1} again?", @name), [_INTL("Rematch ({1})", kind), _INTL("Something Else"), _INTL("Stop")], 3)
+        if pick == 2
+          @link.send(:bye)
+          return :stop
+        elsif pick == 0 && !too_few(format)
+          seed = Random.new_seed % 2**31
+          @link.send(:rules, format, even, seed)
+          message = hear(_INTL("Waiting for {1} to say yes...", @name), [:answer])
+          return :stop if !message
+          return [format, even, seed] if message[1] == true
+          say(_INTL("{1} doesn't want that battle.", @name))
+          return :again
+        end
+      end
+      rules = deck_offer_before_rematch
+      @last_rules = rules[0, 2] if rules.is_a?(Array)
+      return rules
+    end
+  end
+end
+
+# Over a link, your opponent's card comes up before the first battle
+module DeckBattle
+  class Meeting
+    alias_method :deck_pick_before_card, :pick_team if !method_defined?(:deck_pick_before_card)
+    def pick_team(format, even)
+      if @deck_cards && !@deck_card_shown
+        @deck_card_shown = true
+        pbFadeOutIn { DeckPartnerCard.new(@deck_cards[0], @deck_cards[1], _INTL("Your Opponent: {1}", @name)).main }
+      end
+      return deck_pick_before_card(format, even)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.6: REGISTERED ITEMS. Up to four, registered in the Bag with Select. Select
+# while walking shows them, and A uses one. B only cancels while walking
+#===============================================================================
+module DeckRegistry
+  MOST = 4 unless const_defined?(:MOST, false)
+  SLOT = 80 unless const_defined?(:SLOT, false)
+
+  class << self
+    def items
+      return [] if !$PokemonBag
+      list = $PokemonBag.registeredItems
+      list.reject! { |item| !GameData::Item.exists?(item) }
+      list.slice!(MOST..-1) if list.length > MOST   # From before there was a limit
+      return list.select { |item| $PokemonBag.pbHasItem?(item) }
+    end
+
+    def full?; return $PokemonBag.registeredItems.length >= MOST; end
+
+    # Gives back true if it's registered now, false if not, nil if there was no room
+    def toggle(item)
+      if $PokemonBag.pbIsRegistered?(item)
+        $PokemonBag.pbUnregisterItem(item)
+        return false
+      end
+      return nil if full?
+      $PokemonBag.pbRegisterItem(item)
+      return true
+    end
+
+    def use(item)
+      return pbPlayBuzzerSE if !$PokemonBag.pbHasItem?(item)
+      $game_player.straighten
+      return if !ItemHandlers.triggerConfirmUseInField(item)
+      pbUseKeyItemInField(item)
+    end
+
+    def open
+      list = items
+      if list.empty?
+        pbMessage(_INTL("Register up to {1} items in your Bag with {2}, and they'll be here.", MOST, DeckUI::ICONS[:VIEW]))
+        return
+      end
+      $game_temp.in_menu = true
+      $game_player.straighten
+      $game_map.update
+      item = Scene.new(list).main
+      $game_temp.in_menu = false
+      use(item) if item
+    ensure
+      $game_temp.in_menu = false
+    end
+  end
+
+  # Four slots over the map, filled or not
+  class Scene
+    def initialize(list)
+      @items = list
+      at = $PokemonBag.instance_variable_get(:@deck_registry_at).to_i
+      @here = at.clamp(0, @items.length - 1)
+      @wide = MOST * SLOT + 24
+      @tall = 44 + SLOT + 8 + 72 + 12
+      @left = (Graphics.width - @wide) / 2
+      @top = Graphics.height - @tall - 8
+    end
+
+    def main
+      @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      @view.z = 99_999
+      @page = Sprite.new(@view)
+      @page.bitmap = Bitmap.new(@wide, @tall)
+      @page.x = @left
+      @page.y = @top
+      pbSetSystemFont(@page.bitmap)
+      draw
+      pbSEPlay("GUI menu open")
+      DeckUI::HINTS[:registry] = [[:A, "Use"], [:B, "Back"]]
+      chosen = nil
+      DeckUI.during(:registry) do
+        8.times { |i| @page.opacity = 32 * (i + 1); Graphics.update; pbUpdateSceneMap }
+        @page.opacity = 255
+        loop do
+          Graphics.update
+          Input.update
+          pbUpdateSceneMap
+          if Input.trigger?(Input::BACK) || DeckUI.trigger?(DeckUI.shown(:VIEW))
+            pbPlayCloseMenuSE
+            break
+          elsif Input.trigger?(Input::USE)
+            pbPlayDecisionSE
+            chosen = @items[@here]
+            break
+          elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
+            before = @here
+            @here = (@here + (Input.repeat?(Input::LEFT) ? -1 : 1)) % @items.length
+            next if before == @here
+            pbPlayCursorSE
+            draw
+          end
+        end
+      end
+      $PokemonBag.instance_variable_set(:@deck_registry_at, @here)
+      return chosen
+    ensure
+      @page.bitmap.dispose if @page && @page.bitmap
+      @page.dispose if @page
+      @view.dispose if @view
+      Input.update
+    end
+
+    def draw
+      bmp = @page.bitmap
+      bmp.clear
+      DeckStyle.box(bmp, 0, 0, @wide, @tall, DeckTheme[:edge], DeckTheme[:box])
+      DeckStyle.write(bmp, 14, 6, @wide - 90, _INTL("Registered Items"), :accent)
+      DeckStyle.write(bmp, @wide - 84, 6, 70, "#{@items.length}/#{MOST}", :soft, 2)
+      bmp.fill_rect(12, 40, @wide - 24, 2, DeckTheme[:line])
+      MOST.times do |i|
+        x = 12 + i * SLOT
+        chosen = i == @here
+        item = @items[i]
+        DeckStyle.box(bmp, x + 3, 51, SLOT - 6, SLOT - 6, chosen ? DeckTheme[:edge] : DeckTheme[:slot], chosen ? DeckTheme[:lit] : item ? DeckTheme[:slot] : DeckTheme[:box])
+        if item
+          DeckFavorites.draw_item(bmp, item, x + SLOT / 2, 48 + SLOT / 2)
+        else
+          bmp.fill_rect(x + SLOT / 2 - 8, 48 + SLOT / 2 - 1, 16, 2, DeckTheme[:slot])   # An open slot
+        end
+      end
+      y = 48 + SLOT + 8
+      DeckStyle.box(bmp, 12, y, @wide - 24, 72, DeckTheme[:edge], DeckTheme[:see])
+      item = @items[@here]
+      name = GameData::Item.get(item).name
+      words = DeckFavorites.words_for(item)
+      words_wide = words ? bmp.text_size(words).width + 4 : 0
+      DeckStyle.write(bmp, 24, y + 4, @wide - 52 - words_wide, name, :text)
+      DeckStyle.write(bmp, @wide - 28 - words_wide, y + 4, words_wide, words, :accent, 2) if words
+      DeckStyle.write(bmp, 24, y + 36, @wide - 48, _INTL("Change them in your Bag."), :soft)
+    end
+  end
+end
+
+# Select while walking, and anything else that asks for the registered items
+alias deck_key_item_before_registry pbUseKeyItem if !defined?(deck_key_item_before_registry)
+def pbUseKeyItem
+  return deck_key_item_before_registry if !DeckStyle.on?
+  DeckRegistry.open
+end
+
+class PokemonBag_Scene
+  def deck_register
+    return pbPlayBuzzerSE if @choosing || entries.empty?
+    item = entries[place_in_pocket][0]
+    return pbPlayBuzzerSE if !pbCanRegisterItem?(item)
+    now = DeckRegistry.toggle(item)
+    if now.nil?
+      pbPlayBuzzerSE
+      pbMessage(_INTL("You can register up to {1} items. Press {2} on one to take it off first.", DeckRegistry::MOST, DeckUI::ICONS[:VIEW]))
+    else
+      now ? pbPlayDecisionSE : pbPlayCancelSE
+    end
+    draw_bag
+  end
+end
+
+# The Bag's own Register keeps to four as well
+class PokemonBag
+  alias_method :deck_register_before_four, :pbRegisterItem if !method_defined?(:deck_register_before_four)
+  def pbRegisterItem(item)
+    id = GameData::Item.get(item).id
+    if !registeredItems.include?(id) && registeredItems.length >= DeckRegistry::MOST
+      pbMessage(_INTL("You can register up to {1} items. Take one off first.", DeckRegistry::MOST)) if $scene
+      return false
+    end
+    return deck_register_before_four(item)
+  end
+end
+
+# Trading picks from the party or any Box. The other one's game says which kinds they haven't
+# caught, and those get a gold frame with a Poké Ball, like in the newer games
+module DeckTrade
+  class Meeting
+    def swap_dexes
+      mine = GameData::Species.keys.select { |s| GameData::Species.get(s).form == 0 && $Trainer.owned?(s) }.map(&:to_s)
+      @link.send(:dex, mine)
+      _dex, theirs = expect(_INTL("Connecting..."), [:dex], 15)
+      raise Broken, "bad dex" if !theirs.is_a?(Array) || !theirs.all? { |one| one.is_a?(String) }
+      @their_dex = theirs.to_h { |one| [one, true] }
+    end
+
+    def new_to_them?(pokemon)
+      return false if !@their_dex || !pokemon || pokemon.egg?
+      return !@their_dex[GameData::Species.get(pokemon.species).species.to_s]
+    end
+
+    alias_method :deck_trade_before_pc, :trade if !method_defined?(:deck_trade_before_pc)
+    def trade
+      swap_dexes if !@their_dex
+      return deck_trade_before_pc
+    end
+
+    alias_method :deck_after_before_pc, :after_trade if !method_defined?(:deck_after_before_pc)
+    def after_trade(theirs)
+      @their_dex[GameData::Species.get(@last_given.species).species.to_s] = true if @their_dex && @last_given
+      return deck_after_before_pc(theirs)
+    end
+
+    def choose
+      return choose_in_party if !DeckStyle.on?
+      loop do
+        chosen = nil
+        pbFadeOutIn do
+          scene = PokemonStorageScene.new
+          scene.deck_new = proc { |one| new_to_them?(one) }
+          screen = PokemonStorageScreen.new(scene, $PokemonStorage)
+          chosen = screen.pbStartScreen(4)
+        end
+        pokemon = chosen.is_a?(Array) ? chosen[0] : nil
+        if !pokemon
+          return nil if pbConfirmMessage(_INTL("Stop trading with {1}?", @name))
+          next
+        end
+        reason = why_not(pokemon)
+        if !reason
+          @last_given = pokemon
+          return pokemon
+        end
+        say(reason)
+      end
+    end
+
+    def choose_in_party
+      loop do
+        chosen = -1
+        pbFadeOutIn do
+          scene = PokemonParty_Scene.new
+          screen = PokemonPartyScreen.new(scene, $Trainer.party)
+          screen.pbStartScene(_INTL("Trade which Pokémon?"), false)
+          chosen = screen.pbChoosePokemon
+          screen.pbEndScene
+        end
+        if chosen < 0
+          return nil if pbConfirmMessage(_INTL("Stop trading with {1}?", @name))
+          next
+        end
+        pokemon = $Trainer.party[chosen]
+        reason = why_not(pokemon)
+        if !reason
+          @last_given = pokemon
+          return pokemon
+        end
+        say(reason)
+      end
+    end
+
+    alias_method :deck_why_before_pc, :why_not if !method_defined?(:deck_why_before_pc)
+    def why_not(pokemon)
+      in_party = $Trainer.party.any? { |one| one.equal?(pokemon) }
+      return deck_why_before_pc(pokemon) if in_party
+      return _INTL("{1} is still in a trade that was cut off. Meet that person again to settle it.", pokemon.name) if DeckTrade.held?(pokemon)
+      return _INTL("{1} is fused with another Pokémon. Separate them first.", pokemon.name) if pokemon.fused
+      return _INTL("That one can't be traded.") if pokemon.boss
+      return _INTL("{1} is Level {2}. {3}'s Pokémon can only go up to Level {4} right now.", pokemon.name, pokemon.level, @name, @cap) if @cap > 0 && pokemon.level > @cap
+      return nil
+    end
+  end
+end
+
+class DeckStorageScene
+  attr_accessor :deck_new
+  BALL = %w[.####. ###### oo##oo #....# .####.].freeze unless const_defined?(:BALL, false)
+
+  alias_method :deck_draw_tile_before_new, :draw_tile if !method_defined?(:deck_draw_tile_before_new)
+  def draw_tile(area, spot)
+    deck_draw_tile_before_new(area, spot)
+    return if !@deck_new
+    pokemon = pokemon_at(area, spot)
+    return if !pokemon || !@deck_new.call(pokemon)
+    bmp = @sprites["box"].bitmap
+    x, y, wide, tall = tile_of(area, spot)
+    gold = DeckTheme[:edge]
+    bmp.fill_rect(x + 2, y, wide - 4, 2, gold)
+    bmp.fill_rect(x + 2, y + tall - 2, wide - 4, 2, gold)
+    bmp.fill_rect(x, y + 2, 2, tall - 4, gold)
+    bmp.fill_rect(x + wide - 2, y + 2, 2, tall - 4, gold)
+    DeckUI.paint(bmp, BALL, x + wide - 14, y + 4, 2, gold, DeckTheme[:dark])
+  end
+end
+
+# Y in the DexNav shows every Pokémon as it looks shiny, and back. It stays that way until the
+# game is closed
+class DeckDexNav
+  class << self; attr_accessor :shiny; end
+
+  alias_method :deck_icon_before_shiny, :icon_of if !method_defined?(:deck_icon_before_shiny)
+  def icon_of(data, known = seen?(data))
+    return deck_icon_before_shiny(data, known) if !DeckDexNav.shiny || !known
+    key = [data.id, :shiny]
+    return @icons[key] if @icons.key?(key)
+    file = GameData::Species.icon_filename(data.species, data.form, 0, true) rescue nil
+    return deck_icon_before_shiny(data, known) if !file
+    return @icons[key] = Bitmap.new(file)
+  end
+
+  alias_method :deck_portrait_before_shiny, :portrait_of if !method_defined?(:deck_portrait_before_shiny)
+  def portrait_of(data)
+    return deck_portrait_before_shiny(data) if !DeckDexNav.shiny
+    key = [data.id, :shiny]
+    return @portraits[key] if @portraits.key?(key)
+    picture = nil
+    begin
+      source = GameData::Species.front_sprite_bitmap(data.species, data.form, 0, true)
+      picture = source && DeckStyle.trim(source, 88, 80)
+    rescue StandardError => e
+      DeckUI.note_error("Shiny picture", e)
+    end
+    return @portraits[key] = picture || deck_portrait_before_shiny(data)
+  end
+end
+
+# Tectonic+ 1.2.6: SMOOTH BUTTONS. The buttons in words and on the bar keep their letters and
+# size, but the shapes are drawn smooth now: round face buttons, rounded bumpers, triggers with
+# their tall shoulders, and a darker edge underneath, like the prompts in the newer games
+module DeckUI
+  SMOOTH = [:A, :B, :X, :Y, :L1, :R1, :L2, :R2, :LS, :RS, :VIEW, :MENU].freeze unless const_defined?(:SMOOTH, false)
+
+  class << self
+    alias_method :deck_icon_before_smooth, :icon_bitmap if !method_defined?(:deck_icon_before_smooth)
+    def icon_bitmap(name, color)
+      real = shown(name)
+      return deck_icon_before_smooth(name, color) if pad_look == 4 || !SMOOTH.include?(real)
+      key = [:smooth, key_look(:glyph_keys), setting(:key_fill), pad_look, real, color.red.to_i, color.green.to_i, color.blue.to_i, color.alpha.to_i]
+      bmp = @cache[key]
+      return bmp if bmp && !bmp.disposed?
+      rows = shape(real)
+      luma = light_of(color)
+      face = key_color(real, :glyph_keys)
+      if !face
+        body = color
+        symbol = luma > 140 ? Color.new(32, 36, 44, color.alpha) : Color.new(248, 248, 248, color.alpha)
+      else
+        tint = Color.new(*face.scan(/../).map { |pair| pair.to_i(16) })
+        if setting(:key_fill) == 1
+          body = color
+          symbol = stand_out(tint, color, 95)
+        else
+          body = stand_out(tint, luma > 140 ? Color.new(28, 32, 42) : Color.new(246, 244, 240), 62)
+          symbol = light_of(body) > 150 ? Color.new(32, 36, 48) : Color.new(255, 255, 255)
+        end
+      end
+      wide = rows[0].length * 2
+      bmp = Bitmap.new(wide, ICON_HEIGHT)
+      round = [:A, :B, :X, :Y].include?(real) || (pad_look == 3 && [:MENU, :VIEW].include?(real))
+      smooth_body(bmp, wide, rows.length * 2, round ? :disc : [:L2, :R2].include?(real) ? :trigger : :pill, body)
+      rows.each_with_index do |row, j|   # The letters, as they were
+        row.each_char.with_index { |c, i| bmp.fill_rect(i * 2, j * 2, 2, 2, symbol) if c == "o" }
+      end
+      @cache.clear if @cache.length > 400
+      @cache[key] = bmp
+      return bmp
+    end
+
+    # Four looks at each dot, so the edges are soft
+    def smooth_body(bmp, wide, tall, kind, body)
+      under = Color.new(body.red * 0.72, body.green * 0.72, body.blue * 0.72, body.alpha)
+      tall.times do |y|
+        wide.times do |x|
+          inside = 0
+          [0.25, 0.75].each { |dy| [0.25, 0.75].each { |dx| inside += 1 if smooth_in?(kind, x + dx, y + dy, wide, tall) } }
+          next if inside == 0
+          base = y >= tall - 3 && !smooth_in?(kind, x + 0.5, y + 2.5, wide, tall) ? under : body
+          bmp.set_pixel(x, y, Color.new(base.red, base.green, base.blue, base.alpha * inside / 4))
+        end
+      end
+    end
+
+    def smooth_in?(kind, x, y, wide, tall)
+      case kind
+      when :disc
+        r = [wide, tall].min / 2.0
+        return (x - wide / 2.0)**2 + (y - tall / 2.0)**2 <= r * r
+      when :trigger
+        top = 8.0
+        low = 4.0
+        r = y < tall / 2.0 ? top : low
+      else
+        r = 6.0
+      end
+      cx = x.clamp(r, wide - r)
+      cy = y.clamp(r, tall - r)
+      return (x - cx)**2 + (y - cy)**2 <= r * r
+    end
+  end
+end
+
