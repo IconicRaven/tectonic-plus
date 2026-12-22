@@ -9533,7 +9533,7 @@ class DeckDexNav
       caught = species.count { |data| $Trainer.pokedex.owned?(data.species) }
       @across = 4 if @rows.empty?
       @across = ACROSS if species.length > 4   # A little less room for each, so that they're all in one row
-      species.each_slice(ACROSS) { |some| @rows.push([getNameForEncounterType(type), caught, species.length, some]) }
+      species.each_slice(ACROSS).with_index { |some, part| @rows.push([getNameForEncounterType(type), caught, species.length, some, part > 0]) }   # The rest of a long list goes on under its heading
     end
     everything = found.map { |_type, data| data.species }.uniq
     @total = [everything.count { |species| $Trainer.pokedex.owned?(species) }, everything.length]
@@ -9659,7 +9659,7 @@ class DeckDexNav
     return draw_nothing(bmp, "No wild Pokémon here") if @rows.empty?
     @top = @top.clamp(@row - 1, @row).clamp(0, [@rows.length - 2, 0].max)
     first = @rows.length == 1 ? 134 : 88   # A single row goes in the middle
-    2.times { |i| draw_row(bmp, @top + i, first + i * 95) if @rows[@top + i] }
+    2.times { |i| draw_row(bmp, @top + i, first + i * 95 - (i == 1 && @rows[@top + 1] && @rows[@top + 1][4] && DeckStyle.on? ? 24 : 0)) if @rows[@top + i] }   # A long list's second row sits right under its first
     if @rows.length > 2
       tall = [184 * 2 / @rows.length, 16].max / 2 * 2
       bmp.fill_rect(502, 90, 2, 184, DeckTheme[:slot])
@@ -39180,10 +39180,12 @@ end
 # only pictures in the tiles, with the one that's picked named in the box below, as in ORAS
 class DeckDexNav
   def draw_row(bmp, row, y)
-    name, caught, count, list = @rows[row]
+    name, caught, count, list, more = @rows[row]
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 16, y - 4, 300, name.to_s.split(/(\s+)/).map(&:capitalize).join, :accent)
-    DeckStyle.write(bmp, 330, y - 4, 166, caught == count ? "All caught" : "#{caught} of #{count}", caught == count ? :good : :soft, 2)
+    if !more || row == @top   # Once for each kind of place: its second row has no heading of its own
+      DeckStyle.write(bmp, 16, y - 4, 300, name.to_s.split(/(\s+)/).map(&:capitalize).join, :accent)
+      DeckStyle.write(bmp, 330, y - 4, 166, caught == count ? "All caught" : "#{caught} of #{count}", caught == count ? :good : :soft, 2)
+    end
     step = 488 / @across / 2 * 2
     wide = step - 6
     list.each_with_index do |data, i|
@@ -40353,5 +40355,26 @@ class DeckCatchCard
       end
     end
     pbSetSystemFont(bmp)
+  end
+end
+
+# The other side's Pokémon and their ground stand a little higher, so your Pokémon's boxes never
+# cover them, also when you have two out (a double battle, or two of yours against one)
+module PokeBattle_SceneConstants
+  FOE_LIFT = 20 unless const_defined?(:FOE_LIFT, false)
+  class << self
+    alias_method :deck_battler_spot_low, :pbBattlerPosition if !method_defined?(:deck_battler_spot_low)
+    def pbBattlerPosition(index, *rest)
+      spot = deck_battler_spot_low(index, *rest)
+      spot = [spot[0], spot[1] - FOE_LIFT] if index.odd? && DeckStyle.on?
+      return spot
+    end
+
+    alias_method :deck_trainer_spot_low, :pbTrainerPosition if !method_defined?(:deck_trainer_spot_low)
+    def pbTrainerPosition(side, *rest)
+      spot = deck_trainer_spot_low(side, *rest)
+      spot = [spot[0], spot[1] - FOE_LIFT] if side == 1 && DeckStyle.on?
+      return spot
+    end
   end
 end

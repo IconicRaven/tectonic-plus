@@ -16,6 +16,8 @@ Version 1.2.12
 - Battle: X on a move opens its info over the whole scene: Power, Acc, PP, Priority, Target and Tag each beside its label, and the whole description below
 - Battle: a long ability name, like Extreme Voltage, takes the whole banner
 - Battle: the boxes with each Pokémon's name and HP are wider, so a whole name or nickname always fits beside its gender, shiny mark and level
+- Battle: the other side's Pokémon stand a little higher, so your two boxes in a double battle (or two against one) never cover them
+- DexNav: a place with more Pokémon than fit on one row names it once, with the rest right under it
 - Glossary: each page holds as many terms as fit, and a long one uses the whole box
 - Catch card: taller panels with no line of help under the buttons. The ability has room for its whole description, the held item is under the types, and the gifts are one to a row. "New!" marks a Pokémon new to your MasterDex, and asking before a donation, the question is the heading
 - Town Map details: the place's name is in the heading only, and Wild, Trainers and Quests Here each have their count on their own row, with room between them
