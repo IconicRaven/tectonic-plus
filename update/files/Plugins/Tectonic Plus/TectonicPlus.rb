@@ -7531,7 +7531,8 @@ class TilingCardsPauseMenu_Scene
     back.clear
     DeckStyle.box(back, 0, 0, @wide, @tall)
     pbSetSystemFont(back)
-    DeckStyle.write(back, 8, 4, @wide - 16, DeckCharm.greeting, :accent, 1)
+    DeckStyle.write(back, 10, 4, 120, "Tectonic+", :accent)   # The game, and the version it's on
+    DeckStyle.write(back, 100, 4, @wide - 110, "v#{DeckNotes.version}", :soft, 2)
     mark = @sprites["mark"].bitmap
     mark.clear
     DeckStyle.box(mark, 0, 0, @wide - 12, @row, DeckTheme[:edge], DeckTheme[:edge])
@@ -23023,8 +23024,9 @@ module DeckTrade
       return stopped if !message
       parcel = message[1]
       theirs = Parcel.unpack(parcel)
-      raise Broken, "too high" if theirs.level > getLevelCap && getLevelCap > 0
-      agreed = look_over(mine, theirs)
+      over = getLevelCap > 0 && theirs.level > getLevelCap   # Your level cap holds for what comes to you too
+      say(_INTL("{1} is Level {2}, over your level cap of {3}, so it can't come to you.", theirs.name, theirs.level, getLevelCap)) if over
+      agreed = over ? false : look_over(mine, theirs)
       @link.send(:answer, agreed)
       message = hear(_INTL("Waiting for {1} to decide...", @name), [:answer])
       return stopped if !message
@@ -36185,6 +36187,7 @@ module DeckShiny
   # The usual star, in gold with a dark edge
   def gold_star
     return @gold if @gold && !@gold.disposed?
+    return @gold = Bitmap.new("Graphics/Pictures/shiny")   # The sparkle, already in gold
     source = Bitmap.new("Graphics/Pictures/shiny")
     w = [source.width, 16].min
     h = [source.height, 16].min
@@ -38337,6 +38340,7 @@ module DeckTrade
         pbFadeOutIn do
           scene = PokemonStorageScene.new
           scene.deck_new = proc { |one| new_to_them?(one) }
+          scene.deck_dim = proc { |one| !why_not(one).nil? }   # Over their level cap, or anything else that can't go: dimmed
           screen = PokemonStorageScreen.new(scene, $PokemonStorage)
           chosen = screen.pbStartScreen(4)
         end
@@ -39388,5 +39392,140 @@ module DeckUI
       return scene.deck_hints if context == :browse && scene && scene.deck_titles_tab?
       return deck_hints_before_titles
     end
+  end
+end
+
+# The Trainer Card with the trainer at full size: the picture keeps all of its height, the
+# stars stand beside it, and the ID joins time, money, Pokédex and the day you began below
+class PokemonTrainerCard_Scene
+  IDCARD = %w[....... ..###.. ..###.. ...#... .#####. ####### #######].freeze unless const_defined?(:IDCARD, false)   # A person, for the ID
+
+  def draw_person(bmp)
+    score = DeckTrainerLevel.points
+    level = DeckTrainerLevel.level(score)
+    tint = DeckTrainerLevel.rank_color(level)
+    pbSetSystemFont(bmp)
+    bmp.font.color = tint
+    bmp.draw_text(8, 4, 162, 30, "#{DeckTrainerLevel.rank(level)[1]}  Lv. #{level}", 1)
+    bmp.fill_rect(20, 34, 138, 6, DeckTheme[:slot])
+    bmp.fill_rect(20, 34, (138 * DeckTrainerLevel.part(score)).round / 2 * 2, 6, tint)
+    # The whole trainer, as tall as the picture is
+    file = GameData::TrainerType.player_front_sprite_filename($Trainer.trainer_type)
+    picture = file && DeckStyle.trim(AnimatedBitmap.new(file), 132, 156)
+    bmp.blt((80 - picture.width / 2) / 2 * 2, 192 - picture.height, picture, picture.rect) if picture
+    picture.dispose if picture
+    gold = Color.new(240, 196, 72)
+    DeckCharm.stars.each_with_index do |(_name, earned), i|
+      DeckUI.paint(bmp, STAR, 148, 48 + i * 28, 2, earned ? gold : DeckTheme[:slot], nil)
+    end
+    DeckStyle.write(bmp, 8, 188, 162, DeckCharm.title, :text, 1)
+    bmp.font.color = DeckStyle[:accent]   # Ten of the widest letters still fit, pressed a touch closer, in full size
+    bmp.draw_text(6, 212, 166, 32, $Trainer.name, 1)
+    bmp.fill_rect(16, 246, 146, 2, DeckTheme[:line])
+    $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
+    dex = $Trainer.pokedex
+    rows = [[IDCARD, format("%05d", $Trainer.public_ID)], [CLOCK, getSaveDurationLabel], [COIN, "$#{$Trainer.money.to_s_formatted}"],
+            [BALL, "#{dex.owned_count}/#{dex.seen_count}"], [DAYS, $PokemonGlobal.startTime.strftime("%b %Y")]]
+    rows.each_with_index do |(art, value), i|
+      y = 248 + i * 25
+      DeckUI.paint(bmp, art, 16, y + 8, 2, DeckTheme[:soft], nil)
+      DeckStyle.write(bmp, 36, y, 126, value, :text, 2)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.10: A SPARKLE FOR SHINY POKEMON. Everywhere the game marks a shiny Pokémon with
+# its red star (party, Summary, PC, battle, Showcase and the rest), there's a small gold sparkle
+#===============================================================================
+module DeckSparkle
+  FILES = { "graphics/pictures/shiny" => "Plugins/Tectonic Plus/Icons/shiny",
+            "graphics/pictures/shiny_variant" => "Plugins/Tectonic Plus/Icons/shiny" }.freeze unless const_defined?(:FILES, false)
+
+  def self.swap(path)
+    return path if !path.is_a?(String)
+    key = path.sub(/\.png\z/i, "").tr("\\", "/").downcase
+    return FILES[key] || path
+  end
+end
+
+class Bitmap
+  alias_method :deck_init_before_sparkle, :initialize if !method_defined?(:deck_init_before_sparkle)
+  def initialize(*args)
+    args[0] = DeckSparkle.swap(args[0]) if args.length == 1
+    deck_init_before_sparkle(*args)
+  end
+end
+
+
+# A shiny Pokémon walking with you sparkles where you can see it: gold sparkles around it and the
+# shiny sound, when it comes along into a new place. The grass sparkle didn't show off grass
+module DeckCharm
+  class << self
+    def sparkle_follower
+      found = follower
+      return if !found || !$scene.is_a?(Scene_Map)
+      event, _pokemon = found
+      @glints.each { |one| one[0].dispose if !one[0].disposed? } if @glints
+      @glint_view = Viewport.new(0, 0, Graphics.width, Graphics.height) if !@glint_view || @glint_view.disposed?
+      @glint_view.z = 99_000
+      @glint_art = Bitmap.new("Graphics/Pictures/shiny") if !@glint_art || @glint_art.disposed?
+      picture = @glint_art
+      @glints = 6.times.map do |i|
+        sprite = Sprite.new(@glint_view)
+        sprite.bitmap = picture
+        sprite.ox = picture.width / 2
+        sprite.oy = picture.height / 2
+        angle = i * Math::PI / 3
+        [sprite, angle, i * 3, event]
+      end
+      @glint_age = 0
+      pbSEPlay("Anim/Shiny sparkle", 80)
+      @last = Graphics.frame_count
+    end
+
+    def update_glints
+      return if !@glints || @glints.empty?
+      @glint_age += 1
+      @glints.each do |sprite, angle, delay, event|
+        next if sprite.disposed?
+        age = @glint_age - delay
+        sprite.visible = age > 0
+        next if age <= 0
+        spread = 6 + age * 0.9
+        sprite.x = event.screen_x + Math.cos(angle) * spread
+        sprite.y = event.screen_y - 20 + Math.sin(angle) * spread * 0.8
+        sprite.zoom_x = sprite.zoom_y = age < 8 ? age / 8.0 * 1.5 : 1.5
+        sprite.opacity = age > 22 ? 255 - (age - 22) * 24 : 255
+      end
+      return if @glint_age < 40
+      @glints.each { |sprite, *_rest| sprite.dispose if !sprite.disposed? }
+      @glints = []
+    end
+
+    alias_method :deck_react_before_glint, :react if !method_defined?(:deck_react_before_glint)
+    def react(kind)
+      return sparkle_follower if kind == SHINY_SPARKLE
+      return deck_react_before_glint(kind)
+    end
+  end
+end
+
+class Scene_Map
+  deck_update_glints = instance_method(:update)
+  define_method(:update) do
+    deck_update_glints.bind(self).call
+    DeckCharm.update_glints rescue nil
+  end
+end
+
+# Pokémon that can't be traded right now are dimmed in the PC, and say why when picked
+class DeckStorageScene
+  attr_accessor :deck_dim
+
+  alias_method :deck_allowed_before_dim, :allowed? if !method_defined?(:deck_allowed_before_dim)
+  def allowed?(pokemon)
+    return false if @deck_dim && pokemon && @deck_dim.call(pokemon)
+    return deck_allowed_before_dim(pokemon)
   end
 end

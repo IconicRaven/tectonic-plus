@@ -1,3 +1,9 @@
+Version 1.2.11
+- Trainer Card: your trainer at full size, with the stars beside them, and the ID with time, money, Pokédex and the day you began
+- Start menu: Tectonic+ and its version at the top
+- Shiny Pokémon are marked with a small gold sparkle everywhere, in place of the red star: the party, Summary, PC, battles, the Trainer Card, Collections and the rest
+- A shiny Pokémon walking with you now sparkles where you can see it, with gold sparkles and the shiny sound, when it comes along into a new place
+- Trading: Pokémon over your partner's level cap, or that can't be traded for another reason, are dimmed in the PC and say why when picked. If one ever comes to you over your own level cap, the game says so and turns the trade down, in place of ending the link
 Version 1.2.10
 - Start menu: says hello by the Deck's clock (Good morning, Good afternoon, Good evening, Up late?), and on New Year's Day and the holidays, in the regular letters where the small MENU was
 - Your Pokémon reacts to where you are: nervous in caves (happy if it's Rock, Ground or Dark), happy or glum in rain, snow and sun by its type, slipping on ice, and a Water type is glad to be near water. Once for each place, and not more than once a minute
