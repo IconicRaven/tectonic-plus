@@ -37982,12 +37982,16 @@ class DeckPartnerCard
   end
 end
 
-# X on the Trainer Card links with someone nearby
+# X on the Trainer Card links with someone nearby. Its own buttons are on the bar
 class PokemonTrainerCard_Scene
   def deck_hints; return [[:X, "Link"], [:Y, "Trainer Level"], [:B, "Back"]]; end
 
   def pbTrainerCard
     return deck_card_before_level if !@deck
+    return DeckUI.during(:card) { deck_card_loop }
+  end
+
+  def deck_card_loop
     before = DeckStyle.reader
     DeckStyle.reader = self
     pbSEPlay("GUI trainer card open")
@@ -38146,13 +38150,18 @@ module DeckRegistry
       @page.y = @top
       pbSetSystemFont(@page.bitmap)
       draw
+      @slide = DeckUI.setting(:motion) == 0 ? 6 : 0   # In from below, the way the Start menu comes in from the side
+      place
       pbSEPlay("GUI menu open")
-      DeckUI::HINTS[:registry] = [[:A, "Use"], [:B, "Back"]]
+      DeckUI::HINTS[:registry] = [[:A, "Use"], [:X, "Move"], [:B, "Back"]]
+      DeckUI::HINTS[:registry_move] = [[:X, "Place"], [:B, "Cancel"]]
       chosen = nil
       DeckUI.during(:registry) do
-        8.times { |i| @page.opacity = 32 * (i + 1); Graphics.update; pbUpdateSceneMap }
-        @page.opacity = 255
         loop do
+          if @slide > 0
+            @slide -= 1
+            place
+          end
           Graphics.update
           Input.update
           pbUpdateSceneMap
@@ -38163,6 +38172,10 @@ module DeckRegistry
             pbPlayDecisionSE
             chosen = @items[@here]
             break
+          elsif Input.trigger?(Input::ACTION)
+            next pbPlayBuzzerSE if @items.length < 2
+            pbPlayDecisionSE
+            move_item
           elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
             before = @here
             @here = (@here + (Input.repeat?(Input::LEFT) ? -1 : 1)) % @items.length
@@ -38181,6 +38194,46 @@ module DeckRegistry
       Input.update
     end
 
+    def place
+      @page.y = @top + @slide**2 * 3
+    end
+
+    # Like moving things in the Bag: X picks it up, left and right carry it, X or A puts it
+    # down, and B puts it back where it was
+    def move_item
+      from = @here
+      @moving = true
+      draw
+      DeckUI.during(:registry_move) do
+        loop do
+          Graphics.update
+          Input.update
+          pbUpdateSceneMap
+          if Input.trigger?(Input::ACTION) || Input.trigger?(Input::USE)
+            pbPlayDecisionSE
+            break
+          elsif Input.trigger?(Input::BACK)
+            pbPlayCancelSE
+            @items.insert(from, @items.delete_at(@here))
+            @here = from
+            break
+          elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
+            to = (@here + (Input.repeat?(Input::LEFT) ? -1 : 1)) % @items.length
+            @items.insert(to, @items.delete_at(@here))
+            @here = to
+            pbPlayCursorSE
+            draw
+          end
+        end
+      end
+      @moving = false
+      # The ones not in the Bag right now keep their places after these
+      list = $PokemonBag.registeredItems
+      list.replace(@items + (list - @items))
+      draw
+      Input.update
+    end
+
     def draw
       bmp = @page.bitmap
       bmp.clear
@@ -38192,7 +38245,7 @@ module DeckRegistry
         x = 12 + i * SLOT
         chosen = i == @here
         item = @items[i]
-        DeckStyle.box(bmp, x + 3, 51, SLOT - 6, SLOT - 6, chosen ? DeckTheme[:edge] : DeckTheme[:slot], chosen ? DeckTheme[:lit] : item ? DeckTheme[:slot] : DeckTheme[:box])
+        DeckStyle.box(bmp, x + 3, 51, SLOT - 6, SLOT - 6, chosen ? DeckTheme[:edge] : DeckTheme[:slot], chosen ? DeckTheme[@moving ? :edge : :lit] : item ? DeckTheme[:slot] : DeckTheme[:box])
         if item
           DeckFavorites.draw_item(bmp, item, x + SLOT / 2, 48 + SLOT / 2)
         else
@@ -38207,7 +38260,7 @@ module DeckRegistry
       words_wide = words ? bmp.text_size(words).width + 4 : 0
       DeckStyle.write(bmp, 24, y + 4, @wide - 52 - words_wide, name, :text)
       DeckStyle.write(bmp, @wide - 28 - words_wide, y + 4, words_wide, words, :accent, 2) if words
-      DeckStyle.write(bmp, 24, y + 36, @wide - 48, _INTL("Change them in your Bag."), :soft)
+      DeckStyle.write(bmp, 24, y + 36, @wide - 48, @moving ? _INTL("Where should it go?") : _INTL("Change them in your Bag."), :soft)
     end
   end
 end

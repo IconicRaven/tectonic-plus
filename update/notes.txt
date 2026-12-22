@@ -1,10 +1,4 @@
-Version 1.2.6
-- Link: X on your Trainer Card (or Link in a Pokémon Center's Cable Club) finds the other Deck on the same Wi-Fi from anywhere, and you stay linked. From the Link menu: Trade, Battle, Send a Gift, Partner Card and Unlink. Your partner says yes before anything starts, and nothing gives a bonus for playing together
-- Trading picks from your party or any Box in the PC. Pokémon your partner hasn't caught yet have a gold frame and a Poké Ball mark
-- Send a Gift: give items from your Bag over the link. They say yes first, and both games save
-- Partner Card: your Trainer Level, badges and Collections beside your partner's, with both teams. In a battle over the link, your opponent's card comes up before the first one
-- Rematch: after a battle, play the same kind again in one step, or pick something else
-- Registered Items: up to four. Select in the Bag registers an item or takes it off, and Select while walking shows all four in one window, where A uses one. The Bag's own Register keeps to four too, and a save with more keeps its first four
-- B only cancels while walking now. The old D-pad Registered panel is gone
-- DexNav: Y shows every Pokémon shiny, and back
-- Buttons in text and on the bar are drawn smooth: round face buttons, rounded bumpers and triggers, with a darker edge underneath
+Version 1.2.7
+- Trainer Card: the bar shows its own buttons again, X Link and Y Trainer Level
+- Registered Items: comes in from below with the same motion and sound as the Start menu, in place of the fade
+- Registered Items: X moves an item, like moving things in the Bag. Left and right carry it, X or A puts it down, and B puts it back

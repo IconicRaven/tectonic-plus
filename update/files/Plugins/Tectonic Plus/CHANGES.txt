@@ -1,3 +1,7 @@
+Version 1.2.7
+- Trainer Card: the bar shows its own buttons again, X Link and Y Trainer Level
+- Registered Items: comes in from below with the same motion and sound as the Start menu, in place of the fade
+- Registered Items: X moves an item, like moving things in the Bag. Left and right carry it, X or A puts it down, and B puts it back
 Version 1.2.6
 - Link: X on your Trainer Card (or Link in a Pokémon Center's Cable Club) finds the other Deck on the same Wi-Fi from anywhere, and you stay linked. From the Link menu: Trade, Battle, Send a Gift, Partner Card and Unlink. Your partner says yes before anything starts, and nothing gives a bonus for playing together
 - Trading picks from your party or any Box in the PC. Pokémon your partner hasn't caught yet have a gold frame and a Poké Ball mark
