@@ -1,3 +1,71 @@
+Version 1.2.5
+- Battle Guide and Tectonic+ in Documents work like folders: a list across the whole width, with the one picked written out in full in a wide box along the bottom. A opens a chapter and B goes back, L1 and R1 turn chapters, and A reads a long page on its own. Text only for now, with no screenshots, nothing cut short and nothing in small letters
+- Donation Log: the top shows DONATED and NEXT REWARD as labeled numbers with commas and the bar between them, so even 12,345 fits; steps have room for four figures, and a two-item reward shows one picture and both names in the regular letters
+- Region names sit centered in their tags on the Pokémon and Legendaries pages, and Your Journey shows the day in regular letters
+- Trainer Level page: the level and its /100 sit on one line in the same letters, level with the points line
+- Trainer Card: it's in the start menu now, under your own name with a card icon, and out of Game State. The team shows each Pokémon's front picture as big as its space allows, with a gold star on a shiny one, and the name fits even at ten wide letters
+- Trainer Level page: a picture and the points for each thing, without the sums
+- Collections: Legendaries sits beside Pokémon, and the Ultra Beasts page's name fits its tag
+- Collections: Legendaries are by region like Pokémon, with Ultra Beasts on their own page, and both open on the region you looked at last. Catching every Pokémon from a region earns a Master Ball (a Comet Shard for little Paldea), and every Legendary of a region earns Gleam Powder; each page shows its reward at the top, lit once earned. The Pokémon and Legendaries cards have a pip for each region, gold once it's finished
+- Collections only count what the game can give: Arceus isn't in Tectonic, so it's left out, and failed quests leave the Quests total, so every card can reach 100%
+- Achievements and the Trainers and Areas pages show their page name and count the same way the Pokémon pages do
+- PC: tags have a darker edge of their own color, show under a Pokémon's name only on the Tags page (R2), and the Tags page lists them a row each with PROTECTED beside protected ones. Details is three tidy rows: Level, Ability, Item
+- Focus Search keeps to its Pokémon's own ground: it only appears in the grass, water or cave it really lives in. The tag fades in wherever wild Pokémon live, with the chain and odds where yours lives and No sign of it where it doesn't, and shrinks to a small FOCUS badge away from wild Pokémon so you always know it's on
+- Collections: the Pokémon card is now every species by region, Makya first and then Kanto to Paldea, as a grid of icons like Pokémon HOME. L1 and R1 change region, the bar at the bottom names the one picked and whether it's caught, shinies you own have a gold star, and A opens it in the MasterDex
+- Collections cards each show a real item from the game beside the name, at full size and in line with the name and count
+- Achievements: a medal beside each one, gold once earned and marked EARNED. The one picked shows a large medal, its name and what to do in the regular letters, and the bottom shows this page's count and the whole count
+- Collections: Areas is now only about wild Pokémon. Each area you've visited shows how many of its wild Pokémon you've caught, and it's complete when you have them all. Trainers stay on the Trainers page, sorted by area
+- Collections is tidier: each card shows just its name, how many of how many and a bar, the top shows your Trainer Level with Reward! when one's ready, and the extra lines of small text are gone
+- A wild shiny Pokémon arrives with a burst of sparkles and the shiny chime, and the battle waits a moment, even with battle animations off. Its info box shows a gold star
+- Your Pokémon holds back against a wild shiny Pokémon while you have a Poké Ball to catch it with: it isn't knocked out by your attacks, poison or burns, and hangs on with 1 HP. With no Poké Balls, or against a trainer's shiny Pokémon, battles go as usual
+- A shiny met while Focus Searching makes the tag flash gold, and the chain toast says Shiny found!
+- In battle, SEL (View) in the move menu reorders moves like the Game Boy games: press it on a move, then A on the one to trade places with
+- Running from the Pokémon you're Focus Searching for asks first, so a chain isn't broken by accident
+- The area name when you arrive is a small panel at the top left that matches the rest of the game, instead of a big title, so it stays clear of the Focus Search tag
+- The Focus Search tag is bigger and roomier, with the Pokémon in its own little window and the shiny odds for your next encounter under the chain
+- Chain shiny odds now work like Let's Go's catch combo: 1 in 2,048 from a DexNav search, 1 in 1,024 from a chain of 11, 1 in 512 from 21 and 1 in 341 from 31 on. The Shiny Charm still doubles the base odds. The chain toast shows the odds for the next one
+- Focus Search, in the DexNav (A, or X as a shortcut): every wild Pokémon you meet where that Pokémon lives is that one, until you stop it. A tag in the top corner shows which one and your chain, and goes grey where it doesn't live. Story battles are never changed
+- Y on the Trainer Card opens a full Trainer Level page in the regular letters: your level and progress, where your points come from, and the next reward
+- The PC opens in Quick Swap, first in the list Y shows, and Move is first in a Pokémon's menu
+- Battle: the move panel beside the moves shows accuracy instead of PP, since each move's tile already shows its PP. Move info leaves out the Tag column when a move has no tag
+- Header tabs stay tab-sized at the right on every screen (Pokémon, Donation Log and others), like the Quest Log's
+- The Trainer Card fits names like Volratos on one line, and the Areas tiles' progress bars no longer touch the edge
+- Trainer Level eggs skip dragons you've already caught, and the Amulet Coin counts one held by a Pokémon
+- The PokÉstate is now called the Retreat, everywhere: talk, signs, map names, the PC menu and the box label. Saves aren't touched
+- Collections, in the start menu: how far along you are with Pokémon, trainers, areas, legendaries, quests and achievements, on one page. A opens each one, and Y changes what a list shows
+- Collections: Pokémon are your 25 newest catches (or your shinies), and every species is in the MasterDex. Quests and Achievements open the Quest Log and Achievements, so nothing is listed twice
+- Game State: Quest Log and Achievements moved to Collections, so each is in one place
+- Same tabs everywhere: Collections and the Donation Log have the Quest Log's tabs, and L1 / R1 change them like on every other screen
+- Donation Log: only the next reward says how many are left, and the top says "Next reward at"
+- PC: the box count and the picking mode have room between them
+- PC: the Yes / No and other lists in the boxes take every press of the D-pad and stick (every other one was being missed)
+- PC menu: six tiles: Boxes, My Teams, PokÉstate, Daily Wish, Cable Club and Party Online. Boxes does what Withdraw and Deposit did, and B logs out
+- Dex Rewards: Y in Collections' Pokémon list (they were Check Rewards in the PC)
+- Start menu: the Collections trophy has an outline, so it shows on the highlight
+- Settings: every page fits on the screen. Menu Pattern and Color Boost are under Display's More, Language and Appearance under Game's More, and Default Movement is on Controls itself
+- Settings: Reset This Page is X on the button bar, so the lists are only settings
+- Yes / No, and every short choice someone asks you, is in the same gold tiles as the menus and the PC, just above the message
+- Settings: L1 and R1 on the bar name the page they go to, and Text Speed writes a line at the speed you pick
+- Collections: the numbers count up as it opens, and a finished one gets a COMPLETE stamp. L1 and R1 name the list they go to
+- Colored buttons are back: A, B, X and Y have their colors in menus, text and the button bar. Display has Button Colors (Original, the menu color, Pastel, Neon, Retro, Sunset, Ocean, Forest or Plain), and Button Fill and Bar Buttons are under its More
+- Titles are off for now: none in battle, under Modify or in the Summary, and no Title Color setting. What Pokémon earned stays in the save
+- Walking: hold X to run, B opens Quick Items with the Aid Kit, Y opens your party and R2 the Bag. In menus B is still Cancel
+- Instant Retry: losing to a trainer asks Try Again or Give Up. Try Again puts your team, Bag and money back how they were and starts the battle over; Give Up goes back to the Pokémon Center like before
+- Collections: no more long lists. Trainers are tiles for each area (A shows who's there), Areas are tiles with how much is done, and Legendaries are a grid of pictures, a page per generation with Ultra Beasts on their own (L1 / R1)
+- Catch Card: the donation gifts are in small letters with their chances lined up on the right, so they don't crowd the card
+- Fixed: Y, and X where it trades places with Y (like the PC boxes), did nothing in menus opened while walking
+- No list runs off the screen any more: long tile menus, like Jump to Box, scroll inside their panel, and the game's own long lists stop at the screen's edge and scroll
+- Battles: the menu is two by two, all one size: Fight and Ball (Docs against trainers) on top, Pokémon and Run below. X opens Info
+- Battles: moves are two by two too, each with its name, its type and its PP on the tile
+- DexNav chains: X in the DexNav registers a Pokémon you've caught (a gold flag), and A on it searches right away. Beating or catching what you searched for again and again builds a chain, shown on the search box and in a toast, and each link raises the shiny odds, up to four times DexNav's own at 30. Running away or searching for another one ends it, and the DexNav asks first. The DexNav's own double shiny odds now really happen too: they were being set after the Pokémon was already made
+- DexNav best chains: each Pokémon remembers its longest chain, shown in the DexNav (and your longest of all on Collections' Pokémon card). The first time a Pokémon's chain reaches 10, 20 and 30 there's a reward (a Nugget, a Nugget, then a Big Nugget), and at 30 it gets a gold crown on its DexNav tile
+- Trainer Level counts everything now: areas completed, quests, achievements, Avatars and DexNav chain milestones as well. Every five levels there's a reward, claimed with Y in Collections: berries, a starter token, strong held items like Leftovers, Life Orb and Fragile Locket, the EXP and Catching Charms, two dragon eggs, Gleam Powder and a Master Ball at 100 (none the same as the Donation Log's), which shows your level at the top. These replace Collections' own rewards, so there's one place for them
+- Achievements and Dex Rewards: the page's name is a gold tab like everywhere else, with a dot for each page, instead of arrows and "1 OF 9"
+- Shop: a long item name stops short of its price instead of touching it
+- Battle move info: the facts are spaced by what's in them, so PP and Priority no longer run together ("30/300")
+- Collections: a little picture on each card, a mark at every quarter of the bars, and how far along you are overall at the top
+- Town Map: the D-pad moves one square at a time and keeps going once held; the left stick still moves fast
+
 Version 1.2.4
 - Town Map: the whole map at once, with no scrolling. The top says where the cursor is, what kind of place it is, and how much is caught, beaten and to do there. A opens everything about the place, on the side away from the cursor
 - MasterDex types: the ×4, ×2, ×½ and ×¼ tags are made like the types beside them, in red, yellow and green
