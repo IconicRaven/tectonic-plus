@@ -18,6 +18,11 @@ Version 1.2.12
 - Battle: the boxes with each Pokémon's name and HP are wider, so a whole name or nickname always fits beside its gender, shiny mark and level
 - Battle: the other side's Pokémon stand a little higher, so your two boxes in a double battle (or two against one) never cover them
 - DexNav: a place with more Pokémon than fit on one row names it once, with the rest right under it
+- Pokémon pictures sit in the middle of their space on the Summary, MasterDex, catch card, Move Relearner, Prime and Style screens, below the Poké Ball and badges when they'd touch. Checked with the biggest Pokémon (Wailord, Steelix, Guzzlord, Eternatus)
+- Catch card: more room around the types and the held item
+- Shop: long item names like Moomoo Milk fit on one line beside their price
+- Move Relearner: room under "Knows Now"
+- MasterDex: the shiny sparkle in place of the word Shiny; the abilities have room from the box's edge, with no Signature label (Immutable and Uncopyable stay, under the name when they don't fit beside it); level-up moves have room for "Lv 12"
 - Glossary: each page holds as many terms as fit, and a long one uses the whole box
 - Catch card: taller panels with no line of help under the buttons. The ability has room for its whole description, the held item is under the types, and the gifts are one to a row. "New!" marks a Pokémon new to your MasterDex, and asking before a donation, the question is the heading
 - Town Map details: the place's name is in the heading only, and Wild, Trainers and Quests Here each have their count on their own row, with room between them

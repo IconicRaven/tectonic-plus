@@ -9148,7 +9148,10 @@ class PokemonSummary_Scene
       @portrait = DeckStyle.portrait(@pokemon, 180, prime ? 126 : 148)   # Below the label
       @portrait_of = @pokemon
     end
-    bmp.blt((102 - @portrait.width / 2) / 2 * 2, 210 - @portrait.height, @portrait, @portrait.rect) if @portrait
+    if @portrait   # In the middle of its space, below the ball and badges if it would touch them
+      x = (102 - @portrait.width / 2) / 2 * 2
+      bmp.blt(x, DeckStyle.middle_y(@portrait, x, 56, 210, [[8, 56, 36, 34], [44, 58, 30, 26], [146, 58, 44, 26]]), @portrait, @portrait.rect)
+    end
     file = "Graphics/Pictures/Summary/icon_ball_#{@pokemon.poke_ball}"
     if pbResolveBitmap(file)
       ball = Bitmap.new(file)
@@ -11166,7 +11169,7 @@ class PokemonPokedexInfo_Scene
   end
 
   def draw_side(bmp)
-    bmp.blt((89 - @figure.width / 2) / 2 * 2, 200 - @figure.height, @figure, @figure.rect) if @figure
+    bmp.blt((89 - @figure.width / 2) / 2 * 2, DeckStyle.middle_y(@figure, 0, 56, 200), @figure, @figure.rect) if @figure   # In the middle of its space
     line(bmp, 206, 16, 146)
     DeckStyle.write(bmp, 14, 208, 150, @data.real_name, :text, 1)
     types = [@data.type1, @data.type2].compact.uniq
@@ -11364,9 +11367,10 @@ class PokemonPokedexInfo_Scene
       ink = chosen ? :dark : move.is_signature? ? :accent : :text
       # The level comes first and the power last, so they can't be taken for each other
       if @part == 0
-        DeckStyle.write(bmp, 244, y - 1, 180, move.name, ink)
+        name_x = DeckStyle.on? ? 262 : 244   # "Lv. 12" needs its room in the regular letters
+        DeckStyle.write(bmp, name_x, y - 1, 424 - name_x, move.name, ink)
         pbSetSmallFont(bmp)
-        DeckStyle.write(bmp, 190, y + 2, 52, lead, chosen ? :dark : :soft)
+        DeckStyle.write(bmp, 190, y + 2, name_x - 194, lead, chosen ? :dark : :soft)
       else
         DeckStyle.write(bmp, 190, y - 1, lead.empty? ? 234 : 168, move.name, ink)
         pbSetSmallFont(bmp)
@@ -12417,9 +12421,11 @@ class PokemonMart_Scene
       draw_icon(bmp, item, 38, y + 25)
       price = @adapter.getDisplayPrice(item)
       wide = bmp.text_size(price).width + 4
-      DeckStyle.write_fit(bmp, 70, y + 9, 206 - wide, @adapter.getDisplayName(item), chosen ? :dark : :text, 1)   # A gap before the price
+      left = DeckStyle.on? ? 64 : 70   # In the regular letters, the name starts closer to its picture
+      room = DeckStyle.on? ? 292 - wide - left - 6 : 206 - wide
+      DeckStyle.write_fit(bmp, left, y + 9, room, @adapter.getDisplayName(item), chosen ? :dark : :text, 1)   # A gap before the price
       color = @adapter.getMoney < @adapter.getPrice(item) ? :faint : :soft
-      DeckStyle.write(bmp, 290 - wide, y + 9, wide, price, chosen ? :dark : color, 2)
+      DeckStyle.write(bmp, (DeckStyle.on? ? 292 : 290) - wide, y + 9, wide, price, chosen ? :dark : color, 2)
     end
     if @stock.length > DECK_SHOWN
       size = [308 * DECK_SHOWN / @stock.length, 16].max / 2 * 2
@@ -15188,7 +15194,7 @@ class DeckMoveLearner < MoveLearner_Scene
       DeckStyle.box(back, *box, DeckTheme[:edge], DeckTheme[:box])
     end
     picture = DeckStyle.portrait(pokemon, 140, 116)
-    back.blt((89 - picture.width / 2) / 2 * 2, 132 - picture.height, picture, picture.rect) if picture
+    back.blt((89 - picture.width / 2) / 2 * 2, DeckStyle.middle_y(picture, 0, 14, 132), picture, picture.rect) if picture   # In the middle of its space
     picture.dispose if picture
     @sprites["msgwindow"] = Window_AdvancedTextPokemon.new("")
     @sprites["msgwindow"].visible = false
@@ -15219,10 +15225,10 @@ class DeckMoveLearner < MoveLearner_Scene
     bmp.fill_rect(16, 136, 146, 2, DeckTheme[:line])
     DeckStyle.write_name(bmp, 16, 137, 148, @pokemon, :accent)
     bmp.fill_rect(16, 170, 146, 2, DeckTheme[:line])
-    DeckUI.tiny_text(bmp, 16, 178, "KNOWS NOW", DeckTheme[:soft])
+    DeckUI.tiny_text(bmp, 16, DeckStyle.on? ? 175 : 178, "KNOWS NOW", DeckTheme[:soft])
     @pokemon.moves.first(6).each_with_index do |move, i|
-      step = @pokemon.moves.length > 4 ? 30 : 45
-      y = 191 + i * step
+      step = @pokemon.moves.length > 4 ? 30 : DeckStyle.on? ? 44 : 45
+      y = (DeckStyle.on? ? 196 : 191) + i * step   # Room under the label in the regular letters
       DeckStyle.box(bmp, 10, y, 158, step - 2, DeckTheme[:slot], DeckTheme[:slot])
       bmp.fill_rect(16, y + 6, 6, step - 14, GameData::Type.get(move.type).color || DeckTheme[:soft])
       DeckStyle.write_fit(bmp, 30, y + (step - 34) / 4 * 2, 134, move.name, :text, step > 36 ? 2 : 1, true)
@@ -16210,7 +16216,7 @@ class DeckPrimeScreen
     [[4, 8, 504, 40], [4, 52, 196, 324], [204, 52, 304, 324]].each { |box| DeckStyle.box(bmp, *box, DeckTheme[:edge], DeckTheme[:box]) }
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 12, 476, @more.any? || (@prime && @with) ? "#{@pokemon.name} can get even stronger" : @prime ? "#{@pokemon.name} is Prime" : "#{@pokemon.name} is ready to grow", :accent)
-    bmp.blt((102 - @portrait.width / 2) / 2 * 2, 206 - @portrait.height, @portrait, @portrait.rect) if @portrait
+    bmp.blt((102 - @portrait.width / 2) / 2 * 2, DeckStyle.middle_y(@portrait, 0, 56, 206), @portrait, @portrait.rect) if @portrait
     DeckStyle.write(bmp, 14, 208, 176, @pokemon.name, :text, 1)
     (@prime && !own?) || (@choice == 1 && open?) ? DeckPrime.badge(bmp, 75, 242) : DeckUI.tiny_text(bmp, (102 - DeckUI.tiny_width("LV #{@pokemon.level}") / 2) / 2 * 2, 245, "LV #{@pokemon.level}", DeckTheme[:soft])
     bmp.fill_rect(16, 264, 172, 2, DeckTheme[:line])
@@ -17575,7 +17581,7 @@ class StyleValueScene
   end
 
   def draw_pokemon(bmp)
-    bmp.blt((91 - @figure.width / 2) / 2 * 2, 170 - @figure.height, @figure, @figure.rect) if @figure
+    bmp.blt((91 - @figure.width / 2) / 2 * 2, DeckStyle.middle_y(@figure, 0, 56, 170), @figure, @figure.rect) if @figure
     DeckStyle.write(bmp, 12, 174, 158, @pokemon.name, :text, 1)
     pbSetSmallFont(bmp)
     DeckStyle.thin(bmp)
@@ -30934,8 +30940,10 @@ class PokemonPokedexInfo_Scene
     else
       label(bmp, 62, "ENTRY")
     end
-    words = @showShinyForms ? "SHINY" : nil
-    DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width(words), 64, words, DeckTheme[:accent]) if words
+    if @showShinyForms   # The shiny sparkle, where the word was
+      star = DeckShiny.gold_star rescue nil
+      star ? bmp.blt(160 - star.width, 62, star, star.rect) : DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width("SHINY"), 64, "SHINY", DeckTheme[:accent])
+    end
   end
 
   def draw_ability_page(bmp)
@@ -31332,8 +31340,10 @@ end
 class PokemonPokedexInfo_Scene
   def draw_entry_pages(bmp)
     DeckPages.show(bmp, 184, 56, 312, 318, [0, 1], proc { |page| page == 0 ? draw_ability_page(bmp) : draw_entry(bmp) })
-    words = @showShinyForms ? "SHINY" : nil
-    DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width(words), 64, words, DeckTheme[:accent]) if words
+    if @showShinyForms   # The shiny sparkle, where the word was
+      star = DeckShiny.gold_star rescue nil
+      star ? bmp.blt(160 - star.width, 62, star, star.rect) : DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width("SHINY"), 64, "SHINY", DeckTheme[:accent])
+    end
   end
 
   def draw_ability_page(bmp)
@@ -31648,7 +31658,10 @@ class PokemonSummary_Scene
       @portrait = DeckStyle.portrait(@pokemon, 180, prime ? 126 : 148)   # Below the label
       @portrait_of = @pokemon
     end
-    bmp.blt((102 - @portrait.width / 2) / 2 * 2, 210 - @portrait.height, @portrait, @portrait.rect) if @portrait
+    if @portrait   # In the middle of its space, below the ball and badges if it would touch them
+      x = (102 - @portrait.width / 2) / 2 * 2
+      bmp.blt(x, DeckStyle.middle_y(@portrait, x, 56, 210, [[8, 56, 36, 34], [44, 58, 30, 26], [146, 58, 44, 26]]), @portrait, @portrait.rect)
+    end
     file = "Graphics/Pictures/Summary/icon_ball_#{@pokemon.poke_ball}"
     if pbResolveBitmap(file)
       ball = Bitmap.new(file)
@@ -40313,17 +40326,19 @@ class DeckCatchCard
 
   def draw_who(bmp)
     return deck_who_without_item(bmp) if !DeckStyle.on?
-    @figure ||= DeckStyle.portrait(@pokemon, 160, 124)
-    bmp.blt((94 - @figure.width / 2) / 2 * 2, 190 - @figure.height, @figure, @figure.rect) if @figure
-    bmp.fill_rect(16, 194, 156, 2, DeckTheme[:line])
+    @figure ||= DeckStyle.portrait(@pokemon, 156, 112)   # Every Pokémon fits: bigger ones are made smaller
+    if @figure   # In the middle of its space, both ways
+      bmp.blt((94 - @figure.width / 2) / 2 * 2, (60 + (116 - @figure.height) / 2) / 2 * 2, @figure, @figure.rect)
+    end
+    bmp.fill_rect(16, 180, 156, 2, DeckTheme[:line])
     wide = bmp.text_size(@pokemon.name).width + (@pokemon.genderless? ? 0 : 20) + (@pokemon.shiny? ? 20 : 0)
-    DeckStyle.write_name(bmp, [(94 - wide / 2) / 2 * 2, 12].max, 198, 170, @pokemon)
+    DeckStyle.write_name(bmp, [(94 - wide / 2) / 2 * 2, 12].max, 184, 170, @pokemon)
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 14, 222, 160, "Level #{@pokemon.level}", :soft, 1)
-    DeckStyle.type_row(bmp, 94, 252, [@pokemon.type1, @pokemon.type2].compact.uniq, true)
-    bmp.fill_rect(16, 276, 156, 2, DeckTheme[:line])
+    DeckStyle.write(bmp, 14, 208, 160, "Level #{@pokemon.level}", :soft, 1)
+    DeckStyle.type_row(bmp, 94, 240, [@pokemon.type1, @pokemon.type2].compact.uniq, true)
+    bmp.fill_rect(16, 270, 156, 2, DeckTheme[:line])
     item = @pokemon.items.reject { |one| GameData::Item.get(one).super }.map { |one| GameData::Item.get(one).name }.join(", ")
-    DeckStyle.write(bmp, 14, 282, 160, item.empty? ? _INTL("No item") : item, item.empty? ? :faint : :text, 1)
+    DeckStyle.write(bmp, 14, 278, 160, item.empty? ? _INTL("No item") : item, item.empty? ? :faint : :text, 1)
     pbSetSystemFont(bmp)
   end
 
@@ -40375,6 +40390,59 @@ module PokeBattle_SceneConstants
       spot = deck_trainer_spot_low(side, *rest)
       spot = [spot[0], spot[1] - FOE_LIFT] if side == 1 && DeckStyle.on?
       return spot
+    end
+  end
+end
+
+
+# A Pokémon's picture in the middle of its space, from top to bottom. If that would touch something
+# drawn in the space (a Poké Ball, a badge), it goes lower, as far as the bottom. Off when the
+# picture style isn't the regular one, as before: then it stands on the bottom
+module DeckStyle
+  def self.middle_y(picture, x, top, bottom, keep_clear = [])
+    low = bottom - picture.height
+    return low if !DeckStyle.on?
+    y = [(top + (bottom - top - picture.height) / 2), top].max
+    keep_clear.each do |cx, cy, cw, ch|
+      across = x < cx + cw && x + picture.width > cx
+      y = [y, cy + ch].max if across && y < cy + ch
+    end
+    return [y, low].min / 2 * 2
+  end
+end
+
+# MasterDex abilities in the regular letters: room from the box's right edge, and a tag like
+# Signature beside the name only when both fit, otherwise on its own line under the name
+class PokemonPokedexInfo_Scene
+  alias_method :deck_ability_page_tight, :draw_ability_page if !method_defined?(:deck_ability_page_tight)
+  def draw_ability_page(bmp)
+    return deck_ability_page_tight(bmp) if !DeckStyle.on?
+    label(bmp, 62, "ABILITIES")
+    if @available && @available.length > 1
+      words = "FORM #{form_place + 1} OF #{@available.length}"
+      DeckUI.tiny_text(bmp, 486 - DeckUI.tiny_width(words), 62, words, DeckTheme[:soft])
+    end
+    abilities = @data.abilities.compact.uniq.first(2).map { |id| GameData::Ability.get(id) }
+    return DeckStyle.write(bmp, 190, 190, 296, _INTL("None"), :soft, 1) if abilities.empty?
+    abilities.each_with_index do |ability, i|
+      y = 84 + i * 146
+      line(bmp, y - 4) if i > 0
+      pbSetSystemFont(bmp)
+      tags = []
+      tags.push([ability.is_immutable_ability? ? "IMMUTABLE" : "UNCOPYABLE", :soft]) if ability.is_immutable_ability? || ability.is_uncopyable_ability?
+      words = tags.map(&:first).join("  ")
+      beside = tags.empty? || 190 + bmp.text_size(ability.name).width + 12 + DeckUI.tiny_width(words) <= 486
+      DeckStyle.write(bmp, 190, y, 296, ability.name, :accent)
+      text_top = y + 30
+      if beside
+        x = 486
+        tags.reverse_each { |tag, color| x -= DeckUI.tiny_width(tag); DeckUI.tiny_text(bmp, x, y + 11, tag, DeckTheme[color]); x -= 12 }
+      else   # Its own line, under the name
+        x = 190
+        tags.each { |tag, color| DeckUI.tiny_text(bmp, x, y + 33, tag, DeckTheme[color]); x += DeckUI.tiny_width(tag) + 12 }
+        text_top = y + 52
+      end
+      DeckStyle.write_marked(bmp, 190, text_top, 296, 138 - (text_top - y) + (i == abilities.length - 1 ? 0 : -4), addBattleKeywordHighlighting(ability.description, :isAbility => true))
     end
   end
 end
