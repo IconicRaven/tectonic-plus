@@ -33493,7 +33493,7 @@ class PokemonPokedexInfo_Scene
       rows = twice.empty? ? [[nil, types, 4]] : [[weak ? "X4" : "X1/4", twice, 3], [weak ? "X2" : "X1/2", types - twice, 3]]
       rows.each do |tag, list, across|
         next if list.empty?
-        left = tag ? 236 : 192
+        left = tag ? 244 : 192
         deck_tag(bmp, 190, y, tag, weak ? :accent : :good) if tag
         list.each_with_index do |type, n|
           DeckStyle.type_badge(bmp, left + n % across * 77, y + n / across * 33, type)
@@ -33714,4 +33714,170 @@ module DeckTips
   words = WORDS.merge(:settings => "New: The basics are on each page, and the rest under More Settings at the bottom.")
   remove_const(:WORDS)
   WORDS = words.freeze
+end
+
+#===============================================================================
+# Tectonic+ 1.2.4: MasterDex type rows have strong tags in front: as tall as the types, in
+# full-size letters, ×4 red and ×2 yellow for weaknesses, ×½ and ×¼ green for resistances
+#===============================================================================
+class PokemonPokedexInfo_Scene
+  TIMES = %w[... #.# .#. #.# ...].freeze unless const_defined?(:TIMES, false)
+
+  # A tag made like the types beside it: the same height, outline and letters
+  def deck_tag(bmp, x, y, words, _color)
+    tint = { "X4" => DeckStyle[:low], "X2" => DeckStyle[:half], "X1/2" => DeckStyle[:good], "X1/4" => DeckStyle[:good] }[words] || DeckTheme[:edge]
+    wide = 44
+    top = y + 6
+    DeckStyle.outline(bmp, x, top, wide, 16, tint)
+    DeckStyle.box(bmp, x, top, wide, 16, tint, tint)
+    glyphs = [TIMES] + words[1..-1].chars.map { |c| DeckUI::TINY[c] || DeckUI::TINY[" "] }
+    width = glyphs.sum { |rows| (rows[0].length + 1) * 2 } - 2
+    left = x + (wide - width) / 4 * 2
+    ink = Color.new(24, 24, 34)
+    glyphs.each do |rows|
+      DeckUI.paint(bmp, rows, left, top + 4, 2, ink, nil)
+      left += (rows[0].length + 1) * 2
+    end
+  end
+end
+
+# Settings: no example pictures while going down the list, and Battle Text is one size
+class DeckSettings
+  def examples?; return false; end
+end
+
+module DeckUI
+  fixed = FIXED.merge(:battle_text => 0)
+  remove_const(:FIXED)
+  FIXED = fixed.freeze
+end
+
+module DeckOptions
+  gone = (GONE + [:battle_text]).uniq.freeze
+  remove_const(:GONE)
+  GONE = gone
+  pages = NEW_PAGES.map do |title, *parts|
+    parts = parts.map do |part|
+      next part.reject { |key| GONE.include?(key) } if !part[1].is_a?(Array)
+      keys = part[1].reject { |key| GONE.include?(key) }
+      keys.empty? ? nil : [part[0], keys]
+    end
+    [title, *parts.compact]
+  end
+  remove_const(:NEW_PAGES)
+  NEW_PAGES = pages.freeze
+end
+
+#===============================================================================
+# Tectonic+ 1.2.4: THE WHOLE TOWN MAP AT ONCE. The map has the screen's width, with no more
+# scrolling. The top shows where the cursor is, with how much is caught, beaten and to do
+# there; A opens everything about the place, and A or B closes it again
+#===============================================================================
+class DeckRegionMap
+  { :WIDE => 480, :ACROSS => 16, :ABOVE => 56 }.each do |name, value|
+    send(:remove_const, name) if const_defined?(name, false)
+    const_set(name, value)
+  end
+
+  def draw_frame
+    frame = @sprites["frame"] = Sprite.new(@viewport)
+    frame.z = 5
+    bmp = frame.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    [[4, 8, 504, 40], [4, 52, 504, 328]].each { |box| DeckStyle.box(bmp, *box, DeckTheme[:edge], DeckTheme[:box]) }
+    bmp.clear_rect(ACROSS, ABOVE, WIDE, 320)
+    side = @sprites["side"] = Sprite.new(@viewport)
+    side.z = 6
+    side.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+  end
+
+  alias_method :deck_place_before_whole, :draw_place if !method_defined?(:deck_place_before_whole)
+  def draw_place
+    return deck_place_details if @deck_details
+    key = [:top, pbGetMapLocation(@mapX, @mapY), maps_here, @totems[[@mapX, @mapY]], @shown_totems]
+    return if key == @drawn
+    @drawn = key
+    bmp = @sprites["side"].bitmap
+    bmp.clear
+    deck_draw_top(bmp)
+  end
+
+  # The heading: where the cursor is, and how much is done there
+  def deck_draw_top(bmp)
+    name = pbGetMapLocation(@mapX, @mapY)
+    pbSetSystemFont(bmp)
+    region = pbGetMessage(MessageTypes::RegionNames, @number)
+    return DeckStyle.write(bmp, 18, 12, 300, region, :accent) if name.empty?
+    totem = @totems[[@mapX, @mapY]]
+    DeckStyle.write(bmp, 18, 12, 250, name, :accent)
+    maps = maps_here
+    been = maps.select { |id| $PokemonGlobal.visitedMaps[id] || id == $game_map.map_id }
+    facts = []
+    if totem && @shown_totems
+      facts.push([_INTL(totem).upcase, :good])
+    elsif been.empty? && !maps.empty?
+      facts.push(["NOT BEEN HERE YET", :faint])
+    elsif !maps.empty?
+      wild = wild_in(been)
+      caught = wild.count { |one| $Trainer.owned?(one.species) }
+      facts.push(["WILD #{caught}/#{wild.length}", caught == wild.length && !wild.empty? ? :good : :soft]) if !wild.empty?
+      people = been.map { |id| DeckTrainers.name_of(id) }.uniq.flat_map { |place| DeckTrainers.in_area(place) }.uniq
+      beaten = people.count { |one| [:beaten, :perfect].include?(DeckTrainers.state(one)) }
+      facts.push(["TRAINERS #{beaten}/#{people.length}", beaten == people.length ? :good : :soft]) if !people.empty?
+      quests = quests_in([name] + been.map { |id| DeckTrainers.name_of(id) })
+      facts.push(["#{quests.length} QUEST#{quests.length == 1 ? "" : "S"}", :accent]) if !quests.empty?
+    end
+    x = 494
+    facts.reverse_each do |words, color|
+      x -= DeckUI.tiny_width(words)
+      DeckUI.tiny_text(bmp, x, 24, words, DeckTheme[color])
+      x -= 16
+    end
+    details = pbGetMapDetails(@mapX, @mapY).to_s   # Like "League Gym 1", after the name when there's room
+    return if details.empty?
+    pbSetSystemFont(bmp)
+    after = 18 + bmp.text_size(name).width + 12
+    words = details.upcase
+    DeckUI.tiny_text(bmp, after, 24, words, DeckTheme[:soft]) if after + DeckUI.tiny_width(words) < x
+  end
+
+  # Everything about the place, in a panel on the right over the map
+  def deck_place_details
+    key = [:details, pbGetMapLocation(@mapX, @mapY), maps_here, @totems[[@mapX, @mapY]], @shown_totems]
+    return if key == @drawn
+    @drawn = nil
+    deck_place_before_whole
+    bmp = @sprites["side"].bitmap
+    words = Bitmap.new(bmp.width, bmp.height)
+    words.blt(0, 0, bmp, bmp.rect)
+    bmp.clear
+    deck_draw_top(bmp)   # The heading stays; the panel is under it, over the map's right side
+    side = ACROSS + @mapX * SQUAREWIDTH > Graphics.width / 2 ? 4 : 326   # On the other side from the cursor, so the place stays in view
+    DeckStyle.box(bmp, side, 52, 182, 328, DeckTheme[:edge], DeckTheme[:box])
+    bmp.blt(side, 52, words, Rect.new(326, 4, 182, 324))
+    words.dispose
+    @drawn = key
+  end
+
+  alias_method :deck_look_before_details, :look_around if !method_defined?(:deck_look_before_details)
+  def look_around
+    if @mode == 0 && (Input.trigger?(Input::USE) || (@deck_details && Input.trigger?(Input::BACK)))
+      @deck_details = !@deck_details
+      @deck_details ? pbPlayDecisionSE : pbPlayCancelSE
+      @drawn = nil
+      draw_place
+      Input.update   # So B closing the panel doesn't also close the map
+      return
+    end
+    return if @deck_details   # The panel stays on its place
+    deck_look_before_details
+  end
+
+  alias_method :deck_hints_before_details, :deck_hints if !method_defined?(:deck_hints_before_details)
+  def deck_hints
+    return [[:A, "Close"], [:B, "Close"]] if @mode == 0 && @deck_details
+    hints = deck_hints_before_details
+    return hints if @mode > 0
+    return hints.map { |button, words| button == :DPAD ? [:DPAD, "Look"] : [button, words] }.insert(1, [:A, "Details"])
+  end
 end

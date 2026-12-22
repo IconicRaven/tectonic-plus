@@ -1,3 +1,8 @@
+Version 1.2.4
+- Town Map: the whole map at once, with no scrolling. The top says where the cursor is, what kind of place it is, and how much is caught, beaten and to do there. A opens everything about the place, on the side away from the cursor
+- MasterDex types: the ×4, ×2, ×½ and ×¼ tags are made like the types beside them, in red, yellow and green
+- Settings: no example pictures while going down the list, and Battle Text is one size
+
 Version 1.2.3
 - Fewer settings, now that it's Steam Deck only. Gone: Screen Size, Button Layout (Steam Input does this), the keyboard key looks, Text Entry and Bar on Top; the classic Title, Main Menu, Intro, Talking, pop-up and Area Name choices; and Party Style, Start Menu, Boxes, Menu Shading, type tag and type outline looks. Each stays the way the game looks now
 - Sprite outlines are gone, except the line around your team's icons along the side in battle
