@@ -1,4 +1,2 @@
-Version 1.2.7
-- Trainer Card: the bar shows its own buttons again, X Link and Y Trainer Level
-- Registered Items: comes in from below with the same motion and sound as the Start menu, in place of the fade
-- Registered Items: X moves an item, like moving things in the Bag. Left and right carry it, X or A puts it down, and B puts it back
+Version 1.2.8
+- Registered Items: X picks an item up and A puts it down, the same as the other menus. B still puts it back

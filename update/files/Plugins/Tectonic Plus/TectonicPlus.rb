@@ -38154,7 +38154,7 @@ module DeckRegistry
       place
       pbSEPlay("GUI menu open")
       DeckUI::HINTS[:registry] = [[:A, "Use"], [:X, "Move"], [:B, "Back"]]
-      DeckUI::HINTS[:registry_move] = [[:X, "Place"], [:B, "Cancel"]]
+      DeckUI::HINTS[:registry_move] = [[:A, "Place"], [:B, "Cancel"]]
       chosen = nil
       DeckUI.during(:registry) do
         loop do
@@ -38198,7 +38198,7 @@ module DeckRegistry
       @page.y = @top + @slide**2 * 3
     end
 
-    # Like moving things in the Bag: X picks it up, left and right carry it, X or A puts it
+    # Like moving things in the other menus: X picks it up, left and right carry it, A puts it
     # down, and B puts it back where it was
     def move_item
       from = @here
@@ -38209,7 +38209,7 @@ module DeckRegistry
           Graphics.update
           Input.update
           pbUpdateSceneMap
-          if Input.trigger?(Input::ACTION) || Input.trigger?(Input::USE)
+          if Input.trigger?(Input::USE)
             pbPlayDecisionSE
             break
           elsif Input.trigger?(Input::BACK)
