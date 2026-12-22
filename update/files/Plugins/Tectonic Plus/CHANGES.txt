@@ -1,3 +1,26 @@
+Version 1.2.12
+- Every menu checked: the small capital letters left in labels, headings and tabs are now the regular letters, in the same case as the main-series games (Pokémon, Lv., No., Exp.). The button bar and type chips keep their own small letters, like the games' icons
+- PC: the way of picking and the box's count sit on one line in the heading, and a long ability takes the whole row in place of squeezing onto two lines
+- Summary: Skills has room for "Defense" before its number
+- Summary, Moves: laid out like HeartGold and SoulSilver. The left side shows your Pokémon small, then the picked move's Category, Power, Accuracy, PP, Priority, Target and Tag, one to a row. The right side is the four moves and the whole description, so even the longest one fits on the page
+- Entering a new place: the sign shows just the place's name, like the main-series games
+- MasterDex: the tabs on a Pokémon's page take the whole width. The list shows the picked Pokémon's number under its name, in place of small numbers on the tiles. Stats has room for each label and its number, and Total, Catch and Exp. on one row
+- MoveDex: shorter tabs (Level Up, Other, Matchups, Details, Watch) so each one fits
+- Collections: the Areas tiles have room for their name and count, the region lists show the number beside the name, and the Quest Log's tabs fit
+- Your Journey: Where and Date each have their own line under the picture
+- Donation Log: Donated and the next reward on one line above the bar, and the tabs fit their names
+- Settings: room above and below each heading, like Every Setting on the Pinned page
+- Save: the player, time, badges and Pokédex in two columns under the party, in place of small letters on two lines
+- Shop: "In Bag" beside the amount
+- Battle: the four moves take the whole width, with no box beside them. Each shows its whole type and its PP, and is tinted by how well it does against the foe: green for super effective, gold for doubly super effective, red for not very effective, grey for no effect
+- Battle: X on a move opens its info over the whole scene: Power, Acc, PP, Priority, Target and Tag each beside its label, and the whole description below
+- Battle: a long ability name, like Extreme Voltage, takes the whole banner
+- Battle: the boxes with each Pokémon's name and HP are wider, so a whole name or nickname always fits beside its gender, shiny mark and level
+- Glossary: each page holds as many terms as fit, and a long one uses the whole box
+- Catch card: taller panels with no line of help under the buttons. The ability has room for its whole description, the held item is under the types, and the gifts are one to a row. "New!" marks a Pokémon new to your MasterDex, and asking before a donation, the question is the heading
+- Town Map details: the place's name is in the heading only, and Wild, Trainers and Quests Here each have their count on their own row, with room between them
+- Collections and Achievements: no L1 and R1 beside the page's name (the button bar says them), and a long page name like Battle Monument fits its tag
+- PC: tags are taller pills with their names in the regular letters, and only on the Tags page at the right. The box under a Pokémon's name always shows its types
 Version 1.2.11
 - Trainer Card: your trainer at full size, with the stars beside them, and the ID with time, money, Pokédex and the day you began
 - Start menu: Tectonic+ and its version at the top
