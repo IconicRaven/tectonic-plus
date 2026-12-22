@@ -1,3 +1,23 @@
+Version 1.2.10
+- Start menu: says hello by the Deck's clock (Good morning, Good afternoon, Good evening, Up late?), and on New Year's Day and the holidays, in the regular letters where the small MENU was
+- Your Pokémon reacts to where you are: nervous in caves (happy if it's Rock, Ground or Dark), happy or glum in rain, snow and sun by its type, slipping on ice, and a Water type is glad to be near water. Once for each place, and not more than once a minute
+- Pokémon Center: the nurse has a word for you now and then: when your whole team fainted, when they're already healthy, early in the morning and late at night
+- Trainer Card: five stars to earn, beside your picture: all eight badges, becoming Champion, catching a shiny, a Focus Search chain of 30, and Trainer Level 100. New Features in Documents lists them
+- A shiny Pokémon walking with you sparkles when it comes along into a new place
+- Stand still a while and your Pokémon does something of its own now and then: a heart, a smile, a little song
+- Shops say hello by the time of day, and the nurse knows when you're back within a few minutes
+- On the day your journey began, a year or more later, the Start menu says so
+- Your Pokémon shows a heart when you earn a badge, and is happy when you catch a new kind or find an item
+- The Hall of Fame takes a photo of your team for the Photo Album
+- Trainer Card: a title under your picture, with 32 to earn: badges (Challenger, Rising Star, Gym Master, Champion), catching (Catcher, Dex Keeper, Researcher, Professor, Dex Master), legends (Myth Seeker, Myth Keeper), shinies (Shiny Hunter, Shiny Star), chains (Chain Starter, Chain Master), battles (Ace Trainer, Battle Legend, Perfectionist), areas (Explorer, Pathfinder, Trailblazer), quests (Helper, Local Hero), donations (Kind Soul, Benefactor), achievements (Achiever, Completionist), trading nearby (Good Friend) and your Trainer Level (Veteran, Elite Trainer, Grand Master). A picks which one it shows
+- Field Report: the time of day as a picture beside where you are: the sun, a sunset or the moon
+- Trainer Card in the regular letters: the card's color and level, Badges and Level Cap over the badges, numbered empty badge spaces, and small pictures for time, money, Pokédex and the day you began. The team has the whole box
+- Trainer Level page: the card's color in a full-size label, and a bar across the whole box
+- DexNav in the regular letters: the tabs, each kind of place with its count, abilities and best chain, trainers' levels, and Found or Not found yet for items. The tiles show only pictures, and the one that's picked is named below, as in Omega Ruby and Alpha Sapphire
+- Titles are achievements now: Collections, Achievements has a Titles page with every title, what it takes and how close you are. Earning one gives you its title, and A there shows it on your Trainer Card
+- A banner says when you've earned a new title, and New! marks it in the list until you've looked
+- Trainer Card: Select opens Appearance, to change your character and colors right from your card
+- Appearance: the three characters are shown by their faces, the one you picked in your colors, in place of their names in small letters
 Version 1.2.9
 - Registered Items: only the item's name, with no amount beside it. Using it says how much is left, so a big number never runs out of room
 - Items Tectonic took out stay out: a following Pokémon and the item ball in the LuxTech Sewers give a Repel in place of a Max Repel. Max Repels and Super Repels already in the Bag become Repels, and PP Ups become Pearl Strings

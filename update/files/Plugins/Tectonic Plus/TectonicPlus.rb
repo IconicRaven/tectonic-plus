@@ -7461,9 +7461,10 @@ class TilingCardsPauseMenu_Scene
     @viewport.z = 99_999
     $viewport4 = @viewport
     @flat = DeckUI.new_look?(:start_look)
-    @row = [(Graphics.height - (@flat ? 76 : 44)) / @buttons.length, @flat ? 36 : 40].min / 2 * 2
+    @head = @flat ? 22 : 36   # Room for the greeting at the top
+    @row = [(Graphics.height - (@flat ? 76 : 58)) / @buttons.length, @flat ? 36 : 40].min / 2 * 2
     @wide = @flat ? 202 : 204
-    @tall = @buttons.length * @row + 28
+    @tall = @buttons.length * @row + @head + 6
     @left = Graphics.width - @wide - (@flat ? 0 : 8)
     @top = @flat ? 44 : (Graphics.height - @tall) / 2
     @sprites = {}
@@ -7529,7 +7530,8 @@ class TilingCardsPauseMenu_Scene
     back = @sprites["back"].bitmap
     back.clear
     DeckStyle.box(back, 0, 0, @wide, @tall)
-    DeckUI.tiny_text(back, (@wide - DeckUI.tiny_width("MENU")) / 2, 8, "MENU", DeckTheme[:accent])
+    pbSetSystemFont(back)
+    DeckStyle.write(back, 8, 4, @wide - 16, DeckCharm.greeting, :accent, 1)
     mark = @sprites["mark"].bitmap
     mark.clear
     DeckStyle.box(mark, 0, 0, @wide - 12, @row, DeckTheme[:edge], DeckTheme[:edge])
@@ -7573,7 +7575,7 @@ class TilingCardsPauseMenu_Scene
     bmp = @sprites["list"].bitmap
     bmp.clear
     @buttons.each_with_index do |button, i|
-      y = 22 + i * @row
+      y = (@head || 22) + i * @row
       allowed = buttonActive?(button)
       icon = @icons[button]
       if @flat
@@ -7594,7 +7596,7 @@ class TilingCardsPauseMenu_Scene
     @sprites["back"].y = @sprites["list"].y = @top
     @sprites["back"].y = 8 if @flat
     @sprites["mark"].x = across + (@flat ? 0 : 6)
-    @sprites["mark"].y = @top + 22 + @buttonSelectionIndex * @row
+    @sprites["mark"].y = @top + (@head || 22) + @buttonSelectionIndex * @row
   end
 
   def deck_promptButtons
@@ -7627,7 +7629,7 @@ class TilingCardsPauseMenu_Scene
 
   # Lists that open from here go next to the row they came from
   def beside(wide, tall)
-    middle = @top + 22 + @buttonSelectionIndex * @row + @row / 2
+    middle = @top + (@head || 22) + @buttonSelectionIndex * @row + @row / 2
     return [@left - wide - 4, (middle - tall / 2).clamp(8, [Graphics.height - tall - 8, 8].max)]
   end
 
@@ -9595,7 +9597,7 @@ class DeckDexNav
         open = (view == :trainers) == (i == 1)
         x = 258 + i * 122
         DeckStyle.box(back, x, 14, 120, 28, DeckTheme[:edge], DeckTheme[:edge]) if open
-        DeckUI.tiny_text(back, x + 60 - DeckUI.tiny_width(name) / 4 * 2, 23, name, DeckTheme[open ? :dark : :soft])
+        DeckStyle.write(back, x, 12, 120, { "POKEMON" => "Pokémon", "TRAINERS" => "Trainers", "ITEMS" => "Items" }[name] || name, open ? :dark : :soft, 1)
       end
     end
     draw_place(back) if view != :places
@@ -9737,17 +9739,15 @@ class DeckDexNav
     name = data.real_name
     name += " (#{data.form_name})" if data.form != 0 && !nil_or_empty?(data.form_name)
     DeckStyle.write(bmp, 112, 296, 150, name)
-    DeckStyle.type_row(bmp, 112, DeckChain.best_of(data.species) > 0 ? 340 : 336, [data.type1, data.type2].compact.uniq)
-    bmp.fill_rect(270, 294, 2, 72, DeckTheme[:line])
-    DeckUI.tiny_text(bmp, 284, 296, "ABILITIES", DeckTheme[:accent])
-    pbSetSmallFont(bmp)
-    data.abilities.compact.uniq.first(2).each_with_index do |ability, i|
-      DeckStyle.write(bmp, 284, 310 + i * 26, 210, GameData::Ability.get(ability).name)
-    end
     top = DeckChain.best_of(data.species)
-    if top > 0
-      words = "BEST CHAIN #{top}"
-      DeckUI.tiny_text(bmp, 112, 324, words, DeckTheme[DeckChain.mastered?(data.species) ? :accent : :soft])   # Between its name and types
+    DeckStyle.type_row(bmp, 112, top > 0 ? 348 : 336, [data.type1, data.type2].compact.uniq)
+    bmp.fill_rect(270, 294, 2, 72, DeckTheme[:line])
+    DeckStyle.write(bmp, 284, 294, 210, "Abilities", :accent)
+    data.abilities.compact.uniq.first(2).each_with_index do |ability, i|
+      DeckStyle.write(bmp, 284, 318 + i * 24, 210, GameData::Ability.get(ability).name)
+    end
+    if top > 0   # Between its name and types
+      DeckStyle.write(bmp, 112, 320, 150, "Best chain #{top}", DeckChain.mastered?(data.species) ? :accent : :soft)
     end
     pbSetSystemFont(bmp)
   end
@@ -9780,10 +9780,6 @@ class DeckDexNav
       figure = figure_of(person)
       bmp.blt(x + (98 - figure.width) / 4 * 2, 242 - figure.height, figure, figure.rect) if figure
       draw_state(bmp, x + 78, 90, state)
-      next if state == :unknown
-      label = person.name.upcase.tr("É", "E")
-      label = label[0...-1] while DeckUI.tiny_width(label) > 94
-      DeckUI.tiny_text(bmp, x + (98 - DeckUI.tiny_width(label)) / 4 * 2, 248, label, DeckTheme[chosen ? :text : :soft])
     end
     if @people.length > ACROSS
       wide = 484 * ACROSS / @people.length / 2 * 2
@@ -9829,8 +9825,8 @@ class DeckDexNav
       picture = icon_of(species, true)
       middle = 198 + step * i + step / 2
       bmp.blt((middle - 32) / 2 * 2, 282, picture, Rect.new(0, 0, picture.height, picture.height))
-      words = step < 60 ? level.to_s : "LV #{level}"
-      DeckUI.tiny_text(bmp, (middle - DeckUI.tiny_width(words) / 2) / 2 * 2, 350, words, DeckTheme[:soft])
+      words = step < 66 ? level.to_s : "Lv. #{level}"
+      DeckStyle.write(bmp, middle - step / 2, 342, step, words, :soft, 1)
     end
   end
 
@@ -9854,7 +9850,7 @@ class DeckDexNav
   def draw_places(bmp)
     return draw_nothing(bmp, "Nobody to perfect yet") if @places.empty?
     @above = @above.clamp(@where - PLACES + 1, @where).clamp(0, [@places.length - PLACES, 0].max)
-    DeckUI.tiny_text(bmp, 130, 23, SORTS[@sort], DeckTheme[:soft])
+    DeckStyle.write(bmp, 130, 12, 160, { "BY LEVEL" => "By level", "TO DO FIRST" => "To do first", "A TO Z" => "A to Z" }[SORTS[@sort]] || SORTS[@sort].to_s, :soft)
     @places[@above, PLACES].each_with_index do |(name, done, count), i|
       y = 56 + i * 45
       chosen = @above + i == @where
@@ -16628,10 +16624,14 @@ class DeckLooks
     pbSetSystemFont(bmp)
     who = DeckSkin.who(@characters[@who][1])
     row(bmp, 0, "Character", @characters[@who][0].name)
-    @characters.each_with_index do |(type, _walk), i|
-      x = 184 + i * 102
-      DeckStyle.box(bmp, x, 46, 100, 20, DeckTheme[i == @who ? (@row == 0 ? :edge : :soft) : :box], DeckTheme[i == @who ? :lit : :box])
-      DeckUI.tiny_text(bmp, x + 50 - DeckUI.tiny_width(type.name) / 4 * 2, 51, type.name, DeckTheme[i == @who ? :text : :soft])
+    @characters.each_with_index do |(_type, walk), i|   # Each one's face, from the way it walks, in place of its name
+      x = 184 + i * 44
+      bmp.fill_rect(x, 42, 40, 28, DeckTheme[@row == 0 ? :text : :soft]) if i == @who
+      bmp.fill_rect(x + 2, 44, 36, 24, DeckTheme[:hollow])
+      face = i == @who ? @sprites["walk"].bitmap : ((@faces ||= {})[walk] ||= (Bitmap.new("Graphics/Characters/#{walk}") rescue nil))   # In your colors once picked
+      next if !face || face.disposed?
+      wide = face.width / 4
+      bmp.blt(x + 20 - wide / 2, 44, face, Rect.new(0, [face.height / 4 - 44, 0].max, wide, 24), i == @who ? 255 : 150)
     end
     row(bmp, 1, "Skin", DeckSkin::TONES[@tone][0])
     swatches(bmp, 1, DeckSkin::TONES.each_index.map { |i| DeckSkin.swatch(i) }, @tone)
@@ -25806,9 +25806,11 @@ class PokemonTrainerCard_Scene
   # Room above the picture for the level
   def draw_person(bmp)
     file = GameData::TrainerType.player_front_sprite_filename($Trainer.trainer_type)
-    picture = file && DeckStyle.trim(AnimatedBitmap.new(file), 158, 158)
-    bmp.blt((89 - picture.width / 2) / 2 * 2, 198 - picture.height, picture, picture.rect) if picture
+    picture = file && DeckStyle.trim(AnimatedBitmap.new(file), 158, 128)
+    bmp.blt((89 - picture.width / 2) / 2 * 2, 170 - picture.height, picture, picture.rect) if picture
     picture.dispose if picture
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 8, 170, 162, DeckCharm.title, :text, 1)   # The title you chose, under your picture
     score = DeckTrainerLevel.points
     level = DeckTrainerLevel.level(score)
     tint = DeckTrainerLevel.rank_color(level)
@@ -27810,7 +27812,7 @@ class DeckDexNav
       open = TABS[i] == view
       x = 132 + i * 122
       DeckStyle.box(back, x, 14, 120, 28, DeckTheme[:edge], DeckTheme[:edge]) if open
-      DeckUI.tiny_text(back, x + 60 - DeckUI.tiny_width(name) / 4 * 2, 23, name, DeckTheme[open ? :dark : :soft])
+      DeckStyle.write(back, x, 12, 120, { "POKEMON" => "Pokémon", "TRAINERS" => "Trainers", "ITEMS" => "Items" }[name] || name, open ? :dark : :soft, 1)
     end
     draw_place(back)
     draw
@@ -27865,7 +27867,6 @@ class DeckDexNav
       y = 90 + i * 56
       here = spot == @item_here
       DeckStyle.box(bmp, 14, y, 478, 52, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
-      DeckUI.tiny_text(bmp, 26, y + 21, (spot + 1).to_s.rjust(2, "0"), DeckTheme[:faint])
       icon = found ? item_icon(item) : nil
       if icon
         bmp.blt(52, y + 2, icon, Rect.new(0, 0, [icon.width, 48].min, [icon.height, 48].min))
@@ -27873,13 +27874,14 @@ class DeckDexNav
         DeckUI.paint(bmp, TICK, 80, y + 34, 2, DeckTheme[:good], nil)
       else
         DeckUI.paint(bmp, RING, 60, y + 10, 4, DeckTheme[:faint], nil)
-        DeckUI.tiny_text(bmp, 73, y + 21, "?", DeckTheme[:faint])
+        pbSetSystemFont(bmp)
+        DeckStyle.write(bmp, 60, y + 10, 32, "?", :faint, 1)
       end
       pbSetSystemFont(bmp)
       name = found && item && GameData::Item.try_get(item) ? GameData::Item.get(item).name : "???"
       DeckStyle.write(bmp, 112, y + 10, 260, name, found ? :text : :faint)
-      words = found ? "FOUND" : "STILL OUT THERE"
-      DeckUI.tiny_text(bmp, 480 - DeckUI.tiny_width(words), y + 21, words, DeckTheme[found ? :good : :soft])
+      words = found ? "Found" : "Not found yet"
+      DeckStyle.write(bmp, 290, y + 10, 190, words, found ? :good : :soft, 2)
     end
     if list.length > ROWS_SHOWN
       tall = [276 * ROWS_SHOWN / list.length, 16].max / 2 * 2
@@ -31472,7 +31474,8 @@ module DeckQuestLog
     y = top + 14
     DeckUI.tiny_text(bmp, left, y, "YOU'RE IN", DeckTheme[:soft])
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, left, y + 10, wide, here_name, :accent)
+    DeckStyle.write(bmp, left, y + 10, wide - 40, here_name, :accent)
+    DeckCharm.paint_sky(bmp, left + wide - 28, y + 8)   # The time of day, as a picture
     y += 50
     if !lines.empty?
       bmp.fill_rect(left - 4, y, wide + 8, 2, DeckTheme[:line])
@@ -35682,21 +35685,20 @@ class PokemonTrainerCard_Scene
     DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 9, 260, "Trainer Level", :accent)
-    card = "#{DeckTrainerLevel.rank(level)[1].upcase} CARD"
-    pill = DeckUI.tiny_width(card) + 20
-    DeckStyle.box(bmp, 494 - pill, 14, pill, 20, tint, tint)
-    DeckUI.tiny_text(bmp, 504 - pill, 20, card, DeckTheme[:dark])
+    card = "#{DeckTrainerLevel.rank(level)[1]} Card"
+    pill = bmp.text_size(card).width + 24
+    DeckStyle.box(bmp, 494 - pill, 8, pill, 30, tint, tint)
+    DeckStyle.write(bmp, 494 - pill, 8, pill, card, :dark, 1)
     # The level, and the way to the next one
     DeckStyle.box(bmp, 4, 48, 504, 78, DeckTheme[:edge], DeckTheme[:box])
-    DeckUI.tiny_text(bmp, 18, 58, "LEVEL", DeckTheme[:soft])
     DeckStyle.write(bmp, 18, 80, 60, "#{level}", :accent)   # The level and its ceiling on one line, in the same letters
     DeckStyle.write(bmp, 20 + bmp.text_size("#{level}").width, 80, 60, "/#{most}", :faint)
     low = DeckTrainerLevel.needed(level)
     high = level >= most ? score : DeckTrainerLevel.needed(level + 1)
     part = level >= most ? 1.0 : [(score - low).to_f / [high - low, 1].max, 1.0].min
-    bmp.fill_rect(130, 62, 364, 10, DeckTheme[:hollow])
-    bmp.fill_rect(132, 64, 360, 6, DeckTheme[:line])
-    bmp.fill_rect(132, 64, (360 * part / 2).floor * 2, 6, tint) if part > 0
+    bmp.fill_rect(18, 62, 476, 10, DeckTheme[:hollow])
+    bmp.fill_rect(20, 64, 472, 6, DeckTheme[:line])
+    bmp.fill_rect(20, 64, (472 * part / 2).floor * 2, 6, tint) if part > 0
     words = level >= most ? "The highest level" : "#{high - score} more #{high - score == 1 ? "point" : "points"} to Lv #{level + 1}"
     DeckStyle.write(bmp, 130, 80, 250, words, :text)
     DeckStyle.write(bmp, 380, 80, 114, "#{score}/#{high}", :soft, 2)
@@ -35711,7 +35713,6 @@ class PokemonTrainerCard_Scene
             ["Collections", "", DeckTrainerLevel.collected],
             ["Champion", champion ? "Yes" : "Not yet", champion ? worth[:champion] : 0]]
     DeckStyle.box(bmp, 4, 130, 504, 210, DeckTheme[:edge], DeckTheme[:box])
-    DeckUI.tiny_text(bmp, 18, 138, "POINTS FROM", DeckTheme[:soft])
     art = %w[COURAGEBADGE POKEBALL VIPCARD EXPCANDYM TOWNMAP RELICCROWN]
     rows.each_with_index do |(name, how, got), i|   # A picture, what it is, and its points: nothing to work out
       y = 148 + i * 26
@@ -38567,5 +38568,825 @@ class Scene_Map
   define_method(:update) do
     DeckCutItems.tidy
     deck_update_cut.bind(self).call
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.10: CHARM. Small things that make the world feel lived in: the Start menu says
+# hello by the time of day, your Pokémon reacts to where it is, the Pokémon Center has a word
+# for you, and your Trainer Card earns stars
+#===============================================================================
+module DeckCharm
+  module_function
+
+  # By the Deck's own clock, and on a few days of the year
+  def greeting(now = Time.now)
+    return _INTL("Happy New Year!") if now.month == 1 && now.day == 1
+    return _INTL("Happy Holidays!") if now.month == 12 && now.day.between?(24, 25)
+    return _INTL("Up late?") if now.hour >= 22 || now.hour < 5
+    return _INTL("Good morning!") if now.hour < 12
+    return _INTL("Good afternoon!") if now.hour < 17
+    return _INTL("Good evening!")
+  end
+
+  #--- Your Pokémon, walking with you. At most one a minute, and once for each place or thing
+
+  CAVE_WORDS = %w[Cave Cavern Tunnel Tunnels Mine Grotto Sewer Sewers Chamber Depths Hollow].freeze unless const_defined?(:CAVE_WORDS, false)
+
+  def follower
+    return nil if !$PokemonGlobal || !$PokemonGlobal.follower_toggled || !defined?(pbGetFollowerDependentEvent)
+    event = pbGetFollowerDependentEvent rescue nil
+    pokemon = $Trainer.first_able_pokemon
+    return event && pokemon ? [event, pokemon] : nil
+  end
+
+  def react(kind)
+    found = follower
+    return if !found || !$scene.is_a?(Scene_Map) || !$scene.spriteset
+    event, _pokemon = found
+    $scene.spriteset.addUserAnimation(kind, event.x, event.y) rescue nil
+    @last = Graphics.frame_count
+  end
+
+  def quiet?
+    return @last && Graphics.frame_count - @last < Graphics.frame_rate * 60
+  end
+
+  def cave?
+    meta = GameData::MapMetadata.try_get($game_map.map_id) rescue nil
+    return false if meta && meta.outdoor_map
+    name = $game_map.name.to_s
+    return CAVE_WORDS.any? { |word| name.split(/[\s,.-]+/).include?(word) }
+  end
+
+  def weather; return ($game_screen.weather_type rescue :None) || :None; end
+
+  def near_water?
+    x = $game_player.x
+    y = $game_player.y
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].any? { |dx, dy| ($game_map.terrain_tag(x + dx, y + dy).can_surf rescue false) }
+  end
+
+  # A look around each time you arrive somewhere, and now and then on the way
+  def update
+    return if !DeckStyle.on? || DeckUI.context != :map || $game_temp.in_menu || $game_player.moving? || pbMapInterpreterRunning?
+    return if $game_temp.message_window_showing || $game_temp.player_transferring
+    found = follower
+    return if !found
+    _event, pokemon = found
+    here = $game_map.map_id
+    if here != @map
+      @map = here
+      @seen = {}
+      @wait = Graphics.frame_rate * 2   # Once you've stepped in
+      return
+    end
+    return @wait -= 1 if @wait && @wait > 0
+    return if quiet?
+    feel = nil
+    weather_now = weather.to_s
+    if !@seen[:arrive]
+      @seen[:arrive] = true
+      if cave?
+        feel = pokemon.hasType?(:ROCK) || pokemon.hasType?(:GROUND) || pokemon.hasType?(:DARK) ? FollowerSettings::Emo_Happy : FollowerSettings::Emo_Confused
+      elsif weather_now =~ /Rain|Storm/
+        feel = pokemon.hasType?(:WATER) ? FollowerSettings::Emo_Happy : pokemon.hasType?(:FIRE) ? FollowerSettings::Emo_Sad : nil
+      elsif weather_now =~ /Snow|Blizzard|Hail/
+        feel = pokemon.hasType?(:ICE) ? FollowerSettings::Emo_Happy : pokemon.hasType?(:FIRE) || pokemon.hasType?(:GRASS) ? FollowerSettings::Emo_Sad : nil
+      elsif weather_now =~ /Sun/
+        feel = pokemon.hasType?(:FIRE) || pokemon.hasType?(:GRASS) ? FollowerSettings::Emo_Happy : nil
+      end
+    elsif !@seen[:ice] && ($game_player.terrain_tag.ice rescue false)
+      @seen[:ice] = true
+      feel = pokemon.hasType?(:ICE) ? FollowerSettings::Emo_Happy : FollowerSettings::Emo_Confused
+    elsif !@seen[:water] && pokemon.hasType?(:WATER) && near_water?
+      @seen[:water] = true
+      feel = FollowerSettings::Emo_Happy
+    end
+    react(feel) if feel
+  end
+
+  #--- The Pokémon Center
+
+  def center_word(mode, respawn)
+    return nil if respawn || mode == :MACHINE || !$Trainer
+    party = $Trainer.party.reject { |one| one.egg? }
+    return nil if party.empty?
+    lead = $Trainer.first_able_pokemon || party[0]
+    hour = Time.now.hour
+    if party.all? { |one| one.fainted? }
+      return mode == :RANGER ? _INTL("Whoa, they're all worn out! Let's fix that.") : _INTL("Oh my, that must have been a tough battle. Let's get everyone back on their feet.")
+    elsif party.all? { |one| one.hp == one.totalhp && one.status == :NONE }
+      return mode == :RANGER ? _INTL("They look ready to go already, but I'll check them over.") : _INTL("Your Pokémon look healthy already, but a checkup never hurts!")
+    elsif hour >= 22 || hour < 5
+      return mode == :RANGER ? _INTL("Out this late? I'll be quick.") : _INTL("Out this late? Your Pokémon must be tired too.")
+    elsif hour < 10
+      return mode == :RANGER ? _INTL("Early start today!") : _INTL("Good morning! Let's get {1} and the others ready for the day.", lead.name)
+    end
+    return nil
+  end
+
+  #--- Stars on the Trainer Card, for five things a Trainer is proud of
+
+  def stars
+    shiny = $PokemonGlobal.instance_variable_get(:@deck_star_shiny)
+    if !shiny && (DeckCollections.everyone_kept.any? { |one| one.shiny? } rescue false)
+      $PokemonGlobal.instance_variable_set(:@deck_star_shiny, shiny = true)
+    end
+    return [[_INTL("All eight badges"), $Trainer.badge_count >= 8],
+            [_INTL("Became Champion"), (DeckTrainerLevel.champion? rescue false)],
+            [_INTL("Caught a shiny Pokémon"), shiny ? true : false],
+            [_INTL("A Focus Search chain of 30"), (DeckChain.longest >= 30 rescue false)],
+            [_INTL("Trainer Level 100"), (DeckTrainerLevel.level >= DeckTrainerLevel::MOST rescue false)]]
+  end
+end
+
+class Scene_Map
+  deck_update_charm = instance_method(:update)
+  define_method(:update) do
+    deck_update_charm.bind(self).call
+    begin
+      DeckCharm.update
+    rescue StandardError => e
+      DeckUI.note_error("Follower", e)
+    end
+  end
+end
+
+alias deck_center_before_charm pokeCenterHealing if !defined?(deck_center_before_charm)
+def pokeCenterHealing(pokeBallsEventID = nil, mode: :NURSE, respawn: false, pushDirection: Down, extraCharges: 0, setCenter: true)
+  word = DeckStyle.on? ? (DeckCharm.center_word(mode, respawn) rescue nil) : nil
+  pbMessage(word) if word
+  return deck_center_before_charm(pokeBallsEventID, mode: mode, respawn: respawn, pushDirection: pushDirection, extraCharges: extraCharges, setCenter: setCenter)
+end
+
+class PokemonTrainerCard_Scene
+  STAR = %w[....#.... ...###... ...###... ######### .#######. ..#####.. .###.###. .#.....#.].freeze unless const_defined?(:STAR, false)
+
+  alias_method :deck_person_before_stars, :draw_person if !method_defined?(:deck_person_before_stars)
+  def draw_person(bmp)
+    deck_person_before_stars(bmp)
+    gold = Color.new(240, 196, 72)
+    DeckCharm.stars.each_with_index do |(_name, earned), i|
+      DeckUI.paint(bmp, STAR, 148, 42 + i * 25, 2, earned ? gold : DeckTheme[:slot], nil)
+    end
+  end
+end
+
+class DeckBattleGuide
+  entries = ENTRIES + [[:stars, "Trainer Card Stars", "Your Trainer Card has five stars to earn: all eight badges, becoming Champion, catching a shiny Pokémon, a Focus Search chain of 30, and Trainer Level 100."],
+                       [:titles, "Trainer Titles", "Your Trainer Card shows a title under your picture. There are 32 to earn, for badges, catching, legends, shinies, chains, battles, areas, quests, donations, achievements, trading and your Trainer Level. A on the card picks which one it shows."]]
+  remove_const(:ENTRIES)
+  ENTRIES = entries.freeze
+end
+
+#===============================================================================
+# Tectonic+ 1.2.10: MORE CHARM. A shiny Pokémon sparkles when it walks out with you, your Pokémon
+# does something while you stand still, the shops say hello by the time of day, the nurse knows
+# when you were just there, and your journey's anniversary gets a greeting
+#===============================================================================
+module DeckCharm
+  SHINY_SPARKLE = 6 unless const_defined?(:SHINY_SPARKLE, false)   # The shiny grass sparkle
+  IDLE = [FollowerSettings::Emo_Love, FollowerSettings::Emo_Happy, FollowerSettings::Emo_Sing, 11, 13].freeze unless const_defined?(:IDLE, false)
+
+  class << self
+    alias_method :deck_greeting_before_more, :greeting if !method_defined?(:deck_greeting_before_more)
+    def greeting(now = Time.now)
+      start = $PokemonGlobal && $PokemonGlobal.startTime
+      if start && start.month == now.month && start.day == now.day && now.year > start.year
+        years = now.year - start.year
+        return years == 1 ? _INTL("One year today!") : _INTL("{1} years today!", years)
+      end
+      return deck_greeting_before_more(now)
+    end
+
+    alias_method :deck_update_before_more, :update if !method_defined?(:deck_update_before_more)
+    def update
+      return deck_update_before_more if !DeckStyle.on?
+      found = follower
+      if !found || DeckUI.context != :map || $game_temp.in_menu || pbMapInterpreterRunning? || $game_temp.message_window_showing
+        @still = 0
+        return deck_update_before_more
+      end
+      _event, pokemon = found
+      # A shiny one sparkles when it comes along: once for each place, before anything else
+      if pokemon.shiny? && @map == $game_map.map_id && @seen && !@seen[:sparkle] && (!@wait || @wait <= 0) && !$game_player.moving?
+        @seen[:sparkle] = true
+        @seen[:arrive] = true if !cave? && weather.to_s !~ /Rain|Storm|Snow|Blizzard|Hail|Sun/
+        return react(SHINY_SPARKLE)
+      end
+      deck_update_before_more
+      # Standing still a while: it does something of its own, now and then
+      @still = $game_player.moving? ? 0 : (@still || 0) + 1
+      if @still >= Graphics.frame_rate * 20 && (!@idle || Graphics.frame_count - @idle > Graphics.frame_rate * 180)
+        @still = 0
+        @idle = Graphics.frame_count
+        react(IDLE.sample) if !quiet?
+      end
+    end
+
+    def mart_hello(now = Time.now)
+      return _INTL("Up late? Let me know if you need anything.") if now.hour >= 22 || now.hour < 5
+      return _INTL("Good morning! How may I serve you?") if now.hour < 12
+      return _INTL("Good afternoon! How may I serve you?") if now.hour < 17
+      return _INTL("Good evening! How may I serve you?")
+    end
+
+    # Back within a few minutes, at the same Pokémon Center
+    alias_method :deck_center_before_more, :center_word if !method_defined?(:deck_center_before_more)
+    def center_word(mode, respawn)
+      last = @center
+      @center = [$game_map.map_id, Graphics.frame_count]
+      word = deck_center_before_more(mode, respawn)
+      return word if word || respawn || mode != :NURSE
+      return _INTL("Back so soon? Of course, I'll take care of them.") if last && last[0] == $game_map.map_id && Graphics.frame_count - last[1] < Graphics.frame_rate * 180
+      return nil
+    end
+  end
+end
+
+alias deck_mart_before_charm pbPokemonMart if !defined?(deck_mart_before_charm)
+def pbPokemonMart(stock, speech = nil, cantsell = false, polite = true)
+  speech = DeckCharm.mart_hello if speech.nil? && !cantsell && DeckStyle.on? && !(vipCardActive? rescue false)
+  return deck_mart_before_charm(stock, speech, cantsell, polite)
+end
+
+#===============================================================================
+# Tectonic+ 1.2.10: MOMENTS. Your Pokémon is happy when you find an item or catch a new kind,
+# and over the moon for a new badge. The Hall of Fame takes a photo of your team for the album
+#===============================================================================
+module DeckCharm
+  class << self
+    # Things that just happened, shown once you're back on the map
+    def moments
+      return if !$Trainer || !$Trainer.pokedex
+      caught = $Trainer.pokedex.owned_count
+      badges = $Trainer.badge_count
+      if @caught && @badges && follower
+        if badges > @badges then react(FollowerSettings::Emo_Love)
+        elsif caught > @caught then react(FollowerSettings::Emo_Happy)
+        end
+      end
+      @caught = caught
+      @badges = badges
+    end
+
+    def found_item; react(FollowerSettings::Emo_Happy) if follower; end
+  end
+end
+
+class Scene_Map
+  deck_update_moments = instance_method(:update)
+  define_method(:update) do
+    deck_update_moments.bind(self).call
+    if DeckStyle.on? && DeckUI.context == :map && !$game_temp.in_menu && !pbMapInterpreterRunning? && !$game_player.moving?
+      begin
+        DeckCharm.moments
+      rescue StandardError => e
+        DeckUI.note_error("Follower", e)
+      end
+    end
+  end
+end
+
+alias deck_item_ball_before_moment pbItemBall if !defined?(deck_item_ball_before_moment)
+def pbItemBall(item, quantity = 1)
+  got = deck_item_ball_before_moment(item, quantity)
+  DeckCharm.found_item if got && DeckStyle.on?
+  return got
+end
+
+class HallOfFame_Scene
+  alias_method :deck_welcome_before_photo, :writeWelcome if !method_defined?(:deck_welcome_before_photo)
+  def writeWelcome
+    deck_welcome_before_photo
+    return if !DeckStyle.on? || @deck_photo
+    @deck_photo = true
+    begin
+      Graphics.update
+      DeckUI.take_photo
+    rescue StandardError => e
+      DeckUI.note_error("Hall of Fame photo", e)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.10: TITLES AND SKY. Your Trainer Card shows a title under your picture: earn new
+# ones as you go, and pick which with A. The Field Report shows the time of day as a picture
+#===============================================================================
+module DeckCharm
+  SUN = %w[...#... .#.#.#. ..###.. ####### ..###.. .#.#.#. ...#...].freeze unless const_defined?(:SUN, false)
+  DUSK = %w[....... ....... ..###.. .#####. ####### ....... #######].freeze unless const_defined?(:DUSK, false)
+  MOON = %w[..###.. .##.... ##..... ##..... ##..... .##.... ..###..].freeze unless const_defined?(:MOON, false)
+
+  class << self
+    def paint_sky(bmp, x, y, now = Time.now)
+      shape, color = if now.hour >= 20 || now.hour < 5 then [MOON, Color.new(200, 208, 240)]
+                     elsif now.hour >= 17 then [DUSK, Color.new(240, 140, 72)]
+                     else [SUN, Color.new(240, 196, 72)]
+                     end
+      DeckUI.paint(bmp, shape, x, y, 3, color, nil)
+    end
+
+    def collected(kind)
+      done, of, = DeckCollections.summary(kind)
+      return [done.to_i, of.to_i]
+    rescue StandardError
+      return [0, 1]
+    end
+
+    # [name, earned], in the order they're listed
+    def titles
+      shiny = stars[2][1]
+      areas = collected(:areas)
+      legends = collected(:legends)
+      donated = (DeckTrainerLevel.donated rescue 0).to_i
+      wins = (DeckTrainerLevel.wins rescue 0).to_i
+      level = (DeckTrainerLevel.level rescue 1).to_i
+      return [[_INTL("Newcomer"), true],
+              [_INTL("Challenger"), $Trainer.badge_count >= 1],
+              [_INTL("Gym Master"), $Trainer.badge_count >= 8],
+              [_INTL("Ace Trainer"), wins >= 100],
+              [_INTL("Dex Keeper"), $Trainer.pokedex.owned_count >= 100],
+              [_INTL("Pathfinder"), areas[1] > 0 && areas[0] * 2 >= areas[1]],
+              [_INTL("Myth Seeker"), legends[0] >= 1],
+              [_INTL("Shiny Hunter"), shiny],
+              [_INTL("Chain Master"), (DeckChain.longest >= 30 rescue false)],
+              [_INTL("Kind Soul"), donated >= 50],
+              [_INTL("Champion"), (DeckTrainerLevel.champion? rescue false)],
+              [_INTL("Grand Master"), level >= DeckTrainerLevel::MOST]]
+    end
+
+    def earned_titles; return titles.select { |_name, got| got }.map(&:first); end
+
+    def title
+      chosen = $PokemonGlobal.instance_variable_get(:@deck_title)
+      list = earned_titles
+      return chosen if chosen && list.include?(chosen)
+      return list[-1]   # The newest one, until you pick
+    end
+
+    def pick_title
+      list = earned_titles
+      now = list.index(title) || 0
+      picked = pbMessage(_INTL("Which title should your card show?"), list + [_INTL("Cancel")], list.length + 1, nil, now)
+      return false if picked < 0 || picked >= list.length
+      $PokemonGlobal.instance_variable_set(:@deck_title, list[picked])
+      return true
+    end
+  end
+end
+
+class PokemonTrainerCard_Scene
+  def deck_hints; return [[:A, "Title"], [:X, "Link"], [:Y, "Trainer Level"], [:VIEW, "Look"], [:B, "Back"]]; end
+
+  def deck_card_loop
+    before = DeckStyle.reader
+    DeckStyle.reader = self
+    pbSEPlay("GUI trainer card open")
+    loop do
+      Graphics.update
+      Input.update
+      pbUpdate
+      if Input.trigger?(Input::BACK)
+        pbPlayCloseMenuSE
+        break
+      elsif Input.trigger?(Input::USE)
+        pbPlayDecisionSE
+        deck_redraw if DeckCharm.pick_title
+      elsif Input.trigger?(Input::SPECIAL)
+        pbPlayDecisionSE
+        explain_level
+      elsif Input.trigger?(Input::ACTION)
+        pbPlayDecisionSE
+        DeckLink.open
+      elsif DeckUI.trigger?(DeckUI.shown(:VIEW))   # How you look, from where you see yourself
+        pbPlayDecisionSE
+        selectPlayerAppearance
+        deck_redraw
+      end
+    end
+  ensure
+    DeckStyle.reader = before
+  end
+
+  def deck_redraw
+    bmp = @sprites["card"].bitmap
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    tint = DeckTrainerLevel.rank_color
+    [[4, 8, 170, 368], [178, 8, 330, 206], [178, 218, 330, 158]].each { |box| DeckStyle.box(bmp, *box, tint, DeckTheme[:box]) }
+    draw_person(bmp)
+    draw_team(bmp)
+    draw_badges(bmp)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.10: THE TRAINER CARD IN THE REGULAR LETTERS. The level, badges, level cap and
+# numbers are all in the game's own letters, with small pictures in place of labels, and the
+# empty badge spaces are numbered in the same letters
+#===============================================================================
+class PokemonTrainerCard_Scene
+  CLOCK = %w[..###.. .#...#. #..#..# #..##.# #.....# .#...#. ..###..].freeze unless const_defined?(:CLOCK, false)
+  COIN = %w[..###.. .#####. ##.#.## ##.#.## ##.#.## .#####. ..###..].freeze unless const_defined?(:COIN, false)
+  BALL = %w[..###.. .#####. #######  ##...## #.....# .#...#. ..###..].map { |row| row.delete(" ") }.freeze unless const_defined?(:BALL, false)
+  DAYS = %w[####### #.#.#.# ####### #.....# #.#.#.# #.....# #######].freeze unless const_defined?(:DAYS, false)
+
+  def draw_person(bmp)
+    score = DeckTrainerLevel.points
+    level = DeckTrainerLevel.level(score)
+    tint = DeckTrainerLevel.rank_color(level)
+    pbSetSystemFont(bmp)
+    # The card's color and level, over its bar
+    bmp.font.color = tint
+    bmp.draw_text(8, 4, 162, 30, "#{DeckTrainerLevel.rank(level)[1]}  Lv. #{level}", 1)
+    bmp.fill_rect(20, 36, 138, 6, DeckTheme[:slot])
+    bmp.fill_rect(20, 36, (138 * DeckTrainerLevel.part(score)).round / 2 * 2, 6, tint)
+    # The picture, the stars beside it, and the title under it
+    file = GameData::TrainerType.player_front_sprite_filename($Trainer.trainer_type)
+    picture = file && DeckStyle.trim(AnimatedBitmap.new(file), 140, 118)
+    bmp.blt((84 - picture.width / 2) / 2 * 2, 166 - picture.height, picture, picture.rect) if picture
+    picture.dispose if picture
+    gold = Color.new(240, 196, 72)
+    DeckCharm.stars.each_with_index do |(_name, earned), i|
+      DeckUI.paint(bmp, STAR, 148, 50 + i * 23, 2, earned ? gold : DeckTheme[:slot], nil)
+    end
+    DeckStyle.write(bmp, 8, 166, 162, DeckCharm.title, :text, 1)
+    bmp.fill_rect(16, 198, 146, 2, DeckTheme[:line])
+    bmp.font.color = DeckStyle[:accent]   # Ten of the widest letters still fit, pressed a touch closer, in full size
+    bmp.draw_text(6, 199, 166, 32, $Trainer.name, 1)
+    DeckStyle.write(bmp, 8, 225, 162, format("ID %05d", $Trainer.public_ID), :soft, 1)
+    bmp.fill_rect(16, 258, 146, 2, DeckTheme[:line])
+    # Time, money, Pokédex and the day it began, each with a picture for what it is
+    $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
+    dex = $Trainer.pokedex
+    rows = [[CLOCK, getSaveDurationLabel], [COIN, "$#{$Trainer.money.to_s_formatted}"],
+            [BALL, "#{dex.owned_count}/#{dex.seen_count}"], [DAYS, $PokemonGlobal.startTime.strftime("%b %Y")]]
+    rows.each_with_index do |(art, value), i|
+      y = 262 + i * 28
+      DeckUI.paint(bmp, art, 16, y + 7, 2, DeckTheme[:soft], nil)
+      DeckStyle.write(bmp, 36, y, 126, value, :text, 2)
+    end
+  end
+
+  def draw_team(bmp)
+    6.times do |i|
+      x = 186 + i % 3 * 105
+      y = 16 + i / 3 * 97
+      DeckStyle.box(bmp, x, y, 103, 95, DeckTheme[:slot], DeckTheme[:slot])
+      pokemon = $Trainer.party[i]
+      next if !pokemon
+      deck_card_sprite(bmp, pokemon, x + 2, y + 2, 99, 91)   # Its front picture, as big as fits
+      bmp.blt(x + 82, y + 6, DeckShiny.gold_star, DeckShiny.gold_star.rect) if pokemon.shiny? && defined?(DeckShiny)
+    end
+  end
+
+  def draw_badges(bmp)
+    region = [pbGetCurrentRegion(0), 0].max
+    won = (0...8).map { |i| $Trainer.badges[i + region * 8] }
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 190, 220, 150, "Badges #{won.count { |one| one }}/8", :accent)
+    if LEVEL_CAPS_USED && getLevelCap.to_i > 0
+      DeckStyle.write(bmp, 340, 220, 156, "Level Cap #{getLevelCap}", :gold, 2)
+    end
+    sheet = Bitmap.new("Graphics/Pictures/Trainer Card/icon_badges")
+    8.times do |i|
+      x = 186 + i % 4 * 79
+      y = 252 + i / 4 * 60
+      DeckStyle.box(bmp, x, y, 77, 58, DeckTheme[:slot], DeckTheme[:slot])
+      if won[i]
+        bmp.blt(x + 22, y + 13, sheet, Rect.new(i * 32, region * 32, 32, 32))
+      else
+        DeckStyle.write(bmp, x, y + 13, 77, (i + 1).to_s, :faint, 1)
+      end
+    end
+    sheet.dispose
+  end
+end
+
+# The DexNav's rows in the regular letters: the kind of place and its count over the row, and
+# only pictures in the tiles, with the one that's picked named in the box below, as in ORAS
+class DeckDexNav
+  def draw_row(bmp, row, y)
+    name, caught, count, list = @rows[row]
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 16, y - 4, 300, name.to_s.split(/(\s+)/).map(&:capitalize).join, :accent)
+    DeckStyle.write(bmp, 330, y - 4, 166, caught == count ? "All caught" : "#{caught} of #{count}", caught == count ? :good : :soft, 2)
+    step = 488 / @across / 2 * 2
+    wide = step - 6
+    list.each_with_index do |data, i|
+      x = 14 + i * step
+      left = x + (wide - 64) / 4 * 2
+      chosen = row == @row && i == @column
+      DeckStyle.box(bmp, x, y + 24, wide, 68, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
+      if chosen
+        place_icon(data, left, y + 22)
+      else
+        picture = icon_of(data)
+        bmp.blt(left, y + 22, picture, Rect.new(0, 0, picture.height, picture.height))
+      end
+      draw_mark(bmp, "Graphics/Pictures/Battle/icon_own", x + 5, y + 29) if $Trainer.pokedex.owned?(data.species)
+      if DeckChain.registered?(data)   # A gold flag in the corner
+        DeckUI.paint(bmp, %w[###. #### ###. #... #...], x + wide - 14, y + 29, 2, DeckTheme[:accent], nil)
+      end
+      if DeckChain.mastered?(data.species)   # A crown once it's been chained 30 times
+        DeckUI.paint(bmp, %w[#.#.# ##### #####], x + 5, y + 80, 2, DeckTheme[:accent], nil)
+      end
+    end
+  end
+end
+
+# More titles, for every part of the journey: badges, catching, legends, shinies, chains,
+# battles, areas, quests, donations, achievements, trading and the Trainer Level
+module DeckCharm
+  class << self
+    def titles
+      kept = (DeckCollections.everyone_kept rescue [])
+      shinies = kept.count { |one| one.shiny? }
+      shinies = 1 if shinies == 0 && stars[2][1]
+      dex = collected(:pokemon)
+      legends = collected(:legends)
+      people = collected(:trainers)
+      areas = collected(:areas)
+      quests = collected(:quests)
+      medals = collected(:achievements)
+      caught = $Trainer.pokedex.owned_count
+      badges = $Trainer.badge_count
+      chain = (DeckChain.longest rescue 0).to_i
+      wins = (DeckTrainerLevel.wins rescue 0).to_i
+      donated = (DeckTrainerLevel.donated rescue 0).to_i
+      level = (DeckTrainerLevel.level rescue 1).to_i
+      all = proc { |done, of| of > 0 && done >= of }
+      return [[_INTL("Newcomer"), true],
+              [_INTL("Challenger"), badges >= 1],
+              [_INTL("Rising Star"), badges >= 4],
+              [_INTL("Gym Master"), badges >= 8],
+              [_INTL("Champion"), (DeckTrainerLevel.champion? rescue false)],
+              [_INTL("Catcher"), caught >= 25],
+              [_INTL("Dex Keeper"), caught >= 100],
+              [_INTL("Researcher"), caught >= 250],
+              [_INTL("Professor"), caught >= 500],
+              [_INTL("Dex Master"), all.call(*dex)],
+              [_INTL("Myth Seeker"), legends[0] >= 1],
+              [_INTL("Myth Keeper"), all.call(*legends)],
+              [_INTL("Shiny Hunter"), shinies >= 1],
+              [_INTL("Shiny Star"), shinies >= 10],
+              [_INTL("Chain Starter"), chain >= 10],
+              [_INTL("Chain Master"), chain >= 30],
+              [_INTL("Ace Trainer"), wins >= 100],
+              [_INTL("Battle Legend"), wins >= 300],
+              [_INTL("Perfectionist"), all.call(*people)],
+              [_INTL("Explorer"), areas[0] >= 10],
+              [_INTL("Pathfinder"), areas[1] > 0 && areas[0] * 2 >= areas[1]],
+              [_INTL("Trailblazer"), all.call(*areas)],
+              [_INTL("Helper"), quests[0] >= 10],
+              [_INTL("Local Hero"), all.call(*quests)],
+              [_INTL("Kind Soul"), donated >= 50],
+              [_INTL("Benefactor"), donated >= 250],
+              [_INTL("Achiever"), medals[0] >= 10],
+              [_INTL("Completionist"), all.call(*medals)],
+              [_INTL("Good Friend"), $PokemonGlobal.instance_variable_get(:@deck_link_traded) ? true : false],
+              [_INTL("Veteran"), level >= 50],
+              [_INTL("Elite Trainer"), level >= 75],
+              [_INTL("Grand Master"), level >= DeckTrainerLevel::MOST]]
+    end
+  end
+end
+
+# A trade with someone nearby counts for Good Friend
+module DeckTrade
+  class Meeting
+    alias_method :deck_after_before_friend, :after_trade if !method_defined?(:deck_after_before_friend)
+    def after_trade(theirs)
+      $PokemonGlobal.instance_variable_set(:@deck_link_traded, true) if $PokemonGlobal
+      return deck_after_before_friend(theirs)
+    end
+  end
+end
+
+# A banner when a new title is earned, the way achievements have one, and New beside it in the
+# list until you've seen it. A save that already had some earned gets one banner for all of them
+module DeckCharm
+  class << self
+    def known_titles
+      list = $PokemonGlobal.instance_variable_get(:@deck_titles_known)
+      $PokemonGlobal.instance_variable_set(:@deck_titles_known, list = []) if !list.is_a?(Array)
+      return list
+    end
+
+    def new_titles
+      list = $PokemonGlobal.instance_variable_get(:@deck_titles_new)
+      $PokemonGlobal.instance_variable_set(:@deck_titles_new, list = []) if !list.is_a?(Array)
+      return list
+    end
+
+    # Looked at now and then while walking, not every step
+    def check_titles
+      return if !$PokemonGlobal || !$Trainer
+      @title_tick = (@title_tick || 0) + 1
+      return if @title_tick % (Graphics.frame_rate * 2) != 0
+      earned = earned_titles
+      fresh = earned - known_titles - ["Newcomer"]
+      known_titles.concat(earned - known_titles)
+      return if fresh.empty?
+      new_titles.concat(fresh - new_titles)
+      if fresh.length == 1
+        DeckUI.banner(_INTL("New title"), fresh[0])
+      else
+        DeckUI.banner(_INTL("{1} new titles", fresh.length), _INTL("See them in Collections, Achievements"))
+      end
+    end
+
+    def seen_titles; new_titles.clear; end
+
+    alias_method :deck_moments_before_titles, :moments if !method_defined?(:deck_moments_before_titles)
+    def moments
+      deck_moments_before_titles
+      check_titles
+    end
+
+    def pick_title
+      list = earned_titles
+      now = list.index(title) || 0
+      fresh = new_titles.dup
+      seen_titles
+      names = list.map { |name| fresh.include?(name) ? _INTL("{1}   New!", name) : name }
+      picked = pbMessage(_INTL("Which title should your card show?"), names + [_INTL("Cancel")], list.length + 1, nil, now)
+      return false if picked < 0 || picked >= list.length
+      $PokemonGlobal.instance_variable_set(:@deck_title, list[picked])
+      return true
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.10: TITLES ARE ACHIEVEMENTS. The Achievements card in Collections has a Titles
+# page: each title is an achievement, with what it takes and how close you are. Earning one
+# gives you its title, and A there shows it on your Trainer Card
+#===============================================================================
+module DeckCharm
+  TitleData = Struct.new(:name, :description, :hidden) do
+    def disabled_in_randomizer?; return false; end
+    def id; return nil; end
+  end
+
+  class << self
+    # [name, earned, what it takes, how far along]
+    def title_goals
+      kept = (DeckCollections.everyone_kept rescue [])
+      shinies = kept.count { |one| one.shiny? }
+      shinies = 1 if shinies == 0 && stars[2][1]
+      dex = collected(:pokemon)
+      legends = collected(:legends)
+      people = collected(:trainers)
+      areas = collected(:areas)
+      quests = collected(:quests)
+      medals = collected(:achievements)
+      caught = $Trainer.pokedex.owned_count
+      badges = $Trainer.badge_count
+      chain = (DeckChain.longest rescue 0).to_i
+      wins = (DeckTrainerLevel.wins rescue 0).to_i
+      donated = (DeckTrainerLevel.donated rescue 0).to_i
+      level = (DeckTrainerLevel.level rescue 1).to_i
+      champion = (DeckTrainerLevel.champion? rescue false)
+      most = DeckTrainerLevel::MOST
+      goal = proc { |name, now, need, words| [name, now >= need, words, now >= need ? nil : "#{[now, need].min}/#{need}"] }
+      return [goal.call(_INTL("Challenger"), badges, 1, _INTL("Earn your first Gym badge.")),
+              goal.call(_INTL("Rising Star"), badges, 4, _INTL("Earn 4 Gym badges.")),
+              goal.call(_INTL("Gym Master"), badges, 8, _INTL("Earn all 8 Gym badges.")),
+              [_INTL("Champion"), champion, _INTL("Become the Champion of Makya."), nil],
+              goal.call(_INTL("Catcher"), caught, 25, _INTL("Catch 25 kinds of Pokémon.")),
+              goal.call(_INTL("Dex Keeper"), caught, 100, _INTL("Catch 100 kinds of Pokémon.")),
+              goal.call(_INTL("Researcher"), caught, 250, _INTL("Catch 250 kinds of Pokémon.")),
+              goal.call(_INTL("Professor"), caught, 500, _INTL("Catch 500 kinds of Pokémon.")),
+              goal.call(_INTL("Dex Master"), dex[0], [dex[1], 1].max, _INTL("Catch every Pokémon in Collections.")),
+              goal.call(_INTL("Myth Seeker"), legends[0], 1, _INTL("Catch a Legendary Pokémon.")),
+              goal.call(_INTL("Myth Keeper"), legends[0], [legends[1], 1].max, _INTL("Catch every Legendary Pokémon.")),
+              goal.call(_INTL("Shiny Hunter"), shinies, 1, _INTL("Catch a shiny Pokémon.")),
+              goal.call(_INTL("Shiny Star"), shinies, 10, _INTL("Have 10 shiny Pokémon.")),
+              goal.call(_INTL("Chain Starter"), chain, 10, _INTL("Reach a Focus Search chain of 10.")),
+              goal.call(_INTL("Chain Master"), chain, 30, _INTL("Reach a Focus Search chain of 30.")),
+              goal.call(_INTL("Ace Trainer"), wins, 100, _INTL("Beat 100 trainers.")),
+              goal.call(_INTL("Battle Legend"), wins, 300, _INTL("Beat 300 trainers.")),
+              goal.call(_INTL("Perfectionist"), people[0], [people[1], 1].max, _INTL("Perfect every trainer in Collections.")),
+              goal.call(_INTL("Explorer"), areas[0], 10, _INTL("Complete 10 areas.")),
+              goal.call(_INTL("Pathfinder"), areas[0] * 2, [areas[1], 1].max, _INTL("Complete half of the areas.")),
+              goal.call(_INTL("Trailblazer"), areas[0], [areas[1], 1].max, _INTL("Complete every area.")),
+              goal.call(_INTL("Helper"), quests[0], 10, _INTL("Finish 10 quests.")),
+              goal.call(_INTL("Local Hero"), quests[0], [quests[1], 1].max, _INTL("Finish every quest.")),
+              goal.call(_INTL("Kind Soul"), donated, 50, _INTL("Donate 50 Pokémon.")),
+              goal.call(_INTL("Benefactor"), donated, 250, _INTL("Donate 250 Pokémon.")),
+              goal.call(_INTL("Achiever"), medals[0], 10, _INTL("Earn 10 of Tectonic's achievements.")),
+              goal.call(_INTL("Completionist"), medals[0], [medals[1], 1].max, _INTL("Earn all of Tectonic's achievements.")),
+              [_INTL("Good Friend"), $PokemonGlobal.instance_variable_get(:@deck_link_traded) ? true : false, _INTL("Trade with someone nearby."), nil],
+              goal.call(_INTL("Veteran"), level, 50, _INTL("Reach Trainer Level 50.")),
+              goal.call(_INTL("Elite Trainer"), level, 75, _INTL("Reach Trainer Level 75.")),
+              goal.call(_INTL("Grand Master"), level, most, _INTL("Reach Trainer Level {1}.", most))]
+    end
+
+    def titles; return [[_INTL("Newcomer"), true]] + title_goals.map { |name, got, _words, _far| [name, got] }; end
+  end
+end
+
+class AchievementsListScene
+  alias_method :deck_groups_before_titles, :card_groups if !method_defined?(:deck_groups_before_titles)
+  def card_groups
+    groups = deck_groups_before_titles
+    return groups if !DeckStyle.on? || !$Trainer
+    shown = DeckCharm.title
+    entries = DeckCharm.title_goals.map do |name, got, words, far|
+      words += " " + _INTL("{1} so far.", far) if far
+      words += " " + _INTL("It gives you the title {1} for your Trainer Card.", name)
+      { :data => DeckCharm::TitleData.new(name, words, false), :done => got, :title => name, :shown => shown == name }
+    end
+    return groups + [["TITLES", entries, "Titles"]]
+  end
+
+  def deck_titles_tab?; return @groups && @groups[@tab] && @groups[@tab][0] == "TITLES"; end
+
+  def deck_hints
+    return [[:L1, ""], [:R1, "Page"], [:A, "Show on Card"], [:B, "Back"]] if deck_titles_tab?
+    return [[:L1, ""], [:R1, "Page"], [:B, "Back"]]
+  end
+
+  alias_method :deck_scene_before_titles, :deck_pbScene if !method_defined?(:deck_scene_before_titles)
+  def deck_pbScene
+    result = deck_scene_before_titles
+    return result if result != 0 || !deck_titles_tab? || !Input.trigger?(Input::USE)
+    entry = @groups[@tab][1][@here]
+    return 0 if !entry
+    if !entry[:done]
+      pbPlayBuzzerSE
+      return 0
+    end
+    $PokemonGlobal.instance_variable_set(:@deck_title, entry[:title])
+    DeckCharm.seen_titles
+    @groups[@tab][1].each { |one| one[:shown] = one[:title] == entry[:title] }
+    pbPlayDecisionSE
+    draw_sheet
+    return 0
+  end
+
+  # Earned, or on your card, in the regular letters; the counts at the bottom keep titles apart
+  def draw_card(bmp, entry, y, chosen)
+    data = entry[:data]
+    secret = data.hidden && !entry[:done] && !isAchievementUnlocked?(:BECOME_CHAMPION)
+    DeckArt.put(bmp, DeckArt.medal(!entry[:done]), 30, y + 16, 0.5)
+    pbSetSystemFont(bmp)
+    tag = entry[:shown] ? _INTL("On Card") : entry[:done] ? _INTL("Earned") : nil
+    tag = _INTL("Not in Randomizer") if !entry[:done] && data.disabled_in_randomizer? && Randomizer.on?
+    wide = tag ? bmp.text_size(tag).width + 4 : 0
+    DeckStyle.write(bmp, 490 - wide, y, wide, tag, entry[:shown] ? :accent : entry[:done] ? :good : :faint, 2) if tag
+    DeckStyle.write(bmp, 50, y, 436 - wide - 8, secret ? "???" : data.name, entry[:done] ? :accent : chosen ? :text : :soft)
+    return if !chosen
+    DeckArt.put(bmp, DeckArt.medal(!entry[:done]), 48, 288)
+    DeckStyle.write(bmp, 90, 238, 400, secret ? "???" : data.name, entry[:done] ? :accent : :text)
+    words = secret ? _INTL("Keep playing to find out.") : data.description.to_s
+    lines = DeckStyle.wrap(bmp, words, 400)
+    lines.first(3).each_with_index { |line, n| DeckStyle.write(bmp, 90, 264 + n * 24, 400, line, :soft) }
+  end
+
+  def draw_sheet
+    super
+    bmp = @sprites["overlay"].bitmap
+    return if !bmp || @groups.empty?
+    bmp.fill_rect(12, 348, 488, 28, DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    if deck_titles_tab?
+      list = @groups[@tab][1]
+      DeckStyle.pair(bmp, 18, 347, 476, "Titles earned", "#{list.count { |e| e[:done] }}/#{list.length}")
+    else
+      all = @groups.reject { |group| group[0] == "TITLES" }.flat_map { |group| group[1] }
+      DeckStyle.pair(bmp, 18, 347, 476, "All achievements", "#{all.count { |e| e[:done] }}/#{all.length}")
+    end
+  end
+end
+
+# The bar says what A does on the Titles page
+class AchievementsListScene
+  class << self; attr_accessor :open_now; end
+
+  alias_method :deck_start_before_bar, :deck_pbStartScene if !method_defined?(:deck_start_before_bar)
+  def deck_pbStartScene
+    AchievementsListScene.open_now = self
+    return deck_start_before_bar
+  end
+
+  alias_method :deck_end_before_bar, :deck_pbEndScene if !method_defined?(:deck_end_before_bar)
+  def deck_pbEndScene
+    AchievementsListScene.open_now = nil
+    return deck_end_before_bar
+  end
+end
+
+module DeckUI
+  class << self
+    alias_method :deck_hints_before_titles, :hints_now if !method_defined?(:deck_hints_before_titles)
+    def hints_now
+      scene = AchievementsListScene.open_now
+      return scene.deck_hints if context == :browse && scene && scene.deck_titles_tab?
+      return deck_hints_before_titles
+    end
   end
 end

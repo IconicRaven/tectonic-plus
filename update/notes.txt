@@ -1,5 +1,231 @@
+Version 1.2.10
+- Start menu: says hello by the Deck's clock (Good morning, Good afternoon, Good evening, Up late?), and on New Year's Day and the holidays, in the regular letters where the small MENU was
+- Your Pokémon reacts to where you are: nervous in caves (happy if it's Rock, Ground or Dark), happy or glum in rain, snow and sun by its type, slipping on ice, and a Water type is glad to be near water. Once for each place, and not more than once a minute
+- Pokémon Center: the nurse has a word for you now and then: when your whole team fainted, when they're already healthy, early in the morning and late at night
+- Trainer Card: five stars to earn, beside your picture: all eight badges, becoming Champion, catching a shiny, a Focus Search chain of 30, and Trainer Level 100. New Features in Documents lists them
+- A shiny Pokémon walking with you sparkles when it comes along into a new place
+- Stand still a while and your Pokémon does something of its own now and then: a heart, a smile, a little song
+- Shops say hello by the time of day, and the nurse knows when you're back within a few minutes
+- On the day your journey began, a year or more later, the Start menu says so
+- Your Pokémon shows a heart when you earn a badge, and is happy when you catch a new kind or find an item
+- The Hall of Fame takes a photo of your team for the Photo Album
+- Trainer Card: a title under your picture, with 32 to earn: badges (Challenger, Rising Star, Gym Master, Champion), catching (Catcher, Dex Keeper, Researcher, Professor, Dex Master), legends (Myth Seeker, Myth Keeper), shinies (Shiny Hunter, Shiny Star), chains (Chain Starter, Chain Master), battles (Ace Trainer, Battle Legend, Perfectionist), areas (Explorer, Pathfinder, Trailblazer), quests (Helper, Local Hero), donations (Kind Soul, Benefactor), achievements (Achiever, Completionist), trading nearby (Good Friend) and your Trainer Level (Veteran, Elite Trainer, Grand Master). A picks which one it shows
+- Field Report: the time of day as a picture beside where you are: the sun, a sunset or the moon
+- Trainer Card in the regular letters: the card's color and level, Badges and Level Cap over the badges, numbered empty badge spaces, and small pictures for time, money, Pokédex and the day you began. The team has the whole box
+- Trainer Level page: the card's color in a full-size label, and a bar across the whole box
+- DexNav in the regular letters: the tabs, each kind of place with its count, abilities and best chain, trainers' levels, and Found or Not found yet for items. The tiles show only pictures, and the one that's picked is named below, as in Omega Ruby and Alpha Sapphire
+- Titles are achievements now: Collections, Achievements has a Titles page with every title, what it takes and how close you are. Earning one gives you its title, and A there shows it on your Trainer Card
+- A banner says when you've earned a new title, and New! marks it in the list until you've looked
+- Trainer Card: Select opens Appearance, to change your character and colors right from your card
+- Appearance: the three characters are shown by their faces, the one you picked in your colors, in place of their names in small letters
 Version 1.2.9
 - Registered Items: only the item's name, with no amount beside it. Using it says how much is left, so a big number never runs out of room
 - Items Tectonic took out stay out: a following Pokémon and the item ball in the LuxTech Sewers give a Repel in place of a Max Repel. Max Repels and Super Repels already in the Bag become Repels, and PP Ups become Pearl Strings
 - Collections rewards: a Pearl String and Balm Mushrooms in place of PP Ups, which Tectonic doesn't use
 - Before a battle over the link, the bar shows A to go on to the battle
+Version 1.2.8
+- Registered Items: X picks an item up and A puts it down, the same as the other menus. B still puts it back
+Version 1.2.7
+- Trainer Card: the bar shows its own buttons again, X Link and Y Trainer Level
+- Registered Items: comes in from below with the same motion and sound as the Start menu, in place of the fade
+- Registered Items: X moves an item, like moving things in the Bag. Left and right carry it, X or A puts it down, and B puts it back
+Version 1.2.6
+- Link: X on your Trainer Card (or Link in a Pokémon Center's Cable Club) finds the other Deck on the same Wi-Fi from anywhere, and you stay linked. From the Link menu: Trade, Battle, Send a Gift, Partner Card and Unlink. Your partner says yes before anything starts, and nothing gives a bonus for playing together
+- Trading picks from your party or any Box in the PC. Pokémon your partner hasn't caught yet have a gold frame and a Poké Ball mark
+- Send a Gift: give items from your Bag over the link. They say yes first, and both games save
+- Partner Card: your Trainer Level, badges and Collections beside your partner's, with both teams. In a battle over the link, your opponent's card comes up before the first one
+- Rematch: after a battle, play the same kind again in one step, or pick something else
+- Registered Items: up to four. Select in the Bag registers an item or takes it off, and Select while walking shows all four in one window, where A uses one. The Bag's own Register keeps to four too, and a save with more keeps its first four
+- B only cancels while walking now. The old D-pad Registered panel is gone
+- DexNav: Y shows every Pokémon shiny, and back
+- Buttons in text and on the bar are drawn smooth: round face buttons, rounded bumpers and triggers, with a darker edge underneath
+Version 1.2.5
+- Battle Guide and Tectonic+ in Documents work like folders: a list across the whole width, with the one picked written out in full in a wide box along the bottom. A opens a chapter and B goes back, L1 and R1 turn chapters, and A reads a long page on its own. Text only for now, with no screenshots, nothing cut short and nothing in small letters
+- Donation Log: the top shows DONATED and NEXT REWARD as labeled numbers with commas and the bar between them, so even 12,345 fits; steps have room for four figures, and a two-item reward shows one picture and both names in the regular letters
+- Region names sit centered in their tags on the Pokémon and Legendaries pages, and Your Journey shows the day in regular letters
+- Trainer Level page: the level and its /100 sit on one line in the same letters, level with the points line
+- Trainer Card: it's in the start menu now, under your own name with a card icon, and out of Game State. The team shows each Pokémon's front picture as big as its space allows, with a gold star on a shiny one, and the name fits even at ten wide letters
+- Trainer Level page: a picture and the points for each thing, without the sums
+- Collections: Legendaries sits beside Pokémon, and the Ultra Beasts page's name fits its tag
+- Collections: Legendaries are by region like Pokémon, with Ultra Beasts on their own page, and both open on the region you looked at last. Catching every Pokémon from a region earns a Master Ball (a Comet Shard for little Paldea), and every Legendary of a region earns Gleam Powder; each page shows its reward at the top, lit once earned. The Pokémon and Legendaries cards have a pip for each region, gold once it's finished
+- Collections only count what the game can give: Arceus isn't in Tectonic, so it's left out, and failed quests leave the Quests total, so every card can reach 100%
+- Achievements and the Trainers and Areas pages show their page name and count the same way the Pokémon pages do
+- PC: tags have a darker edge of their own color, show under a Pokémon's name only on the Tags page (R2), and the Tags page lists them a row each with PROTECTED beside protected ones. Details is three tidy rows: Level, Ability, Item
+- Focus Search keeps to its Pokémon's own ground: it only appears in the grass, water or cave it really lives in. The tag fades in wherever wild Pokémon live, with the chain and odds where yours lives and No sign of it where it doesn't, and shrinks to a small FOCUS badge away from wild Pokémon so you always know it's on
+- Collections: the Pokémon card is now every species by region, Makya first and then Kanto to Paldea, as a grid of icons like Pokémon HOME. L1 and R1 change region, the bar at the bottom names the one picked and whether it's caught, shinies you own have a gold star, and A opens it in the MasterDex
+- Collections cards each show a real item from the game beside the name, at full size and in line with the name and count
+- Achievements: a medal beside each one, gold once earned and marked EARNED. The one picked shows a large medal, its name and what to do in the regular letters, and the bottom shows this page's count and the whole count
+- Collections: Areas is now only about wild Pokémon. Each area you've visited shows how many of its wild Pokémon you've caught, and it's complete when you have them all. Trainers stay on the Trainers page, sorted by area
+- Collections is tidier: each card shows just its name, how many of how many and a bar, the top shows your Trainer Level with Reward! when one's ready, and the extra lines of small text are gone
+- A wild shiny Pokémon arrives with a burst of sparkles and the shiny chime, and the battle waits a moment, even with battle animations off. Its info box shows a gold star
+- Your Pokémon holds back against a wild shiny Pokémon while you have a Poké Ball to catch it with: it isn't knocked out by your attacks, poison or burns, and hangs on with 1 HP. With no Poké Balls, or against a trainer's shiny Pokémon, battles go as usual
+- A shiny met while Focus Searching makes the tag flash gold, and the chain toast says Shiny found!
+- In battle, SEL (View) in the move menu reorders moves like the Game Boy games: press it on a move, then A on the one to trade places with
+- Running from the Pokémon you're Focus Searching for asks first, so a chain isn't broken by accident
+- The area name when you arrive is a small panel at the top left that matches the rest of the game, instead of a big title, so it stays clear of the Focus Search tag
+- The Focus Search tag is bigger and roomier, with the Pokémon in its own little window and the shiny odds for your next encounter under the chain
+- Chain shiny odds now work like Let's Go's catch combo: 1 in 2,048 from a DexNav search, 1 in 1,024 from a chain of 11, 1 in 512 from 21 and 1 in 341 from 31 on. The Shiny Charm still doubles the base odds. The chain toast shows the odds for the next one
+- Focus Search, in the DexNav (A, or X as a shortcut): every wild Pokémon you meet where that Pokémon lives is that one, until you stop it. A tag in the top corner shows which one and your chain, and goes grey where it doesn't live. Story battles are never changed
+- Y on the Trainer Card opens a full Trainer Level page in the regular letters: your level and progress, where your points come from, and the next reward
+- The PC opens in Quick Swap, first in the list Y shows, and Move is first in a Pokémon's menu
+- Battle: the move panel beside the moves shows accuracy instead of PP, since each move's tile already shows its PP. Move info leaves out the Tag column when a move has no tag
+- Header tabs stay tab-sized at the right on every screen (Pokémon, Donation Log and others), like the Quest Log's
+- The Trainer Card fits names like Volratos on one line, and the Areas tiles' progress bars no longer touch the edge
+- Trainer Level eggs skip dragons you've already caught, and the Amulet Coin counts one held by a Pokémon
+- The PokÉstate is now called the Retreat, everywhere: talk, signs, map names, the PC menu and the box label. Saves aren't touched
+- Collections, in the start menu: how far along you are with Pokémon, trainers, areas, legendaries, quests and achievements, on one page. A opens each one, and Y changes what a list shows
+- Collections: Pokémon are your 25 newest catches (or your shinies), and every species is in the MasterDex. Quests and Achievements open the Quest Log and Achievements, so nothing is listed twice
+- Game State: Quest Log and Achievements moved to Collections, so each is in one place
+- Same tabs everywhere: Collections and the Donation Log have the Quest Log's tabs, and L1 / R1 change them like on every other screen
+- Donation Log: only the next reward says how many are left, and the top says "Next reward at"
+- PC: the box count and the picking mode have room between them
+- PC: the Yes / No and other lists in the boxes take every press of the D-pad and stick (every other one was being missed)
+- PC menu: six tiles: Boxes, My Teams, PokÉstate, Daily Wish, Cable Club and Party Online. Boxes does what Withdraw and Deposit did, and B logs out
+- Dex Rewards: Y in Collections' Pokémon list (they were Check Rewards in the PC)
+- Start menu: the Collections trophy has an outline, so it shows on the highlight
+- Settings: every page fits on the screen. Menu Pattern and Color Boost are under Display's More, Language and Appearance under Game's More, and Default Movement is on Controls itself
+- Settings: Reset This Page is X on the button bar, so the lists are only settings
+- Yes / No, and every short choice someone asks you, is in the same gold tiles as the menus and the PC, just above the message
+- Settings: L1 and R1 on the bar name the page they go to, and Text Speed writes a line at the speed you pick
+- Collections: the numbers count up as it opens, and a finished one gets a COMPLETE stamp. L1 and R1 name the list they go to
+- Colored buttons are back: A, B, X and Y have their colors in menus, text and the button bar. Display has Button Colors (Original, the menu color, Pastel, Neon, Retro, Sunset, Ocean, Forest or Plain), and Button Fill and Bar Buttons are under its More
+- Titles are off for now: none in battle, under Modify or in the Summary, and no Title Color setting. What Pokémon earned stays in the save
+- Walking: hold X to run, B opens Quick Items with the Aid Kit, Y opens your party and R2 the Bag. In menus B is still Cancel
+- Instant Retry: losing to a trainer asks Try Again or Give Up. Try Again puts your team, Bag and money back how they were and starts the battle over; Give Up goes back to the Pokémon Center like before
+- Collections: no more long lists. Trainers are tiles for each area (A shows who's there), Areas are tiles with how much is done, and Legendaries are a grid of pictures, a page per generation with Ultra Beasts on their own (L1 / R1)
+- Catch Card: the donation gifts are in small letters with their chances lined up on the right, so they don't crowd the card
+- Fixed: Y, and X where it trades places with Y (like the PC boxes), did nothing in menus opened while walking
+- No list runs off the screen any more: long tile menus, like Jump to Box, scroll inside their panel, and the game's own long lists stop at the screen's edge and scroll
+- Battles: the menu is two by two, all one size: Fight and Ball (Docs against trainers) on top, Pokémon and Run below. X opens Info
+- Battles: moves are two by two too, each with its name, its type and its PP on the tile
+- DexNav chains: X in the DexNav registers a Pokémon you've caught (a gold flag), and A on it searches right away. Beating or catching what you searched for again and again builds a chain, shown on the search box and in a toast, and each link raises the shiny odds, up to four times DexNav's own at 30. Running away or searching for another one ends it, and the DexNav asks first. The DexNav's own double shiny odds now really happen too: they were being set after the Pokémon was already made
+- DexNav best chains: each Pokémon remembers its longest chain, shown in the DexNav (and your longest of all on Collections' Pokémon card). The first time a Pokémon's chain reaches 10, 20 and 30 there's a reward (a Nugget, a Nugget, then a Big Nugget), and at 30 it gets a gold crown on its DexNav tile
+- Trainer Level counts everything now: areas completed, quests, achievements, Avatars and DexNav chain milestones as well. Every five levels there's a reward, claimed with Y in Collections: berries, a starter token, strong held items like Leftovers, Life Orb and Fragile Locket, the EXP and Catching Charms, two dragon eggs, Gleam Powder and a Master Ball at 100 (none the same as the Donation Log's), which shows your level at the top. These replace Collections' own rewards, so there's one place for them
+- Achievements and Dex Rewards: the page's name is a gold tab like everywhere else, with a dot for each page, instead of arrows and "1 OF 9"
+- Shop: a long item name stops short of its price instead of touching it
+- Battle move info: the facts are spaced by what's in them, so PP and Priority no longer run together ("30/300")
+- Collections: a little picture on each card, a mark at every quarter of the bars, and how far along you are overall at the top
+- Town Map: the D-pad moves one square at a time and keeps going once held; the left stick still moves fast
+
+Version 1.2.4
+- Town Map: the whole map at once, with no scrolling. The top says where the cursor is, what kind of place it is, and how much is caught, beaten and to do there. A opens everything about the place, on the side away from the cursor
+- MasterDex types: the ×4, ×2, ×½ and ×¼ tags are made like the types beside them, in red, yellow and green
+- Settings: no example pictures while going down the list, and Battle Text is one size
+
+Version 1.2.3
+- Fewer settings, now that it's Steam Deck only. Gone: Screen Size, Button Layout (Steam Input does this), the keyboard key looks, Text Entry and Bar on Top; the classic Title, Main Menu, Intro, Talking, pop-up and Area Name choices; and Party Style, Start Menu, Boxes, Menu Shading, type tag and type outline looks. Each stays the way the game looks now
+- Sprite outlines are gone, except the line around your team's icons along the side in battle
+- No recommended settings for now: no stars, and no Use Recommended
+- Achievements always show as a banner: that choice is gone too
+- MasterDex: the tabs are shorter (INFO, STATS, TYPES, MOVES, EVOLVES, AREA), so they have room between them
+- Bag: the pocket list fits on the screen, three across, every name in full-size letters
+- Party and Trainer Card: the thin gaps between cards and tiles are back
+- Trainer Card: a long name goes onto two lines instead of tiny letters
+- Every item has a picture: the Donation Log's Dusk Balls are Nest Balls, and the Daily Wish's Oran Berries Lum Berries
+
+Version 1.2.2
+- Fixed: the picture could start bent and glowing, as if Arcade CRT were on. The screen's settings had moved a row out of place in 1.1.6
+- Arcade CRT, with its curved glass, is gone. If you had it picked, the Screen Type is now Off. Nothing curves the picture anymore
+- Fixed: the game could crash on the title screen. The update check asked the internet alongside the game, and now it asks once, during the opening credits
+
+Version 1.2.1
+- One kind of menu for "what to do": the tiles of the PC's menu, now also for an item in the Bag, a box in the PC, and a Pokémon in battle or in Modify. Each tile is wide enough for its whole name, and B does what Cancel did
+- MasterDex matchups: types that count twice have their own row with an X4 or X1/4 tag, and the rest X2 or X1/2, in place of a white square
+- MasterDex evolutions say how in short words, like "Lv 36, via Ivysaur", so nothing is cut off
+- Summary: Tags has a small label like Species, OT and ID No.
+- PC: finding a tag shows it in the box's heading again
+
+Version 1.2.0
+- Saving has its own card, like the title's Continue: where you are, your time, badges, MasterDex and team, with your choices in buttons like the PC's menus. B backs out, as everywhere
+- Choosing a save file uses the same card
+- Lists of answers beside a message, like Yes and No, stand a little clear of the screen's edge and the message
+- Evolving has a card at the top: EVOLVING, and what it becomes, with EVOLVED once it has
+- Battle: the info boxes on one side sit flush against each other, so a move's flash can't show through as a white line
+
+Version 1.1.6
+- Screen Types line up with the art: everything is moved onto the game's own pixel pairs, so a grid or scanline never cuts through the middle of a pixel. Pokémon icons, PC rows, party cards and text all fixed
+- Title: the team on the Continue card stays inside its outline
+- Title: no button bar on the first screen. After A, it fades in with the menu, so Y for your saves is easy to find
+- Town Map: the Gym key is in the game's letters. The cursor moves twice as fast, and faster while held. L1 and R1 jump between towns
+- Battle: your Pokémon's HP numbers have room above the EXP bar
+
+Version 1.1.5
+- PC Evolves page, for one evolution: its picture, "Lv 20 → 42", a bar that fills as it gets there, and how many levels to go. Anything else it needs, like an item, is under the picture
+
+Version 1.1.4
+- The opening credits are no longer bent and glowing until a button is pressed: the screen type stays as you set it the whole time
+- The title screen has no button bar
+- PC Evolves page: a long name like Papellumen stays in full-size letters. With one evolution the level is on a line of its own
+
+Version 1.1.3
+- PC: the Evolves page says "Lv 18 + Ability 1" for Pokémon like Wurmple and Burmy, whose ability decides what they become
+
+Version 1.1.2
+- PC: the Evolves page shows the Pokémon's level now, and for evolving by level, how many levels are left
+
+Version 1.1.1
+- One rule for X and Y in every menu: X shows more about what's picked (MasterDex, info, Showcase), and Y is the list's tools (Search, Sort, Mode, Move). In the party, Bag, PC, MasterDex, DexNav, Town Map and the title screen's saves, they traded places where they were the other way
+- Only the Steam Deck's buttons are shown: the Controller setting is gone
+- MasterDex: the panel under the list shows the kind of Pokémon and its abilities, each on a line, so it always fits. Tribes are on the entry
+- Battle Guide: the words beside the first list stay inside their box
+- Typing a name works like the Steam Deck's keyboard: A types, X deletes, Y is a space, L2 switches capitals, R1 shows more letters, and B or Start finishes. No Steam keyboard pops up
+- PC: the way of picking (Select, Quick Swap, Pick Several, Donate) always shows under the box's count, so a renamed box keeps room for its name. R2 in the button bar names the view that's showing
+- A long one-word name, like Manyneedle, breaks onto two lines with a hyphen instead of shrinking into tiny letters
+
+Version 1.1.0
+- Controls made for the Steam Deck, like a GBA game with more buttons. While walking: A talks, hold B to run, Start opens the menu, Select your registered items, Y Quick Items, X your party, R2 the Bag, L1 the Field Report, R1 the DexNav, L2 the Town Map, L3 quicksaves and R3 takes a photo. Your buttons were reset to these
+- The back buttons and trackpads work with the Tectonic+ Steam layout: L4 quicksaves, R4 runs, L5 opens the Town Map and R5 the DexNav. The right trackpad has a menu of shortcuts, and the left one scrolls through lists
+- Fast-forward is set in Settings, Controls, and is on while walking and in battles at that speed. A ⏩ by the battery shows it's on
+- The button bar is always there in menus, and no longer shows fast-forward
+- New is the only style: Classic and True Classic are gone
+- The Button Guide has the new buttons, five to a page, and a page for the back buttons
+- PC: a new Evolves page (R2) shows what each Pokémon evolves into, and how
+
+Version 1.0.8
+- PC: the info panel is laid out again so everything is in full-size letters. The name has the whole width, with the gender sign after the types. The ability and the item have their labels above them, so even the longest fit, and the level is at the top right
+- Party, List style: the name has its row's whole line, with the gender sign by the HP bar. Ability and Item have their labels above them, and the PP always fits
+- Party, Lineup style: Ability and Item have their labels above them, so both fit in full-size letters, with labels that match
+
+Version 1.0.7
+- PC and party: a Pokémon's menu is the same in both. Summary, Item, Level, Modify and Compare are in the same spots, Tags is inside Modify, and Move and Donate (PC) or Send to PC (party) come last. The MasterDex is X on the Summary
+- PC: Level is in a Pokémon's menu, like in the party
+- Summary: a held item's name stays in full-size letters, on two lines beside its picture when needed
+- DexNav: the count at the top right stays in full-size letters on every tab
+- Donation Log: "donated" and how many more to the next reward fit in full-size letters, with the bar between them
+- PC, Moves page: a long move name goes onto two lines instead of into tiny letters
+
+Version 1.0.6
+- Summary, Skills: a long ability has pages of its own again. The right stick goes through them, then to Tribes, and never draws one over the other
+- Party: names go across the top of each card, so every name is in full-size letters. One held item gets the whole width, so every item fits
+- Area Complete: the trainer and wild counts sit on one line with room to spare, and the card grows when it needs to
+- Field Report: with no quest, "No quests right now" fits inside its box. A long place for a quest goes onto a second line
+
+Version 1.0.5
+- Tags: a new game starts with none, so you can make your own. Games that already have tags keep them
+
+Version 1.0.4
+- MasterDex, Entry: abilities come first. The Pokédex entry, tribes, height and weight are its second page: push the right stick down
+
+Version 1.0.3
+- Summary, Skills: the ability has the whole box under the stats, so its words fit. Tribes are its second page: push the right stick down
+
+Version 1.0.2
+- Check Now, in Settings > Game > More under Updates: looks for a new Tectonic+ right away, also when Check for Updates is off. In a game, it can save and update right there
+
+Version 1.0.1
+- Screen types on a TV: the lines are now even. Where the TV isn't a whole number of times bigger than the game, the picture is drawn at the biggest whole size that fits, with black around it
+- Updates now bring new screen types by themselves. They change the next time the game opens
+- The battle menu asks "What will (Pokémon) do?" again
+
+Version 1.0
+- The first public release of Tectonic+, an unofficial fan version of Pokémon Tectonic 3.4.2
+- A new look for every menu, in Chicago letters, with color themes, patterns and Dark or Light mode. Classic keeps Tectonic's own menus, and True Classic is Tectonic as it was
+- Side art and a button bar around the game on wide screens, with the clock and battery
+- Screen types like an old TV or a Game Boy, on the Steam Deck
+- Fast-forward on L2, quicksave, photos with the right stick, and Quick Items
+- Prime Pokémon, the Catch Card, the Level-Up Panel, Level in a Pokémon's menu, Compare, Tags and Titles
+- The PC: Quick Swap, Pick Several, Donate for gifts, and My Teams
+- Your Journey, Trainer Level, the Field Report, Area Complete and the Photo Album
+- Battle Nearby and Trade Nearby with another player on the same Wi-Fi
+- Settings in six pages with Quick Setup, Search and recommended choices
+- Tectonic+ checks for updates while you play, offers them on the map, and downloads only what changed (Settings > Game > More turns this off)
