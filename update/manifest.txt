@@ -1,5 +1,5 @@
 version 1.2.12
-Data/PluginScripts.rxdata	2096634	2973996462
+Data/PluginScripts.rxdata	2096646	1124965188
 Plugins/Tectonic Plus/CHANGES.txt	31577	3342681805
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
@@ -123,7 +123,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	1783212	822749189
+Plugins/Tectonic Plus/TectonicPlus.rb	1783230	3601824737
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844

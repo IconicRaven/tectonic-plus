@@ -9572,7 +9572,7 @@ class DeckDexNav
     @sprites["background"].bitmap = Bitmap.new(Graphics.width, Graphics.height)
     @sprites["overlay"].bitmap = Bitmap.new(Graphics.width, Graphics.height)
     show_view(@view)
-    @rows[@top, 2].flat_map(&:last).each { |data| portrait_of(data) if seen?(data) } if !@rows.empty? && @view == :pokemon
+    @rows[@top, 2].flat_map { |row| row[3] }.each { |data| portrait_of(data) if seen?(data) } if !@rows.empty? && @view == :pokemon
     pbFadeInAndShow(@sprites) { update }
   end
 
@@ -9886,7 +9886,7 @@ class DeckDexNav
     @frame += 1
     show_pose if @frame % 10 == 0
     return if @frame % 4 != 0   # Pictures that aren't showing are made ahead of time, one by one
-    waiting = @rows.flat_map(&:last).find { |data| seen?(data) && !@portraits.key?(data.id) }
+    waiting = @rows.flat_map { |row| row[3] }.find { |data| seen?(data) && !@portraits.key?(data.id) }
     return portrait_of(waiting) if waiting
     waiting = (@people + @locals).find { |person| !@figures.key?([person.type, DeckTrainers.state(person) != :unknown]) }
     figure_of(waiting) if waiting
