@@ -17634,7 +17634,7 @@ class StyleValueScene
     DeckStyle.write(bmp, 12, 174, 158, @pokemon.name, :text, 1)
     pbSetSmallFont(bmp)
     DeckStyle.thin(bmp)
-    DeckStyle.write(bmp, 12, 198, 158, "Level #{@pokemon.level}", :soft, 1)
+    DeckStyle.write(bmp, 12, 198, 158, "Lv. #{@pokemon.level}", :soft, 1)
     bmp.fill_rect(16, 234, 150, 2, DeckTheme[:line])
     DeckStyle.pair(bmp, 16, 238, 150, _INTL("Style"), getStyleName(@pokemon.ev), :accent)
     bulk = [[@pokemon.defense, "Physical EHP"], [@pokemon.spdef, "Special EHP"]]
@@ -21340,7 +21340,7 @@ class DeckCatchCard
     wide = bmp.text_size(@pokemon.name).width + (@pokemon.genderless? ? 0 : 20) + (@pokemon.shiny? ? 20 : 0)
     DeckStyle.write_name(bmp, [(94 - wide / 2) / 2 * 2, 12].max, 182, 170, @pokemon)
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 14, 206, 160, "Level #{@pokemon.level}", :soft, 1)
+    DeckStyle.write(bmp, 14, 206, 160, "Lv. #{@pokemon.level}", :soft, 1)
     DeckStyle.type_row(bmp, 94, 236, [@pokemon.type1, @pokemon.type2].compact.uniq, true)
     pbSetSystemFont(bmp)
   end
@@ -32479,7 +32479,7 @@ end
 # The Button Guide: the new buttons, five to a page, and the back buttons on a page of their own
 class DeckGuide
   remove_const(:TITLES) if const_defined?(:TITLES, false)
-  TITLES = %w[WALKING SHORTCUTS MENUS MORE STEAM].freeze
+  TITLES = %w[WALK QUICK MENUS MORE STEAM].freeze   # Short, so the five tabs have room between them
 
   def rows
     stick = [["Photo", "Click the right stick to take one."], ["Button Guide", "Click the right stick to see this."]][DeckUI.setting(:stick)]
@@ -40298,7 +40298,7 @@ class DeckCatchCard
     wide = bmp.text_size(@pokemon.name).width + (@pokemon.genderless? ? 0 : 20) + (@pokemon.shiny? ? 20 : 0)
     DeckStyle.write_name(bmp, [(94 - wide / 2) / 2 * 2, 12].max, 172, 170, @pokemon)
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 14, 194, 160, "Level #{@pokemon.level}", :soft, 1)
+    DeckStyle.write(bmp, 14, 194, 160, "Lv. #{@pokemon.level}", :soft, 1)
     DeckStyle.type_row(bmp, 94, 222, [@pokemon.type1, @pokemon.type2].compact.uniq, true)
     item = @pokemon.items.reject { |one| GameData::Item.get(one).super }.map { |one| GameData::Item.get(one).name }.join(", ")
     DeckStyle.write(bmp, 14, 238, 160, item.empty? ? _INTL("No item") : item, item.empty? ? :faint : :text, 1)
@@ -40378,7 +40378,7 @@ class DeckCatchCard
     wide = bmp.text_size(@pokemon.name).width + (@pokemon.genderless? ? 0 : 20) + (@pokemon.shiny? ? 20 : 0)
     DeckStyle.write_name(bmp, [(94 - wide / 2) / 2 * 2, 12].max, 184, 170, @pokemon)
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 14, 208, 160, "Level #{@pokemon.level}", :soft, 1)
+    DeckStyle.write(bmp, 14, 208, 160, "Lv. #{@pokemon.level}", :soft, 1)
     DeckStyle.type_row(bmp, 94, 240, [@pokemon.type1, @pokemon.type2].compact.uniq, true)
     bmp.fill_rect(16, 270, 156, 2, DeckTheme[:line])
     item = @pokemon.items.reject { |one| GameData::Item.get(one).super }.map { |one| GameData::Item.get(one).name }.join(", ")
@@ -41693,5 +41693,15 @@ class PokemonPartyShowcase_Scene
     end
     strip.dispose
     pbSetSmallFont(@overlay)
+  end
+end
+
+# The catch card starts on Add to Party when there's room, and on Send to PC when the party is full
+class DeckCatchCard
+  alias_method :deck_initialize_before_party_first, :initialize if !method_defined?(:deck_initialize_before_party_first)
+  def initialize(*args)
+    deck_initialize_before_party_first(*args)
+    spot = @choices.index { |key, _words| key == :party }
+    @place = spot if spot && !$Trainer.party_full?
   end
 end

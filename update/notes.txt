@@ -1,51 +1,18 @@
-Version 1.2.25
-- Party cards: the HP keeps a gap from the level, even at Lv. 70 with 3-digit HP
-- Showcase: a long move stays on one line, pressed a little narrower, instead of folding over the next move
-- Move Relearner: the moves it knows are on one line each, shortened like everywhere else
-- Battle and Compare: how well a move does is a short marker, like the MasterDex: x2, x4, x1/2, x1/4, x0 or Neutral
-
-Version 1.2.24
-- Scrolling names stop and go back to their start when you leave their screen
-- Only the game's names are shortened (moves, abilities, items, Pokémon). Sentences and labels keep their words. Names with a hyphen keep each part, like "H.H. Clap"
-- Compare, Moves: a thin type-color bar in place of the type tag, so most names fit whole
-- Compare, Details: three lines of each ability, clear of Item and Tribes. R2 shows both abilities in full
-- Shop: "Can Buy" in place of "You can buy", so the label stays beside a 2-digit number. "Only one needed" for one-of-a-kind items
-- Removed what was left of the D-pad place-jumping on the Town Map, which still noted every map you entered
-
-Version 1.2.23
-- Text too long for its room: on the row you are on, it stays full size and scrolls sideways like the Switch menus. Everywhere else the words are shortened, like "H. Duty Hooves". Only one long word that still does not fit uses the thinner letters
-
-Version 1.2.22
-- Learning a fifth move: the new move has a gold name, and its chip fades between its type and New, in place of the gold frame
-- PC, Moves page: the list sits inside its panel, clear of the line above it
-
-Version 1.2.21
-- Learning a fifth move: the new move has a gold frame and a gold name in place of the New tag, so a long name keeps its whole row
-
-Version 1.2.20
-- Town Map: back to the game's own picture, with its Gym key in the Chicago font. The D-pad still moves one square at a time and the stick stays a little slower
-- Learning a fifth move: the new move shows its type like the others, with the gold New tag at the end of its row
-
-Version 1.2.19
-- Town Map: the D-pad moves one square at a time again, for aiming, and the stick moves a little slower
-- Town Map picture: a dark edge round the land, cliffs under the highlands, waves on the sea, yellow routes and white-rimmed towns, like the official maps
-
-Version 1.2.18
-- Town Map redrawn with bigger pixels, the same size as the rest of the game, and simpler shapes
-
-Version 1.2.17
-- New Town Map picture: Makya redrawn as pixel art like Gold and Silver, with every place on its own square, and Gym icons on the towns. Hidden places appear on their own once found
-
-Version 1.2.16
-- R2 shows abilities in full, with what they do: always in the DexNav, and on the Summary and Compare screens when a name was shortened
-
-Version 1.2.15
-- A long ability name is shortened the way the official games do when it does not fit, like "H. Duty Hooves" in the DexNav. The last word always stays whole
-
-Version 1.2.14
-- Town Map like Gold and Silver: the D-pad goes from place to place, in the order you found them. The left stick still moves freely, and R1 still jumps between towns
-- MasterDex, Area: Map opens the Town Map with the Pokémon's places lit up in your menu color. The D-pad goes through its places, and the top shows how it's met there, like "Grass 20%"
+Version 1.2.26
+- MasterDex, Area: Map opens the Town Map with the Pokémon's places lit up in your menu color, and the top shows how it's met there, like "Grass 20%"
+- Town Map: the D-pad moves one square at a time, for aiming, and the stick is a little slower. R1 still jumps between towns
 - Shiny Rapidash has blue flames, like shiny Ponyta
+- Names too long for their room: on the row you're on, the name scrolls in full. Everywhere else it's shortened, like "H. Duty Hooves" or "H.H. Clap"
+- R2 shows abilities in full, with what they do: in the DexNav, on the Summary's Skills page and on Compare's Details page
+- Learning a fifth move: the new move's name is gold, and its tag fades between its type and New
+- Battle and Compare: how well a move does is a short marker, like the MasterDex: x2, x4, x1/2, x1/4, x0 or Neutral
+- Compare: a thin type-color bar beside each move so most names fit, and three lines of each ability, clear of Item and Tribes
+- Party cards: the HP keeps a gap from the level, even at Lv. 70 with 3-digit HP
+- Showcase: a long move stays on one line. Move Relearner: the moves it knows are one line each
+- Shop: "Can Buy" stays beside a 2-digit number, and one-of-a-kind items say "Only one needed"
+- PC, Moves page: the list sits inside its panel
+- Catch card: "Lv." like everywhere else, and Add to Party is picked first when there's room
+- Controls guide: shorter tab names, so the five tabs have room
 
 Version 1.2.13
 - Prime screen: a note like "Needs Level 40" goes beside the name only when both fit, and on its own line under it when not
