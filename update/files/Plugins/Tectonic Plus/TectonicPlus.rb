@@ -16204,6 +16204,7 @@ class DeckPrimeScreen
     return "Unlocks are kept" if own?
     return "#{DeckPrime.name(evo[3])} comes first" if evo[3] && @choice == 0
     return "Needs #{evo[1] == :Item ? "a " : ""}#{DeckPrime.needs(evo)}".sub(/a ([AEIOU])/, 'an \\1') if !open?
+    return "Gets its ability" if @choice != 0 && @prime != species && DeckPrime::KEEPS_ABILITY.include?(GameData::Species.get(species).species)
     return "It has these stats now" if @prime == species
     return "Uses the #{GameData::Item.get(evo[2]).name}" if species == @with
     return "Uses an Origin Ore" if evo[1] == :Originize && !DeckPrime.unlocked(@pokemon).include?(species)
@@ -40772,5 +40773,28 @@ module DeckPrime
     bmp.stretch_blt(Rect.new(x, y, 36, 36), icon, Rect.new(frame / 8, frame / 8, frame * 3 / 4, frame * 3 / 4))
   rescue StandardError
     nil
+  end
+end
+
+# Prime into Slaking brings Slaking's ability along, Truant or Apathetic: its stats are made
+# for one of those. Checked: it's the only evolution in Tectonic whose stats a drawback pays for.
+module DeckPrime
+  KEEPS_ABILITY = [:SLAKING].freeze unless const_defined?(:KEEPS_ABILITY, false)
+
+  # The ability it has from whose stats it has, or nil when it keeps its own
+  def self.ability_from(pokemon)
+    species = of(pokemon)
+    return nil if !species || !KEEPS_ABILITY.include?(GameData::Species.get(species).species)
+    data = GameData::Species.get(species)
+    index = pokemon.ability_index
+    return index >= 2 ? (data.hidden_abilities[index - 2] || data.abilities[0]) : (data.abilities[index] || data.abilities[0])
+  end
+end
+
+class Pokemon
+  deck_ability_id = instance_method(:ability_id)
+  define_method(:ability_id) do
+    found = DeckPrime.ability_from(self) rescue nil
+    next found || deck_ability_id.bind(self).call
   end
 end

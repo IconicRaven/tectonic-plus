@@ -35,6 +35,7 @@ Version 1.2.12
 - PC: X opens the MasterDex of the Pokémon under the cursor. On the box's name or an empty spot, it's still the Box menu
 - Party and PC menus: MasterDex comes right after Summary
 - Summary, Skills: a Prime Pokémon shows the little picture of the evolution its stats come from beside "Stats", in place of a long line of words
+- Prime: Vigoroth with Slaking's stats also has Slaking's ability, Truant or Apathetic, since those stats are made for it. The Prime screen says "Gets its ability" before you pick. Every other evolution was checked, and Slaking is the only one like this
 Version 1.2.11
 - Trainer Card: your trainer at full size, with the stars beside them, and the ID with time, money, Pokédex and the day you began
 - Start menu: Tectonic+ and its version at the top
