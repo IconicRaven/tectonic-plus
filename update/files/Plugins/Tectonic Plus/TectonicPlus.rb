@@ -15665,7 +15665,7 @@ end
 # the last wild Pokémon there is caught. It never stops the game.
 #===============================================================================
 module DeckAreas
-  STAYS = 250 unless const_defined?(:STAYS, false)   # Frames the card is up
+  STAYS = 330 unless const_defined?(:STAYS, false)   # Frames the card is up
 
   module_function
 
@@ -16987,7 +16987,7 @@ end
 # What you get slides in at the corner and goes away by itself.
 #===============================================================================
 module DeckToast
-  STAYS = 120 unless const_defined?(:STAYS, false)
+  STAYS = 210 unless const_defined?(:STAYS, false)
 
   module_function
 
