@@ -3581,7 +3581,7 @@ module DeckUI
       return @banner = nil if sprite.disposed?
       @banner[:age] += 1
       age = @banner[:age]
-      stay = 150
+      stay = 210
       if age <= 10
         sprite.y = -50 + (58 * (1 - (1 - age / 10.0)**2)).round / 2 * 2
       elsif age > stay
@@ -17072,7 +17072,7 @@ module DeckToast
   def update
     return if list.empty?
     list.reject! { |one| one[:sprite].disposed? || one[:view].disposed? }
-    y = 12
+    y = DeckToast.top_free
     slow = DeckUI.setting(:motion) == 0 ? 8 : 1
     list.each do |one|
       next one[:sprite].visible = false if @waiting
@@ -40876,6 +40876,102 @@ module DeckToast
     def chain(species, count, odds = nil)
       return if !DeckChain.state[:shiny_found]   # The DexNav search box shows it too
       deck_chain_before_quiet(species, count, odds)
+    end
+  end
+end
+
+module DeckToast
+  # Pop-ins in the corner go under a banner or the Focus Search tag there, never behind them
+  def self.top_free
+    y = 12
+    banner = DeckUI.instance_variable_get(:@banner)
+    sprite = banner && banner[:sprite]
+    y = [y, sprite.y + sprite.bitmap.height + 6].max if sprite && !sprite.disposed? && sprite.bitmap && sprite.y > -sprite.bitmap.height
+    tag = DeckFocusTag.instance_variable_get(:@sprite)
+    y = [y, tag.y + tag.bitmap.height + 6].max if tag && !tag.disposed? && tag.visible && tag.bitmap
+    return y
+  rescue StandardError
+    return 12
+  end
+end
+
+# The item pop-in as wide as both its lines, in the regular letters
+module DeckToast
+  class << self
+    alias_method :deck_item_card_before_wide, :item_card if !method_defined?(:deck_item_card_before_wide)
+    def item_card(item, count)
+      return deck_item_card_before_wide(item, count) if !DeckStyle.on?
+      words = _INTL("{1} in your Bag", $PokemonBag.pbQuantity(item.id))
+      many = "x#{count}"
+      probe = Bitmap.new(8, 8)
+      pbSetSystemFont(probe)
+      named = probe.text_size(item.name).width
+      extra = probe.text_size(many).width
+      pbSetSmallFont(probe)
+      under = probe.text_size(words).width
+      probe.dispose
+      wide = [[62 + [named + 16 + extra, under].max + 14, 200].max, 380].min / 2 * 2
+      bmp = Bitmap.new(wide, 54)
+      back(bmp)
+      icon = Bitmap.new(GameData::Item.icon_filename(item.id))
+      bmp.blt(8, 3, icon, Rect.new(0, 0, 48, 48))
+      icon.dispose
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, 62, 2, wide - 62 - extra - 24, item.name)
+      DeckStyle.write(bmp, wide - extra - 14, 2, extra + 4, many, :accent, 2)
+      pbSetSmallFont(bmp)
+      DeckStyle.write(bmp, 62, 27, wide - 70, words, :soft)
+      pbSetSystemFont(bmp)
+      return bmp
+    end
+  end
+end
+
+# Where in the chain the last shiny was, so the tag can say how many since
+module DeckChain
+  class << self
+    alias_method :deck_finish_before_since, :finish if !method_defined?(:deck_finish_before_since)
+    def finish(decision)
+      shiny = state[:shiny_found]
+      deck_finish_before_since(decision)
+      if count <= 0 then state[:shiny_at] = nil
+      elsif shiny then state[:shiny_at] = count
+      end
+    end
+  end
+
+  # Pokémon met in this chain since its last shiny, or nil when it hasn't had one
+  def self.since_shiny
+    at = state[:shiny_at]
+    return nil if !at || count < at
+    return count - at
+  end
+end
+
+module DeckFocusTag
+  class << self
+    alias_method :deck_draw_before_since, :draw if !method_defined?(:deck_draw_before_since)
+    def draw(tag, want, state, count)
+      since = state == :here && DeckChain.species == want[0] ? DeckChain.since_shiny : nil
+      return deck_draw_before_since(tag, want, state, count) if !DeckStyle.on? || !since
+      tag.bitmap.dispose if tag.bitmap
+      odds = DeckChain.odds(count).to_s.reverse.scan(/\d{1,3}/).join(",").reverse
+      lines = [["Focus Search", :accent], ["Chain #{count}", :text], ["Shiny 1 in #{odds}", DeckChain.extra(count) > 0 ? :good : :soft],
+               [since == 0 ? "Shiny just now!" : since == 1 ? "1 since last shiny" : "#{since} since last shiny", :accent]]
+      probe = Bitmap.new(8, 8)
+      pbSetSmallFont(probe)
+      w = 72 + lines.map { |words, _color| probe.text_size(words).width }.max + 12
+      probe.dispose
+      h = 98
+      bmp = tag.bitmap = Bitmap.new(w, h)
+      tag.x = Graphics.width - 6 - w
+      DeckStyle.box(bmp, 0, 0, w, h, DeckTheme[:edge], DeckTheme[:box])
+      icon = Bitmap.new(GameData::Species.icon_filename(want[0], want[1])) rescue nil
+      bmp.fill_rect(8, 24, 54, 50, DeckTheme[:hollow])
+      bmp.blt(3, 17, icon, Rect.new(0, 0, icon.height, icon.height)) if icon
+      pbSetSmallFont(bmp)
+      lines.each_with_index { |(words, color), i| DeckStyle.write(bmp, 72, 2 + i * 22, w - 78, words, color) }
+      icon.dispose if icon
     end
   end
 end

@@ -6,6 +6,9 @@ Version 1.2.13
 - Chains: no pop-in after each Pokémon. The Focus Search tag, or the DexNav search box, already shows the chain. Finding a shiny still pops in
 - Pop-ins stay up longer: items, chains, saves and the rest about 3.5 seconds, and the Area Complete card about 5.5 seconds
 - DexNav: the best chain sits on one line between the name and the types
+- Pop-ins in the corner line up under a banner (like New title) and the Focus Search tag, never behind them. Banners stay up longer too
+- Item pop-in: as wide as "3 in your Bag", in the regular letters
+- Focus Search tag: after a shiny in the chain, a line counts the Pokémon met since it ("12 since last shiny"). Each one still has the odds shown, as shinies are never owed
 Version 1.2.12
 - Every menu checked: the small capital letters left in labels, headings and tabs are now the regular letters, in the same case as the main-series games (Pokémon, Lv., No., Exp.). The button bar and type chips keep their own small letters, like the games' icons
 - PC: the way of picking and the box's count sit on one line in the heading, and a long ability takes the whole row in place of squeezing onto two lines
