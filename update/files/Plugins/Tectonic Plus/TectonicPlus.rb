@@ -12430,7 +12430,14 @@ class PokemonMart_Scene
       name = @adapter.getDisplayName(item)
       color = @adapter.getMoney < @adapter.getPrice(item) ? :faint : :soft
       if DeckStyle.on? && bmp.text_size(name).width > room   # A long name has the row's top line, and the price goes under it
-        DeckStyle.write(bmp, left + 6, y + 3, 286 - left, name, chosen ? :dark : :text)
+        top_line, rest = name, nil
+        if bmp.text_size(name).width > 286 - left   # Too long for even the top line: split at a word, the rest beside the price
+          words = name.split(" ")
+          cut = (1...words.length).to_a.reverse.find { |n| bmp.text_size(words[0, n].join(" ")).width <= 286 - left } || 1
+          top_line, rest = words[0, cut].join(" "), words[cut..-1].join(" ")
+        end
+        DeckStyle.write(bmp, left + 6, y + 3, 286 - left, top_line, chosen ? :dark : :text)
+        DeckStyle.write(bmp, left + 6, y + 25, 292 - wide - left - 14, rest, chosen ? :dark : :text) if rest
         DeckStyle.write(bmp, 292 - wide, y + 25, wide, price, chosen ? :dark : color, 2)
         next
       end
@@ -12448,15 +12455,13 @@ class PokemonMart_Scene
   def draw_picked(bmp, item)
     data = GameData::Item.get(item)
     top = DeckStyle.item_head(bmp, @adapter.getDisplayName(item), @adapter.getDescription(item))
-    draw_icon(bmp, item, 408, 84) if top == 108
-    DeckStyle.write_marked(bmp, 320, top + 38, 178, 230 - top, @adapter.getDescription(item), true)
-    bmp.fill_rect(320, 270, 176, 2, DeckTheme[:line])
-    pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 320, 270, 120, "In Bag", :soft)
-    DeckStyle.write(bmp, 436, 270, 60, @adapter.getQuantity(item), :text, 2)
+    draw_icon(bmp, item, 408, 84) if top >= 108
+    # The description has the panel down to the buy box, and "In Bag" is in the box
+    DeckStyle.write_marked(bmp, 320, top + 36, 178, 296 - top - 36, @adapter.getDescription(item), true)
     price = @adapter.getPrice(item)
     buying = @count ? true : false
     DeckStyle.box(bmp, 316, 302, 184, 68, DeckTheme[buying ? :edge : :slot], DeckTheme[buying ? :lit : :slot])
+    pbSetSmallFont(bmp)
     if buying
       pbSetSystemFont(bmp)
       DeckStyle.write(bmp, 328, 303, 80, _INTL("Buy"))
@@ -12465,16 +12470,18 @@ class PokemonMart_Scene
       DeckStyle.write(bmp, 328, 335, 60, "Total", :soft)
       pbSetSystemFont(bmp)
       DeckStyle.write(bmp, 378, 333, 110, @adapter.getMoneyDisplay(@count * price), :accent, 2)
-    elsif @adapter.getMoney < price
-      DeckStyle.write(bmp, 324, 304, 168, "Not enough #{@adapter.getMoneyName}", :low, 1)
-      DeckStyle.write(bmp, 324, 332, 168, "#{@adapter.getMoneyDisplay(price - @adapter.getMoney)} short", :soft, 1)
-    elsif data.is_single_purchase?
-      DeckStyle.write(bmp, 324, 318, 168, "You only need one", :soft, 1)
     else
-      DeckStyle.write(bmp, 324, 304, 168, "You can buy", :soft, 1)
-      pbSetSystemFont(bmp)
-      most = price <= 0 ? Settings::BAG_MAX_PER_SLOT : [@adapter.getMoney / price, Settings::BAG_MAX_PER_SLOT].min
-      DeckStyle.write(bmp, 324, 330, 168, most, :text, 1)
+      if @adapter.getMoney < price
+        DeckStyle.write(bmp, 326, 304, 164, "#{@adapter.getMoneyDisplay(price - @adapter.getMoney)} short", :low)
+      elsif data.is_single_purchase?
+        DeckStyle.write(bmp, 326, 304, 164, "You only need one", :soft)
+      else
+        most = price <= 0 ? Settings::BAG_MAX_PER_SLOT : [@adapter.getMoney / price, Settings::BAG_MAX_PER_SLOT].min
+        DeckStyle.write(bmp, 326, 304, 150, "You can buy", :soft)
+        DeckStyle.write(bmp, 450, 304, 40, most, :text, 2)
+      end
+      DeckStyle.write(bmp, 326, 334, 120, "In Bag", :soft)
+      DeckStyle.write(bmp, 430, 334, 60, @adapter.getQuantity(item), :text, 2)
     end
     pbSetSystemFont(bmp)
   end
@@ -12540,7 +12547,14 @@ module DeckStyle
   # The name of an item and a line under it. Higher up if there's a lot to say about it
   def item_head(bmp, name, words)
     top = count_lines(bmp, words, 178) > 6 ? 56 : 108
-    write(bmp, 316, top, 184, name, :accent, 1)
+    lines = wrap(bmp, name, 184)
+    if lines.length > 1 && on?   # A long name gets two lines, its description starting under them
+      lines = [lines[0], lines[1..-1].join(" ")]
+      lines.each_with_index { |line, i| write(bmp, 316, top + i * 24, 184, line, :accent, 1) }
+      top += 24
+    else
+      write(bmp, 316, top, 184, name, :accent, 1)
+    end
     bmp.fill_rect(320, top + 34, 176, 2, DeckTheme[:line])
     return top
   end
@@ -17697,7 +17711,7 @@ class ItemStorage_Scene
   def draw_picked(bmp, item, many)
     data = GameData::Item.get(item)
     top = DeckStyle.item_head(bmp, data.name, data.description)
-    draw_icon(bmp, item, 408, 84) if top == 108
+    draw_icon(bmp, item, 408, 84) if top >= 108
     DeckStyle.write_marked(bmp, 320, top + 38, 178, 230 - top, data.description, true)
     bmp.fill_rect(320, 270, 176, 2, DeckTheme[:line])
     pbSetSmallFont(bmp)
@@ -39980,11 +39994,11 @@ class PokemonSummary_Scene
       moving = @swapping == i
       DeckStyle.box(bmp, 210, y, 292, tall, DeckTheme[:edge], DeckTheme[moving ? :lit : :edge]) if chosen || moving
       ink = chosen && !moving ? :dark : :text
-      DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
-      if move.equal?(@new_move)
-        DeckStyle.write(bmp, 256, y + tall / 2 - 16, 180, move.name, ink)
-        DeckStyle.write(bmp, 436, y + tall / 2 - 16, 58, _INTL("New"), ink == :dark ? :dark : :accent, 2)
+      if move.equal?(@new_move)   # "New" sits where its type chip goes, so the name has the whole row
+        DeckStyle.new_chip(bmp, 214, y + tall / 2 - 8)
+        DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, ink)
       else
+        DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
         DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)   # PP is with the move's facts
       end
     end
@@ -40385,21 +40399,23 @@ class DeckCatchCard
     return deck_facts_with_item(bmp) if !DeckStyle.on?
     ability = @pokemon.ability
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 200, 56, 296, _INTL("Ability"), :accent)
+    label = _INTL("Ability")
+    DeckStyle.write(bmp, 200, 56, 296, label, :accent)   # Label and name on one line, so the description has six
     if ability
-      DeckStyle.write(bmp, 200, 78, 296, ability.name)
+      left = 200 + bmp.text_size(label + "  ").width
+      DeckStyle.write(bmp, left, 56, 496 - left, ability.name)
       pbSetSmallFont(bmp)
-      DeckStyle.write_marked(bmp, 200, 104, 296, 88, ability.description)
+      DeckStyle.write_marked(bmp, 200, 82, 296, 132, ability.description)
     end
-    bmp.fill_rect(200, 196, 296, 2, DeckTheme[:line])
+    bmp.fill_rect(200, 216, 296, 2, DeckTheme[:line])
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 200, 200, 296, _INTL("Donation"), :accent)
+    DeckStyle.write(bmp, 200, 218, 296, _INTL("Donation"), :accent)
     pbSetSmallFont(bmp)
     if refused
-      DeckStyle.write(bmp, 200, 226, 296, refused, :faint)
+      DeckStyle.write(bmp, 200, 244, 296, refused, :faint)
     else
       DeckDonate.lines(@pokemon.species_data, @pokemon.shiny?).first(3).each_with_index do |(name, words), i|
-        y = 226 + i * 26
+        y = 244 + i * 24
         DeckStyle.write(bmp, 200, y, 230, name, :text)
         next if words.empty?
         DeckStyle.write(bmp, 420, y, 76, words, :accent, 2)
@@ -40558,14 +40574,13 @@ class PokemonPokedexInfo_Scene
       DeckStyle.box(bmp, 184, y, 314, 30, DeckTheme[:edge], DeckTheme[:edge]) if chosen
       ink = chosen ? :dark : move.is_signature? ? :accent : :text
       if @part == 0
-        DeckStyle.write(bmp, 262, y - 1, 162, move.name, ink)
-        pbSetSmallFont(bmp)
-        DeckStyle.write(bmp, 190, y + 2, 68, lead, chosen ? :dark : :soft)
+        DeckStyle.write(bmp, 252, y - 1, 202, move.name, ink)
+        DeckStyle.write(bmp, 190, y - 1, 60, lead, chosen ? :dark : :soft)   # Same letters and line as the name, so "Evo" and "Lv 4" line up with it
       else
-        DeckStyle.write(bmp, 190, y - 1, 234, move.name, ink)
+        DeckStyle.write(bmp, 190, y - 1, 264, move.name, ink)
       end
       pbSetSystemFont(bmp)
-      DeckStyle.type_badge(bmp, 430, y + 1, move.type)
+      DeckStyle.short_type(bmp, 458, y + 7, move.type)   # The 3-letter chip, as in the Summary's list
     end
     scroll_bar(bmp, 86, 120, moves.length, 4, @above)
     line(bmp, 212)
@@ -41047,8 +41062,10 @@ class DeckFightMenu
     end
     left = x + 10
     if way == :arrow
-      DeckUI.paint(bmp, %w[#... ##.. ###. ##.. #...], x + 7, y + 6, 2, DeckTheme[:text], nil) if chosen   # Crystal's arrow, in the letters' color
-      left = x + 20
+      pbSetSystemFont(bmp)
+      long = bmp.text_size(move.name).width > x + wide - 10 - (x + 20)   # The longest few: the arrow tucks in closer
+      DeckUI.paint(bmp, %w[#... ##.. ###. ##.. #...], x + (long ? 3 : 7), y + 6, 2, DeckTheme[:text], nil) if chosen   # Crystal's arrow, in the letters' color
+      left = x + (long ? 12 : 20)
     end
     note = @notes[i]
     ink = note == :shaded || move.pp == 0 && move.total_pp > 0 ? :faint : :text
@@ -41078,5 +41095,45 @@ module DeckStyle
       x += 18
     end
     write_star(bmp, x, 198, pokemon) if pokemon.shiny?
+  end
+end
+
+module DeckStyle
+  # A gold "NEW" chip the size of a 3-letter type chip
+  def self.new_chip(bmp, x, y)
+    tint = (DeckStyle[:gold] rescue nil) || Color.new(232, 184, 64)
+    outline(bmp, x + 2, y, 32, 16, tint)
+    box(bmp, x + 2, y, 32, 16, tint, tint)
+    was = DeckUI.raw_tiny
+    DeckUI.raw_tiny = true
+    DeckUI.tiny_text(bmp, x + 18 - DeckUI.tiny_width("NEW") / 4 * 2, y + 3, "NEW", Color.new(24, 24, 34))
+    DeckUI.raw_tiny = was
+  end
+end
+
+# A line too long for its room: never folded in two, never cut short with "...". First the
+# thinner small letters; if even those are too long, the line is pressed a little narrower.
+module DeckStyle
+  class << self
+    alias_method :deck_write_before_whole, :write if !method_defined?(:deck_write_before_whole)
+    def write(bmp, x, y, wide, text, color = :text, align = 0)
+      text = text.to_s
+      return deck_write_before_whole(bmp, x, y, wide, text, color, align) if !DeckUI.chicago? || wide <= 0 || bmp.text_size(text).width <= wide
+      before = [bmp.font.name, bmp.font.size]
+      bmp.font.name = "Deck Small"
+      bmp.font.size = before[1]
+      bmp.font.color = DeckStyle[color]
+      size = bmp.text_size(text).width
+      if size <= wide
+        bmp.draw_text(x, y + 2, wide, 32, text, align)
+      else
+        strip = Bitmap.new(size + 4, 32)
+        strip.font.name, strip.font.size, strip.font.color = bmp.font.name, bmp.font.size, bmp.font.color
+        strip.draw_text(0, 0, size + 4, 32, text)
+        bmp.stretch_blt(Rect.new(x, y + 2, wide, 32), strip, strip.rect)
+        strip.dispose
+      end
+      bmp.font.name, bmp.font.size = before
+    end
   end
 end
