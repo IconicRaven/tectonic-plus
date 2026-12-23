@@ -39996,6 +39996,7 @@ class PokemonSummary_Scene
 
   alias_method :deck_moves_before_move_side, :draw_moves if !method_defined?(:deck_moves_before_move_side)
   def draw_moves(bmp)
+    @deck_chip = nil
     return deck_moves_before_move_side(bmp) if !deck_move_side?
     moves = shown_moves
     tall = moves.length > 4 ? 28 : 30
@@ -40005,10 +40006,8 @@ class PokemonSummary_Scene
       moving = @swapping == i
       DeckStyle.box(bmp, 210, y, 292, tall, DeckTheme[:edge], DeckTheme[moving ? :lit : :edge]) if chosen || moving
       ink = chosen && !moving ? :dark : :text
-      if move.equal?(@new_move)   # Its type, like the others, in a gold frame with a gold name, so the name keeps the whole row
-        gold = (DeckStyle[:gold] rescue nil) || Color.new(232, 184, 64)
-        [[210, y, 292, 2], [210, y + tall - 2, 292, 2], [210, y, 2, tall], [500, y, 2, tall]].each { |a, b, c, e| bmp.fill_rect(a, b, c, e, gold) }
-        DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
+      if move.equal?(@new_move)   # A gold name, and a chip that fades between its type and "New" (drawn as it changes, in pbUpdate)
+        @deck_chip = [214, y + tall / 2 - 8, move.type]
         DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, chosen && !moving ? ink : :gold)
       else
         DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
@@ -40744,7 +40743,7 @@ class DeckStorageScene
       return DeckStyle.write(bmp, 254, 312, 242, "No moves", :faint) if moves.empty?
       pbSetSmallFont(bmp)
       moves.each_with_index do |move, i|
-        y = 280 + i * 21
+        y = 288 + i * 21   # Inside the panel, below its top line
         bmp.fill_rect(254, y + 9, 4, 14, GameData::Type.get(move.type).color || DeckTheme[:soft])
         DeckStyle.write(bmp, 264, y, 232, move.name, :text)
       end
@@ -41561,5 +41560,45 @@ class DeckRegionMap
     @view = @view < view ? [@view + speed * 1.5, view].min : [@view - speed * 1.5, view].max
     place_all
     return @at != goal
+  end
+end
+
+# The new move's chip fades back and forth: its type for 2 seconds, then the gold "New" for 1
+class PokemonSummary_Scene
+  def deck_chip_sprites(spot)
+    key = [spot[2]]
+    if @deck_chip_key != key || !@sprites["deck_chip_type"] || @sprites["deck_chip_type"].disposed?
+      %w[deck_chip_type deck_chip_new].each do |name|
+        @sprites[name].bitmap.dispose if @sprites[name] && !@sprites[name].disposed? && @sprites[name].bitmap
+        @sprites[name].dispose if @sprites[name] && !@sprites[name].disposed?
+        @sprites[name] = Sprite.new(@viewport)
+        @sprites[name].z = 2
+        @sprites[name].bitmap = Bitmap.new(48, 24)
+      end
+      DeckStyle.short_type(@sprites["deck_chip_type"].bitmap, 4, 4, spot[2])
+      DeckStyle.new_chip(@sprites["deck_chip_new"].bitmap, 4, 4)
+      @deck_chip_key = key
+    end
+    return [@sprites["deck_chip_type"], @sprites["deck_chip_new"]]
+  end
+
+  alias_method :deck_update_before_chip, :pbUpdate if !method_defined?(:deck_update_before_chip)
+  def pbUpdate(*args)
+    deck_update_before_chip(*args)
+    spot = @page == 4 ? @deck_chip : nil
+    if !spot
+      %w[deck_chip_type deck_chip_new].each { |name| @sprites[name].visible = false if @sprites && @sprites[name] && !@sprites[name].disposed? }
+      return
+    end
+    kind, fresh = deck_chip_sprites(spot)
+    t = (System.uptime rescue Graphics.frame_count / Graphics.frame_rate.to_f) % 3.0
+    show = if t < 1.7 then 255        # The type
+           elsif t < 2.0 then (255 * (2.0 - t) / 0.3).round   # Fading to "New"
+           elsif t < 2.7 then 0
+           else (255 * (t - 2.7) / 0.3).round              # Back to the type
+           end
+    [kind, fresh].each { |one| one.visible = true; one.x = spot[0] - 4; one.y = spot[1] - 4 }
+    kind.opacity = show
+    fresh.opacity = 255 - show
   end
 end

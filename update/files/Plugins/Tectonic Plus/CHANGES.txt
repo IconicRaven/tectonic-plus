@@ -1,3 +1,7 @@
+Version 1.2.22
+- Learning a fifth move: the new move has a gold name, and its chip fades between its type and New, in place of the gold frame
+- PC, Moves page: the list sits inside its panel, clear of the line above it
+
 Version 1.2.21
 - Learning a fifth move: the new move has a gold frame and a gold name in place of the New tag, so a long name keeps its whole row
 
