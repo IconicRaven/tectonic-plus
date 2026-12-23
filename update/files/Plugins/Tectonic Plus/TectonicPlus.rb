@@ -17959,7 +17959,8 @@ class PokemonPartyShowcase_Scene
     else
       name = $Options.name_on_showcases == 1 ? "" : @trainer.name
       marks = [["Randomizer", Randomizer.on?], ["Cursed", @flags.include?("cursed")], ["Perfect", @flags.include?("perfect")]]
-      marks = ["v#{Settings::GAME_VERSION}#{"-dev" if Settings::DEV_VERSION}"] + marks.select(&:last).map(&:first)
+      plus = DeckNotes.version
+      marks = ["v#{Settings::GAME_VERSION}#{"-dev" if Settings::DEV_VERSION}"] + (plus.empty? ? [] : ["Tectonic+ #{plus}"]) + marks.select(&:last).map(&:first)
       marks = marks.join("  ")
       DeckUI.tiny_text(@overlay, [262 - DeckUI.tiny_width(marks) / 2, 24 + DeckUI.tiny_width("Tribes: #{words}")].max / 2 * 2, 372, marks, DeckTheme[:soft])
     end
@@ -40972,6 +40973,24 @@ module DeckFocusTag
       pbSetSmallFont(bmp)
       lines.each_with_index { |(words, color), i| DeckStyle.write(bmp, 72, 2 + i * 22, w - 78, words, color) }
       icon.dispose if icon
+    end
+  end
+end
+
+# The Showcase keeps its small letters: six Pokémon with their moves and Style fit on one screen
+# no other way
+class PokemonPartyShowcase_Scene
+  [:deck_card, :deck_foot].each do |name|
+    next if method_defined?("#{name}_raw_letters")
+    alias_method "#{name}_raw_letters", name
+    define_method(name) do |*args|
+      was = DeckUI.raw_tiny
+      DeckUI.raw_tiny = true
+      begin
+        send("#{name}_raw_letters", *args)
+      ensure
+        DeckUI.raw_tiny = was
+      end
     end
   end
 end
