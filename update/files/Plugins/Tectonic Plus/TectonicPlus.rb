@@ -7909,8 +7909,9 @@ module DeckStyle
   # The name with its symbol after it. Gives back where that ends. The longest names are
   # 120 wide, and 142 with the symbol.
   def write_name(bmp, x, y, wide, pokemon, color = :text, star = true)
-    write(bmp, x, y, wide - 20, pokemon.name, color)
-    x += [bmp.text_size(pokemon.name).width, wide - 20].min + 4
+    extra = (pokemon.male? || pokemon.female?) && !pokemon.egg? ? 22 : 4   # Only the room the symbol needs
+    write(bmp, x, y, wide - extra, pokemon.name, color)
+    x += [bmp.text_size(pokemon.name).width, wide - extra].min + 4
     return x if pokemon.egg?
     if pokemon.male? || pokemon.female?
       write(bmp, x, y, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female)
@@ -31704,7 +31705,7 @@ class PokemonSummary_Scene
       streak.dispose
     end
     bmp.fill_rect(16, 214, 172, 2, DeckTheme[:line])
-    DeckStyle.write_name(bmp, 16, 214, @pokemon.shiny? ? 152 : 172, @pokemon)
+    DeckStyle.summary_name(bmp, @pokemon)
     if !@pokemon.egg?
       level = DeckUI.level_words(@pokemon)
       hp = "#{@pokemon.hp}/#{@pokemon.totalhp}"
@@ -41059,5 +41060,23 @@ class DeckFightMenu
     words = "PP #{move.pp}/#{move.total_pp}"
     color = move.pp == 0 ? DeckTheme[:low] : move.pp * 4 <= move.total_pp ? DeckTheme[:half] : DeckTheme[:text]
     DeckUI.tiny_text(bmp, (x + wide - 8 - DeckUI.tiny_width(words)) / 2 * 2, y + 26, words, color)
+  end
+end
+
+module DeckStyle
+  # The Summary's name line, never cut short: when the name and its signs don't fit beside each
+  # other, the signs go in the picture's corner just above it
+  def self.summary_name(bmp, pokemon)
+    signs = (pokemon.male? || pokemon.female?) && !pokemon.egg? ? 22 : 0
+    signs += 18 if pokemon.shiny?
+    named = bmp.text_size(pokemon.name).width
+    return write_name(bmp, 16, 214, pokemon.shiny? ? 158 : 176, pokemon) if named + signs <= 176
+    write(bmp, 14, 214, 180, pokemon.name)
+    x = 188 - signs + 4
+    if pokemon.male? || pokemon.female?
+      write(bmp, x, 190, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female)
+      x += 18
+    end
+    write_star(bmp, x, 198, pokemon) if pokemon.shiny?
   end
 end
