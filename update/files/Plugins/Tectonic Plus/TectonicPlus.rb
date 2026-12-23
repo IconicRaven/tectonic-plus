@@ -41775,3 +41775,331 @@ module DeckTheme
   TYPE_THEMES = types.freeze
   @colors = nil
 end
+
+#===============================================================================
+# Tectonic+ 1.2.30: OPTIONS, like the Game Boy games. Settings opens on one framed list: your
+# pinned settings at the top, changed right there with the D-pad, and the pages under a line.
+# The Crystal arrow points at the row you're on. X picks a pinned setting up to move it,
+# Y unpins it. In the pages, A only flips On/Off settings; the D-pad changes the rest.
+#===============================================================================
+class DeckSettings
+  HUB_LINKS = [["Display", 1], ["Controls", 2], ["Battle", 3], ["Game", 4], ["Messages", 5], ["Sound", 6],
+               ["Setup", :setup], ["Search", :search], ["Profiles", :profiles]].freeze unless const_defined?(:HUB_LINKS, false)
+  HUB_SHOWN = 5 unless const_defined?(:HUB_SHOWN, false)   # Pinned rows at once; more scroll
+  ARROW = %w[#... ##.. ###. ##.. #...].freeze unless const_defined?(:ARROW, false)
+
+  def hub_all
+    return @pages.flat_map { |_title, groups| groups.flat_map { |_heading, list| list } }.to_h
+  end
+
+  def hub_pins
+    all = hub_all
+    return pins.select { |key| all[key] }.map { |key| [key, all[key]] }
+  end
+
+  def hub_links
+    return HUB_LINKS.select { |name, page| !page.is_a?(Integer) || page < titles.length }
+  end
+
+  # The Pinned page's rows, so changing a pinned setting works just as it does on its page
+  def hub_rows
+    return if @hub_rows_ready
+    @page = 0
+    read_settings
+    @hub_rows_ready = true
+  end
+
+  def arrow(bmp, x, y)
+    DeckUI.paint(bmp, ARROW, x, y, 2, DeckTheme[:accent], nil)
+  end
+
+  def draw_hub
+    hub_rows
+    back = @sprites["background"].bitmap
+    back.fill_rect(back.rect, DeckTheme[:page])
+    [[4, 8, 504, 40], [4, 52, 504, 274], [4, 330, 504, 50]].each { |x, y, wide, high| DeckStyle.box(back, x, y, wide, high, DeckTheme[:edge], DeckTheme[:box]) }
+    bmp = blank_sheet
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 18, 12, 300, "Options", :accent)
+    list = hub_pins
+    links = hub_links
+    total = list.length + links.length
+    @hub_spot = (@hub_spot || 0).clamp(0, [total - 1, 0].max)
+    @hub_top = (@hub_top || 0).clamp([@hub_spot - HUB_SHOWN + 1, 0].max, [[@hub_spot, list.length - HUB_SHOWN].min, 0].max) if @hub_spot < list.length
+    @hub_top = (@hub_top || 0).clamp(0, [list.length - HUB_SHOWN, 0].max)
+    y = 58
+    if list.empty?
+      DeckStyle.write(bmp, 34, y, 460, "Pin settings with #{DeckUI::ICONS[:Y]} to keep them here.", :faint)
+      y += 28
+    end
+    list[@hub_top, HUB_SHOWN].to_a.each_with_index do |(key, option), i|
+      spot = @hub_top + i
+      here = spot == @hub_spot
+      lifted = @hub_moving == spot
+      grey = option.respond_to?(:greyed?) && option.greyed?
+      DeckStyle.box(bmp, 10, y + 1, 492, 26, DeckTheme[:edge], DeckTheme[:lit]) if lifted
+      arrow(bmp, 16, y + 9) if here
+      DeckStyle.write(bmp, 34, y - 2, 230, option.name, grey ? :faint : here || lifted ? :text : :soft)
+      words = value_of(option).to_s
+      wide = [bmp.text_size(words).width, 210].min
+      right = here && !option.is_a?(DeckPageOption) && !lifted ? 474 : 490
+      if here && !option.is_a?(DeckPageOption) && !lifted
+        DeckStyle.write(bmp, 476, y - 2, 14, ">", :accent)
+        DeckStyle.write(bmp, 474 - wide - 18, y - 2, 14, "<", :accent)
+      end
+      if option.respond_to?(:swatches) && (color = option.swatches[option.get || 0])
+        bmp.fill_rect(right - wide - (here ? 42 : 24), y + 6, 16, 16, DeckTheme[:text])
+        bmp.fill_rect(right - wide - (here ? 40 : 22), y + 8, 12, 12, color)
+      end
+      DeckStyle.write(bmp, right - wide, y - 2, wide + 4, words, grey ? :faint : :accent)
+      y += 28
+    end
+    if list.length > HUB_SHOWN   # More pinned than fit: a little bar on the right
+      size = [140 * HUB_SHOWN / list.length, 16].max / 2 * 2
+      at = 58 + (140 - size) * @hub_top / [list.length - HUB_SHOWN, 1].max / 2 * 2
+      bmp.fill_rect(500, at, 2, size, DeckTheme[:soft])
+    end
+    y = 58 + [list.length, HUB_SHOWN].min * 28 + (list.empty? ? 28 : 0) + 4
+    bmp.fill_rect(16, y, 480, 2, DeckTheme[:line])
+    y += 8
+    links.each_with_index do |(name, _page), i|
+      spot = list.length + i
+      here = spot == @hub_spot
+      x = 16 + i % 3 * 164
+      ly = y + i / 3 * 30
+      arrow(bmp, x, ly + 10) if here
+      rows = DeckSettings::ICONS[name] || DeckSettings::ICONS[name == "Quick Setup" ? "Setup" : name] || DeckSettings::ICONS["More"]
+      DeckUI.paint(bmp, rows, x + 14, ly + 6 + (10 - rows.length), 2, DeckTheme[here ? :accent : :soft], nil) if rows
+      DeckStyle.write(bmp, x + 38, ly - 1, 124, name, here ? :text : :soft)
+    end
+    tell(bmp, hub_words)
+  end
+
+  def hub_words
+    list = hub_pins
+    return "Pick it up and move it with the D-pad. #{DeckUI::ICONS[:X]} or #{DeckUI::ICONS[:A]} puts it down." if @hub_moving
+    return list[@hub_spot][1].description.to_s if @hub_spot < list.length && list[@hub_spot][1].respond_to?(:description)
+    name, page = hub_links[@hub_spot - list.length] || ["", nil]
+    return "Set every setting with a star to its recommended choice, and keep your settings in profiles." if page == :profiles
+    return HUB_WORDS[name == "Quick Setup" ? "Setup" : name] || ""
+  end
+
+  def hub_hints
+    list = hub_pins
+    return [[:DPAD, "Move"], [:X, "Put Down"], [:B, "Back"]] if @hub_moving
+    if @hub_spot < list.length
+      _key, option = list[@hub_spot]
+      hints = option.is_a?(DeckPageOption) ? [[:A, "Open"]] : [[:DPAD, "Change"]]
+      hints.push([:A, "Switch"]) if hub_flip?(option)
+      return hints + [[:X, "Move"], [:Y, "Unpin"], [:B, "Back"]]
+    end
+    return [[:DPAD, "Choose"], [:A, "Open"], [:B, "Back"]]
+  end
+
+  # Two choices, like On and Off: A flips them, here and on every page
+  def hub_flip?(option)
+    return false if !option || option.is_a?(DeckPageOption) || option.is_a?(SliderOption) || option.is_a?(NumberOption)
+    return option.respond_to?(:values) && option.values.is_a?(Array) && option.values.length == 2 && !option.respond_to?(:swatches)
+  end
+
+  def hub_go(spot)
+    @hub_spot = spot
+    list = hub_pins
+    if spot < list.length   # The Pinned page's row for it, so changes are made the usual way
+      @here = @choices.index { |i| @rows[i].is_a?(Array) && @rows[i][0] == list[spot][0] } || 0
+    end
+    pbPlayCursorSE
+    draw_sheet
+  end
+
+  def listen_hub
+    hub_rows
+    list = hub_pins
+    links = hub_links
+    total = list.length + links.length
+    return if total == 0
+    if @hub_moving
+      if Input.trigger?(Input::ACTION) || Input.trigger?(Input::USE) || Input.trigger?(Input::BACK)
+        @hub_moving = nil
+        pbPlayDecisionSE
+        read_settings
+        return draw_sheet
+      end
+      step = Input.repeat?(Input::UP) ? -1 : Input.repeat?(Input::DOWN) ? 1 : 0
+      return if step == 0
+      there = @hub_moving + step
+      return if !there.between?(0, list.length - 1)
+      order = pins.dup
+      keys = list.map(&:first)
+      a, b = order.index(keys[@hub_moving]), order.index(keys[there])
+      order[a], order[b] = order[b], order[a]
+      DeckUI.set(:pins, order)
+      @hub_moving = there
+      @hub_spot = there
+      pbPlayCursorSE
+      return draw_sheet
+    end
+    if @hub_spot < list.length
+      key, option = list[@hub_spot]
+      @here = @choices.index { |i| @rows[i].is_a?(Array) && @rows[i][0] == key } || 0
+      if Input.trigger?(Input::ACTION)
+        @hub_moving = @hub_spot
+        pbPlayDecisionSE
+        return draw_sheet
+      elsif Input.trigger?(Input::SPECIAL)
+        pin(key)
+        read_settings
+        @hub_spot = [@hub_spot, [hub_pins.length + links.length - 1, 0].max].min
+        return draw_sheet
+      elsif Input.trigger?(Input::USE)
+        return press(option) if option.is_a?(DeckPageOption) || hub_flip?(option)
+        return
+      elsif Input.repeat?(Input::LEFT) && !option.is_a?(DeckPageOption)
+        back_one(option)
+        return draw_sheet
+      elsif Input.repeat?(Input::RIGHT) && !option.is_a?(DeckPageOption)
+        press(option)
+        return draw_sheet
+      end
+    else
+      i = @hub_spot - list.length
+      if Input.trigger?(Input::USE)
+        _name, page = links[i]
+        @hub_rows_ready = false
+        return search if page == :search
+        if page == :setup
+          quick_here
+          @hub = true
+          return draw_sheet
+        end
+        if page == :profiles
+          open_page(0)
+          @here = @choices.length - 1   # Profiles, at the end of the Pinned page
+          return draw_sheet
+        end
+        return open_page(page)
+      elsif Input.trigger?(Input::ACTION)
+        @hub_rows_ready = false
+        return search
+      elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
+        step = Input.repeat?(Input::LEFT) ? -1 : 1
+        there = i + step
+        return if there < 0 || there >= links.length || there / 3 != i / 3
+        return hub_go(list.length + there)
+      end
+    end
+    step = Input.repeat?(Input::UP) ? -1 : Input.repeat?(Input::DOWN) ? 1 : 0
+    return if step == 0
+    if @hub_spot < list.length
+      there = @hub_spot + step
+      there = list.length if there >= list.length   # Down from the last pin: the first page
+      return if there < 0
+    else
+      i = @hub_spot - list.length
+      there = i + step * 3
+      if there < 0
+        return if list.empty?
+        there = list.length - 1   # Up from the top row of pages: the last pin
+      elsif there >= links.length
+        return
+      else
+        there += list.length
+      end
+    end
+    hub_go(there)
+  end
+
+  alias_method :deck_hints_before_options_hub, :deck_hints if !method_defined?(:deck_hints_before_options_hub)
+  def deck_hints
+    return hub_hints if @hub && grid?
+    return deck_hints_before_options_hub
+  end
+
+  alias_method :deck_listen_before_options_hub, :listen if !method_defined?(:deck_listen_before_options_hub)
+  def listen
+    if @hub && grid? && !@search && !@quick
+      return listen_hub
+    end
+    if !@hub && !@quick && Input.trigger?(Input::USE)
+      _key, option = row
+      if option && !option.is_a?(DeckPageOption) && option.respond_to?(:values) && option.values.is_a?(Array) && !hub_flip?(option) && !(row[0] == :style && (DeckOptions.waiting || 0) != 0)
+        return   # Several choices: the D-pad changes them, so a stray A press changes nothing
+      end
+    end
+    deck_listen_before_options_hub
+  end
+
+  alias_method :deck_open_page_before_options_hub, :open_page if !method_defined?(:deck_open_page_before_options_hub)
+  def open_page(page)
+    @hub_rows_ready = false
+    deck_open_page_before_options_hub(page)
+  end
+end
+
+# Clearer names, and a few settings moved so each page leads with what people change
+module DeckOptions
+  names = NEW_NAMES.merge("Quick Resume" => "Start Where You Saved", "Color Shifts" => "Pokémon Color Shifts", "Force Time" => "Time of Day",
+                          "Dex Register Popup" => "New MasterDex Entry", "Trait Unlock Popups" => "New Trait Pop-ups",
+                          "SE Volume" => "Sound Effects", "Jingle Volume" => "Jingles", "Music Volume" => "Music",
+                          "Second Screen" => "Second Screen Type", "Item Popups" => "Item Pop-ups")
+  remove_const(:NEW_NAMES)
+  NEW_NAMES = names.freeze
+
+  class << self
+    alias_method :deck_rename_before_clear, :rename if method_defined?(:rename) && !method_defined?(:deck_rename_before_clear)
+    def rename(option)
+      option = deck_rename_before_clear(option)
+      return option if !option
+      better = NEW_NAMES[option.name.to_s]
+      option.instance_variable_set(:@name, better) if better
+      if option.name.to_s == "Time of Day" && option.instance_variable_get(:@values).is_a?(Array) && option.instance_variable_get(:@values).length == 5
+        option.instance_variable_set(:@values, ["Real Time", "Morning", "Day", "Evening", "Night"])
+      end
+      return option
+    end
+
+    alias_method :deck_everything_before_moves, :everything if method_defined?(:everything) && !method_defined?(:deck_everything_before_moves)
+    def everything
+      list = deck_everything_before_moves
+      return list if !DeckStyle.on?
+      list.each do |title, groups|
+        front = groups.find { |heading, _list| heading.to_s.empty? } || groups[0]
+        next if !front
+        find = lambda do |key|
+          groups.each { |_heading, rows| (i = rows.index { |k, _o| k == key }) && (return [rows, i]) }
+          nil
+        end
+        move = lambda do |key, to_rows, at = nil|
+          found = find.call(key)
+          next if !found || found[0].equal?(to_rows)
+          one = found[0].delete_at(found[1])
+          at ? to_rows.insert([at, to_rows.length].min, one) : to_rows.push(one)
+        end
+        case title
+        when "Display"
+          buttons = groups.find { |_heading, rows| rows.any? { |k, _o| [:bar_keys, :key_fill].include?(k) } }
+          move.call(:glyph_keys, buttons[1], 0) if buttons
+          at = front[1].index { |k, _o| k == :mode }
+          move.call(:pattern, front[1], at ? at + 1 : nil)
+        when "Game"
+          move.call(:appearance, front[1])
+        when "Sound"
+          found = find.call("Bicycle Music")
+          if found && found[0].equal?(front[1])
+            more = groups.find { |heading, _rows| heading.to_s.upcase == "MORE" } || (groups.push(["MORE", []]) && groups[-1])
+            move.call("Bicycle Music", more[1])
+          end
+        end
+      end
+      return list.map { |title, groups| [title, groups.reject { |_heading, rows| rows.empty? }] }
+    end
+  end
+end
+
+class DeckSettings
+  words = HUB_WORDS.merge("Game" => "Saving, where the game opens, the Field Report, Prime Pokémon and your look.",
+                          "Display" => "Colors, mode, menu pattern, screen type, side art, clock and motion.",
+                          "Sound" => "Music, jingles, sound effects, and quiet hours.")
+  remove_const(:HUB_WORDS)
+  HUB_WORDS = words.freeze
+end
