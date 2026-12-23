@@ -13355,7 +13355,7 @@ class DeckFightMenu < FightMenuDisplay
   def outcome(move, foe)
     part = move.pbCalcTypeMod(move.pbCalcType(@battler), @battler, foe, true)
     place = part == 0 ? 0 : move.is_a?(PokeBattle_FixedDamageMove) ? 3 : part <= 0.25 ? 1 : part < 1 ? 2 : part < 2 ? 3 : part < 4 ? 4 : 5
-    return [[_INTL("No Effect"), _INTL("Barely"), _INTL("Not Very"), _INTL("Neutral"), _INTL("Super"), _INTL("Hyper")][place], place]
+    return [["×0", "×1/4", "×1/2", _INTL("Neutral"), "×2", "×4"][place], place]   # Short markers, as on the MasterDex's Types page
   end
 
   def guessed_power(move, foe)
@@ -15256,7 +15256,8 @@ class DeckMoveLearner < MoveLearner_Scene
       y = (DeckStyle.on? ? 196 : 191) + i * step   # Room under the label in the regular letters
       DeckStyle.box(bmp, 10, y, 158, step - 2, DeckTheme[:slot], DeckTheme[:slot])
       bmp.fill_rect(16, y + 6, 6, step - 14, GameData::Type.get(move.type).color || DeckTheme[:soft])
-      DeckStyle.write_fit(bmp, 30, y + (step - 34) / 4 * 2, 134, move.name, :text, step > 36 ? 2 : 1, true)
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, 30, y + (step - 34) / 4 * 2, 134, move.name, :text)   # One line: shortened if it must be, like everywhere else
       pbSetSmallFont(bmp)
     end
     ["PHYSICAL", "SPECIAL", "STATUS"].each_with_index do |name, i|
@@ -19983,9 +19984,10 @@ class DeckCompare
 
   def effect(type, types)
     worth = Effectiveness.calculate(type, types)
-    return ["No Effect", :low] if Effectiveness.ineffective?(worth)
-    return ["Super Effective", :good] if Effectiveness.super_effective?(worth)
-    return ["Not Very Effective", :half] if Effectiveness.not_very_effective?(worth)
+    times = worth.to_f / Effectiveness::NORMAL_EFFECTIVE rescue 1.0
+    return ["×0", :low] if Effectiveness.ineffective?(worth)
+    return [times >= 4 ? "×4" : "×2", :good] if Effectiveness.super_effective?(worth)
+    return [times <= 0.25 ? "×1/4" : "×1/2", :half] if Effectiveness.not_very_effective?(worth)
     return ["Neutral", :soft]
   end
 
@@ -31664,10 +31666,12 @@ class DeckPartyCard
       hp = (@currentHP || @pokemon.hp).to_i
       right = write_signs(236, 36 - up)
       DeckStyle.hp_bar(bitmap, 84, 40 - up, right - 84, hp, @pokemon.totalhp)
-      DeckStyle.write(bitmap, 84, 48 - up, 152, "#{hp}/#{@pokemon.totalhp}", :text, 2)
       pbSetSmallFont(bitmap)
-      DeckStyle.write(bitmap, 84, 51 - up, 76, "Lv. #{@pokemon.level}", DeckUI.level_color(@pokemon))
+      level = "Lv. #{@pokemon.level}"
+      room = bitmap.text_size(level).width + 6   # The HP keeps a gap from the level, even at Lv. 100 with 3-digit HP
+      DeckStyle.write(bitmap, 84, 51 - up, 76, level, DeckUI.level_color(@pokemon))
       pbSetSystemFont(bitmap)
+      DeckStyle.write(bitmap, 84 + room, 48 - up, 156 - room, "#{hp}/#{@pokemon.totalhp}", :text, 2)
     end
     line = tall - 34
     bitmap.fill_rect(10, line, 225, 2, DeckStyle[:line])
@@ -41660,5 +41664,34 @@ module DeckStyle
       end
       return words.join(" ")
     end
+  end
+end
+
+# The Showcase's small letters: a long move stays on one line, pressed a little narrower,
+# rather than folding over the next move
+class PokemonPartyShowcase_Scene
+  alias_method :deck_small_before_one_line, :deck_small if method_defined?(:deck_small) && !method_defined?(:deck_small_before_one_line)
+  def deck_small(x, y, wide, text, color)
+    return deck_small_before_one_line(x, y, wide, text, color) if text.to_s.length <= 12   # Short ones always fit
+    pbSetSmallFont(@overlay)
+    DeckStyle.thin(@overlay)
+    @overlay.font.size -= 2 if @overlay.font.size > 20
+    strip = Bitmap.new(wide * 3, 40)
+    strip.font.name, strip.font.size, strip.font.bold = @overlay.font.name, @overlay.font.size, @overlay.font.bold
+    DeckStyle.write(strip, 0, 4, wide * 3, text, color)
+    used = 0
+    (strip.width - 1).downto(0) do |col|
+      if (0...strip.height).any? { |row| strip.get_pixel(col, row).alpha > 0 }
+        used = col + 1
+        break
+      end
+    end
+    if used <= wide
+      @overlay.blt(x, y - 12, strip, Rect.new(0, 0, wide, 40))
+    else
+      @overlay.stretch_blt(Rect.new(x, y - 12, wide, 40), strip, Rect.new(0, 0, used, 40))
+    end
+    strip.dispose
+    pbSetSmallFont(@overlay)
   end
 end

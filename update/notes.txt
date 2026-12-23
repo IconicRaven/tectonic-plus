@@ -1,3 +1,9 @@
+Version 1.2.25
+- Party cards: the HP keeps a gap from the level, even at Lv. 70 with 3-digit HP
+- Showcase: a long move stays on one line, pressed a little narrower, instead of folding over the next move
+- Move Relearner: the moves it knows are on one line each, shortened like everywhere else
+- Battle and Compare: how well a move does is a short marker, like the MasterDex: x2, x4, x1/2, x1/4, x0 or Neutral
+
 Version 1.2.24
 - Scrolling names stop and go back to their start when you leave their screen
 - Only the game's names are shortened (moves, abilities, items, Pokémon). Sentences and labels keep their words. Names with a hyphen keep each part, like "H.H. Clap"
