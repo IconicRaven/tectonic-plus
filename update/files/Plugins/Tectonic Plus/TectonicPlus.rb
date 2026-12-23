@@ -12421,10 +12421,16 @@ class PokemonMart_Scene
       draw_icon(bmp, item, 38, y + 25)
       price = @adapter.getDisplayPrice(item)
       wide = bmp.text_size(price).width + 4
-      left = DeckStyle.on? ? 64 : 70   # In the regular letters, the name starts closer to its picture
+      left = DeckStyle.on? ? 68 : 70   # In the regular letters, the name starts closer to its picture
       room = DeckStyle.on? ? 292 - wide - left - 6 : 206 - wide
-      DeckStyle.write_fit(bmp, left, y + 9, room, @adapter.getDisplayName(item), chosen ? :dark : :text, 1)   # A gap before the price
+      name = @adapter.getDisplayName(item)
       color = @adapter.getMoney < @adapter.getPrice(item) ? :faint : :soft
+      if DeckStyle.on? && bmp.text_size(name).width > room   # A long name has the row's top line, and the price goes under it
+        DeckStyle.write(bmp, left + 6, y + 3, 286 - left, name, chosen ? :dark : :text)
+        DeckStyle.write(bmp, 292 - wide, y + 25, wide, price, chosen ? :dark : color, 2)
+        next
+      end
+      DeckStyle.write_fit(bmp, left, y + 9, room, name, chosen ? :dark : :text, 1)   # A gap before the price
       DeckStyle.write(bmp, (DeckStyle.on? ? 292 : 290) - wide, y + 9, wide, price, chosen ? :dark : color, 2)
     end
     if @stock.length > DECK_SHOWN
@@ -40816,5 +40822,45 @@ class Pokemon
   define_method(:ability_id) do
     found = DeckPrime.ability_from(self) rescue nil
     next found || deck_ability_id.bind(self).call
+  end
+end
+
+# The Focus Search tag in the regular letters: as wide as its words, a line each
+module DeckFocusTag
+  class << self
+    alias_method :deck_draw_before_roomy, :draw if !method_defined?(:deck_draw_before_roomy)
+    def draw(tag, want, state, count)
+      return deck_draw_before_roomy(tag, want, state, count) if !DeckStyle.on?
+      tag.bitmap.dispose if tag.bitmap
+      small = state == :away
+      here = state == :here
+      odds = DeckChain.odds(count).to_s.reverse.scan(/\d{1,3}/).join(",").reverse
+      lines = if small then [["Focus", :accent], [count > 0 ? "Chain #{count}" : "On", :soft]]
+              elsif here then [["Focus Search", :accent], [count > 0 ? "Chain #{count}" : "Searching...", :text],
+                               ["Shiny 1 in #{odds}", DeckChain.extra(count) > 0 ? :good : :soft]]
+              else [["Focus Search", :faint], ["No sign of it", :soft], ["Lives elsewhere", :faint]]
+              end
+      probe = Bitmap.new(8, 8)
+      pbSetSmallFont(probe)
+      left = small ? 52 : 72
+      w = left + lines.map { |words, _color| probe.text_size(words).width }.max + 12
+      probe.dispose
+      h = small ? 50 : 76
+      bmp = tag.bitmap = Bitmap.new(w, h)
+      tag.x = Graphics.width - 6 - w
+      DeckStyle.box(bmp, 0, 0, w, h, small || here ? DeckTheme[:edge] : DeckTheme[:line], DeckTheme[:box])
+      icon = Bitmap.new(GameData::Species.icon_filename(want[0], want[1])) rescue nil
+      if small
+        bmp.stretch_blt(Rect.new(2, 1, 48, 48), icon, Rect.new(0, 0, icon.height, icon.height)) if icon
+      else
+        bmp.fill_rect(8, 13, 54, 50, DeckTheme[:hollow])
+        bmp.blt(3, 6, icon, Rect.new(0, 0, icon.height, icon.height), here ? 255 : 110) if icon
+      end
+      pbSetSmallFont(bmp)
+      step = small ? 22 : 22
+      top = (h - lines.length * step) / 2 - 3
+      lines.each_with_index { |(words, color), i| DeckStyle.write(bmp, left, top + i * step, w - left - 6, words, color) }
+      icon.dispose if icon
+    end
   end
 end
