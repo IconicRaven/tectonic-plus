@@ -41554,3 +41554,22 @@ class DeckRegionMap
     bmp.draw_text(414, 36, 60, 32, _INTL("Gym"))
   end
 end
+
+# Town Map: the D-pad moves one square at a time again, for aiming, and the stick is a little slower
+class DeckRegionMap
+  def deck_way; return deck_way_before_places; end
+  def deck_hints; return deck_hints_before_found; end
+
+  def moving?
+    goal = [@mapX * SQUAREWIDTH, @mapY * SQUAREHEIGHT]
+    view = view_for(goal[0])
+    return false if @at == goal && @view == view
+    stick = deck_stick?
+    @held = stick ? (@held || 0) + 1 : 0
+    speed = (stick ? (@held > Graphics.frame_rate / 3 ? 12.0 : 8.0) : 6.0) * 40 / Graphics.frame_rate
+    @at = @at.zip(goal).map { |from, to| from < to ? [from + speed, to].min : [from - speed, to].max }
+    @view = @view < view ? [@view + speed * 1.5, view].min : [@view - speed * 1.5, view].max
+    place_all
+    return @at != goal
+  end
+end

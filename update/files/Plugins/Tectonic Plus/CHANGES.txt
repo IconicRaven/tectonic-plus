@@ -1,3 +1,7 @@
+Version 1.2.19
+- Town Map: the D-pad moves one square at a time again, for aiming, and the stick moves a little slower
+- Town Map picture: a dark edge round the land, cliffs under the highlands, waves on the sea, yellow routes and white-rimmed towns, like the official maps
+
 Version 1.2.18
 - Town Map redrawn with bigger pixels, the same size as the rest of the game, and simpler shapes
 
