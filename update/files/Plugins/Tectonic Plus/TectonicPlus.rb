@@ -40994,3 +40994,17 @@ class PokemonPartyShowcase_Scene
     end
   end
 end
+
+# Moving a party member: the button bar says what A does, with no line asking where and the
+# cards kept at their full size
+class PokemonParty_Scene
+  alias_method :deck_help_before_move, :deck_pbSetHelpText if !method_defined?(:deck_help_before_move)
+  def deck_pbSetHelpText(text)
+    if DeckStyle.on? && text == _INTL("Move to where?")
+      @deck_verb = "Move Here"
+      return deck_help_before_move(_INTL("Choose a Pokémon."))
+    end
+    @deck_verb = nil if @deck_verb == "Move Here"
+    deck_help_before_move(text)
+  end
+end
