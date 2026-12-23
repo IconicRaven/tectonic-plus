@@ -8463,7 +8463,7 @@ class PokemonParty_Scene
     DeckStyle.write(bmp, 14, 183, 80, "Holding", :soft)
     pbSetSystemFont(bmp)
     ability = GameData::Ability.try_get(pokemon.ability_id)
-    DeckStyle.write(bmp, 86, 154, 178, ability ? ability.name : "", :text)
+    DeckStyle.write_ability(bmp, 86, 154, 178, ability ? ability.name : "", :text)
     items = pokemon.items.map { |item| getItemName(item) }
     DeckStyle.write(bmp, 86, 180, 178, items.empty? ? "Nothing" : items.join(", "), items.empty? ? :soft : :text)
     pokemon.moves.first(4).each_with_index do |move, i|
@@ -8500,7 +8500,7 @@ class PokemonParty_Scene
     pbSetSystemFont(bmp)
     ability = GameData::Ability.try_get(pokemon.ability_id)
     items = pokemon.items.map { |item| getItemName(item) }
-    DeckStyle.write(bmp, 274, 87, 218, ability ? ability.name : "")
+    DeckStyle.write_ability(bmp, 274, 87, 218, ability ? ability.name : "")
     DeckStyle.write(bmp, 274, 113, 218, items.empty? ? "Nothing" : items.join(", "), items.empty? ? :soft : :text)
     bmp.fill_rect(200, 150, 292, 2, DeckStyle[:line])
     pbSetSmallFont(bmp)
@@ -9278,7 +9278,7 @@ class PokemonSummary_Scene
     y = 80 + step * 6
     bmp.fill_rect(216, y, 280, 2, DeckTheme[:line])
     if ability
-      DeckStyle.write(bmp, 218, y + 1, 276, ability.name, :accent)
+      DeckStyle.write_ability(bmp, 218, y + 1, 276, ability.name, :accent)
       DeckStyle.write_marked(bmp, 218, y + 31, 278, lines > 3 ? lines * 18 : 64, words)
     end
     y = lines > 3 ? y + 34 + lines * 18 : 322
@@ -9755,7 +9755,7 @@ class DeckDexNav
     bmp.fill_rect(270, 294, 2, 72, DeckTheme[:line])
     DeckStyle.write(bmp, 284, 294, 210, "Abilities", :accent)
     data.abilities.compact.uniq.first(2).each_with_index do |ability, i|
-      DeckStyle.write(bmp, 284, 318 + i * 24, 210, GameData::Ability.get(ability).name)
+      DeckStyle.write_ability(bmp, 284, 318 + i * 24, 210, GameData::Ability.get(ability).name)
     end
     if top > 0   # Between its name and types
       pbSetSmallFont(bmp)
@@ -11225,7 +11225,7 @@ class PokemonPokedexInfo_Scene
     abilities.each_with_index do |ability, i|
       y = 84 + i * 146
       line(bmp, y - 4) if i > 0
-      DeckStyle.write(bmp, 190, y, 210, ability.name, :accent)
+      DeckStyle.write_ability(bmp, 190, y, 210, ability.name, :accent)
       tags = []
       tags.push("SIGNATURE") if ability.is_signature?
       tags.push(ability.is_immutable_ability? ? "IMMUTABLE" : "UNCOPYABLE") if ability.is_immutable_ability? || ability.is_uncopyable_ability?
@@ -19998,7 +19998,7 @@ class DeckCompare
       ability = pokemon.ability
       DeckUI.tiny_text(bmp, left, 160, "ABILITY", DeckTheme[:accent])
       pbSetSystemFont(bmp)
-      DeckStyle.write(bmp, left, 168, 230, ability ? ability.name : "None", ability ? :text : :faint)
+      DeckStyle.write_ability(bmp, left, 168, 230, ability ? ability.name : "None", ability ? :text : :faint)
       DeckStyle.write_marked(bmp, left, 196, 230, lines > 5 ? 108 : 96, ability.description) if ability
       pbSetSmallFont(bmp)
       items = pokemon.items.map { |item| GameData::Item.get(item).name }.join(", ")
@@ -21348,7 +21348,7 @@ class DeckCatchCard
     ability = @pokemon.ability
     DeckUI.tiny_text(bmp, 200, 62, "ABILITY", DeckTheme[:accent])
     if ability
-      DeckStyle.write(bmp, 200, 70, 296, ability.name)
+      DeckStyle.write_ability(bmp, 200, 70, 296, ability.name)
       pbSetSmallFont(bmp)
       lines = DeckStyle.wrap(bmp, ability.description, 296)
       bmp.font.color = DeckStyle[:soft]
@@ -31374,7 +31374,7 @@ class PokemonSummary_Scene
     DeckPages.show(bmp, 216, box, 280, tall, [:ability, :tribes], proc do |page|
       if page == :ability
         if ability
-          DeckStyle.write(bmp, 218, box, 262, ability.name, :accent)
+          DeckStyle.write_ability(bmp, 218, box, 262, ability.name, :accent)
           words = addBattleKeywordHighlighting(ability.description, :isAbility => true)
           DeckStyle.write_marked(bmp, 218, box + 30, 262, tall - 30, words)
         else
@@ -32117,7 +32117,7 @@ class PokemonParty_Scene
     ability = GameData::Ability.try_get(pokemon.ability_id)
     items = pokemon.items.map { |item| getItemName(item) }
     DeckUI.tiny_text(bmp, 14, 158, _INTL("Ability").upcase, DeckStyle[:soft])
-    DeckStyle.write(bmp, 12, 162, 252, ability ? ability.name : "", :text)
+    DeckStyle.write_ability(bmp, 12, 162, 252, ability ? ability.name : "", :text)
     DeckUI.tiny_text(bmp, 14, 188, _INTL("Item").upcase, DeckStyle[:soft])
     DeckStyle.write(bmp, 12, 192, 252, items.empty? ? "Nothing" : items.join(", "), items.empty? ? :soft : :text)
     pokemon.moves.first(4).each_with_index do |move, i|
@@ -32148,7 +32148,7 @@ class PokemonParty_Scene
     ability = GameData::Ability.try_get(pokemon.ability_id)
     items = pokemon.items.map { |item| getItemName(item) }
     DeckUI.tiny_text(bmp, 200, 90, _INTL("Ability").upcase, DeckStyle[:soft])
-    DeckStyle.write(bmp, 200, 94, 292, ability ? ability.name : "")
+    DeckStyle.write_ability(bmp, 200, 94, 292, ability ? ability.name : "")
     DeckUI.tiny_text(bmp, 200, 120, _INTL("Item").upcase, DeckStyle[:soft])
     DeckStyle.write(bmp, 200, 124, 292, items.empty? ? "Nothing" : items.join(", "), items.empty? ? :soft : :text)
     bmp.fill_rect(200, 150, 292, 2, DeckStyle[:line])
@@ -40133,7 +40133,7 @@ class DeckCatchCard
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 200, 52, 296, _INTL("Ability"), :accent)
     if ability
-      DeckStyle.write(bmp, 200, 72, 296, ability.name)
+      DeckStyle.write_ability(bmp, 200, 72, 296, ability.name)
       pbSetSmallFont(bmp)
       DeckStyle.write_marked(bmp, 200, 96, 296, 44, ability.description)   # Two lines; the rest a page away
     end
@@ -40332,7 +40332,7 @@ class DeckCatchCard
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 200, 52, 296, _INTL("Ability"), :accent)
     if ability
-      DeckStyle.write(bmp, 200, 72, 296, ability.name)
+      DeckStyle.write_ability(bmp, 200, 72, 296, ability.name)
       pbSetSmallFont(bmp)
       DeckStyle.write_marked(bmp, 200, 96, 296, 66, ability.description)
     end
@@ -40414,7 +40414,7 @@ class DeckCatchCard
     DeckStyle.write(bmp, 200, 56, 296, label, :accent)   # Label and name on one line, so the description has six
     if ability
       left = 200 + bmp.text_size(label + "  ").width
-      DeckStyle.write(bmp, left, 56, 496 - left, ability.name)
+      DeckStyle.write_ability(bmp, left, 56, 496 - left, ability.name)
       pbSetSmallFont(bmp)
       DeckStyle.write_marked(bmp, 200, 82, 296, 132, ability.description)
     end
@@ -40498,7 +40498,7 @@ class PokemonPokedexInfo_Scene
       tags.push([ability.is_immutable_ability? ? "IMMUTABLE" : "UNCOPYABLE", :soft]) if ability.is_immutable_ability? || ability.is_uncopyable_ability?
       words = tags.map(&:first).join("  ")
       beside = tags.empty? || 190 + bmp.text_size(ability.name).width + 12 + DeckUI.tiny_width(words) <= 486
-      DeckStyle.write(bmp, 190, y, 296, ability.name, :accent)
+      DeckStyle.write_ability(bmp, 190, y, 296, ability.name, :accent)
       text_top = y + 30
       if beside
         x = 486
@@ -41365,4 +41365,27 @@ end
 class PokemonPokedexInfo_Scene
   alias_method :deck_on_map_before_town_map, :on_map? if !method_defined?(:deck_on_map_before_town_map)
   def on_map?; return DeckStyle.on? ? false : deck_on_map_before_town_map; end   # The map is the Town Map now
+end
+
+# An ability name too long for its room is shortened the way the official games do it:
+# "Heavy Duty Hooves" becomes "H. Duty Hooves". The last word always stays whole.
+module DeckStyle
+  class << self
+    def short_words(bmp, text, wide)
+      text = text.to_s
+      return text if wide <= 0 || bmp.text_size(text).width <= wide
+      words = text.split(" ")
+      (0...words.length - 1).each do |i|
+        next if words[i].length <= 2
+        words[i] = words[i][0] + "."
+        tried = words.join(" ")
+        return tried if bmp.text_size(tried).width <= wide
+      end
+      return words.join(" ")
+    end
+
+    def write_ability(bmp, x, y, wide, text, color = :text, align = 0)
+      write(bmp, x, y, wide, short_words(bmp, text, wide), color, align)
+    end
+  end
 end

@@ -1,3 +1,6 @@
+Version 1.2.15
+- A long ability name is shortened the way the official games do when it does not fit, like "H. Duty Hooves" in the DexNav. The last word always stays whole
+
 Version 1.2.14
 - Town Map like Gold and Silver: the D-pad goes from place to place, in the order you found them. The left stick still moves freely, and R1 still jumps between towns
 - MasterDex, Area: Map opens the Town Map with the Pokémon's places lit up in your menu color. The D-pad goes through its places, and the top shows how it's met there, like "Grass 20%"
