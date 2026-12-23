@@ -1,6 +1,6 @@
-version 1.2.19
-Data/PluginScripts.rxdata	2111048	835723356
-Plugins/Tectonic Plus/CHANGES.txt	38341	2216016496
+version 1.2.20
+Data/PluginScripts.rxdata	2110940	3936835352
+Plugins/Tectonic Plus/CHANGES.txt	38632	3619885332
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
 Plugins/Tectonic Plus/Examples/area_card_0.png	8198	2757380141
@@ -123,7 +123,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	1835268	3218779955
+Plugins/Tectonic Plus/TectonicPlus.rb	1834948	1791544848
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844
@@ -152,22 +152,22 @@ Plugins/Tectonic Plus/Title/plate_7.png	8211	2091225651
 Plugins/Tectonic Plus/Title/plate_8.png	7321	2640614584
 Plugins/Tectonic Plus/Title/plate_9.png	3255	4288915458
 Plugins/Tectonic Plus/Title/splash.png	3334	167410691
-Plugins/Tectonic Plus/meta.txt	100	325956822
+Plugins/Tectonic Plus/meta.txt	100	299427111
 Plugins/Tectonic Plus/screen.frag	12570	3989000312
 Plugins/Tectonic Plus/Icons/shiny.png	157	3488632591
 Graphics/Pokemon/Front shiny/RAPIDASH.png	3100	1801089178
 Graphics/Pokemon/Back shiny/RAPIDASH.png	3763	2874320194
 Graphics/Pokemon/Icons shiny/RAPIDASH.png	2824	1804310030
-Graphics/Pictures/Town Map/Region Maps/Map_Makya.png	10543	78220946
-Graphics/Pictures/Town Map/Map Extras/Barren Island.png	807	3012811942
-Graphics/Pictures/Town Map/Map Extras/Battle Monument.png	958	165279302
-Graphics/Pictures/Town Map/Map Extras/Eventide Isle.png	807	1629636797
-Graphics/Pictures/Town Map/Map Extras/Guardian Island.png	827	1742372799
-Graphics/Pictures/Town Map/Map Extras/Hollowed Layer.png	866	1543158376
-Graphics/Pictures/Town Map/Map Extras/Isle of Dragons.png	806	4101421848
-Graphics/Pictures/Town Map/Map Extras/Spirit Atoll.png	809	237714882
-Graphics/Pictures/Town Map/Map Extras/Tempest Realm.png	840	3804109610
-Graphics/Pictures/Town Map/Map Extras/Tri Island.png	826	3653694593
-Graphics/Pictures/Town Map/Map Extras/Underground River.png	821	69507107
-Graphics/Pictures/Town Map/Map Extras/Volcanic Shore.png	942	249848598
-Graphics/Pictures/Town Map/Map Extras/Windborn Island.png	807	3012811942
+Graphics/Pictures/Town Map/Region Maps/Map_Makya.png	31811	4177305756
+Graphics/Pictures/Town Map/Map Extras/Barren Island.png	5144	695806416
+Graphics/Pictures/Town Map/Map Extras/Battle Monument.png	1413	4076007982
+Graphics/Pictures/Town Map/Map Extras/Eventide Isle.png	1468	4114327472
+Graphics/Pictures/Town Map/Map Extras/Guardian Island.png	1743	2657519270
+Graphics/Pictures/Town Map/Map Extras/Hollowed Layer.png	6999	2652715183
+Graphics/Pictures/Town Map/Map Extras/Isle of Dragons.png	1518	1809432522
+Graphics/Pictures/Town Map/Map Extras/Spirit Atoll.png	6179	568236460
+Graphics/Pictures/Town Map/Map Extras/Tempest Realm.png	5916	3758142747
+Graphics/Pictures/Town Map/Map Extras/Tri Island.png	1613	1678256444
+Graphics/Pictures/Town Map/Map Extras/Underground River.png	969	2522414374
+Graphics/Pictures/Town Map/Map Extras/Volcanic Shore.png	968	528627011
+Graphics/Pictures/Town Map/Map Extras/Windborn Island.png	5383	3812893060

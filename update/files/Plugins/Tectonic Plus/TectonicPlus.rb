@@ -40005,9 +40005,10 @@ class PokemonSummary_Scene
       moving = @swapping == i
       DeckStyle.box(bmp, 210, y, 292, tall, DeckTheme[:edge], DeckTheme[moving ? :lit : :edge]) if chosen || moving
       ink = chosen && !moving ? :dark : :text
-      if move.equal?(@new_move)   # "New" sits where its type chip goes, so the name has the whole row
-        DeckStyle.new_chip(bmp, 214, y + tall / 2 - 8)
-        DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, ink)
+      if move.equal?(@new_move)   # Its type, like the others, and the gold "New" chip at the row's end
+        DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
+        DeckStyle.write(bmp, 256, y + tall / 2 - 16, 200, move.name, ink)
+        DeckStyle.new_chip(bmp, 462, y + tall / 2 - 8)
       else
         DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
         DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)   # PP is with the move's facts
@@ -41540,18 +41541,6 @@ module DeckUI
       return hints if !hints || context != :dexnav_tiles || !DeckDexNav.open_now || DeckDexNav.open_now.deck_abilities_shown.empty?
       return hints[0...-1] + [[:R2, "Abilities"]] + hints[-1, 1]
     end
-  end
-end
-
-# The new Town Map picture has no words in it: "Gym" goes beside its icon, light on the sea
-class DeckRegionMap
-  def deck_redo_key
-    bmp = @sprites["map"].bitmap
-    pbSetSystemFont(bmp)
-    bmp.font.color = Color.new(24, 48, 104)
-    bmp.draw_text(415, 37, 60, 32, _INTL("Gym"))
-    bmp.font.color = Color.new(248, 248, 248)
-    bmp.draw_text(414, 36, 60, 32, _INTL("Gym"))
   end
 end
 

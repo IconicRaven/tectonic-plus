@@ -1,3 +1,7 @@
+Version 1.2.20
+- Town Map: back to the game's own picture, with its Gym key in the Chicago font. The D-pad still moves one square at a time and the stick stays a little slower
+- Learning a fifth move: the new move shows its type like the others, with the gold New tag at the end of its row
+
 Version 1.2.19
 - Town Map: the D-pad moves one square at a time again, for aiming, and the stick moves a little slower
 - Town Map picture: a dark edge round the land, cliffs under the highlands, waves on the sea, yellow routes and white-rimmed towns, like the official maps
