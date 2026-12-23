@@ -31288,7 +31288,12 @@ class PokemonSummary_Scene
     most = [stats.map { |stat| stat[1] }.max, 1].max
     prime = DeckPrime.of(@pokemon)
     step = 24
-    DeckUI.tiny_text(bmp, 218, 60, prime ? "STATS FROM #{DeckPrime.name(prime)}" : "STATS", DeckTheme[:accent])
+    if prime && DeckStyle.on?   # Whose stats: that one's own little picture, as there can be more than one to pick
+      DeckUI.tiny_text(bmp, 218, 60, "STATS", DeckTheme[:accent])
+      DeckPrime.mini_icon(bmp, 218 + DeckUI.tiny_width("STATS") + 4, 46, prime, @pokemon)
+    else
+      DeckUI.tiny_text(bmp, 218, 60, prime ? "STATS FROM #{DeckPrime.name(prime)}" : "STATS", DeckTheme[:accent])
+    end
     DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width("STYLE"), 60, "STYLE", DeckTheme[:accent])
     pbSetSmallFont(bmp)
     DeckStyle.column(bmp, stats.map { |stat| _INTL(stat[0]) }, 76)
@@ -40655,5 +40660,117 @@ class DeckLevelPanel
       line += 22
     end
     pbSetSystemFont(bmp)
+  end
+end
+
+# The PC's Moves and Evolves pages in the regular letters
+class DeckStorageScene
+  alias_method :deck_page_before_even_rows, :deck_draw_page if !method_defined?(:deck_page_before_even_rows)
+  def deck_draw_page(bmp, pokemon, page)
+    return deck_page_before_even_rows(bmp, pokemon, page) if !DeckStyle.on?
+    case PAGES[page]
+    when "Moves"   # One under the other, each with its type's color, so every name is whole and lined up
+      moves = pokemon.moves.first(4)
+      return DeckStyle.write(bmp, 254, 312, 242, "No moves", :faint) if moves.empty?
+      pbSetSmallFont(bmp)
+      moves.each_with_index do |move, i|
+        y = 280 + i * 21
+        bmp.fill_rect(254, y + 9, 4, 14, GameData::Type.get(move.type).color || DeckTheme[:soft])
+        DeckStyle.write(bmp, 264, y, 232, move.name, :text)
+      end
+      pbSetSystemFont(bmp)
+      return
+    when "Evolves"
+      evos = pokemon.species_data.get_evolutions.reject { |evo| evo[1] == :None }
+      return deck_page_before_even_rows(bmp, pokemon, page) if evos.length <= 2
+      # Many ways to evolve: how many, who, and where to see how
+      pbSetSmallFont(bmp)
+      DeckStyle.write(bmp, 254, 284, 170, _INTL("{1} evolutions", evos.length), :soft)
+      level = _INTL("Lv {1}", pokemon.level)
+      DeckStyle.write(bmp, 496 - bmp.text_size(level).width, 284, 70, level, :soft)
+      pbSetSystemFont(bmp)
+      names = evos.map { |evo| GameData::Species.get(evo[0]).name }
+      lines = [""]
+      names.each_with_index do |name, i|
+        piece = lines[-1].empty? ? name : ", #{name}"
+        if bmp.text_size(lines[-1] + piece).width > 242
+          if lines.length == 2   # The rest are counted
+            lines[-1] += " +#{names.length - i}"
+            break
+          end
+          lines.push(name)
+        else
+          lines[-1] += piece
+        end
+      end
+      lines.each_with_index { |line, i| DeckStyle.write(bmp, 254, 306 + i * 22, 242, line, :accent) }
+      pbSetSmallFont(bmp)
+      DeckStyle.write(bmp, 254, 350, 242, _INTL("How: {1} MasterDex", DeckUI::ICONS[(DeckUI.mapped_for(Input::SPECIAL) rescue :X)] || ""), :faint)
+      pbSetSystemFont(bmp)
+      return
+    end
+    deck_page_before_even_rows(bmp, pokemon, page)
+  end
+end
+
+# The MasterDex right after Summary in the menus for a Pokémon, in the party and the PC
+[TilingCardsPokemonMenu_Scene, TilingCardsStorageInteractionMenu_Scene].each do |scene|
+  scene.class_eval do
+    deck_cards = instance_method(:initializeMenuButtons)
+    define_method(:initializeMenuButtons) do
+      deck_cards.bind(self).call
+      next if !DeckStyle.on? || !@cardButtons || !@cardButtons[:MASTERDEX] || !@cardButtons[:SUMMARY]
+      dex = @cardButtons.delete(:MASTERDEX)
+      list = @cardButtons.to_a
+      spot = list.index { |key, _button| key == :SUMMARY } + 1
+      @cardButtons = list.insert(spot, [:MASTERDEX, dex]).to_h
+    end
+  end
+end
+
+# In the PC, the button that shows more opens the MasterDex of the Pokémon under the cursor.
+# On the box's name or an empty spot it's still the Box menu.
+class DeckStorageScene
+  def deck_dex_spot
+    return nil if !DeckStyle.on? || @carried || @verb || @finding || @command == 2 || donating? || gathering? || @area == :name
+    return nil if !$Trainer || !($Trainer.has_pokedex || $DEBUG)
+    pokemon = pokemon_at(@area, @spot)
+    return pokemon && !pokemon.egg? ? pokemon : nil
+  end
+
+  alias_method :deck_step_before_dex, :step if !method_defined?(:deck_step_before_dex)
+  def step(*args)
+    result = deck_step_before_dex(*args)
+    pokemon = deck_dex_spot
+    if pokemon && Input.trigger?(Input::SPECIAL)
+      pbPlayDecisionSE
+      before = DeckStyle.reader
+      openSingleDexScreen(pokemon)
+      DeckStyle.reader = before
+      Input.update
+      draw_all
+    end
+    return result
+  end
+
+  alias_method :deck_hints_before_dex, :deck_hints if !method_defined?(:deck_hints_before_dex)
+  def deck_hints
+    hints = deck_hints_before_dex
+    return hints if !deck_dex_spot
+    return hints.map { |button, words| button == :Y && words == "Box" ? [:Y, "MasterDex"] : [button, words] }
+  end
+end
+
+module DeckPrime
+  # A Pokémon's party picture at half size, its first frame, cropped to the part that's drawn
+  def self.mini_icon(bmp, x, y, species, pokemon = nil)
+    data = GameData::Species.get(species)
+    file = GameData::Species.icon_filename(data.species, data.form, pokemon ? pokemon.gender : 0, pokemon ? pokemon.shiny? : false)
+    return if !file
+    icon = RPG::Cache.load_bitmap("", file)
+    frame = [icon.height, icon.width].min
+    bmp.stretch_blt(Rect.new(x, y, 36, 36), icon, Rect.new(frame / 8, frame / 8, frame * 3 / 4, frame * 3 / 4))
+  rescue StandardError
+    nil
   end
 end

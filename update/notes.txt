@@ -30,6 +30,11 @@ Version 1.2.12
 - Town Map details: the place's name is in the heading only, and Wild, Trainers and Quests Here each have their count on their own row, with room between them
 - Collections and Achievements: no L1 and R1 beside the page's name (the button bar says them), and a long page name like Battle Monument fits its tag
 - PC: tags are taller pills with their names in the regular letters, and only on the Tags page at the right. The box under a Pokémon's name always shows its types
+- PC, Moves: the four moves one under the other, each with a mark in its type's color, so every name is whole and lined up
+- PC, Evolves: a Pokémon with many evolutions says how many and its level, names them, and shows the button for its MasterDex
+- PC: X opens the MasterDex of the Pokémon under the cursor. On the box's name or an empty spot, it's still the Box menu
+- Party and PC menus: MasterDex comes right after Summary
+- Summary, Skills: a Prime Pokémon shows the little picture of the evolution its stats come from beside "Stats", in place of a long line of words
 Version 1.2.11
 - Trainer Card: your trainer at full size, with the stars beside them, and the ID with time, money, Pokédex and the day you began
 - Start menu: Tectonic+ and its version at the top
