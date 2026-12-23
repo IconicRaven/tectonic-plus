@@ -41602,3 +41602,124 @@ class PokemonSummary_Scene
     fresh.opacity = 255 - show
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.23: text that's too long for its room, the way Nintendo's menus do it.
+# On the row you're on (drawn in the highlight's dark letters), it stays full-size Chicago and
+# scrolls sideways: a pause, along to its end, a pause, and back to the start. Everywhere else
+# the words are shortened ("Heavy Duty Hooves" is "H. Duty Hooves"). Only a single long word
+# that still doesn't fit gets the thinner, pressed letters.
+#===============================================================================
+module DeckMarquee
+  PAUSE = 1.0    # Seconds at each end
+  SPEED = 40.0   # Pixels a second
+  @rolls = []
+
+  class << self
+    def add(bmp, x, y, wide, text, color, draw)
+      forget(bmp, x, y, wide)
+      tall = 34
+      back = Bitmap.new(wide, tall)
+      back.blt(0, 0, bmp, Rect.new(x, y, wide, tall))
+      size = bmp.text_size(text).width + 8
+      strip = Bitmap.new(size, tall)
+      strip.font.name, strip.font.size, strip.font.bold = bmp.font.name, bmp.font.size, bmp.font.bold
+      draw.call(strip, 0, 0, size, text, color)
+      roll = { :bmp => bmp, :x => x, :y => y, :wide => wide, :back => back, :strip => strip,
+               :room => [size - 8 - wide, 0].max, :start => now, :at => -1 }
+      @rolls.push(roll)
+      paint(roll, 0)
+    end
+
+    def now; return Process.clock_gettime(Process::CLOCK_MONOTONIC); end
+
+    # Something else is drawn here now
+    def forget(bmp, x = nil, y = nil, wide = nil)
+      @rolls.reject! do |roll|
+        gone = roll[:bmp].equal?(bmp) && (x.nil? || (roll[:y] - y).abs < 20 && roll[:x] < x + wide && x < roll[:x] + roll[:wide])
+        gone ||= roll[:bmp].disposed?
+        if gone
+          roll[:back].dispose if !roll[:back].disposed?
+          roll[:strip].dispose if !roll[:strip].disposed?
+        end
+        gone
+      end
+    end
+
+    def paint(roll, shift)
+      bmp = roll[:bmp]
+      bmp.fill_rect(roll[:x], roll[:y], roll[:wide], roll[:back].height, Color.new(0, 0, 0, 0))
+      bmp.blt(roll[:x], roll[:y], roll[:back], roll[:back].rect)
+      bmp.blt(roll[:x], roll[:y], roll[:strip], Rect.new(shift, 0, roll[:wide], roll[:strip].height))
+      roll[:at] = shift
+    end
+
+    def update
+      return if @rolls.empty?
+      forget(nil)   # Drops the ones whose picture is gone
+      t = now
+      @rolls.each do |roll|
+        trip = PAUSE + roll[:room] / SPEED + PAUSE
+        into = (t - roll[:start]) % (trip + 0.01)
+        shift = into < PAUSE ? 0 : [(into - PAUSE) * SPEED, roll[:room]].min
+        shift = (shift / 2).floor * 2   # In the game's 2-pixel steps
+        paint(roll, shift) if shift != roll[:at]
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Marquee", e) rescue nil
+      @rolls.clear
+    end
+
+    def clear_for(bmp); forget(bmp); end
+  end
+end
+
+class Bitmap
+  alias_method :deck_clear_before_marquee, :clear if !method_defined?(:deck_clear_before_marquee)
+  def clear(*args)
+    DeckMarquee.clear_for(self) if !DeckMarquee.instance_variable_get(:@rolls).empty?
+    deck_clear_before_marquee(*args)
+  end
+end
+
+module DeckUI
+  class << self
+    alias_method :deck_frame_before_marquee, :update_frame if !method_defined?(:deck_frame_before_marquee)
+    def update_frame(*args)
+      result = deck_frame_before_marquee(*args)
+      DeckMarquee.update
+      return result
+    end
+  end
+end
+
+module DeckStyle
+  class << self
+    alias_method :deck_write_before_marquee, :write if !method_defined?(:deck_write_before_marquee)
+    def write(bmp, x, y, wide, text, color = :text, align = 0)
+      text = text.to_s
+      fits = !DeckUI.chicago? || wide <= 0 || bmp.text_size(text).width <= wide
+      if fits
+        DeckMarquee.forget(bmp, x, y, wide) if !@deck_in_strip && wide > 0
+        return deck_write_before_marquee(bmp, x, y, wide, text, color, align)
+      end
+      if color == :dark && !@deck_in_strip   # The row you're on: whole, and scrolling
+        draw = lambda do |strip, sx, sy, sw, words, ink|
+          @deck_in_strip = true
+          deck_write_before_whole(strip, sx, sy, sw, words, ink, 0)
+          @deck_in_strip = false
+        end
+        return DeckMarquee.add(bmp, x, y, wide, text, color, draw)
+      end
+      DeckMarquee.forget(bmp, x, y, wide) if !@deck_in_strip
+      short = short_words(bmp, text, wide)
+      return deck_write_before_whole(bmp, x, y, wide, short, color, align) if bmp.text_size(short).width <= wide
+      return deck_write_before_marquee(bmp, x, y, wide, short, color, align)   # Thinner, then pressed
+    end
+
+    # Abilities are shortened by write itself now, so the row you're on can scroll instead
+    def write_ability(bmp, x, y, wide, text, color = :text, align = 0)
+      write(bmp, x, y, wide, text, color, align)
+    end
+  end
+end

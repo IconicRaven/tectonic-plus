@@ -1,3 +1,6 @@
+Version 1.2.23
+- Text too long for its room: on the row you are on, it stays full size and scrolls sideways like the Switch menus. Everywhere else the words are shortened, like "H. Duty Hooves". Only one long word that still does not fit uses the thinner letters
+
 Version 1.2.22
 - Learning a fifth move: the new move has a gold name, and its chip fades between its type and New, in place of the gold frame
 - PC, Moves page: the list sits inside its panel, clear of the line above it
