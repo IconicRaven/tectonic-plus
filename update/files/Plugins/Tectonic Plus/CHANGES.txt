@@ -1,3 +1,6 @@
+Version 1.2.21
+- Learning a fifth move: the new move has a gold frame and a gold name in place of the New tag, so a long name keeps its whole row
+
 Version 1.2.20
 - Town Map: back to the game's own picture, with its Gym key in the Chicago font. The D-pad still moves one square at a time and the stick stays a little slower
 - Learning a fifth move: the new move shows its type like the others, with the gold New tag at the end of its row

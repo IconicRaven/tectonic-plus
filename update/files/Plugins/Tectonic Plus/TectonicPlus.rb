@@ -40005,10 +40005,11 @@ class PokemonSummary_Scene
       moving = @swapping == i
       DeckStyle.box(bmp, 210, y, 292, tall, DeckTheme[:edge], DeckTheme[moving ? :lit : :edge]) if chosen || moving
       ink = chosen && !moving ? :dark : :text
-      if move.equal?(@new_move)   # Its type, like the others, and the gold "New" chip at the row's end
+      if move.equal?(@new_move)   # Its type, like the others, in a gold frame with a gold name, so the name keeps the whole row
+        gold = (DeckStyle[:gold] rescue nil) || Color.new(232, 184, 64)
+        [[210, y, 292, 2], [210, y + tall - 2, 292, 2], [210, y, 2, tall], [500, y, 2, tall]].each { |a, b, c, e| bmp.fill_rect(a, b, c, e, gold) }
         DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
-        DeckStyle.write(bmp, 256, y + tall / 2 - 16, 200, move.name, ink)
-        DeckStyle.new_chip(bmp, 462, y + tall / 2 - 8)
+        DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, chosen && !moving ? ink : :gold)
       else
         DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
         DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)   # PP is with the move's facts
