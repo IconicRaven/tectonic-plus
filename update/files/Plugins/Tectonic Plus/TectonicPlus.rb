@@ -41750,3 +41750,28 @@ class Options
     @deck_settings = settings
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.29: six more menu colors, so Auto: Pokémon fits more types: Brown for Ground and
+# Rock, Yellow for Electric, Indigo for Dragon, Violet for Poison, Sky for Flying and Charcoal for
+# Dark. They go after the first nine, so a color someone already picked stays the same.
+#===============================================================================
+module DeckTheme
+  more = [
+    ["Brown",    [204, 150, 88],  [170, 112, 56],  [34, 28, 24]],
+    ["Yellow",   [244, 214, 72],  [206, 170, 24],  [32, 30, 22]],
+    ["Indigo",   [128, 136, 244], [92, 100, 222],  [22, 24, 44]],
+    ["Violet",   [214, 124, 222], [180, 86, 194],  [36, 24, 40]],
+    ["Sky",      [130, 204, 250], [70, 160, 222],  [20, 32, 42]],
+    ["Charcoal", [190, 146, 132], [132, 92, 80],   [18, 17, 19]]
+  ]
+  if THEMES.length == 9
+    all = THEMES + more
+    remove_const(:THEMES)
+    THEMES = all.freeze
+  end
+  types = TYPE_THEMES.merge(:GROUND => 9, :ROCK => 9, :ELECTRIC => 10, :DRAGON => 11, :POISON => 12, :GHOST => 4, :FLYING => 13, :DARK => 14)
+  remove_const(:TYPE_THEMES)
+  TYPE_THEMES = types.freeze
+  @colors = nil
+end
