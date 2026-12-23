@@ -33235,7 +33235,7 @@ class DeckRegionMap
   def deck_hints
     hints = deck_hints_before_jump
     return hints if deck_places.length < 2
-    return hints[0, 1] + [[:L1, ""], [:R1, "Places"]] + hints[1..-1]
+    return hints[0, 1] + [[:L1, ""], [:R1, "Towns"]] + hints[1..-1]
   end
 end
 
@@ -41169,4 +41169,200 @@ if defined?(LightEffect_Totem)
       deck_dispose_keeps_activation
     end
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.14: THE TOWN MAP LIKE GOLD AND SILVER. The D-pad goes from place to place,
+# in the order you found them. The left stick still moves freely, square by square.
+# The MasterDex's Area map is the Town Map too, with the Pokémon's places lit up.
+#===============================================================================
+class PokemonGlobalMetadata
+  attr_writer :deck_found_order
+  def deck_found_order; return @deck_found_order ||= []; end
+end
+
+module DeckFound
+  module_function
+
+  # Each map once, the first time you're there
+  def note(map_id)
+    return if !$PokemonGlobal || !map_id
+    list = $PokemonGlobal.deck_found_order
+    list.push(map_id) if !list.include?(map_id)
+  end
+
+  # Maps you'd been to before this was kept: after the ones in order, by when they were made
+  def order
+    list = $PokemonGlobal.deck_found_order.dup
+    visited = $PokemonGlobal.visitedMaps || []
+    earlier = visited.each_index.select { |id| visited[id] && !list.include?(id) }
+    return earlier + list
+  end
+end
+
+Events.onMapChange += proc { |_sender, _e| DeckFound.note($game_map.map_id) if $game_map }
+
+class DeckRegionMap
+  class << self
+    attr_accessor :area_species
+  end
+
+  # The squares of each place you've found, one per place, in the order you found them
+  def deck_found_places
+    return @deck_found_places if @deck_found_places
+    names = {}
+    (@map[2] || []).each { |point| names[[point[0], point[1]]] = point[2].to_s }
+    seen = {}
+    list = []
+    DeckFound.order.each do |id|
+      spot = getDisplayedPositionOfGameMap(id) rescue nil
+      next if !spot || spot[0] != @number
+      square = [spot[1], spot[2]]
+      name = names[square].to_s
+      name = pbGetMapLocation(*square).to_s if name.empty?
+      next if name.empty? || seen[name]
+      seen[name] = true
+      list.push(square)
+    end
+    return @deck_found_places = list
+  end
+
+  # Where the MasterDex's Pokémon lives: each square, and how it's met there
+  def deck_area_spots
+    return @deck_area_spots if @deck_area_spots
+    spots = {}
+    species = DeckRegionMap.area_species
+    GameData::Encounter.each_of_version($PokemonGlobal.encounter_version) do |data|
+      ways = []
+      data.types.each do |type, slots|
+        next if !slots
+        total = slots.sum { |slot| slot[0] }
+        mine = slots.select { |slot| GameData::Species.get(slot[1]).species == species }.sum { |slot| slot[0] }
+        next if mine <= 0 || total <= 0
+        name = (getNameForEncounterType(type) rescue type.to_s).to_s   # The same words as the Area list
+        ways.push(type == :Special ? name : "#{name} #{"%g" % (100 * (mine / total.to_f)).round(1)}%")
+      end
+      next if ways.empty?
+      spot = getDisplayedPositionOfGameMap(data.map) rescue nil
+      next if !spot || spot[0] != @number
+      size = GameData::MapMetadata.try_get(data.map)&.town_map_size
+      squares = [[spot[1], spot[2]]]
+      if size && size[0] && size[0] > 0
+        tall = (size[1].length / size[0].to_f).ceil
+        squares = (0...size[0]).to_a.product((0...tall).to_a).select { |i, j| size[1][i + j * size[0], 1].to_i > 0 }.map { |i, j| [spot[1] + i, spot[2] + j] }
+      end
+      squares.each { |square| (spots[square] ||= []).concat(ways) }
+    end
+    spots.each_value(&:uniq!)
+    return @deck_area_spots = spots
+  end
+
+  def deck_area?; return DeckRegionMap.area_species ? true : false; end
+
+  alias_method :deck_start_before_found, :pbStartScene if !method_defined?(:deck_start_before_found)
+  def pbStartScene(*args)
+    result = deck_start_before_found(*args)
+    return result if !result || !deck_area?
+    lit = Bitmap.new(32, 32)   # The Pokémon's squares, in the menu color
+    edge = DeckTheme[:edge]
+    lit.fill_rect(4, 4, 24, 24, Color.new(edge.red, edge.green, edge.blue, 120))
+    [[2, 2, 28, 2], [2, 28, 28, 2], [2, 2, 2, 28], [28, 2, 2, 28]].each { |box| lit.fill_rect(*box, edge) }
+    @deck_lit = lit
+    deck_area_spots.each_key { |x, y| add_mark("area", lit, x, y, 1) }
+    first = deck_area_spots.keys.min_by { |x, y| [x, y] }
+    @mapX, @mapY = first if first
+    @at = [@mapX * SQUAREWIDTH, @mapY * SQUAREHEIGHT]
+    @view = view_for(@at[0])
+    place_all
+    @drawn = nil
+    draw_place
+    return result
+  end
+
+  alias_method :deck_end_before_found, :pbEndScene if !method_defined?(:deck_end_before_found)
+  def pbEndScene
+    @marks.each { |sprite, _x, _y, kind| sprite.bitmap = nil if kind == "area" }
+    deck_end_before_found
+    @deck_lit.dispose if @deck_lit && !@deck_lit.disposed?
+  end
+
+  # The D-pad: the next place, or the one before. In the MasterDex, the Pokémon's places
+  alias_method :deck_way_before_places, :deck_way if !method_defined?(:deck_way_before_places)
+  def deck_way
+    return deck_way_before_places if deck_stick?
+    step = if Input.repeat?(Input::UP) || Input.repeat?(Input::RIGHT) then 1
+           elsif Input.repeat?(Input::DOWN) || Input.repeat?(Input::LEFT) then -1
+           end
+    deck_travel(step) if step
+    return 0
+  end
+
+  def deck_travel(step)
+    spots = deck_area? ? deck_area_spots.keys.sort_by { |x, y| [x, y] } : deck_found_places
+    return pbPlayBuzzerSE if spots.empty?
+    here = spots.index([@mapX, @mapY])
+    there = here ? (here + step) % spots.length : (step > 0 ? 0 : spots.length - 1)
+    return if spots[there] == [@mapX, @mapY]
+    @mapX, @mapY = spots[there]
+    pbPlayCursorSE
+    draw_place
+  end
+
+  # The heading: in the MasterDex, how the Pokémon is met on this square
+  alias_method :deck_top_before_area, :deck_draw_top if !method_defined?(:deck_top_before_area)
+  def deck_draw_top(bmp)
+    return deck_top_before_area(bmp) if !deck_area?
+    pbSetSystemFont(bmp)
+    data = GameData::Species.get(DeckRegionMap.area_species)
+    ways = deck_area_spots[[@mapX, @mapY]]
+    name = pbGetMapLocation(@mapX, @mapY).to_s
+    if !ways
+      return DeckStyle.write(bmp, 18, 12, 290, name.empty? ? data.real_name : name, :accent)
+    end
+    pbSetSmallFont(bmp)
+    words = ways.first(2).join(", ")
+    wide = [bmp.text_size(words).width + 4, 150].min
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 18, 12, 494 - wide - 30, name, :accent)
+    pbSetSmallFont(bmp)
+    DeckStyle.write(bmp, 494 - wide, 12, wide, words, :good, 2)   # On the right, where the place's counts usually are
+    pbSetSystemFont(bmp)
+  end
+
+  alias_method :deck_hints_before_found, :deck_hints if !method_defined?(:deck_hints_before_found)
+  def deck_hints
+    hints = deck_hints_before_found
+    words = deck_area? ? "#{GameData::Species.get(DeckRegionMap.area_species).real_name}'s Places" : "Places"
+    return hints.map { |button, text| button == :DPAD ? [:DPAD, words] : [button, text] }
+  end
+end
+
+# The MasterDex's Area page: X opens the Town Map with the Pokémon's places lit up
+class PokemonPokedexInfo_Scene
+  alias_method :deck_other_before_town_map, :other_button if !method_defined?(:deck_other_before_town_map)
+  def other_button
+    return deck_other_before_town_map if kind != :draw_area || !DeckStyle.on?
+    return pbPlayBuzzerSE if places_of(@species).empty?
+    pbPlayDecisionSE
+    DeckRegionMap.area_species = @species
+    begin
+      pbShowMap(-1, false)
+    ensure
+      DeckRegionMap.area_species = nil
+    end
+    draw_page
+  end
+
+  alias_method :deck_hints_before_town_map, :deck_hints if !method_defined?(:deck_hints_before_town_map)
+  def deck_hints
+    hints = deck_hints_before_town_map
+    return hints if kind != :draw_area || !DeckStyle.on?
+    hints = hints.reject { |button, _text| button == :X }
+    hints.insert(-2, [:X, "Map"]) if !places_of(@species).empty?
+    return hints
+  end
+end
+class PokemonPokedexInfo_Scene
+  alias_method :deck_on_map_before_town_map, :on_map? if !method_defined?(:deck_on_map_before_town_map)
+  def on_map?; return DeckStyle.on? ? false : deck_on_map_before_town_map; end   # The map is the Town Map now
 end

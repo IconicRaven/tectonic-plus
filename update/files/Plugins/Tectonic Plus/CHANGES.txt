@@ -1,3 +1,8 @@
+Version 1.2.14
+- Town Map like Gold and Silver: the D-pad goes from place to place, in the order you found them. The left stick still moves freely, and R1 still jumps between towns
+- MasterDex, Area: Map opens the Town Map with the Pokémon's places lit up in your menu color. The D-pad goes through its places, and the top shows how it's met there, like "Grass 20%"
+- Shiny Rapidash has blue flames, like shiny Ponyta
+
 Version 1.2.13
 - Prime screen: a note like "Needs Level 40" goes beside the name only when both fit, and on its own line under it when not
 - Level-Up Panel: "Wants to learn new moves!" in place of a list squeezed beside it, and a long list of learned moves says how many
