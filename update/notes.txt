@@ -1,3 +1,11 @@
+Version 1.2.24
+- Scrolling names stop and go back to their start when you leave their screen
+- Only the game's names are shortened (moves, abilities, items, Pokémon). Sentences and labels keep their words. Names with a hyphen keep each part, like "H.H. Clap"
+- Compare, Moves: a thin type-color bar in place of the type tag, so most names fit whole
+- Compare, Details: three lines of each ability, clear of Item and Tribes. R2 shows both abilities in full
+- Shop: "Can Buy" in place of "You can buy", so the label stays beside a 2-digit number. "Only one needed" for one-of-a-kind items
+- Removed what was left of the D-pad place-jumping on the Town Map, which still noted every map you entered
+
 Version 1.2.23
 - Text too long for its room: on the row you are on, it stays full size and scrolls sideways like the Switch menus. Everywhere else the words are shortened, like "H. Duty Hooves". Only one long word that still does not fit uses the thinner letters
 

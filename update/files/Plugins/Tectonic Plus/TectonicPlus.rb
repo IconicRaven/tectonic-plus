@@ -12477,10 +12477,10 @@ class PokemonMart_Scene
       if @adapter.getMoney < price
         DeckStyle.write(bmp, 326, 304, 164, "#{@adapter.getMoneyDisplay(price - @adapter.getMoney)} short", :low)
       elsif data.is_single_purchase?
-        DeckStyle.write(bmp, 326, 304, 164, "You only need one", :soft)
+        DeckStyle.write(bmp, 326, 304, 164, "Only one needed", :soft)
       else
         most = price <= 0 ? Settings::BAG_MAX_PER_SLOT : [@adapter.getMoney / price, Settings::BAG_MAX_PER_SLOT].min
-        DeckStyle.pair(bmp, 326, 304, 164, "You can buy", most.to_s)
+        DeckStyle.pair(bmp, 326, 304, 164, "Can buy", most.to_s)
       end
       DeckStyle.pair(bmp, 326, 334, 164, "In Bag", @adapter.getQuantity(item).to_s)
     end
@@ -19970,8 +19970,8 @@ class DeckCompare
         move = pokemon.moves[i]
         next DeckStyle.write(bmp, left + 14, y + 11, 230, "---", :faint, 1) if !move
         data = GameData::Move.get(move.id)
-        DeckStyle.type_badge(bmp, left + 14, y + 2, data.type)
-        DeckStyle.write_fit(bmp, left + 86, y, 158, data.name)
+        bmp.fill_rect(left + 14, y + 9, 4, 14, GameData::Type.get(data.type).color || DeckTheme[:soft])   # Its type's color, as in the PC, so the name has the row
+        DeckStyle.write(bmp, left + 24, y, 220, data.name)
         pbSetSmallFont(bmp)
         power = data.base_damage
         DeckStyle.write(bmp, left + 14, y + 25, 110, data.category == 2 ? "Status" : power <= 1 ? "Power ?" : "Power #{power}", :soft)
@@ -19999,12 +19999,11 @@ class DeckCompare
       DeckUI.tiny_text(bmp, left, 160, "ABILITY", DeckTheme[:accent])
       pbSetSystemFont(bmp)
       DeckStyle.write_ability(bmp, left, 168, 230, ability ? ability.name : "None", ability ? :text : :faint)
-      DeckStyle.write_marked(bmp, left, 196, 230, lines > 5 ? 108 : 96, ability.description) if ability
+      DeckStyle.write_marked(bmp, left, 196, 230, 72, ability.description) if ability   # Three lines, clear of Item. R2 shows all of it
       pbSetSmallFont(bmp)
       items = pokemon.items.map { |item| GameData::Item.get(item).name }.join(", ")
       tribes = pokemon.tribes.map { |tribe| getTribeName(tribe) }.join(", ")
-      [["ITEM", items, 294], ["TRIBES", tribes, 332]].each do |name, words, y|
-        y += down if name == "ITEM"
+      [["ITEM", items, 282], ["TRIBES", tribes, 328]].each do |name, words, y|
         DeckUI.tiny_text(bmp, left, y, name, DeckTheme[:accent])
         DeckStyle.write_marked(bmp, left, y + 10, 230, name == "ITEM" ? 24 : 36, words.empty? ? "None" : words)
       end
@@ -33189,17 +33188,6 @@ class DeckRegionMap
     bmp.draw_text(402, 34, 60, 32, _INTL("Gym"))
   end
 
-  def moving?
-    goal = [@mapX * SQUAREWIDTH, @mapY * SQUAREHEIGHT]
-    view = view_for(goal[0])
-    return false if @at == goal && @view == view
-    @held = Input.dir8 != 0 ? (@held || 0) + 1 : 0
-    speed = (@held > Graphics.frame_rate / 3 ? 16.0 : 8.0) * 40 / Graphics.frame_rate
-    @at = @at.zip(goal).map { |from, to| from < to ? [from + speed, to].min : [from - speed, to].max }
-    @view = @view < view ? [@view + speed * 1.5, view].min : [@view - speed * 1.5, view].max
-    place_all
-    return @at != goal
-  end
 
   # The towns, and the places with something to visit, left to right. Islands that might not
   # be found yet aren't among them
@@ -34495,19 +34483,6 @@ class DeckRegionMap
     return way
   end
 
-  alias_method :deck_moving_before_speed, :moving? if !method_defined?(:deck_moving_before_speed)
-  def moving?
-    goal = [@mapX * SQUAREWIDTH, @mapY * SQUAREHEIGHT]
-    view = view_for(goal[0])
-    return false if @at == goal && @view == view
-    stick = deck_stick?
-    @held = stick ? (@held || 0) + 1 : 0
-    speed = (stick ? (@held > Graphics.frame_rate / 4 ? 16.0 : 10.0) : 6.0) * 40 / Graphics.frame_rate
-    @at = @at.zip(goal).map { |from, to| from < to ? [from + speed, to].min : [from - speed, to].max }
-    @view = @view < view ? [@view + speed * 1.5, view].min : [@view - speed * 1.5, view].max
-    place_all
-    return @at != goal
-  end
 end
 
 #===============================================================================
@@ -41177,55 +41152,9 @@ end
 # in the order you found them. The left stick still moves freely, square by square.
 # The MasterDex's Area map is the Town Map too, with the Pokémon's places lit up.
 #===============================================================================
-class PokemonGlobalMetadata
-  attr_writer :deck_found_order
-  def deck_found_order; return @deck_found_order ||= []; end
-end
-
-module DeckFound
-  module_function
-
-  # Each map once, the first time you're there
-  def note(map_id)
-    return if !$PokemonGlobal || !map_id
-    list = $PokemonGlobal.deck_found_order
-    list.push(map_id) if !list.include?(map_id)
-  end
-
-  # Maps you'd been to before this was kept: after the ones in order, by when they were made
-  def order
-    list = $PokemonGlobal.deck_found_order.dup
-    visited = $PokemonGlobal.visitedMaps || []
-    earlier = visited.each_index.select { |id| visited[id] && !list.include?(id) }
-    return earlier + list
-  end
-end
-
-Events.onMapChange += proc { |_sender, _e| DeckFound.note($game_map.map_id) if $game_map }
-
 class DeckRegionMap
   class << self
     attr_accessor :area_species
-  end
-
-  # The squares of each place you've found, one per place, in the order you found them
-  def deck_found_places
-    return @deck_found_places if @deck_found_places
-    names = {}
-    (@map[2] || []).each { |point| names[[point[0], point[1]]] = point[2].to_s }
-    seen = {}
-    list = []
-    DeckFound.order.each do |id|
-      spot = getDisplayedPositionOfGameMap(id) rescue nil
-      next if !spot || spot[0] != @number
-      square = [spot[1], spot[2]]
-      name = names[square].to_s
-      name = pbGetMapLocation(*square).to_s if name.empty?
-      next if name.empty? || seen[name]
-      seen[name] = true
-      list.push(square)
-    end
-    return @deck_found_places = list
   end
 
   # Where the MasterDex's Pokémon lives: each square, and how it's met there
@@ -41287,28 +41216,6 @@ class DeckRegionMap
     @deck_lit.dispose if @deck_lit && !@deck_lit.disposed?
   end
 
-  # The D-pad: the next place, or the one before. In the MasterDex, the Pokémon's places
-  alias_method :deck_way_before_places, :deck_way if !method_defined?(:deck_way_before_places)
-  def deck_way
-    return deck_way_before_places if deck_stick?
-    step = if Input.repeat?(Input::UP) || Input.repeat?(Input::RIGHT) then 1
-           elsif Input.repeat?(Input::DOWN) || Input.repeat?(Input::LEFT) then -1
-           end
-    deck_travel(step) if step
-    return 0
-  end
-
-  def deck_travel(step)
-    spots = deck_area? ? deck_area_spots.keys.sort_by { |x, y| [x, y] } : deck_found_places
-    return pbPlayBuzzerSE if spots.empty?
-    here = spots.index([@mapX, @mapY])
-    there = here ? (here + step) % spots.length : (step > 0 ? 0 : spots.length - 1)
-    return if spots[there] == [@mapX, @mapY]
-    @mapX, @mapY = spots[there]
-    pbPlayCursorSE
-    draw_place
-  end
-
   # The heading: in the MasterDex, how the Pokémon is met on this square
   alias_method :deck_top_before_area, :deck_draw_top if !method_defined?(:deck_top_before_area)
   def deck_draw_top(bmp)
@@ -41330,12 +41237,6 @@ class DeckRegionMap
     pbSetSystemFont(bmp)
   end
 
-  alias_method :deck_hints_before_found, :deck_hints if !method_defined?(:deck_hints_before_found)
-  def deck_hints
-    hints = deck_hints_before_found
-    words = deck_area? ? "#{GameData::Species.get(DeckRegionMap.area_species).real_name}'s Places" : "Places"
-    return hints.map { |button, text| button == :DPAD ? [:DPAD, words] : [button, text] }
-  end
 end
 
 # The MasterDex's Area page: X opens the Town Map with the Pokémon's places lit up
@@ -41463,16 +41364,16 @@ end
 
 # Compare, Details page
 class DeckCompare
-  def deck_cut_abilities
+  def deck_cut_abilities   # On the Details page: both abilities, in full
     return [] if @page != 2
-    return @pair.map(&:ability).compact.select { |ability| DeckStyle.ability_cut?(ability.name, 230) }
+    return @pair.map(&:ability).compact
   end
 
   alias_method :deck_hints_before_abilities, :deck_hints if !method_defined?(:deck_hints_before_abilities)
   def deck_hints
     hints = deck_hints_before_abilities
     return hints if deck_cut_abilities.empty?
-    return hints[0...-1] + [[:R2, "Full Name"]] + hints[-1, 1]
+    return hints[0...-1] + [[:R2, "Abilities"]] + hints[-1, 1]
   end
 end
 
@@ -41546,8 +41447,6 @@ end
 
 # Town Map: the D-pad moves one square at a time again, for aiming, and the stick is a little slower
 class DeckRegionMap
-  def deck_way; return deck_way_before_places; end
-  def deck_hints; return deck_hints_before_found; end
 
   def moving?
     goal = [@mapX * SQUAREWIDTH, @mapY * SQUAREHEIGHT]
@@ -41626,7 +41525,7 @@ module DeckMarquee
       strip.font.name, strip.font.size, strip.font.bold = bmp.font.name, bmp.font.size, bmp.font.bold
       draw.call(strip, 0, 0, size, text, color)
       roll = { :bmp => bmp, :x => x, :y => y, :wide => wide, :back => back, :strip => strip,
-               :room => [size - 8 - wide, 0].max, :start => now, :at => -1 }
+               :room => [size - 8 - wide, 0].max, :start => now, :at => -1, :screen => DeckUI.context }
       @rolls.push(roll)
       paint(roll, 0)
     end
@@ -41657,6 +41556,14 @@ module DeckMarquee
     def update
       return if @rolls.empty?
       forget(nil)   # Drops the ones whose picture is gone
+      here = DeckUI.context
+      @rolls.reject! do |roll|   # Another screen now: back to the start of the name, and still
+        next false if roll[:screen] == here
+        paint(roll, 0) if !roll[:bmp].disposed?
+        roll[:back].dispose if !roll[:back].disposed?
+        roll[:strip].dispose if !roll[:strip].disposed?
+        true
+      end
       t = now
       @rolls.each do |roll|
         trip = PAUSE + roll[:room] / SPEED + PAUSE
@@ -41712,6 +41619,7 @@ module DeckStyle
         return DeckMarquee.add(bmp, x, y, wide, text, color, draw)
       end
       DeckMarquee.forget(bmp, x, y, wide) if !@deck_in_strip
+      return deck_write_before_marquee(bmp, x, y, wide, text, color, align) if !game_name?(text)   # Sentences and labels aren't shortened
       short = short_words(bmp, text, wide)
       return deck_write_before_whole(bmp, x, y, wide, short, color, align) if bmp.text_size(short).width <= wide
       return deck_write_before_marquee(bmp, x, y, wide, short, color, align)   # Thinner, then pressed
@@ -41720,6 +41628,37 @@ module DeckStyle
     # Abilities are shortened by write itself now, so the row you're on can scroll instead
     def write_ability(bmp, x, y, wide, text, color = :text, align = 0)
       write(bmp, x, y, wide, text, color, align)
+    end
+  end
+end
+
+module DeckStyle
+  class << self
+    # Only the game's names are shortened: moves, abilities, items, Pokémon
+    def game_name?(text)
+      if !@deck_names
+        @deck_names = {}
+        [GameData::Move, GameData::Ability, GameData::Item, GameData::Species].each do |kind|
+          kind.each { |one| @deck_names[one.name.to_s] = true rescue nil }
+        end
+      end
+      return @deck_names[text.to_s] || false
+    rescue StandardError
+      return false
+    end
+
+    # "Heavy Duty Hooves" to "H. Duty Hooves", and "Hundred-Hand Clap" to "H.H. Clap". The last word stays whole
+    def short_words(bmp, text, wide)
+      text = text.to_s
+      return text if wide <= 0 || bmp.text_size(text).width <= wide
+      words = text.split(" ")
+      (0...words.length - 1).each do |i|
+        next if words[i].length <= 2
+        words[i] = words[i].split("-").map { |part| part.empty? ? "" : part[0] + "." }.join
+        tried = words.join(" ")
+        return tried if bmp.text_size(tried).width <= wide
+      end
+      return words.join(" ")
     end
   end
 end
