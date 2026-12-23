@@ -22,6 +22,7 @@ Version 1.2.12
 - Catch card: more room around the types and the held item
 - Shop: long item names like Moomoo Milk fit on one line beside their price
 - Move Relearner: room under "Knows Now"
+- Level-Up Panel: in the regular letters, with each Pokémon's six stats in two even rows and what it learned or wants to learn on lines of their own. The panel grows to fit, up to the whole screen, and when the whole team leveled up, up and down go through them
 - MasterDex, Moves: laid out like HeartGold and SoulSilver, the same as the Summary. The left side shows the Pokémon small with its types, then the picked move's category, Power, Acc., PP, Priority, Target and Tag. The right side is the list and the whole description
 - MasterDex: the shiny sparkle in place of the word Shiny; the abilities have room from the box's edge, with no Signature label (Immutable and Uncopyable stay, under the name when they don't fit beside it); level-up moves have room for "Lv 12"
 - Glossary: each page holds as many terms as fit, and a long one uses the whole box

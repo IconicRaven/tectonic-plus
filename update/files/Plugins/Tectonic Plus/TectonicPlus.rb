@@ -40536,3 +40536,124 @@ class PokemonPokedexInfo_Scene
     pbSetSystemFont(bmp)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.12: the Level-Up Panel in the regular letters. Each Pokémon has the room it needs:
+# its name, level and EXP, then its six stats in even columns, then what it learned or wants to
+# learn, each on a line of its own. The panel grows to fit, up to the whole screen, and when the
+# whole team leveled up and they don't all fit, up and down go through them
+#===============================================================================
+class DeckLevelPanel
+  STATS = %w[HP Atk Def SpA SpD Spe].freeze unless const_defined?(:STATS, false)
+  ROOM = 320 unless const_defined?(:ROOM, false)   # For the rows, under the heading
+
+  def deck_tall(row)
+    return 50 if row[:levels] <= 0
+    lines = [row[:learned], row[:wants]].count { |moves| !moves.empty? }
+    return 74 + lines * 22 + 4
+  end
+
+  # The rows that fit from the first one shown
+  def deck_shown
+    used = 0
+    @rows[@first..-1].take_while { |row| (used += deck_tall(row)) <= ROOM }
+  end
+
+  alias_method :deck_main_small, :main if !method_defined?(:deck_main_small)
+  def main
+    return deck_main_small if !DeckStyle.on?
+    @first = 0
+    @more = @rows.sum { |row| deck_tall(row) } > ROOM
+    size = 44 + (@more ? ROOM : @rows.sum { |row| deck_tall(row) }) + 8
+    @top = [(Graphics.height - size) / 4 * 2, 4].max
+    @icons = @rows.map { |row| Bitmap.new(GameData::Species.icon_filename_from_pokemon(row[:pokemon])) }
+    open_sheet([[@top, 40], [@top + 44, size - 44]])
+    pbSEPlay("Pkmn move learnt") if @rows.any? { |row| row[:levels] > 0 }
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        break if Input.trigger?(Input::USE) || Input.trigger?(Input::BACK)
+        next if !@more
+        step = Input.repeat?(Input::DOWN) ? 1 : Input.repeat?(Input::UP) ? -1 : 0
+        next if step == 0
+        there = @first + step
+        next if there < 0 || (step > 0 && @first + deck_shown.length >= @rows.length)
+        @first = there
+        pbPlayCursorSE
+        draw_sheet
+      end
+    end
+    pbPlayDecisionSE
+    close_sheet
+  ensure
+    @icons.each(&:dispose) if @icons
+  end
+
+  alias_method :deck_hints_small, :deck_hints if !method_defined?(:deck_hints_small)
+  def deck_hints
+    return deck_hints_small if !DeckStyle.on? || !@more
+    return [[:DPAD, "More"], [:A, "OK"]]
+  end
+
+  alias_method :deck_sheet_small, :draw_sheet if !method_defined?(:deck_sheet_small)
+  def draw_sheet
+    return deck_sheet_small if !DeckStyle.on?
+    bmp = blank_sheet
+    up = @rows.count { |row| row[:levels] > 0 }
+    DeckStyle.write(bmp, 18, @top + 4, 330, up == 1 ? "#{@rows.find { |row| row[:levels] > 0 }[:pokemon].name} leveled up!" : up == $Trainer.party_count ? "Everyone leveled up!" : "#{up} Pokémon leveled up!", :accent)
+    DeckStyle.write(bmp, 300, @top + 4, 194, "Level Cap #{getLevelCap}", :soft, 2) if LEVEL_CAPS_USED
+    y = @top + 48
+    shown = deck_shown
+    shown.each_with_index do |row, n|
+      i = @first + n
+      bmp.fill_rect(16, y - 3, 480, 2, DeckTheme[:line]) if n > 0
+      deck_draw_row(bmp, row, i, y)
+      y += deck_tall(row)
+    end
+    if @more   # Where these are in the whole team
+      tall = ROOM - 8
+      size = [tall * shown.length / @rows.length, 16].max / 2 * 2
+      bmp.fill_rect(502, @top + 50, 2, tall, DeckTheme[:slot])
+      bmp.fill_rect(502, @top + 50 + (tall - size) * @first / [@rows.length - shown.length, 1].max / 2 * 2, 2, size, DeckTheme[:soft])
+    end
+    pbSetSystemFont(bmp)
+  end
+
+  def deck_draw_row(bmp, row, i, y)
+    pokemon = row[:pokemon]
+    icon = @icons[i]
+    bmp.blt(10, y - 8, icon, Rect.new(0, 0, icon.height, icon.height - 2))
+    pbSetSystemFont(bmp)
+    rose = row[:levels] > 0
+    DeckStyle.write(bmp, 80, y, 160, pokemon.name)
+    DeckStyle.write(bmp, 242, y, 116, rose ? "Lv #{row[:level]} > #{pokemon.level}" : "Lv #{pokemon.level}", rose ? :good : :soft)
+    pbSetSmallFont(bmp)
+    DeckStyle.write(bmp, 356, y, 138, row[:gained] > 0 ? "+#{separate_comma(row[:gained])} Exp." : "", :soft, 2)
+    if !rose   # How far it is to the next level
+      rate = pokemon.growth_rate
+      low, high = rate.minimum_exp_for_level(pokemon.level), rate.minimum_exp_for_level(pokemon.level + 1)
+      full = LEVEL_CAPS_USED && pokemon.level >= getLevelCap
+      part = full || high <= low ? 1.0 : ((pokemon.exp - low) / (high - low).to_f).clamp(0, 1)
+      bmp.fill_rect(80, y + 32, 414, 6, DeckTheme[:slot])
+      bmp.fill_rect(80, y + 32, (207 * part).floor * 2, 6, DeckTheme[full ? :half : :edge])
+      return pbSetSystemFont(bmp)
+    end
+    STATS.zip(row[:more]).each_with_index do |(name, more), n|   # Three even columns in two rows, each stat with what it gained
+      x = 80 + n % 3 * 138
+      top = y + 24 + n / 3 * 22
+      DeckStyle.write(bmp, x, top, 60, name, :soft)
+      DeckStyle.write(bmp, x + 52, top, 80, more >= 0 ? "+#{more}" : more.to_s, more > 0 ? :good : :faint)
+    end
+    line = y + 70
+    [[row[:learned], _INTL("Learned"), :accent], [row[:wants], _INTL("Wants to learn"), :half]].each do |moves, words, color|
+      next if moves.empty?
+      DeckStyle.write(bmp, 80, line, bmp.text_size(words).width + 4, words, color)
+      names = moves.map { |move| GameData::Move.get(move).name }.join(", ")
+      left = 80 + bmp.text_size(words + " ").width
+      DeckStyle.write(bmp, left, line, 494 - left, names, :text)
+      line += 22
+    end
+    pbSetSystemFont(bmp)
+  end
+end
