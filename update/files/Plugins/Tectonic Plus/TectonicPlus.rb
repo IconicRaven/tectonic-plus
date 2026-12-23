@@ -3955,7 +3955,7 @@ module DeckOptions
       return EnumOption.new("Teams in Battle", "Show your team on the right in battles, and their team on the left.", %w[On Off],
                             proc { DeckUI.battle_teams? ? 0 : 1 }, proc { |value| DeckUI.set(key, value) })
     when :team
-      return greyed(DeckCycleOption.new("Team Bars", "What to show under everyone in your team in battles. An EXP bar turns gold at the level cap.", %w[None HP EXP Both],
+      return greyed(DeckCycleOption.new("Team Bars", "What to show under everyone in your team in battles. An Exp. bar turns gold at the level cap.", %w[None HP EXP Both],
                                         proc { DeckUI.team_bars }, proc { |value| DeckUI.show_team_bars(value) })) {
         DeckUI.battle_teams? ? nil : "Turn on Teams in Battle to use this."
       }
@@ -6701,7 +6701,7 @@ module DeckFavorites
   # These get words in place of the number on their sprite
   WORDS = {
     :AIDKIT         => proc { "#{$PokemonGlobal.teamHealerCurrentUses || 0} left" },
-    :EXPEZDISPENSER => proc { "#{separate_comma($PokemonGlobal.expJAR || 0)} EXP" }
+    :EXPEZDISPENSER => proc { "#{separate_comma($PokemonGlobal.expJAR || 0)} Exp." }
   } unless const_defined?(:WORDS, false)
 
   module_function
@@ -7709,7 +7709,7 @@ class PokemonSave_Scene
     rows.push([_INTL("Time"), minutes >= 60 ? "#{minutes / 60}h #{minutes % 60}m" : "#{minutes}m"])
     rows.push([_INTL("Badges"), $Trainer.badge_count.to_s])
     dex = $Trainer.pokedex
-    rows.push([_INTL("Pokédex"), "#{dex.owned_count}/#{dex.seen_count}"]) if $Trainer.has_pokedex
+    rows.push([_INTL("MasterDex"), "#{dex.owned_count}/#{dex.seen_count}"]) if $Trainer.has_pokedex
     @viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
     @viewport.z = 99_999
     card = Sprite.new(@viewport)
@@ -8169,7 +8169,7 @@ class DeckPartyCard < DeckPartyRow
       DeckStyle.hp_bar(bitmap, 84, 40 - up, right - 84, hp, @pokemon.totalhp)
       DeckStyle.write(bitmap, 84, 48 - up, 152, "#{hp}/#{@pokemon.totalhp}", :text, 2)
       pbSetSmallFont(bitmap)
-      DeckStyle.write(bitmap, 84, 51 - up, 76, "Lv #{@pokemon.level}", DeckUI.level_color(@pokemon))
+      DeckStyle.write(bitmap, 84, 51 - up, 76, "Lv. #{@pokemon.level}", DeckUI.level_color(@pokemon))
       pbSetSystemFont(bitmap)
     end
     line = tall - 34
@@ -11173,7 +11173,10 @@ class PokemonPokedexInfo_Scene
   end
 
   def draw_side(bmp)
-    bmp.blt((89 - @figure.width / 2) / 2 * 2, DeckStyle.middle_y(@figure, 0, 56, 200), @figure, @figure.rect) if @figure   # In the middle of its space
+    if @figure   # In the middle of its space, below the caught ball if it would touch it
+      x = (89 - @figure.width / 2) / 2 * 2
+      bmp.blt(x, DeckStyle.middle_y(@figure, x, 56, 200, [[10, 58, 22, 22]]), @figure, @figure.rect)
+    end
     line(bmp, 206, 16, 146)
     DeckStyle.write(bmp, 14, 208, 150, @data.real_name, :text, 1)
     types = [@data.type1, @data.type2].compact.uniq
@@ -11347,7 +11350,7 @@ class PokemonPokedexInfo_Scene
   def move_list
     return @lists[@part] ||= begin
       if @part == 0
-        @data.level_moves.map { |level, move| [level == 0 ? "Evo" : "Lv #{level}", move] }
+        @data.level_moves.map { |level, move| [level == 0 ? "Evo" : "Lv. #{level}", move] }
       else
         recalculate_other_moves_lists
         [@compatiblePhysMoves, @compatibleSpecMoves, @compatibleStatusMoves][@part - 1].map do |move|
@@ -12477,11 +12480,9 @@ class PokemonMart_Scene
         DeckStyle.write(bmp, 326, 304, 164, "You only need one", :soft)
       else
         most = price <= 0 ? Settings::BAG_MAX_PER_SLOT : [@adapter.getMoney / price, Settings::BAG_MAX_PER_SLOT].min
-        DeckStyle.write(bmp, 326, 304, 150, "You can buy", :soft)
-        DeckStyle.write(bmp, 450, 304, 40, most, :text, 2)
+        DeckStyle.pair(bmp, 326, 304, 164, "You can buy", most.to_s)
       end
-      DeckStyle.write(bmp, 326, 334, 120, "In Bag", :soft)
-      DeckStyle.write(bmp, 430, 334, 60, @adapter.getQuantity(item), :text, 2)
+      DeckStyle.pair(bmp, 326, 334, 164, "In Bag", @adapter.getQuantity(item).to_s)
     end
     pbSetSystemFont(bmp)
   end
@@ -13082,7 +13083,7 @@ class DeckDataBox < PokemonDataBox
 
   def draw_name(bmp)
     pbSetSmallFont(bmp)
-    level = "Lv #{@battler.level}"
+    level = "Lv. #{@battler.level}"
     wide = bmp.text_size(level).width + 2
     DeckStyle.write(bmp, WIDE - 12 - wide, @plan[:name] + (@side < 3 ? 3 : 0), wide, level, :soft, 2)
     room = WIDE - 24 - wide
@@ -14534,7 +14535,7 @@ class DeckStorageScene < PokemonStorageScene
     DeckStyle.type_row(bmp, 84, 332, [pokemon.type1, pokemon.type2].compact.uniq)
     bmp.fill_rect(236, 300, 2, 66, DeckTheme[:line])
     item = pokemon.items.map { |one| GameData::Item.get(one).name }.join(", ")
-    facts = [[_INTL("Level"), DeckUI.level_words(pokemon).sub("Lv ", ""), DeckUI.level_color(pokemon) == :gold ? :gold : :text], [_INTL("Ability"), pokemon.ability ? pokemon.ability.name : "---", :text],
+    facts = [[_INTL("Level"), DeckUI.level_words(pokemon).sub("Lv. ", ""), DeckUI.level_color(pokemon) == :gold ? :gold : :text], [_INTL("Ability"), pokemon.ability ? pokemon.ability.name : "---", :text],
              [_INTL("Item"), item.empty? ? _INTL("None") : item, item.empty? ? :faint : :text]]
     if donating?
       candies = DeckDonate.candy_words(pokemon)
@@ -16537,14 +16538,22 @@ module DeckSkin
   def swatch(tone); return tone == 0 ? Color.new(240, 196, 176) : color(TONES[tone][1][0]); end
 
   # They're small, and come up all the time, so they stay until the next change
-  def keep(picture)
+  def keep(picture, path = nil)
     picture.never_dispose = true
     (@kept ||= []) << picture
+    (@kept_paths ||= {})[path] = picture if path
+  end
+
+  # The picture already painted for this file, if it's still there
+  def kept(path)
+    picture = (@kept_paths ||= {})[path]
+    return picture && !picture.disposed? ? picture : nil
   end
 
   def wear(character, number)
     (@kept || []).each { |picture| picture.never_dispose = false if !picture.disposed? }
     @kept = []
+    @kept_paths = {}
     $Trainer.outfit = number
     pbChangePlayer(character)
     $game_player.charsetData = nil   # So it looks again
@@ -16569,10 +16578,12 @@ module RPG
       define_method(:load_bitmap) do |folder, name, *rest|
         path = "#{folder}#{name}"
         found = DeckSkin.parts(path)
-        if found && !fromCache(path)
+        if found && !fromCache(path) && (kept = DeckSkin.kept(path))
+          @cache[path] = kept   # Painted once: the same picture comes back, rather than a new one each battle
+        elsif found && !fromCache(path)
           picture = BitmapWrapper.new(found[0])
           @cache[path] = DeckSkin.paint(picture, found[1], found[0])
-          DeckSkin.keep(picture)
+          DeckSkin.keep(picture, path)
           if name[/_walk_/]   # The map's still loading, so get the others ready, rather than when they're first needed
             %w[_run_ _bike_ _surf_].each { |way| load_bitmap(folder, name.sub("_walk_", way), *rest) }
             DeckSkin.ready(name)
@@ -19908,7 +19919,7 @@ class DeckCompare
     end
     pbSetSystemFont(bmp)
     DeckStyle.write_name(bmp, left + 110, 54, 138, pokemon)
-    DeckStyle.write(bmp, left + 110, 82, 138, "Lv #{shown(pokemon).level}", @even && @page == 0 ? :accent : :soft)
+    DeckStyle.write(bmp, left + 110, 82, 138, "Lv. #{shown(pokemon).level}", @even && @page == 0 ? :accent : :soft)
     DeckStyle.type_row(bmp, left + 110, 114, pokemon.types.uniq.first(2))
   end
 
@@ -20240,8 +20251,8 @@ module DeckAbout
                  "Always autumn: orange leaves in the green side art.", "Always winter: snow in the green side art."],
     :alive => ["The side art moves, and follows the weather.", "The side art stays still."],
     :battle_teams => ["In battles, your team shows on the right and theirs on the left.", "The side art stays up in battles."],
-    :team => ["Only the pictures of your team in battles.", "An HP bar under everyone in your team in battles.", "An EXP bar under everyone in your team. It turns gold at the level cap.",
-              "An HP and an EXP bar under everyone in your team. EXP turns gold at the level cap."],
+    :team => ["Only the pictures of your team in battles.", "An HP bar under everyone in your team in battles.", "An Exp. bar under everyone in your team. It turns gold at the level cap.",
+              "An HP and an Exp. bar under everyone in your team. Exp. turns gold at the level cap."],
     :key_fill => ["The main buttons are filled with their color.", "Only the letters have a color, so all the buttons match."],
     :opens => ["[R2] opens your party while walking.", "[R2] opens your Bag while walking."],
     :stick => ["[RS] takes a picture for your Photo Album, under Game State.", "[RS] opens the Button Guide.", "[RS] does nothing."],
@@ -20253,7 +20264,7 @@ module DeckAbout
     :breaks => ["No reminders, however long you play.", "A small banner after every hour of playing.", "A small banner after every two hours of playing."],
     :prime => ["Pokémon that are ready to evolve can stay as they are, with an evolution's stats.", "Pokémon only get an evolution's stats by evolving."],
     :banner => ["New achievements show in a banner, without stopping you.", "New achievements stop you for a text box."],
-    :level_panel => ["Levels, stats and new moves of everyone on one page.", "A message for everyone's EXP, level, stats and moves."],
+    :level_panel => ["Levels, stats and new moves of everyone on one page.", "A message for everyone's Exp., level, stats and moves."],
     :catch_card => ["One card for a new Pokémon: its ability, its item, and if it joins you, goes to the PC or is donated.", "A text box for each thing about a new Pokémon."],
     :area_card => ["A little party when you've beaten or caught everyone in an area.", "Nothing special when you've finished an area."],
     "Damage Numbers" => ["The damage of every attack shows over the Pokémon.", "Only the HP bar shows the damage."],
@@ -20702,7 +20713,7 @@ class PokemonStorageScreen
     refused = deck_refused([selected])
     return pbDisplay(refused) if refused
     name = pokemon.name
-    return if pbShowCommands("Donate #{name}#{pokemon.shiny? ? " for a Gleam Powder" : ""}?#{DeckDonate.candies([pokemon]).empty? ? "" : " Its EXP comes back as candies."}", [_INTL("No"), _INTL("Yes")]) != 1
+    return if pbShowCommands("Donate #{name}#{pokemon.shiny? ? " for a Gleam Powder" : ""}?#{DeckDonate.candies([pokemon]).empty? ? "" : " Its Exp. comes back as candies."}", [_INTL("No"), _INTL("Yes")]) != 1
     return if pbShowCommands("#{pokemon.shiny? ? "#{name} is shiny! " : ""}You can never take #{name} back. Are you sure?", [_INTL("No"), _INTL("Yes")]) != 1
     @scene.pbRelease(selected, nil)
     extra = DeckDonate.luck(pokemon)
@@ -21578,9 +21589,9 @@ class DeckLevelPanel
     pbSetSystemFont(bmp)
     rose = row[:levels] > 0
     DeckStyle.write(bmp, 78, y, 160, pokemon.name)
-    DeckStyle.write(bmp, 240, y, 130, rose ? "Lv #{row[:level]} > #{pokemon.level}" : "Lv #{pokemon.level}", rose ? :good : :soft)
+    DeckStyle.write(bmp, 240, y, 130, rose ? "Lv. #{row[:level]} > #{pokemon.level}" : "Lv. #{pokemon.level}", rose ? :good : :soft)
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 374, y + 2, 120, row[:gained] > 0 ? "+#{separate_comma(row[:gained])} EXP" : "", :soft, 2)
+    DeckStyle.write(bmp, 374, y + 2, 120, row[:gained] > 0 ? "+#{separate_comma(row[:gained])} Exp." : "", :soft, 2)
     if rose
       across = 78
       DeckLevels::NAMES.zip(row[:more]).each do |name, more|
@@ -21627,7 +21638,7 @@ class PokeBattle_Battle
     if rows.any? { |row| row[:levels] > 0 } then DeckLevelPanel.new(rows).main
     elsif !rows.empty?
       words = rows.map { |row| "#{row[:pokemon].name} +#{separate_comma(row[:gained])}" }
-      pbDisplayBrief(rows.length > 3 ? "Your team got EXP!" : "EXP: #{words.join(", ")}")
+      pbDisplayBrief(rows.length > 3 ? "Your team got Exp.!" : "Exp.: #{words.join(", ")}")
     end
     @deck_ask.each { |place, move| deck_learn.bind(self).call(place, move) }
     @deck_ask = nil
@@ -24340,8 +24351,8 @@ module DeckUI
 
   # "Lv 34/40", in gold once it's at the cap
   def level_words(pokemon)
-    return "Lv #{pokemon.level}" if !LEVEL_CAPS_USED || getLevelCap.to_i <= 0 || pokemon.egg? || pokemon.level > getLevelCap
-    return "Lv #{pokemon.level}/#{getLevelCap}"
+    return "Lv. #{pokemon.level}" if !LEVEL_CAPS_USED || getLevelCap.to_i <= 0 || pokemon.egg? || pokemon.level > getLevelCap
+    return "Lv. #{pokemon.level}/#{getLevelCap}"
   end
 
   def level_color(pokemon); return capped?(pokemon) ? :gold : :soft; end
@@ -25631,7 +25642,7 @@ class DeckStorageScene
       place = pokemon.obtain_text if pokemon.obtain_text && !pokemon.obtain_text.empty?
       place = _INTL("A faraway place") if nil_or_empty?(place)
       owner = pokemon.owner.name.empty? ? _INTL("Rental") : pokemon.owner.name
-      return [["Met at", "Lv #{pokemon.obtain_level}", :text], ["In", place, :text], ["OT", owner, :text]]
+      return [["Met at", "Lv. #{pokemon.obtain_level}", :text], ["In", place, :text], ["OT", owner, :text]]
     end
     return []
   end
@@ -26348,7 +26359,7 @@ class PokemonTrainerCard_Scene
     DeckStyle.write(bmp, 96, y + 36, 200, "Total", :accent)
     DeckStyle.write(bmp, 296, y + 36, 120, score.to_s, :accent, 2)
     pbSetSmallFont(bmp)
-    words = level >= DeckTrainerLevel::MOST ? "That's the highest level." : "Lv #{level + 1} at #{DeckTrainerLevel.needed(level + 1)} points, #{DeckTrainerLevel.needed(level + 1) - score} to go."
+    words = level >= DeckTrainerLevel::MOST ? "That's the highest level." : "Lv. #{level + 1} at #{DeckTrainerLevel.needed(level + 1)} points, #{DeckTrainerLevel.needed(level + 1) - score} to go."
     DeckStyle.write(bmp, 96, y + 68, 320, words, :text)
     DeckStyle.write(bmp, 96, y + 92, 320, "Trainers count once. Donations up to #{DeckTrainerLevel::DONATIONS}.", :soft)
     pbSetSystemFont(bmp)
@@ -29946,7 +29957,7 @@ module DeckOptions
       return DeckGroupOption.new("Side Team", "", [["Off", { :battle_teams => 1 }], ["Icons", { :battle_teams => 0, :team => 0 }], ["HP", { :battle_teams => 0, :team => 1 }],
                                                     ["EXP", { :battle_teams => 0, :team => 2 }], ["Both", { :battle_teams => 0, :team => 3 }]],
                                  ["No teams beside battles.", "Your team on the right in battles, theirs on the left.", "The teams beside battles, with HP bars.",
-                                  "The teams beside battles, with EXP bars. They turn gold at the level cap.", "The teams beside battles, with HP and EXP bars."])
+                                  "The teams beside battles, with Exp. bars. They turn gold at the level cap.", "The teams beside battles, with HP and Exp. bars."])
     when :report
       return DeckGroupOption.new("Field Report", "", [["On", { :report_quest => 0, :report_pokemon => 0, :report_trainers => 0, :report_items => 0 }],
                                                       ["Off", { :report_quest => 1, :report_pokemon => 1, :report_trainers => 1, :report_items => 1 }]],
@@ -30613,7 +30624,7 @@ class QuestList_Scene
     DeckStyle.write(bmp, 20, 74, 470, name, :text)
     DeckStyle.write_marked(bmp, 20, 104, 470, 140, help)
     if LEVEL_CAPS_USED && getLevelCap.to_i > 0
-      DeckStyle.pair(bmp, 18, 257, 470, "LEVEL CAP", "Lv #{getLevelCap}", :gold)
+      DeckStyle.pair(bmp, 18, 257, 470, "LEVEL CAP", "Lv. #{getLevelCap}", :gold)
       DeckStyle.write_marked(bmp, 18, 290, 476, 82, "Your Pokémon stop gaining EXP there. Battle Reports from Gym Leaders and big story battles raise it.")
     end
   end
@@ -31656,7 +31667,7 @@ class DeckPartyCard
       DeckStyle.hp_bar(bitmap, 84, 40 - up, right - 84, hp, @pokemon.totalhp)
       DeckStyle.write(bitmap, 84, 48 - up, 152, "#{hp}/#{@pokemon.totalhp}", :text, 2)
       pbSetSmallFont(bitmap)
-      DeckStyle.write(bitmap, 84, 51 - up, 76, "Lv #{@pokemon.level}", DeckUI.level_color(@pokemon))
+      DeckStyle.write(bitmap, 84, 51 - up, 76, "Lv. #{@pokemon.level}", DeckUI.level_color(@pokemon))
       pbSetSystemFont(bitmap)
     end
     line = tall - 34
@@ -31965,7 +31976,7 @@ class DeckStorageScene
     deck_sex_mark(bmp, 332, pokemon)
     bmp.fill_rect(244, 300, 2, 66, DeckTheme[:line])
     item = pokemon.items.map { |one| GameData::Item.get(one).name }.join(", ")
-    facts = [[_INTL("Level"), DeckUI.level_words(pokemon).sub("Lv ", ""), DeckUI.level_color(pokemon) == :gold ? :gold : :text], [_INTL("Ability"), pokemon.ability ? pokemon.ability.name : "---", :text],
+    facts = [[_INTL("Level"), DeckUI.level_words(pokemon).sub("Lv. ", ""), DeckUI.level_color(pokemon) == :gold ? :gold : :text], [_INTL("Ability"), pokemon.ability ? pokemon.ability.name : "---", :text],
              [_INTL("Item"), item.empty? ? _INTL("None") : item, item.empty? ? :faint : :text]]
     if donating?
       candies = DeckDonate.candy_words(pokemon)
@@ -33003,7 +33014,7 @@ class DeckStorageScene
     need = need.to_i
     extra = words.sub(/\ALv \d+(, | \+ )?/, "")
     left = need - pokemon.level
-    DeckStyle.write(bmp, 254, 314, 172, "Lv #{pokemon.level} \u2192 #{need}", :text)
+    DeckStyle.write(bmp, 254, 314, 172, "Lv. #{pokemon.level} \u2192 #{need}", :text)
     bmp.fill_rect(254, 338, 172, 8, DeckTheme[:hollow])
     bmp.fill_rect(256, 340, 168, 4, DeckStyle[:line])
     part = [pokemon.level / need.to_f, 1.0].min
@@ -33296,7 +33307,7 @@ module DeckSaveCard
     if DeckStyle.on?   # The player, badges, Pokédex and time in one row under the party, in regular letters
       bmp.fill_rect(36, top + 86, 440, 2, DeckTheme[:line])
       facts = [["Player", $Trainer.name], ["Time", format("%d:%02d", minutes / 60, minutes % 60)], ["Badges", $Trainer.badge_count.to_s]]
-      facts.push(["Pokédex", $Trainer.pokedex.owned_count.to_s]) if $Trainer.has_pokedex
+      facts.push(["MasterDex", $Trainer.pokedex.owned_count.to_s]) if $Trainer.has_pokedex
       facts.each_with_index do |(label, value), i|   # Two columns, each label with its value at the column's right
         x = 40 + (i % 2) * 226
         y = top + 88 + (i / 2) * 24
@@ -36565,7 +36576,7 @@ class PokeBattle_Scene
   end
 end
 
-DeckUI::HINTS[:swap_moves] = [[:A, "Swap here"], [:B, "Cancel"]]
+DeckUI::HINTS[:swap_moves] = [[:A, "Swap Here"], [:B, "Cancel"]]
 DeckUI::HINTS[:fight] = DeckUI::HINTS[:fight].reject { |b, _t| b == :VIEW } + [[:VIEW, "Order"]]
 
 #===============================================================================
@@ -39936,7 +39947,7 @@ class PokemonSummary_Scene
       icon.dispose
     end
     level = DeckUI.level_words(@pokemon)
-    level = "Lv #{@pokemon.level}" if bmp.text_size(level).width > 108   # The cap is on the other pages
+    level = "Lv. #{@pokemon.level}" if bmp.text_size(level).width > 108   # The cap is on the other pages
     DeckStyle.write(bmp, 80, 56, 108, level, DeckUI.level_color(@pokemon))
     DeckStyle.write(bmp, 80, 80, 108, "#{@pokemon.hp}/#{@pokemon.totalhp}", :text)
     DeckStyle.write_name(bmp, 16, 110, 172, @pokemon)   # The whole width, so a name never gets cut short
@@ -40574,8 +40585,8 @@ class PokemonPokedexInfo_Scene
       DeckStyle.box(bmp, 184, y, 314, 30, DeckTheme[:edge], DeckTheme[:edge]) if chosen
       ink = chosen ? :dark : move.is_signature? ? :accent : :text
       if @part == 0
-        DeckStyle.write(bmp, 252, y - 1, 202, move.name, ink)
-        DeckStyle.write(bmp, 190, y - 1, 60, lead, chosen ? :dark : :soft)   # Same letters and line as the name, so "Evo" and "Lv 4" line up with it
+        DeckStyle.write(bmp, 264, y - 1, 190, move.name, ink)
+        DeckStyle.write(bmp, 190, y - 1, 72, lead, chosen ? :dark : :soft)   # Same letters and line as the name, so "Evo" and "Lv 4" line up with it
       else
         DeckStyle.write(bmp, 190, y - 1, 264, move.name, ink)
       end
@@ -40681,7 +40692,7 @@ class DeckLevelPanel
     pbSetSystemFont(bmp)
     rose = row[:levels] > 0
     DeckStyle.write(bmp, 80, y, 160, pokemon.name)
-    DeckStyle.write(bmp, 242, y, 116, rose ? "Lv #{row[:level]} > #{pokemon.level}" : "Lv #{pokemon.level}", rose ? :good : :soft)
+    DeckStyle.write(bmp, 242, y, 116, rose ? "Lv. #{row[:level]} > #{pokemon.level}" : "Lv. #{pokemon.level}", rose ? :good : :soft)
     pbSetSmallFont(bmp)
     DeckStyle.write(bmp, 356, y, 138, row[:gained] > 0 ? "+#{separate_comma(row[:gained])} Exp." : "", :soft, 2)
     if !rose   # How far it is to the next level
@@ -40743,7 +40754,7 @@ class DeckStorageScene
       # Many ways to evolve: how many, who, and where to see how
       pbSetSmallFont(bmp)
       DeckStyle.write(bmp, 254, 284, 170, _INTL("{1} evolutions", evos.length), :soft)
-      level = _INTL("Lv {1}", pokemon.level)
+      level = _INTL("Lv. {1}", pokemon.level)
       DeckStyle.write(bmp, 496 - bmp.text_size(level).width, 284, 70, level, :soft)
       pbSetSystemFont(bmp)
       names = evos.map { |evo| GameData::Species.get(evo[0]).name }
@@ -41134,6 +41145,28 @@ module DeckStyle
         strip.dispose
       end
       bmp.font.name, bmp.font.size = before
+    end
+  end
+end
+
+# The Town Map's Totems button only once there's a totem to show
+class DeckRegionMap
+  alias_method :deck_hints_before_totems_known, :deck_hints if !method_defined?(:deck_hints_before_totems_known)
+  def deck_hints
+    hints = deck_hints_before_totems_known
+    return hints if !@totems || !@totems.empty?
+    return hints.reject { |button, words| button == :X && words.to_s.include?("Totems") }
+  end
+end
+
+# Tectonic's totem glow keeps its activation animation after the map is closed, so a copy
+# stayed behind after every battle near a totem. It goes with the glow now.
+if defined?(LightEffect_Totem)
+  class LightEffect_Totem
+    alias_method :deck_dispose_keeps_activation, :dispose if !method_defined?(:deck_dispose_keeps_activation)
+    def dispose
+      @activationSprite.dispose if @activationSprite && !@activationSprite.disposed?
+      deck_dispose_keeps_activation
     end
   end
 end

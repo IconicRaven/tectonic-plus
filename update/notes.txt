@@ -19,6 +19,13 @@ Version 1.2.13
 - Summary, learning a move: a gold NEW chip where its type chip goes, so the move's name has the whole row
 - Shop: a long name like TM Natural Protection gets two lines, in the list and at the top of its panel. Descriptions have the panel down to the buy box, and In Bag is in the box
 - Catch card: the ability and its name share a line, so the description has room for six
+- Memory stays steady over long sessions: your outfit's colored pictures are painted once and kept, rather than a new set every battle, and Tectonic's totem glow no longer leaves its animation behind after each battle near one
+- Levels are written "Lv." everywhere, like the official games, and the Trainer Card and save say "MasterDex", like the rest of Tectonic
+- "Exp." everywhere in place of "EXP", and "Swap Here" to match "Move Here"
+- Shop: "You can buy" and "In Bag" line up with their numbers
+- Town Map: the Totems button shows once you've found a totem
+- MasterDex: the biggest Pokémon stay clear of the caught ball in the corner
+- Deck updater: when it stops, the change log says why
 Version 1.2.12
 - Every menu checked: the small capital letters left in labels, headings and tabs are now the regular letters, in the same case as the main-series games (Pokémon, Lv., No., Exp.). The button bar and type chips keep their own small letters, like the games' icons
 - PC: the way of picking and the box's count sit on one line in the heading, and a long ability takes the whole row in place of squeezing onto two lines

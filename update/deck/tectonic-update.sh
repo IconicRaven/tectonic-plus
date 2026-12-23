@@ -56,8 +56,9 @@ write_log() { # result
 }
 
 stop() {
-  say ""; say "Stopped: $1"; shift; for l in "$@"; do note "$l"; done
-  write_log "Stopped"
+  local why="$1"
+  say ""; say "Stopped: $why"; shift; for l in "$@"; do note "$l"; done
+  write_log "Stopped: $(printf '%s' "$why" | sed 's/^./\U&/')"   # Why, so the change log says
   exit 1
 }
 
