@@ -1,3 +1,6 @@
+Version 1.2.17
+- New Town Map picture: Makya redrawn as pixel art like Gold and Silver, with every place on its own square, and Gym icons on the towns. Hidden places appear on their own once found
+
 Version 1.2.16
 - R2 shows abilities in full, with what they do: always in the DexNav, and on the Summary and Compare screens when a name was shortened
 

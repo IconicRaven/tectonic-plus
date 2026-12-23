@@ -41542,3 +41542,15 @@ module DeckUI
     end
   end
 end
+
+# The new Town Map picture has no words in it: "Gym" goes beside its icon, light on the sea
+class DeckRegionMap
+  def deck_redo_key
+    bmp = @sprites["map"].bitmap
+    pbSetSystemFont(bmp)
+    bmp.font.color = Color.new(24, 48, 104)
+    bmp.draw_text(415, 37, 60, 32, _INTL("Gym"))
+    bmp.font.color = Color.new(248, 248, 248)
+    bmp.draw_text(414, 36, 60, 32, _INTL("Gym"))
+  end
+end
