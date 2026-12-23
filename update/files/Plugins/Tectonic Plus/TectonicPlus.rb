@@ -40446,3 +40446,93 @@ class PokemonPokedexInfo_Scene
     end
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.12: the MasterDex's Moves page, laid out like HeartGold and SoulSilver's, the
+# same as the Summary's. The left side shows the Pokémon small, then the picked move's category,
+# power, accuracy, PP, target and tag, one to a row. The right side is the list and the whole description
+#===============================================================================
+class PokemonPokedexInfo_Scene
+  def deck_move_side?
+    return DeckStyle.on? && kind == :draw_moves && !move_list.empty?
+  end
+
+  alias_method :deck_side_with_picture, :draw_side if !method_defined?(:deck_side_with_picture)
+  def draw_side(bmp)
+    return deck_side_with_picture(bmp) if !deck_move_side?
+    @scroll = @scroll.to_i.clamp(0, move_list.length - 1)
+    data = GameData::Move.get(move_list[@scroll][1])
+    icon = Bitmap.new(GameData::Species.icon_filename(@species, @form, @gender, @showShinyForms)) rescue nil
+    if icon
+      size = icon.height
+      bmp.blt(89 - size / 2, 54, icon, Rect.new(0, 0, size, size))
+      icon.dispose
+    end
+    DeckStyle.write(bmp, 14, 114, 150, @data.real_name, :text, 1)
+    DeckStyle.type_row(bmp, 88, 146, [@data.type1, @data.type2].compact.uniq, true)
+    line(bmp, 170, 16, 146)
+    y = 174
+    DeckStyle.category_badge(bmp, 88 - 32, y + 2, data.category)   # The category as its picture, like HeartGold and SoulSilver
+    rows = [[_INTL("Power"), data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s],
+            [_INTL("Accuracy"), data.accuracy == 0 ? "---" : "#{data.accuracy}%"], [_INTL("PP"), data.total_pp.to_s]]
+    rows.push([_INTL("Priority"), data.priorityLabel]) if data.priority != 0
+    rows.each do |label, value|
+      y += 24
+      label = _INTL("Acc.") if label == _INTL("Accuracy")   # The panel is narrow: the same short word as in battle
+      DeckStyle.write(bmp, 16, y, 146, label, :soft)
+      DeckStyle.write(bmp, 16, y, 146, value, :text, 2)
+    end
+    y += 28
+    line(bmp, y, 16, 146)
+    target = GameData::Target.get(data.target)
+    who = [[target.show_foe_targeting?, _INTL("Foe")], [target.show_ally_targeting?, _INTL("Ally")],
+           [target.show_user_targeting?, _INTL("User")]].select(&:first).map(&:last)
+    words = target.get_targeting_label
+    words += ": #{who.join(", ")}" if !who.empty? && who != [words]
+    facts = [[_INTL("Target"), words]]
+    facts.push([_INTL("Tag"), data.tagLabel]) if data.tagLabel && !data.tagLabel.empty?
+    facts.each do |label, value|
+      y += 2
+      break if y > 344
+      if bmp.text_size("#{label}  #{value}").width <= 146
+        DeckStyle.write(bmp, 16, y, 146, label, :soft)
+        DeckStyle.write(bmp, 16, y, 146, value, :text, 2)
+        y += 22
+      else
+        DeckStyle.write(bmp, 16, y, 146, label, :soft)
+        DeckStyle.wrap(bmp, value, 146).first(2).each { |part| y += 22; DeckStyle.write(bmp, 16, y, 146, part) }
+        y += 22
+      end
+    end
+  end
+
+  alias_method :deck_moves_list_classic, :deck_moves_before_filter if !method_defined?(:deck_moves_list_classic)
+  def deck_moves_before_filter(bmp)
+    return deck_moves_list_classic(bmp) if !deck_move_side?
+    moves = move_list
+    @scroll = @scroll.clamp(0, moves.length - 1)
+    @above = @above.clamp(@scroll - 3, @scroll).clamp(0, [moves.length - 4, 0].max)
+    moves[@above, 4].each_with_index do |(lead, id), i|
+      move = GameData::Move.get(id)
+      y = 84 + i * 31
+      chosen = @above + i == @scroll
+      DeckStyle.box(bmp, 184, y, 314, 30, DeckTheme[:edge], DeckTheme[:edge]) if chosen
+      ink = chosen ? :dark : move.is_signature? ? :accent : :text
+      if @part == 0
+        DeckStyle.write(bmp, 262, y - 1, 162, move.name, ink)
+        pbSetSmallFont(bmp)
+        DeckStyle.write(bmp, 190, y + 2, 68, lead, chosen ? :dark : :soft)
+      else
+        DeckStyle.write(bmp, 190, y - 1, 234, move.name, ink)
+      end
+      pbSetSystemFont(bmp)
+      DeckStyle.type_badge(bmp, 430, y + 1, move.type)
+    end
+    scroll_bar(bmp, 86, 120, moves.length, 4, @above)
+    line(bmp, 212)
+    data = GameData::Move.get(moves[@scroll][1])
+    pbSetSmallFont(bmp)
+    DeckStyle.write_marked(bmp, 190, 218, 300, 154, addBattleKeywordHighlighting(data.description))
+    pbSetSystemFont(bmp)
+  end
+end
