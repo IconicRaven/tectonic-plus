@@ -3,6 +3,7 @@ Version 1.2.13
 - Level-Up Panel: "Wants to learn new moves!" in place of a list squeezed beside it, and a long list of learned moves says how many
 - Shop: a long name like Ability Capsule has the row's top line, with its price under it, and every name has room from its picture
 - Focus Search tag: as wide as its words, with each line in the regular letters and room between them, so "Shiny 1 in 2,048" always fits
+- Chains: no pop-in after each Pokémon. The Focus Search tag, or the DexNav search box, already shows the chain. Finding a shiny still pops in
 Version 1.2.12
 - Every menu checked: the small capital letters left in labels, headings and tabs are now the regular letters, in the same case as the main-series games (Pokémon, Lv., No., Exp.). The button bar and type chips keep their own small letters, like the games' icons
 - PC: the way of picking and the box's count sit on one line in the heading, and a long ability takes the whole row in place of squeezing onto two lines

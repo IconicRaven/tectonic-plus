@@ -40864,3 +40864,15 @@ module DeckFocusTag
     end
   end
 end
+
+# No pop-in after each Pokémon in a chain: the Focus Search tag or the DexNav search box already shows it.
+# A shiny found still pops in.
+module DeckToast
+  class << self
+    alias_method :deck_chain_before_quiet, :chain if !method_defined?(:deck_chain_before_quiet)
+    def chain(species, count, odds = nil)
+      return if !DeckChain.state[:shiny_found]   # The DexNav search box shows it too
+      deck_chain_before_quiet(species, count, odds)
+    end
+  end
+end
