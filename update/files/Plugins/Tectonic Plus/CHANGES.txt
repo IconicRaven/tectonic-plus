@@ -1,4 +1,5 @@
-Version 1.2.31
+Version 1.2.32
+- One look for every menu: Crystal's arrow beside the one you're on, in bright letters, with the rest softer. That's the Start menu, Yes/No and every choice, battle commands, the Bag, the Shop, the PC, a Pokémon's menu, Save, the title and Options. Tabs stay filled in, and cards like moves and places keep their frame
 - MasterDex, Area: Map opens the Town Map with the Pokémon's places lit up in your menu color, and the top shows how it's met there, like "Grass 20%"
 - Town Map: the D-pad moves one square at a time, for aiming, and the stick is a little slower. R1 still jumps between towns
 - Shiny Rapidash has blue flames, like shiny Ponyta

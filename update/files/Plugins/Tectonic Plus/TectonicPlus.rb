@@ -7302,8 +7302,8 @@ class Window_DrawableCommand
   deck_cursor = instance_method(:drawCursor)
   define_method(:drawCursor) do |index, rect|
     next deck_cursor.bind(self).call(index, rect) if !deck_style?
-    contents.fill_rect(rect, DeckTheme[:pick]) if index == self.index
-    next Rect.new(rect.x + 10, rect.y, rect.width - 16, rect.height)
+    DeckPoint.mid(contents, rect.x + 4, rect.y + rect.height / 2) if index == self.index
+    next Rect.new(rect.x + 20, rect.y, rect.width - 26, rect.height)
   end
 end
 
@@ -7334,10 +7334,10 @@ end
       next deck_draw.bind(self).call(index, count, rect) if !deck_style?
       rect.height < 30 ? pbSetSmallFont(contents) : pbSetSystemFont(contents)
       chosen = index == self.index
-      contents.fill_rect(rect.x, rect.y, rect.width, rect.height, DeckTheme[:edge]) if chosen
-      contents.font.color = chosen ? DeckTheme[:dark] : DeckTheme[:text]
+      DeckPoint.mid(contents, rect.x + 6, rect.y + rect.height / 2) if chosen
+      contents.font.color = chosen ? DeckTheme[:text] : DeckTheme[:soft]
       contents.font.color = DeckTheme[:male] if !chosen && @colorKey && @colorKey[index] == 1
-      contents.draw_text(rect.x + 10, rect.y, rect.width - 12, rect.height, _INTL(@commands[index]))
+      contents.draw_text(rect.x + 22, rect.y, rect.width - 24, rect.height, _INTL(@commands[index]))
     end
   end
 end
@@ -7368,16 +7368,20 @@ class TilingCardsMenu_Scene
   deck_start = instance_method(:pbStartScene)
   define_method(:pbStartScene) do
     deck_before_start if respond_to?(:deck_before_start)
+    @deck_wider = DeckStyle.on? && @buttonColumnWidth.to_i > 0 && @cardButtons.to_h.none? { |_key, info| info[:position] } ? 18 : 0
+    if @deck_wider > 0   # Room for the arrow and every name whole. The right side stays where it was
+      @xOffset -= (@columnCount.to_i - 1) * 14 + @deck_wider
+      @buttonColumnWidth += 14
+    end
     deck_start.bind(self).call
     @deck_cards = DeckStyle.on?
     next if !@deck_cards
-    wide = @tileBitmap.width
+    wide = @tileBitmap.width + @deck_wider.to_i
     tall = @tileBitmap.height
     @deck_tile = Bitmap.new(wide, tall)
     shade = DeckTheme[:slot]
     DeckStyle.box(@deck_tile, 0, 0, wide, tall, shade, shade)
-    @deck_mark = Bitmap.new(wide, tall)
-    DeckStyle.box(@deck_mark, 0, 0, wide, tall, DeckTheme[:edge], DeckTheme[:edge])
+    @deck_mark = Bitmap.new(wide, tall)   # Nothing over the card: the arrow shows where you are
     @sprites["cursor"].bitmap = @deck_mark
     @sprites["cursor"].z = 2
     @buttonNameOverlay.z = 3
@@ -7404,10 +7408,11 @@ class TilingCardsMenu_Scene
     bmp = @buttonNameOverlay.bitmap
     bmp.clear
     @cardButtons.keys.each_with_index do |button, i|
-      color = selectedButton?(i) ? DeckTheme[:dark] : buttonActive?(button) ? DeckTheme[:text] : DeckTheme[:faint]
-      bmp.font.color = color
-      bmp.draw_text(xFromIndex(i) + 10, yFromIndex(i) + @deck_tile.height / 2 - 16, @deck_tile.width - 14, 32,
-                    DeckUI.menu_label(@cardButtons[button][:label]))
+      here = selectedButton?(i)
+      pbSetSystemFont(bmp)
+      DeckPoint.mid(bmp, xFromIndex(i) + 8, yFromIndex(i) + @deck_tile.height / 2) if here
+      DeckStyle.write(bmp, xFromIndex(i) + 22, yFromIndex(i) + @deck_tile.height / 2 - 16, @deck_tile.width - 24,
+                      DeckUI.menu_label(@cardButtons[button][:label]), here ? :here : buttonActive?(button) ? :soft : :faint)
     end
   end
 
@@ -8783,8 +8788,9 @@ class PokemonBag_Scene
     shown.each_with_index do |(item, number), i|
       y = 72 + i * 46
       chosen = @top + i == here
-      DeckStyle.box(bmp, 12, y, 482, 46, DeckStyle[:edge], @sorting ? DeckStyle[:lit] : DeckStyle[:edge]) if chosen
-      ink = chosen && !@sorting ? :dark : :text
+      DeckStyle.box(bmp, 12, y, 482, 46, DeckStyle[:edge], DeckStyle[:lit]) if chosen && @sorting   # Lifted, to be put somewhere else
+      ink = chosen ? :here : :soft
+      DeckPoint.mid(bmp, 8, y + 23) if chosen && !@sorting
       bmp.blt(20, y - 1, item_icon(item), Rect.new(0, 0, 48, 48))
       words = amount_of(item, number)
       words_wide = words ? bmp.text_size(words).width + 4 : 0
@@ -10809,8 +10815,9 @@ module DeckSearches
       y = top + 30 + i / 2 * 40
       chosen = i == here
       wide = names.length.odd? && i == names.length - 1 ? 364 : 180   # One left over takes the whole row
-      DeckStyle.box(bmp, x, y, wide, 38, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :edge : :slot])
-      DeckStyle.write(bmp, x + 14, y + 3, wide - 24, _INTL(name), chosen ? :dark : :text)
+      DeckStyle.box(bmp, x, y, wide, 38, DeckTheme[:slot], DeckTheme[:slot])
+      DeckPoint.mid(bmp, x + 10, y + 19) if chosen
+      DeckStyle.write(bmp, x + 26, y + 3, wide - 32, _INTL(name), chosen ? :here : :soft)
     end
   end
 end
@@ -11019,8 +11026,8 @@ class PokemonPokedex_Scene
       chosen = top * 2 + i == here
       x = 12 + i % 2 * 244
       y = 59 + i / 2 * 30
-      DeckStyle.box(bmp, x, y, 240, 30, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      DeckStyle.write(bmp, x + 12, y - 1, 222, data.name, chosen ? :dark : :text)
+      DeckPoint.mid(bmp, x + 2, y + 15) if chosen
+      DeckStyle.write(bmp, x + 18, y - 1, 216, data.name, chosen ? :here : :soft)
     end
     rows = (list.length + 1) / 2
     if rows > ABILITY_ROWS
@@ -11242,8 +11249,8 @@ class PokemonPokedexInfo_Scene
     @available[top, 5].each_with_index do |(name, *_), i|
       y = 86 + i * 34
       chosen = top + i == here
-      DeckStyle.box(bmp, 184, y, 318, 32, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      DeckStyle.write(bmp, 196, y, 294, name, chosen ? :dark : :text)
+      DeckPoint.at(bmp, 188, y) if chosen
+      DeckStyle.write(bmp, 206, y, 290, name, chosen ? :here : :soft)
     end
     scroll_bar(bmp, 88, 166, @available.length, 5, top)
     line(bmp, 260)
@@ -12096,9 +12103,9 @@ class DeckSettings
     end
     DeckStyle.box(bmp, 16, 216, 236, 104, DeckTheme[:edge], DeckTheme[:box])
     ["Potion", "Great Ball", "Sitrus Berry"].each_with_index do |name, i|
-      DeckStyle.box(bmp, 20, 220 + i * 32, 228, 32, DeckTheme[:edge], DeckTheme[:edge]) if i == 0
-      DeckStyle.write(bmp, 32, 220 + i * 32, 150, name, i == 0 ? :dark : :text)
-      DeckStyle.write(bmp, 180, 220 + i * 32, 58, "x#{[5, 12, 3][i]}", i == 0 ? :dark : :soft, 2)
+      DeckPoint.at(bmp, 24, 220 + i * 32) if i == 0
+      DeckStyle.write(bmp, 42, 220 + i * 32, 140, name, i == 0 ? :here : :soft)
+      DeckStyle.write(bmp, 180, 220 + i * 32, 58, "x#{[5, 12, 3][i]}", i == 0 ? :text : :soft, 2)
     end
     DeckStyle.box(bmp, 260, 216, 236, 104, DeckTheme[:edge], DeckTheme[:lit])
     DeckStyle.write(bmp, 276, 221, 130, "Mareep")
@@ -12424,11 +12431,11 @@ class PokemonMart_Scene
     @stock[@above, DECK_SHOWN].each_with_index do |item, i|
       y = 58 + i * 52
       chosen = @above + i == @here
-      DeckStyle.box(bmp, 8, y, 288, 50, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      draw_icon(bmp, item, 38, y + 25)
+      DeckPoint.mid(bmp, 6, y + 25) if chosen
+      draw_icon(bmp, item, 40, y + 25)
       price = @adapter.getDisplayPrice(item)
       wide = bmp.text_size(price).width + 4
-      left = DeckStyle.on? ? 68 : 70   # In the regular letters, the name starts closer to its picture
+      left = DeckStyle.on? ? 72 : 70   # In the regular letters, the name starts closer to its picture
       room = DeckStyle.on? ? 292 - wide - left - 6 : 206 - wide
       name = @adapter.getDisplayName(item)
       color = @adapter.getMoney < @adapter.getPrice(item) ? :faint : :soft
@@ -12439,13 +12446,13 @@ class PokemonMart_Scene
           cut = (1...words.length).to_a.reverse.find { |n| bmp.text_size(words[0, n].join(" ")).width <= 286 - left } || 1
           top_line, rest = words[0, cut].join(" "), words[cut..-1].join(" ")
         end
-        DeckStyle.write(bmp, left + 6, y + 3, 286 - left, top_line, chosen ? :dark : :text)
-        DeckStyle.write(bmp, left + 6, y + 25, 292 - wide - left - 14, rest, chosen ? :dark : :text) if rest
-        DeckStyle.write(bmp, 292 - wide, y + 25, wide, price, chosen ? :dark : color, 2)
+        DeckStyle.write(bmp, left + 6, y + 3, 286 - left, top_line, chosen ? :here : :soft)
+        DeckStyle.write(bmp, left + 6, y + 25, 292 - wide - left - 14, rest, chosen ? :here : :soft) if rest
+        DeckStyle.write(bmp, 292 - wide, y + 25, wide, price, chosen ? :text : color, 2)
         next
       end
-      DeckStyle.write_fit(bmp, left, y + 9, room, name, chosen ? :dark : :text, 1)   # A gap before the price
-      DeckStyle.write(bmp, (DeckStyle.on? ? 292 : 290) - wide, y + 9, wide, price, chosen ? :dark : color, 2)
+      DeckStyle.write_fit(bmp, left, y + 9, room, name, chosen ? :here : :soft, 1)   # A gap before the price
+      DeckStyle.write(bmp, (DeckStyle.on? ? 292 : 290) - wide, y + 9, wide, price, chosen ? :text : color, 2)
     end
     if @stock.length > DECK_SHOWN
       size = [308 * DECK_SHOWN / @stock.length, 16].max / 2 * 2
@@ -13273,8 +13280,8 @@ class DeckCommandMenu < CommandMenuDisplay
     MODES[@mode].each_with_index do |name, i|
       x = 190 + i % 3 * 106
       y = 9 + i / 3 * 39
-      tile(bmp, x, y, 104, 37, i == @index)
-      DeckStyle.write(bmp, x + 2, y + 2, 100, _INTL(NAMES[name]), i == @index ? :dark : :text, 1)
+      tile(bmp, x, y, 104, 37, false)
+      DeckPoint.centered(bmp, x + 2, y + 2, 100, _INTL(NAMES[name]), i == @index)
     end
   end
 end
@@ -16252,8 +16259,8 @@ class DeckPrimeScreen
     words = { :evolve => "Evolve", :stay => @prime ? "Use These Stats" : "Stay as Prime", :own => "Use Own Stats", :later => @prime ? "Back" : "Not Now" }
     words.values_at(*@choices).each_with_index do |words, i|
       chosen = i == @choice
-      DeckStyle.box(bmp, 12, 269 + i * tall, 180, tall, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      DeckStyle.write(bmp, 26, 270 + i * tall - (tall < 34 ? 1 : 0), 160, words, !allowed?(i) ? (chosen ? :dark : :faint) : chosen ? :dark : :text)
+      DeckPoint.mid(bmp, 14, 269 + i * tall + tall / 2) if chosen
+      DeckStyle.write(bmp, 30, 270 + i * tall - (tall < 34 ? 1 : 0), 158, words, !allowed?(i) ? :faint : chosen ? :here : :soft)
     end
     draw_evolutions(bmp)
   end
@@ -17431,8 +17438,8 @@ class PokemonLoad_Scene
     x = (Graphics.width - sizes.sum - gap * (@row.length - 1)) / 4 * 2
     @row.each_with_index do |name, i|
       here = i == @place
-      DeckStyle.box(bmp, x - 8, 330, sizes[i] + 16, 34, DeckTheme[:edge], DeckTheme[:edge]) if here
-      DeckStyle.write(bmp, x, 330, sizes[i] + 6, row_name(name), here ? :dark : :soft)
+      DeckPoint.at(bmp, x - 16, 330) if here
+      DeckStyle.write(bmp, x, 330, sizes[i] + 6, row_name(name), here ? :here : :soft)
       x += sizes[i] + gap
     end
     draw_more(bmp) if @in_more
@@ -17464,15 +17471,15 @@ class PokemonLoad_Scene
   end
 
   def draw_more(bmp)
-    wide = @more.map { |name| bmp.text_size(name).width }.max + 44
+    wide = @more.map { |name| bmp.text_size(name).width }.max + 56
     tall = @more.length * 32 + 12
     x = 488 - wide
     y = 324 - tall
     DeckStyle.box(bmp, x, y, wide, tall, DeckTheme[:edge], DeckTheme[:box])
     @more.each_with_index do |name, i|
       here = i == @in_more
-      DeckStyle.box(bmp, x + 6, y + 6 + i * 32, wide - 12, 32, DeckTheme[:edge], DeckTheme[:edge]) if here
-      DeckStyle.write(bmp, x + 18, y + 6 + i * 32, wide - 28, DeckUI.menu_label(name), here ? :dark : :text)
+      DeckPoint.at(bmp, x + 12, y + 6 + i * 32) if here
+      DeckStyle.write(bmp, x + 30, y + 6 + i * 32, wide - 40, DeckUI.menu_label(name), here ? :here : :soft)
     end
   end
 
@@ -17707,10 +17714,10 @@ class ItemStorage_Scene
       y = 58 + i * 52
       data = GameData::Item.get(item)
       chosen = @above + i == @here
-      DeckStyle.box(bmp, 8, y, 288, 50, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      draw_icon(bmp, item, 38, y + 25)
-      DeckStyle.write(bmp, 70, y + 9, data.is_important? ? 216 : 156, data.name, chosen ? :dark : :text)
-      DeckStyle.write(bmp, 230, y + 9, 58, "x #{many}", chosen ? :dark : :soft, 2) if !data.is_important?
+      DeckPoint.mid(bmp, 6, y + 25) if chosen
+      draw_icon(bmp, item, 40, y + 25)
+      DeckStyle.write(bmp, 72, y + 9, data.is_important? ? 214 : 154, data.name, chosen ? :here : :soft)
+      DeckStyle.write(bmp, 230, y + 9, 58, "x #{many}", chosen ? :text : :soft, 2) if !data.is_important?
     end
     if @bag.length > DECK_SHOWN
       size = [308 * DECK_SHOWN / @bag.length, 16].max / 2 * 2
@@ -19463,11 +19470,11 @@ class DeckPadChoice
     DeckStyle.write(bmp, 20, 12, 472, ASK, :text, 1)
     CHOICES.each_with_index do |(name, words), i|
       y = 57 + i * 63
-      DeckStyle.box(bmp, 12, y, 488, 60, DeckTheme[:edge], DeckTheme[:pick]) if i == @here
       pbSetSystemFont(bmp)
-      DeckStyle.write(bmp, 28, y + 3, 250, name, i == @here ? :accent : :text)
+      DeckPoint.at(bmp, 14, y + 3) if i == @here
+      DeckStyle.write(bmp, 32, y + 3, 246, name, i == @here ? :here : :soft)
       pbSetSmallFont(bmp)
-      DeckStyle.write(bmp, 28, y + 28, 330, words, :soft)
+      DeckStyle.write(bmp, 32, y + 28, 326, words, :soft)
       draw_keys(bmp, i, 484, y + 31)
     end
     pbSetSystemFont(bmp)
@@ -21166,8 +21173,8 @@ class DeckBattleGuide
     (@list[@above, ROWS] || []).each_with_index do |(name, _text), i|
       y = 54 + i * 32
       here = @above + i == @here
-      DeckStyle.box(bmp, 8, y, @wide - 12, 32, DeckTheme[:edge], DeckTheme[:edge]) if here
-      DeckStyle.write(bmp, 18, y + 4, @wide - 28, DeckBattleGuide.short_name(name), here ? :dark : :text)
+      DeckPoint.mid(bmp, 10, y + 16) if here
+      DeckStyle.write(bmp, 26, y + 4, @wide - 36, DeckBattleGuide.short_name(name), here ? :here : :soft)
     end
     if @list.length > ROWS
       size = 316 * ROWS / @list.length / 2 * 2
@@ -21324,8 +21331,8 @@ class DeckCatchCard
       x = 8 + i * (wide + 8)
       here = i == @place
       off = !@asking && @choices[i][0] == :donate && refused
-      DeckStyle.box(bmp, x, 280, wide, 36, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :edge : :slot])
-      DeckStyle.write(bmp, x + 6, 282, wide - 12, name, here ? :dark : off ? :faint : :text, 1)
+      DeckStyle.box(bmp, x, 280, wide, 36, DeckTheme[:slot], DeckTheme[:slot])
+      DeckPoint.centered(bmp, x + 6, 282, wide - 12, name, here, off ? :faint : nil)
     end
     pbSetSmallFont(bmp)
     words = @asking ? "#{@pokemon.shiny? ? "It's shiny! " : ""}Donate #{@pokemon.name}? There's no way back!" : @about[@choices[@place][0]]
@@ -22356,9 +22363,9 @@ class DeckTeamsPage
     names.each_with_index do |name, i|
       x = 10 + i * (wide + 6)
       here = i == @button
-      DeckStyle.box(bmp, x, 321, wide, 28, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :edge : :slot])
+      DeckStyle.box(bmp, x, 321, wide, 28, DeckTheme[:slot], DeckTheme[:slot])
       pbSetSmallFont(bmp)
-      DeckStyle.write(bmp, x + 4, 321, wide - 8, name, here ? :dark : name == "Switch" && stop ? :faint : :text, 1)
+      DeckPoint.centered(bmp, x + 4, 321, wide - 8, name, here, name == "Switch" && stop ? :faint : nil, 14)
     end
     about = { "Switch" => stop || "Your party goes to the PC, and this team comes out.", "Update" => "Keeps your party as it is now in its place.", "Rename" => "Gives it another name.",
               "Delete" => "Forgets the team. Nobody goes anywhere.", "No" => "Forget #{team[:name]}?", "Yes" => "Forget #{team[:name]}? Nobody goes anywhere." }[names[@button]]
@@ -30208,12 +30215,12 @@ class DeckSettings
   def draw_tile(bmp, one, _x, y, here)
     key, option, name = one
     grey = option.respond_to?(:greyed?) && option.greyed?
-    DeckStyle.box(bmp, 8, y, 492, ROW_H, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot]) if here
     pbSetSystemFont(bmp)
     name = name.to_s
-    DeckStyle.write(bmp, 20, y, 236, name, grey ? :faint : here ? :text : :soft)
+    DeckPoint.at(bmp, 12, y) if here
+    DeckStyle.write(bmp, 30, y, 226, name, grey ? :faint : here ? :here : :soft)
     pinned = @page > 0 && !@search && !@quick && pins.include?(key)
-    DeckUI.paint(bmp, PIN, 28 + [bmp.text_size(name).width, 228].min, y + 10, 2, DeckTheme[:accent], nil) if pinned
+    DeckUI.paint(bmp, PIN, 38 + [bmp.text_size(name).width, 218].min, y + 10, 2, DeckTheme[:accent], nil) if pinned
     if option.is_a?(DeckPageOption)
       words = "#{value_of(option)} #{DeckUI::ICONS[:A]}"
       return DeckStyle.write(bmp, 252, y, 236, words, here ? :accent : :soft, 2)
@@ -30743,8 +30750,8 @@ class DeckCommandMenu
     pbSetSystemFont(bmp)
     ORDER.each_with_index do |slot, i|
       x, y, wide = FIVE[i]
-      tile(bmp, x, y, wide, 37, slot == @index)
-      DeckStyle.write(bmp, x + 2, y + 2, wide - 4, _INTL(NAMES[MODES[@mode][slot]]), slot == @index ? :dark : :text, 1)
+      tile(bmp, x, y, wide, 37, false)
+      DeckPoint.centered(bmp, x + 2, y + 2, wide - 4, _INTL(NAMES[MODES[@mode][slot]]), slot == @index)
     end
   end
 end
@@ -32733,8 +32740,8 @@ class DeckBattleGuide
     (@list[@above, ROWS] || []).each_with_index do |(name, _text), i|
       y = 54 + i * 32
       here = @above + i == @here
-      DeckStyle.box(bmp, 8, y, @wide - 12, 32, DeckTheme[:edge], DeckTheme[:edge]) if here
-      DeckStyle.write(bmp, 18, y + 4, @wide - 28, DeckBattleGuide.short_name(name), here ? :dark : :text)
+      DeckPoint.mid(bmp, 10, y + 16) if here
+      DeckStyle.write(bmp, 26, y + 4, @wide - 36, DeckBattleGuide.short_name(name), here ? :here : :soft)
     end
     if @list.length > ROWS
       size = 316 * ROWS / @list.length / 2 * 2
@@ -33336,8 +33343,9 @@ module DeckSaveCard
       y = y0 + 8 + i * 38
       wide = 452
       chosen = i == here
-      DeckStyle.box(bmp, x, y, wide, 34, chosen ? DeckTheme[:edge] : DeckTheme[:rim], chosen ? DeckTheme[:edge] : DeckTheme[:page])
-      DeckStyle.write(bmp, x + 14, y + 1, wide - 28, name, chosen ? :dark : :text)
+      DeckStyle.box(bmp, x, y, wide, 34, DeckTheme[:rim], DeckTheme[:page])
+      DeckPoint.at(bmp, x + 12, y + 1) if chosen
+      DeckStyle.write(bmp, x + 30, y + 1, wide - 44, name, chosen ? :here : :soft)
     end
   rescue StandardError => e
     DeckUI.note_error("Save card", e)
@@ -33476,7 +33484,7 @@ module DeckTiles
     tile_h = many ? 44 : TILE_H
     measure = Bitmap.new(8, 8)
     pbSetSystemFont(measure)
-    tile_w = many ? 150 : [[shown.map { |name| measure.text_size(name.to_s).width + 24 }.max, TILE_W].max, 200].min / 2 * 2   # Every name whole
+    tile_w = many ? 150 : [[shown.map { |name| measure.text_size(name.to_s).width + 40 }.max, TILE_W].max, 200].min / 2 * 2   # Every name whole
     measure.dispose
     wide = cols * tile_w + (cols - 1) * gap + 20
     seen_rows = rows
@@ -33509,10 +33517,12 @@ module DeckTiles
         x = left + 10 + i % cols * (tile_w + gap)
         y = top + 10 + head + row * (tile_h + gap)
         chosen = i == here
-        fill = chosen ? DeckTheme[:edge] : DeckTheme[:slot]
+        fill = DeckTheme[:slot]
         DeckStyle.box(bmp, x, y, tile_w, tile_h, fill, fill)
         pbSetSystemFont(bmp)
-        DeckStyle.write_fit(bmp, x + 10, y + (tile_h - 32) / 2, tile_w - 16, name.to_s, chosen ? :dark : :text, 2)
+        indent = many ? 22 : 26
+        DeckPoint.mid(bmp, x + indent - 16, y + tile_h / 2) if chosen
+        DeckStyle.write_fit(bmp, x + indent, y + (tile_h - 32) / 2, tile_w - indent - 6, name.to_s, chosen ? :here : :soft, 2)
       end
     end
     first = [here / cols - seen_rows + 1, 0].max
@@ -35260,8 +35270,8 @@ class DeckCommandMenu
     DeckStyle.write_marked(bmp, 16, 14, 168, 72, @asking, true)
     pbSetSystemFont(bmp)
     GRID.each do |slot, x, y|
-      tile(bmp, x, y, 156, 37, slot == @index)
-      DeckStyle.write(bmp, x + 2, y + 2, 152, _INTL(NAMES[MODES[@mode][slot]]), slot == @index ? :dark : :text, 1)
+      tile(bmp, x, y, 156, 37, false)
+      DeckPoint.centered(bmp, x + 2, y + 2, 152, _INTL(NAMES[MODES[@mode][slot]]), slot == @index)
     end
   end
 end
@@ -37629,8 +37639,8 @@ class DeckGuideBook
     names[top, SHOWN].each_with_index do |name, i|
       y = TOP + 6 + i * 28
       chosen = top + i == here
-      DeckStyle.box(bmp, 10, y, 486, 26, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      DeckStyle.write(bmp, 20, y - 3, 466, name, chosen ? :dark : :text)
+      DeckPoint.mid(bmp, 12, y + 13) if chosen
+      DeckStyle.write(bmp, 28, y - 3, 458, name, chosen ? :here : :soft)
     end
     if names.length > SHOWN
       size = [168 * SHOWN / names.length, 12].max / 2 * 2
@@ -37884,8 +37894,8 @@ module DeckLink
       DeckStyle.box(bmp, 4, 52, 504, 180, DeckTheme[:edge], DeckTheme[:box])
       CHOICES.each_with_index do |(_key, name), i|
         y = 58 + i * 28
-        DeckStyle.box(bmp, 10, y, 486, 26, DeckTheme[:edge], DeckTheme[:edge]) if i == @here
-        DeckStyle.write(bmp, 20, y - 3, 466, _INTL(name), i == @here ? :dark : :text)
+        DeckPoint.mid(bmp, 12, y + 13) if i == @here
+        DeckStyle.write(bmp, 28, y - 3, 458, _INTL(name), i == @here ? :here : :soft)
       end
       DeckStyle.box(bmp, 4, 236, 504, 144, DeckTheme[:edge], DeckTheme[:box])
       key, name = CHOICES[@here]
@@ -40362,8 +40372,8 @@ class DeckCatchCard
       x = 12 + i * (wide + 8)
       here = i == @place
       off = !@asking && @choices[i][0] == :donate && refused
-      DeckStyle.box(bmp, x, 331, wide, 36, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :edge : :slot])
-      DeckStyle.write(bmp, x + 6, 333, wide - 12, name, here ? :dark : off ? :faint : :text, 1)
+      DeckStyle.box(bmp, x, 331, wide, 36, DeckTheme[:slot], DeckTheme[:slot])
+      DeckPoint.centered(bmp, x + 6, 333, wide - 12, name, here, off ? :faint : nil)
     end
     pbSetSystemFont(bmp)
   end
@@ -41055,7 +41065,7 @@ class DeckFightMenu
     if way == :arrow
       pbSetSystemFont(bmp)
       long = bmp.text_size(move.name).width > x + wide - 10 - (x + 20)   # The longest few: the arrow tucks in closer
-      DeckUI.paint(bmp, %w[#... ##.. ###. ##.. #...], x + (long ? 3 : 7), y + 6, 2, DeckTheme[:text], nil) if chosen   # Crystal's arrow, in the letters' color
+      DeckUI.paint(bmp, DeckPoint::ARROW, x + (long ? 3 : 7), y + 4, 2, DeckTheme[:text], nil) if chosen   # Crystal's arrow, in the letters' color
       left = x + (long ? 12 : 20)
     end
     note = @notes[i]
@@ -41614,7 +41624,7 @@ module DeckStyle
         DeckMarquee.forget(bmp, x, y, wide) if !@deck_in_strip && wide > 0
         return deck_write_before_marquee(bmp, x, y, wide, text, color, align)
       end
-      if color == :dark && !@deck_in_strip   # The row you're on: whole, and scrolling
+      if (color == :dark || color == :here) && !@deck_in_strip   # The row you're on: whole, and scrolling
         draw = lambda do |strip, sx, sy, sw, words, ink|
           @deck_in_strip = true
           deck_write_before_whole(strip, sx, sy, sw, words, ink, 0)
@@ -42132,5 +42142,63 @@ class DeckSettings
       return DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:dark])
     end
     deck_tabs_before_no_icons(bmp)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.32: ONE WAY TO SHOW WHERE YOU ARE. Every list of words or items has Crystal's
+# arrow beside the one you're on, in bright letters, with the rest softer, like the Options page.
+# Tabs stay filled in, and rows that are cards (moves, places, Pokémon) keep their frame
+#===============================================================================
+module DeckPoint
+  ARROW = %w[#... ##.. ###. #### ###. ##.. #...].freeze unless const_defined?(:ARROW, false)
+
+  module_function
+
+  # The arrow, its middle at `middle`
+  def mid(bmp, x, middle, color = :accent)
+    ink = color.is_a?(Symbol) ? DeckTheme[color] : color
+    DeckUI.paint(bmp, ARROW, x, (middle - 7) / 2 * 2, 2, ink, nil)
+  end
+
+  # Beside a line of the regular letters written at `y`
+  def at(bmp, x, y, color = :accent); mid(bmp, x, y + 16, color); end
+
+  # Words in the middle of a tile, with the arrow just before them
+  def centered(bmp, x, y, wide, text, here, color = nil, middle = 16)
+    text = text.to_s
+    size = [bmp.text_size(text).width, here ? wide - 16 : wide].min
+    left = x + (wide - size - (here ? 16 : 0)) / 2 + (here ? 16 : 0)
+    mid(bmp, left - 16, y + middle) if here
+    DeckStyle.write(bmp, left, y, size + 4, text, color || (here ? :here : :soft))
+  end
+end
+
+module DeckTheme
+  class << self
+    alias_method :deck_color_before_here, :[] if !method_defined?(:deck_color_before_here)
+    def [](name)
+      return deck_color_before_here(name == :here ? :text : name)   # The row you're on: the letters' own color
+    end
+  end
+end
+
+class TilingCardsPauseMenu_Scene
+  def deck_drawButtons
+    return if @closed
+    draw_frame if @look != DeckTheme.key
+    @sprites["mark"].bitmap.clear if @sprites["mark"] && @sprites["mark"].bitmap
+    bmp = @sprites["list"].bitmap
+    bmp.clear
+    pbSetSystemFont(bmp)
+    left = @flat ? 14 : 12
+    @buttons.each_with_index do |button, i|
+      y = (@head || 22) + i * @row + (@row - 32) / 2
+      here = i == @buttonSelectionIndex
+      DeckPoint.at(bmp, left, y) if here
+      color = !buttonActive?(button) ? :faint : here ? :here : :soft
+      DeckStyle.write(bmp, left + 18, y, @wide - left - 30, DeckUI.menu_label(@cardButtons[button][:label]), color)
+    end
+    place_list
   end
 end
