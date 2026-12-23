@@ -9757,7 +9757,10 @@ class DeckDexNav
       DeckStyle.write(bmp, 284, 318 + i * 24, 210, GameData::Ability.get(ability).name)
     end
     if top > 0   # Between its name and types
-      DeckStyle.write(bmp, 112, 320, 150, "Best chain #{top}", DeckChain.mastered?(data.species) ? :accent : :soft)
+      pbSetSmallFont(bmp)
+      words = "Best chain #{top}"
+      words = "Best #{top}" if bmp.text_size(words).width > 154
+      DeckStyle.write(bmp, 112, 321, 156, words, DeckChain.mastered?(data.species) ? :accent : :soft)
     end
     pbSetSystemFont(bmp)
   end
