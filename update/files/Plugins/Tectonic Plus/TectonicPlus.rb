@@ -41705,3 +41705,25 @@ class DeckCatchCard
     @place = spot if spot && !$Trainer.party_full?
   end
 end
+
+# Quick Setup: A moves on to the next setting, so pressing A through a new game's setup
+# changes nothing by accident. The D-pad changes a setting, and A on Start Playing starts
+class DeckSettings
+  alias_method :deck_listen_before_quick_a, :listen if !method_defined?(:deck_listen_before_quick_a)
+  def listen
+    if @quick && Input.trigger?(Input::USE) && row && row[0] != :done && !row[1].is_a?(DeckPageOption)
+      return if @here >= @choices.length - 1
+      @here += 1
+      pbPlayCursorSE
+      return draw_sheet
+    end
+    deck_listen_before_quick_a
+  end
+
+  alias_method :deck_hints_before_quick_a, :deck_hints if !method_defined?(:deck_hints_before_quick_a)
+  def deck_hints
+    hints = deck_hints_before_quick_a
+    return hints if !@quick || !row || row[0] == :done || row[1].is_a?(DeckPageOption)
+    return hints[0...-1] + [[:A, "Next"]] + hints[-1, 1]
+  end
+end
