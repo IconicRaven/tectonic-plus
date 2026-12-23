@@ -1,4 +1,4 @@
-Version 1.2.30
+Version 1.2.31
 - MasterDex, Area: Map opens the Town Map with the Pokémon's places lit up in your menu color, and the top shows how it's met there, like "Grass 20%"
 - Town Map: the D-pad moves one square at a time, for aiming, and the stick is a little slower. R1 still jumps between towns
 - Shiny Rapidash has blue flames, like shiny Ponyta
@@ -16,7 +16,7 @@ Version 1.2.30
 - Quick Setup: A moves on to the next setting, so pressing A through a new game's setup changes nothing by accident. The D-pad changes a setting
 - Recommended settings: Color Theme Auto: Pokémon (the menus take your lead's type color), Text Speed 4, and a break reminder every two hours. A new install starts this way too. Screen Type's CRT note points out GBC and GB Pocket
 - Six more menu colors: Brown, Yellow, Indigo, Violet, Sky and Charcoal. With Auto: Pokémon, Ground and Rock are Brown, Electric is Yellow, Dragon is Indigo, Poison is Violet, Flying is Sky and Dark is Charcoal
-- Options, like the Game Boy games: Settings opens on one list with your pinned settings at the top, changed right there with the D-pad, and the pages under a line. X picks a pinned setting up to move it, Y unpins it
+- Options, like the Game Boy games: Settings opens on one list with your pinned settings at the top, changed right there with the D-pad, and the pages under a line. X picks a pinned setting up to move it, Y unpins it. No little pictures: the Crystal arrow shows where you are, and each page's name sits between two arrows with its number, like "Display 2 of 7"
 - In the settings pages, A only switches On/Off settings. The D-pad changes the rest, so a stray A press can't change your color, screen or clock
 - Clearer names: Start Where You Saved, Pokémon Color Shifts, Time of Day (Real Time, Morning, Day, Evening, Night), New MasterDex Entry, New Trait Pop-ups, and Music, Jingles and Sound Effects for the volumes. Menu Pattern is up front on Display; Button Colors and Bicycle Music are under More
 

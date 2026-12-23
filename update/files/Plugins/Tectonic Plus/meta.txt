@@ -1,4 +1,4 @@
 Name      = Tectonic Plus
-Version   = 1.2.30
+Version   = 1.2.31
 Requires  = Chasm Modding Base
 Credits   = IconicRaven

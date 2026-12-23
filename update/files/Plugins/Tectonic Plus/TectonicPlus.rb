@@ -41786,7 +41786,7 @@ class DeckSettings
   HUB_LINKS = [["Display", 1], ["Controls", 2], ["Battle", 3], ["Game", 4], ["Messages", 5], ["Sound", 6],
                ["Setup", :setup], ["Search", :search], ["Profiles", :profiles]].freeze unless const_defined?(:HUB_LINKS, false)
   HUB_SHOWN = 5 unless const_defined?(:HUB_SHOWN, false)   # Pinned rows at once; more scroll
-  ARROW = %w[#... ##.. ###. ##.. #...].freeze unless const_defined?(:ARROW, false)
+  ARROW = %w[#... ##.. ###. #### ###. ##.. #...].freeze unless const_defined?(:ARROW, false)   # Crystal's, as tall as a letter
 
   def hub_all
     return @pages.flat_map { |_title, groups| groups.flat_map { |_heading, list| list } }.to_h
@@ -41838,7 +41838,7 @@ class DeckSettings
       lifted = @hub_moving == spot
       grey = option.respond_to?(:greyed?) && option.greyed?
       DeckStyle.box(bmp, 10, y + 1, 492, 26, DeckTheme[:edge], DeckTheme[:lit]) if lifted
-      arrow(bmp, 16, y + 9) if here
+      arrow(bmp, 16, y + 7) if here
       DeckStyle.write(bmp, 34, y - 2, 230, option.name, grey ? :faint : here || lifted ? :text : :soft)
       words = value_of(option).to_s
       wide = [bmp.text_size(words).width, 210].min
@@ -41867,10 +41867,8 @@ class DeckSettings
       here = spot == @hub_spot
       x = 16 + i % 3 * 164
       ly = y + i / 3 * 30
-      arrow(bmp, x, ly + 10) if here
-      rows = DeckSettings::ICONS[name] || DeckSettings::ICONS[name == "Quick Setup" ? "Setup" : name] || DeckSettings::ICONS["More"]
-      DeckUI.paint(bmp, rows, x + 14, ly + 6 + (10 - rows.length), 2, DeckTheme[here ? :accent : :soft], nil) if rows
-      DeckStyle.write(bmp, x + 38, ly - 1, 124, name, here ? :text : :soft)
+      arrow(bmp, x, ly + 8) if here
+      DeckStyle.write(bmp, x + 16, ly - 1, 146, name, here ? :text : :soft)
     end
     tell(bmp, hub_words)
   end
@@ -42102,4 +42100,37 @@ class DeckSettings
                           "Sound" => "Music, jingles, sound effects, and quiet hours.")
   remove_const(:HUB_WORDS)
   HUB_WORDS = words.freeze
+end
+
+# Settings without the little page pictures: the page's name between two arrows, like the
+# Game Boy games' L and R pages, and the Crystal arrow wherever there's a choice
+class DeckSettings
+  def page_arrow(bmp, x, y, left)
+    rows = left ? ARROW.map(&:reverse) : ARROW
+    DeckUI.paint(bmp, rows, x, y, 2, DeckTheme[:dark], nil)
+  end
+
+  def draw_fitted_tabs(bmp)
+    pbSetSystemFont(bmp)
+    DeckStyle.box(bmp, 8, 12, 496, 32, DeckTheme[:edge], DeckTheme[:edge])
+    page_arrow(bmp, 20, 21, true)
+    page_arrow(bmp, 484, 21, false)
+    title = titles[@page].to_s
+    wide = bmp.text_size(title).width
+    DeckStyle.write(bmp, 256 - wide / 2, 12, wide + 8, title, :dark)
+    words = "#{@page + 1} of #{titles.length}"
+    DeckStyle.write(bmp, 470 - bmp.text_size(words).width, 12, 120, words, :dark)
+  end
+
+  alias_method :deck_tabs_before_no_icons, :draw_tabs if !method_defined?(:deck_tabs_before_no_icons)
+  def draw_tabs(bmp)
+    if @quick || @more
+      DeckStyle.box(bmp, 8, 12, 496, 32, DeckTheme[:edge], DeckTheme[:edge])
+      DeckStyle.write(bmp, 20, 12, 300, @quick ? "Quick Setup" : "#{titles[@page]}: More", :dark)
+      return if !@quick
+      words = "CHANGE ANY TIME"
+      return DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:dark])
+    end
+    deck_tabs_before_no_icons(bmp)
+  end
 end
