@@ -1,4 +1,4 @@
-Version 1.2.27
+Version 1.2.28
 - MasterDex, Area: Map opens the Town Map with the Pokémon's places lit up in your menu color, and the top shows how it's met there, like "Grass 20%"
 - Town Map: the D-pad moves one square at a time, for aiming, and the stick is a little slower. R1 still jumps between towns
 - Shiny Rapidash has blue flames, like shiny Ponyta
@@ -14,6 +14,7 @@ Version 1.2.27
 - Catch card: "Lv." like everywhere else, and Add to Party is picked first when there's room
 - Controls guide: shorter tab names, so the five tabs have room
 - Quick Setup: A moves on to the next setting, so pressing A through a new game's setup changes nothing by accident. The D-pad changes a setting
+- Recommended settings: Color Theme Auto: Pokémon (the menus take your lead's type color), Text Speed 4, and a break reminder every two hours. A new install starts this way too. Screen Type's CRT note points out GBC and GB Pocket
 
 Version 1.2.13
 - Prime screen: a note like "Needs Level 40" goes beside the name only when both fit, and on its own line under it when not

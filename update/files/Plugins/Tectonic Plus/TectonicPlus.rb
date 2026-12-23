@@ -19754,7 +19754,7 @@ module DeckScreen
   SCREENS = ["Off", "Lines", "Grid", "CRT", "GB", "GB Pocket", "GBC", "GBA", "PSP", "Game Gear", "Studio Monitor", "Composite TV", "GB Light", "PICO-8", "Arcade CRT"] unless const_defined?(:SCREENS, false)
   ABOUT = ["Old screens, from scanlines to handhelds. A grid always falls between the pixels.",
            "A dark line under every row of pixels.", "A dark line around every pixel.",
-           "An old TV, with its lines and stripes of color. The picture stays flat.",
+           "An old TV, with its lines and stripes of color. The picture stays flat. Love the Game Boy? Try GBC or GB Pocket.",
            "The first Game Boy: four shades of green.", "Game Boy Pocket: four shades of gray.",
            "Game Boy Color: soft colors, with the stripes of its screen.", "Game Boy Advance: muted colors, and a fine grid.",
            "PSP: strong colors, and a grid you can barely see.", "Game Gear: pale and a little smeared, like its old backlight.",
@@ -41725,5 +41725,28 @@ class DeckSettings
     hints = deck_hints_before_quick_a
     return hints if !@quick || !row || row[0] == :done || row[1].is_a?(DeckPageOption)
     return hints[0...-1] + [[:A, "Next"]] + hints[-1, 1]
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.28: the recommended settings, for a new player who loves the Game Boy games.
+# The menus take your lead Pokémon's type color, text is a step faster (4), the break reminder
+# comes every two hours, and Welcome Back is stored as On. A brand-new install starts this way
+# too; settings someone already chose are never touched.
+#===============================================================================
+module DeckUI
+  recommended = RECOMMENDED.merge(:theme_mix => 0, :breaks => 2, :resume => 0, "Text Speed" => 3)   # Color Theme: Auto: Pokémon
+  remove_const(:RECOMMENDED)
+  RECOMMENDED = recommended.freeze
+end
+
+class Options
+  alias_method :deck_initialize_before_new_player, :initialize if !method_defined?(:deck_initialize_before_new_player)
+  def initialize(*args)
+    deck_initialize_before_new_player(*args)
+    @textspeed = DeckUI::RECOMMENDED["Text Speed"]
+    settings = @deck_settings || {}
+    { :theme_auto => 1, :breaks => DeckUI::RECOMMENDED[:breaks], :resume => DeckUI::RECOMMENDED[:resume] }.each { |key, value| settings[key] = value if !settings.key?(key) }
+    @deck_settings = settings
   end
 end
