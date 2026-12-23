@@ -11,6 +11,8 @@ Version 1.2.13
 - Focus Search tag: after a shiny in the chain, a line counts the Pokémon met since it ("12 since last shiny"). Each one still has the odds shown, as shinies are never owed
 - Showcase: back to its small letters, so six Pokémon with their moves, abilities and Style fit on one screen again, and its footer shows your Tectonic+ version beside the game's
 - Party: moving a Pokémon no longer asks "Move to where?" or shrinks the cards. The button bar says A: Move Here
+- Battle: the picked move keeps the color that says how well it does, and a small arrow like Crystal's points to it, in place of lighting the whole tile
+- Summary: a level at its cap and three-digit HP, like Lv 20/20 and 120/120, both fit: the HP moves beside its bar when the line is full
 Version 1.2.12
 - Every menu checked: the small capital letters left in labels, headings and tabs are now the regular letters, in the same case as the main-series games (Pokémon, Lv., No., Exp.). The button bar and type chips keep their own small letters, like the games' icons
 - PC: the way of picking and the box's count sit on one line in the heading, and a long ability takes the whole row in place of squeezing onto two lines

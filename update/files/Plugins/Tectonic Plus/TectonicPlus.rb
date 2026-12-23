@@ -31706,9 +31706,17 @@ class PokemonSummary_Scene
     bmp.fill_rect(16, 214, 172, 2, DeckTheme[:line])
     DeckStyle.write_name(bmp, 16, 214, @pokemon.shiny? ? 152 : 172, @pokemon)
     if !@pokemon.egg?
-      DeckStyle.write(bmp, 16, 238, 110, DeckUI.level_words(@pokemon), DeckUI.level_color(@pokemon))
-      DeckStyle.write(bmp, 80, 238, 108, "#{@pokemon.hp}/#{@pokemon.totalhp}", :text, 2)
-      DeckStyle.hp_bar(bmp, 16, 270, 172, @pokemon.hp, @pokemon.totalhp)
+      level = DeckUI.level_words(@pokemon)
+      hp = "#{@pokemon.hp}/#{@pokemon.totalhp}"
+      DeckStyle.write(bmp, 16, 238, 172, level, DeckUI.level_color(@pokemon))
+      hp_wide = bmp.text_size(hp).width
+      if bmp.text_size(level).width + 12 + hp_wide <= 172
+        DeckStyle.write(bmp, 186 - hp_wide, 238, hp_wide + 2, hp, :text, 2)
+        DeckStyle.hp_bar(bmp, 16, 270, 172, @pokemon.hp, @pokemon.totalhp)
+      else   # Long ones like Lv 100/100 and 999/999: the HP goes beside its bar, under the level
+        DeckStyle.write(bmp, 186 - hp_wide, 259, hp_wide + 2, hp, :text, 2)
+        DeckStyle.hp_bar(bmp, 16, 270, 172 - hp_wide - 10, @pokemon.hp, @pokemon.totalhp)
+      end
       types = @pokemon.types.uniq.first(2)
       DeckStyle.type_row(bmp, 102, 284, types, true)
     end
@@ -39912,7 +39920,9 @@ class PokemonSummary_Scene
       bmp.blt(12, 52, icon, Rect.new(0, 0, size, size))
       icon.dispose
     end
-    DeckStyle.write(bmp, 80, 56, 108, DeckUI.level_words(@pokemon), DeckUI.level_color(@pokemon))
+    level = DeckUI.level_words(@pokemon)
+    level = "Lv #{@pokemon.level}" if bmp.text_size(level).width > 108   # The cap is on the other pages
+    DeckStyle.write(bmp, 80, 56, 108, level, DeckUI.level_color(@pokemon))
     DeckStyle.write(bmp, 80, 80, 108, "#{@pokemon.hp}/#{@pokemon.totalhp}", :text)
     DeckStyle.write_name(bmp, 16, 110, 172, @pokemon)   # The whole width, so a name never gets cut short
     DeckStyle.type_row(bmp, 102, 140, @pokemon.types.uniq.first(2), true)
@@ -41006,5 +41016,48 @@ class PokemonParty_Scene
     end
     @deck_verb = nil if @deck_verb == "Move Here"
     deck_help_before_move(text)
+  end
+end
+
+# The picked move: its tile keeps the color that says how well it does, and the pick is shown
+# apart from that, by a small arrow like Crystal's (or a frame in the menu color)
+class DeckFightMenu
+  PICKS = [:frame, :arrow] unless const_defined?(:PICKS, false)
+  def self.pick_way; return @pick_way || :arrow; end
+  def self.pick_way=(way); @pick_way = way; end
+
+  ARROW = %w[#.... ##... ###.. ####. ###.. ##... #....].freeze unless const_defined?(:ARROW, false)
+
+  alias_method :deck_move_lit_pick, :draw_move if !method_defined?(:deck_move_lit_pick)
+  def draw_move(bmp, move, i, x, y, tall)
+    return deck_move_lit_pick(bmp, move, i, x, y, tall) if !DeckStyle.on? || large? || tall < 36
+    chosen = i == @index
+    way = DeckFightMenu.pick_way
+    wide = 245
+    tint = TINTS[deck_place(move)]
+    lift = DeckTheme[:text]
+    fill = tint ? deck_color(tint, chosen ? 0.62 : 0.42) : chosen ? deck_color([lift.red, lift.green, lift.blue], 0.14) : DeckTheme[:slot]
+    rim = tint ? deck_color(tint, 0.7) : DeckTheme[:slot]
+    DeckStyle.box(bmp, x, y, wide, tall, rim, fill)
+    if chosen && way == :frame   # A thick frame in the menu's own color, with a dark line inside so it stands out on any tint
+      edge = DeckTheme[:edge]
+      [[x, y, wide, 4], [x, y + tall - 4, wide, 4], [x, y, 4, tall], [x + wide - 4, y, 4, tall]].each { |box| bmp.fill_rect(*box, edge) }
+      [[x + 4, y + 4, wide - 8, 2], [x + 4, y + tall - 6, wide - 8, 2], [x + 4, y + 4, 2, tall - 8], [x + wide - 6, y + 4, 2, tall - 8]].each { |box| bmp.fill_rect(*box, DeckTheme[:box]) }
+    end
+    left = x + 10
+    if way == :arrow
+      DeckUI.paint(bmp, %w[#... ##.. ###. ##.. #...], x + 7, y + 6, 2, DeckTheme[:text], nil) if chosen   # Crystal's arrow, in the letters' color
+      left = x + 20
+    end
+    note = @notes[i]
+    ink = note == :shaded || move.pp == 0 && move.total_pp > 0 ? :faint : :text
+    pbSetSystemFont(bmp)
+    bmp.font.color = DeckStyle[ink]
+    bmp.draw_text(left, y - 5, x + wide - 10 - left, 32, move.name)
+    DeckStyle.type_tag(bmp, left, y + 23, move.type, [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max, 14)
+    return if move.total_pp <= 0
+    words = "PP #{move.pp}/#{move.total_pp}"
+    color = move.pp == 0 ? DeckTheme[:low] : move.pp * 4 <= move.total_pp ? DeckTheme[:half] : DeckTheme[:text]
+    DeckUI.tiny_text(bmp, (x + wide - 8 - DeckUI.tiny_width(words)) / 2 * 2, y + 26, words, color)
   end
 end
