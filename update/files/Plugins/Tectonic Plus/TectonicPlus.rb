@@ -40061,7 +40061,7 @@ module DeckGlossary
       bmp.fill_rect(bmp.rect, Color.new(0, 0, 0, 120))
       DeckStyle.box(bmp, 24, 24, 464, 336, DeckTheme[:edge], DeckTheme[:box])
       pbSetSystemFont(bmp)
-      DeckStyle.write(bmp, 40, 30, 300, "Glossary", :accent)
+      DeckStyle.write(bmp, 40, 30, 300, (@deck_heading || "Glossary"), :accent)
       DeckStyle.write(bmp, 300, 30, 172, "#{page + 1}/#{groups.length}", :soft, 2) if groups.length > 1
       y = 66
       groups[page].each_with_index do |(name, text, _pattern), i|
@@ -41386,6 +41386,159 @@ module DeckStyle
 
     def write_ability(bmp, x, y, wide, text, color = :text, align = 0)
       write(bmp, x, y, wide, short_words(bmp, text, wide), color, align)
+    end
+  end
+end
+
+# R2 shows the full name of a shortened ability, with what it does, on a card like the Glossary.
+# The DexNav always has it, as it has no room for what the abilities do.
+module DeckGlossary
+  class << self
+    alias_method :deck_found_terms, :found if !method_defined?(:deck_found_terms)
+    def found(text)
+      return @deck_given if @deck_given
+      return deck_found_terms(text)
+    end
+
+    def ability_entry(ability)
+      return [ability.name, addBattleKeywordHighlighting(ability.description, :isAbility => true), nil]
+    end
+
+    # `extra`: Glossary terms that go after the abilities
+    def show_abilities(heading, abilities, extra = [])
+      list = abilities.compact.uniq.map { |ability| ability_entry(ability) } + extra
+      return pbPlayBuzzerSE if list.empty?
+      @deck_given = list
+      @deck_heading = heading
+      show("")
+    ensure
+      @deck_given = @deck_heading = nil
+    end
+  end
+end
+
+module DeckStyle
+  class << self
+    def ability_cut?(name, wide)
+      @deck_measure ||= Bitmap.new(8, 8)
+      pbSetSystemFont(@deck_measure)
+      return @deck_measure.text_size(name.to_s).width > wide
+    end
+  end
+end
+
+# DexNav
+class DeckDexNav
+  class << self; attr_accessor :open_now; end
+
+  alias_method :deck_main_before_abilities, :main if !method_defined?(:deck_main_before_abilities)
+  def main
+    DeckDexNav.open_now = self
+    deck_main_before_abilities
+  ensure
+    DeckDexNav.open_now = nil
+  end
+
+  def deck_abilities_shown
+    return [] if @view != :pokemon || @rows.empty?
+    data = picked
+    return [] if !data || !seen?(data)
+    return data.abilities.compact.uniq.first(2).map { |ability| GameData::Ability.get(ability) }
+  end
+
+  alias_method :deck_update_before_abilities, :update if !method_defined?(:deck_update_before_abilities)
+  def update(*args)
+    deck_update_before_abilities(*args)
+    return if @deck_in_card || !DeckUI.trigger?(DeckUI.shown(:R2)) || deck_abilities_shown.empty?
+    begin
+      @deck_in_card = true
+      DeckGlossary.show_abilities("#{picked.real_name}'s Abilities", deck_abilities_shown)
+    ensure
+      @deck_in_card = false
+    end
+    Input.update
+  end
+end
+
+# Compare, Details page
+class DeckCompare
+  def deck_cut_abilities
+    return [] if @page != 2
+    return @pair.map(&:ability).compact.select { |ability| DeckStyle.ability_cut?(ability.name, 230) }
+  end
+
+  alias_method :deck_hints_before_abilities, :deck_hints if !method_defined?(:deck_hints_before_abilities)
+  def deck_hints
+    hints = deck_hints_before_abilities
+    return hints if deck_cut_abilities.empty?
+    return hints[0...-1] + [[:R2, "Full Name"]] + hints[-1, 1]
+  end
+end
+
+class DeckCompare
+  alias_method :deck_draw_sheet_before_abilities, :draw_sheet if !method_defined?(:deck_draw_sheet_before_abilities)
+  def browse
+    loop do
+      Graphics.update
+      Input.update
+      if Input.trigger?(Input::BACK)
+        return pbPlayCloseMenuSE
+      elsif DeckUI.trigger?(DeckUI.shown(:R2)) && !deck_cut_abilities.empty?
+        DeckGlossary.show_abilities("Abilities", deck_cut_abilities)
+        Input.update
+        next
+      elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
+        @page = (@page + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % TITLES.length
+        pbSEPlay("GUI summary change page")
+      elsif Input.trigger?(Input::SPECIAL)
+        pbPlayDecisionSE
+        @pair.reverse!
+      elsif Input.trigger?(Input::ACTION) && @page == 0 && @pair[0].level != @pair[1].level
+        pbPlayDecisionSE
+        @even = !@even
+      elsif (Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)) && others.length > 1
+        here = others.index { |pokemon| pokemon.equal?(@pair[1]) } || 0
+        @pair[1] = others[(here + (Input.repeat?(Input::UP) ? -1 : 1)) % others.length]
+        pbPlayCursorSE
+      else next
+      end
+      draw_sheet
+    end
+  end
+end
+
+# Summary, Skills page: the Glossary card starts with the ability when its name is shortened
+class PokemonSummary_Scene
+  def deck_ability_cut?
+    return false if @page != 3 || !@pokemon || @pokemon.egg? || !@pokemon.ability
+    return DeckStyle.ability_cut?(@pokemon.ability.name, 262)
+  end
+
+  alias_method :deck_hints_before_full_ability, :deck_hints if !method_defined?(:deck_hints_before_full_ability)
+  def deck_hints
+    hints = deck_hints_before_full_ability
+    return hints if @swapping || !deck_ability_cut? || hints.any? { |button, _words| button == :R2 }
+    return hints[0...-1] + [[:R2, "Glossary"]] + hints[-1, 1]
+  end
+
+  alias_method :deck_update_before_full_ability, :pbUpdate if !method_defined?(:deck_update_before_full_ability)
+  def pbUpdate(*args)
+    if @deck && !@swapping && deck_ability_cut? && DeckStyle.reader == self && DeckUI.trigger?(DeckUI.shown(:R2))
+      DeckGlossary.show_abilities("Glossary", [@pokemon.ability], DeckGlossary.found(@pokemon.ability.description))
+      Input.update
+      return
+    end
+    deck_update_before_full_ability(*args)
+  end
+end
+
+module DeckUI
+  class << self
+    alias_method :deck_hints_now_before_abilities, :hints_now if !method_defined?(:deck_hints_now_before_abilities)
+    def hints_now
+      hints = deck_hints_now_before_abilities
+      return hints if !hints || context != :dexnav_tiles || !DeckDexNav.open_now || DeckDexNav.open_now.deck_abilities_shown.empty?
+      return hints[0...-1] + [[:R2, "Abilities"]] + hints[-1, 1]
     end
   end
 end
