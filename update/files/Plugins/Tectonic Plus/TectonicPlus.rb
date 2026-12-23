@@ -16254,14 +16254,26 @@ class DeckPrimeScreen
       y = 82 + (@list.length + ACROSS - 1) / ACROSS * 50
     end
     bmp.fill_rect(216, y, 280, 2, DeckTheme[:line])
-    if !one
-      DeckStyle.write(bmp, 218, y + 2, 160, own? ? @pokemon.speciesName : open? || speciesInfoViewable?(species) ? DeckPrime.name(species) : "???", open? || own? ? :accent : :soft)
-      y += 30
-    end
     words = note
-    if words
+    if !one
+      name = own? ? @pokemon.speciesName : open? || speciesInfoViewable?(species) ? DeckPrime.name(species) : "???"
+      DeckStyle.write(bmp, 218, y + 2, 276, name, open? || own? ? :accent : :soft)
+      name_wide = bmp.text_size(name).width
+      y += 30
+      if words   # Beside the name when both fit on the row, or on a row of its own under it
+        pbSetSmallFont(bmp)
+        wide = bmp.text_size(words).width
+        if 218 + name_wide + 16 + wide <= 494
+          DeckStyle.write(bmp, 494 - wide, y - 25, wide + 2, words, open? || own? ? :soft : :half)
+        else
+          DeckStyle.write(bmp, 218, y - 4, 276, words, open? || own? ? :soft : :half)
+          y += 22
+        end
+        pbSetSystemFont(bmp)
+      end
+    elsif words
       pbSetSmallFont(bmp)
-      one ? DeckStyle.write(bmp, 286, 111, 208, words, open? || own? ? :soft : :half) : DeckStyle.write(bmp, 336, y - 25, 160, words, open? || own? ? :soft : :half, 2)
+      DeckStyle.write(bmp, 286, 111, 208, words, open? || own? ? :soft : :half)
     end
     draw_stats(bmp, y + 4)
   end
@@ -40654,10 +40666,18 @@ class DeckLevelPanel
     line = y + 70
     [[row[:learned], _INTL("Learned"), :accent], [row[:wants], _INTL("Wants to learn"), :half]].each do |moves, words, color|
       next if moves.empty?
-      DeckStyle.write(bmp, 80, line, bmp.text_size(words).width + 4, words, color)
-      names = moves.map { |move| GameData::Move.get(move).name }.join(", ")
-      left = 80 + bmp.text_size(words + " ").width
-      DeckStyle.write(bmp, left, line, 494 - left, names, :text)
+      if moves.equal?(row[:wants])   # The game asks about each one right after
+        DeckStyle.write(bmp, 80, line, 414, moves.length == 1 ? _INTL("Wants to learn a new move!") : _INTL("Wants to learn new moves!"), color)
+      else
+        names = moves.map { |move| GameData::Move.get(move).name }.join(", ")
+        left = 80 + bmp.text_size(words + " ").width
+        if left + bmp.text_size(names).width > 494   # Too many for the line: how many
+          DeckStyle.write(bmp, 80, line, 414, _INTL("Learned {1} new moves!", moves.length), color)
+        else
+          DeckStyle.write(bmp, 80, line, bmp.text_size(words).width + 4, words, color)
+          DeckStyle.write(bmp, left, line, 494 - left, names, :text)
+        end
+      end
       line += 22
     end
     pbSetSystemFont(bmp)
