@@ -1,3 +1,6 @@
+Version 1.2.18
+- Town Map redrawn with bigger pixels, the same size as the rest of the game, and simpler shapes
+
 Version 1.2.17
 - New Town Map picture: Makya redrawn as pixel art like Gold and Silver, with every place on its own square, and Gym icons on the towns. Hidden places appear on their own once found
 
