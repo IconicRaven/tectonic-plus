@@ -1,4 +1,5 @@
-Version 1.2.34
+Version 1.2.35
+- Every choice is a short list, like the official games: Yes/No, Buy/Sell, what to do with an item or a box, the PC's menu and every short choice in a message. One column of words in a box, with the arrow and its title on top
 - A Pokémon's menu is one column of words, like the official games: its name on top, beside the Pokémon and never over its card
 - Bag: one pocket at a time, with its picture and name between L1 and R1's arrows, like "Medicine 2 of 16", in place of the row of small icons
 - Options: the old Pinned page is gone, since the pins are on Options itself. L1 and R1 go round the six pages, "Display 1 of 6". Profiles is a page of its own

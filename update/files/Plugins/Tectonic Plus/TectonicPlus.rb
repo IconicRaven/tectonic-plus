@@ -42405,3 +42405,99 @@ class DeckSettings
     return 270
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.35: EVERY CHOICE IS A SHORT LIST, like the official games. Yes/No, what to do
+# with an item or a box, the PC's menu and every short choice in a message: one column of words
+# in a box, with the arrow, its title on top. Longer lists scroll inside it
+#===============================================================================
+module DeckTiles
+  ROW = 32 unless const_defined?(:ROW, false)
+
+  module_function
+
+  def list_layout(commands, title)
+    shown = DeckChoosing.leaves?(commands) ? commands[0...-1] : commands
+    measure = Bitmap.new(8, 8)
+    pbSetSystemFont(measure)
+    longest = shown.map { |name| measure.text_size(name.to_s).width }.max || 0
+    longest = [longest, measure.text_size(title.to_s).width - 18].max if title
+    measure.dispose
+    wide = ([[longest + 52, 140].max, 300].min + 1) / 2 * 2
+    head = title ? 28 : 0
+    seen = shown.length
+    seen -= 1 while seen > 1 && seen * ROW + 20 + head > Graphics.height - 16
+    return [shown, wide, head, seen, seen * ROW + 20 + head]
+  end
+
+  def height_for(commands, title = nil)
+    return list_layout(commands, title)[4]
+  end
+
+  def choose(commands, index = 0, title = nil, right = 494, top = nil, viewport_z = 99_999)
+    if commands.is_a?(Array) && commands.length == 1 && DeckChoosing::LEAVE.any? { |word| commands[0].to_s.strip == _INTL(word) }
+      pbPlayBuzzerSE   # Nothing to do with it: no menu with only Cancel in it
+      return 0
+    end
+    shown, wide, head, seen, tall = list_layout(commands, title)
+    return -1 if shown.empty?
+    left = [[right - wide, 8].max, Graphics.width - 8 - wide].min / 2 * 2
+    top ||= [(Graphics.height - 96 - tall) / 2, 8].max
+    top = [[top, Graphics.height - 8 - tall].min, 8].max / 2 * 2   # Never off the screen
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = viewport_z
+    sprite = Sprite.new(view)
+    sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    here = [[index, 0].max, shown.length - 1].min
+    first = [[here - seen + 1, 0].max, [shown.length - seen, 0].max].min
+    draw = lambda do
+      bmp = sprite.bitmap
+      bmp.clear
+      DeckStyle.box(bmp, left, top, wide, tall, DeckTheme[:edge], DeckTheme[:box])
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, left + 12, top + 4, wide - 24, title.to_s, :accent) if title
+      shown[first, seen].each_with_index do |name, i|
+        y = top + 10 + head + i * ROW
+        chosen = first + i == here
+        DeckPoint.at(bmp, left + 12, y) if chosen
+        DeckStyle.write(bmp, left + 30, y, wide - 40, name.to_s, chosen ? :here : :soft)
+      end
+      if seen < shown.length   # More above or below: the little arrows, like the game's lists
+        DeckUI.paint(bmp, %w[..#.. .###. #####], left + wide / 2 - 5, top + head + 2, 2, DeckTheme[:soft], nil) if first > 0
+        DeckUI.paint(bmp, %w[##### .###. ..#..], left + wide / 2 - 5, top + tall - 10, 2, DeckTheme[:soft], nil) if first + seen < shown.length
+      end
+    end
+    draw.call
+    picked = -1
+    DeckUI.during(:tiles) do
+      loop do
+        Graphics.update
+        Input.update
+        yield if block_given?
+        was = here
+        if Input.trigger?(Input::USE)
+          pbPlayDecisionSE
+          picked = commands.index(shown[here]) || here
+          break
+        elsif Input.trigger?(Input::BACK)
+          pbPlayCancelSE
+          break
+        elsif Input.repeat?(Input::UP) then here = (here - 1) % shown.length
+        elsif Input.repeat?(Input::DOWN) then here = (here + 1) % shown.length
+        end
+        if here != was
+          first = here if here < first
+          first = here - seen + 1 if here >= first + seen
+          pbPlayCursorSE
+          draw.call
+        end
+      end
+    end
+    Input.update
+    return picked
+  ensure
+    sprite.bitmap.dispose if sprite && sprite.bitmap
+    sprite.dispose if sprite
+    view.dispose if view
+  end
+end
