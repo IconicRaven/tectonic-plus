@@ -40908,13 +40908,14 @@ module DeckStyle
     signs += 18 if pokemon.shiny?
     named = bmp.text_size(pokemon.name).width
     return write_name(bmp, 16, 214, pokemon.shiny? ? 158 : 176, pokemon) if named + signs <= 176
-    write(bmp, 14, 214, 180, pokemon.name)
-    x = 188 - signs + 4
+    room = 176 - signs - 4   # The name scrolls in full-size letters, with its signs right after it as always
+    roll_text(bmp, 16, 214, room, pokemon.name)
+    x = 16 + room + 4
     if pokemon.male? || pokemon.female?
-      write(bmp, x, 190, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female)
+      write(bmp, x, 214, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female)
       x += 18
     end
-    write_star(bmp, x, 198, pokemon) if pokemon.shiny?
+    write_star(bmp, x, 222, pokemon) if pokemon.shiny?
   end
 end
 
@@ -41316,6 +41317,12 @@ module DeckMarquee
 
   class << self
     def add(bmp, x, y, wide, text, color, draw)
+      @starts ||= {}
+      @starts.clear if @starts.length > 60
+      place = [bmp.object_id, x, y, wide, text]
+      started = @starts[place] if bmp == @last_bmp || @starts.key?(place)   # Drawn again, even after a clear: it keeps scrolling from where it was
+      @starts[place] = started || now
+      @last_bmp = bmp
       forget(bmp, x, y, wide)
       tall = 34
       back = Bitmap.new(wide, tall)
@@ -41325,7 +41332,7 @@ module DeckMarquee
       strip.font.name, strip.font.size, strip.font.bold = bmp.font.name, bmp.font.size, bmp.font.bold
       draw.call(strip, 0, 0, size, text, color)
       roll = { :bmp => bmp, :x => x, :y => y, :wide => wide, :back => back, :strip => strip,
-               :room => [size - 8 - wide, 0].max, :start => now, :at => -1, :screen => DeckUI.context }
+               :room => [size - 8 - wide, 0].max, :start => started || now, :at => -1, :screen => nil, :text => text }   # Its screen is the one it's first shown on: a screen draws before it opens
       @rolls.push(roll)
       paint(roll, 0)
     end
@@ -41358,7 +41365,7 @@ module DeckMarquee
       forget(nil)   # Drops the ones whose picture is gone
       here = DeckUI.context
       @rolls.reject! do |roll|   # Another screen now: back to the start of the name, and still
-        next false if roll[:screen] == here
+        next false   # Screens draw before they open and others open over them: a name keeps scrolling until its picture is drawn over or gone
         paint(roll, 0) if !roll[:bmp].disposed?
         roll[:back].dispose if !roll[:back].disposed?
         roll[:strip].dispose if !roll[:strip].disposed?
@@ -44095,4 +44102,36 @@ def showPartyHealing(party, previousHealthValues, previousStatusIndices = nil)
 rescue StandardError => e
   DeckUI.note_error("Aid Kit", e)
   pbMessage(_INTL("Your team was healed."))
+end
+
+# A party of fewer than six shows the rest as empty places, like the PC and the Trainer Card do,
+# not a bare page
+class PokemonParty_Scene
+  alias_method :deck_update_before_empty, :deck_update if !method_defined?(:deck_update_before_empty)
+  def deck_update(*args)
+    deck_draw_empty_places
+    deck_update_before_empty(*args)
+  end
+
+  def deck_draw_empty_places
+    return if !@sprites || @style != 1 || !@party
+    count = @party.compact.length
+    card = @sprites["pokemon0"]
+    short = card.respond_to?(:instance_variable_get) ? card.instance_variable_get(:@short) : false
+    key = [count, short, DeckTheme.key]
+    return if @deck_empty_key == key
+    @deck_empty_key = key
+    sprite = @sprites["deck_empty"] ||= Sprite.new(@viewport)
+    sprite.z = 0
+    sprite.bitmap ||= Bitmap.new(Graphics.width, Graphics.height)
+    bmp = sprite.bitmap
+    bmp.clear
+    (count...Settings::MAX_PARTY_SIZE).each do |i|
+      x = 10 + i % 2 * 247
+      y = 14 + i / 2 * (short ? 108 : 120)
+      DeckStyle.deck_box_before_dither(bmp, x, y, DeckPartyCard::WIDE, short ? 104 : 116, DeckTheme[:slot], DeckTheme[:box])
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Party places", e)
+  end
 end
