@@ -42357,7 +42357,7 @@ end
 # Tectonic+ 1.2.41: STYLE POINTS, LAID OUT FOR THE REGULAR LETTERS
 # Each stat's name has its room, the bars are a little narrower, and the numbers have
 # columns of their own. Attack and Sp. Atk share points, so the other one gets a frame,
-# not a second highlight. The left side's numbers have their labels again.
+# not a second highlight. The left side shows the stat you're on, before and after.
 #===============================================================================
 class StyleValueScene
   DECK_ROW = 86 unless const_defined?(:DECK_ROW, false)
@@ -42411,11 +42411,16 @@ class StyleValueScene
     DeckStyle.write(bmp, 12, 192, 158, "Lv. #{@pokemon.level}", :soft, 1)
     bmp.fill_rect(16, 228, 150, 2, DeckTheme[:line])
     DeckStyle.write(bmp, 12, 232, 158, getStyleName(@pokemon.ev), :accent, 1)
-    bulk = [[@pokemon.defense, "Phys. EHP"], [@pokemon.spdef, "Spec. EHP"]]
-    bulk.each_with_index do |(guard, label), i|
-      y = 258 + i * 26
-      DeckStyle.write(bmp, 16, y, 110, label, :soft)
-      DeckStyle.write(bmp, 116, y, 50, @pokemon.totalhp * guard / 100, :text, 2)
+    # The stat you're on, before and after this visit's changes
+    if @index < 6
+      totals = deck_totals
+      DeckStyle.write(bmp, 12, 258, 158, DECK_STATS[@index][1], :soft, 1)
+      was, now = @before[@index], totals[@index]
+      color = now > was ? :good : now < was ? :low : :text
+      DeckStyle.write(bmp, 12, 282, 158, was == now ? "#{now}" : "#{was} → #{now}", color, 1)
+    else
+      DeckStyle.write(bmp, 12, 258, 158, "Points left", :soft, 1)
+      DeckStyle.write(bmp, 12, 282, 158, @pool, @pool > 0 ? :text : :soft, 1)
     end
     bmp.fill_rect(16, 316, 150, 2, DeckTheme[:line])
     words = @index == 1 ? "Shared with Sp. Atk" : "Shared with Attack"

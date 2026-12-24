@@ -1,5 +1,8 @@
+Version 1.2.42
+- Style Points: no EHP. The left side shows the stat you're on, from what it was to what it'll be, and on the buttons how many points are left
+
 Version 1.2.41
-- Style Points: each stat's name has its room, the numbers have their own columns, the picked row's stat always shows, and the stat that shares points gets a frame instead of a second highlight. Physical and special EHP have their labels again
+- Style Points: each stat's name has its room, the numbers have their own columns, the picked row's stat always shows, and the stat that shares points gets a frame instead of a second highlight.
 
 Version 1.2.40
 - Compare is gone: it's no longer in a Pokémon's menu in the party or the PC, in the PC's menu for several picked Pokémon, or in the Battle Guide
