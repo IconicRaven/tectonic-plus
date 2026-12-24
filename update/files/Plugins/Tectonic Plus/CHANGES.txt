@@ -1,3 +1,6 @@
+Version 1.2.59
+- MasterDex: the big picture at the bottom is the battle sprite at exactly half size, so it stays crisp instead of breaking up
+
 Version 1.2.58
 - After a battle the map is back right away, with no pause, even at 4x: it stays built during the battle instead of being drawn again from nothing
 - PC, Evolves page with two ways to evolve: each its whole name with how below it, and the level only where a way needs one

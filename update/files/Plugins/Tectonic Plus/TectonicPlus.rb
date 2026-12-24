@@ -43461,3 +43461,53 @@ class PokemonPokedex_Scene
     pbSetSystemFont(bmp)
   end
 end
+
+# The MasterDex's big picture: the battle sprite at exactly half size, so every pixel stays a
+# clean block. Only if it's still too big is it cut down, from the sides and the top
+module DeckStyle
+  module_function
+
+  def half_portrait(data, most_wide, most_tall)
+    source = GameData::Species.front_sprite_bitmap(data.species, data.form)
+    return nil if !source
+    size = source.bitmap.height
+    across = source.bitmap.width
+    pixels = source.bitmap.raw_data.unpack("N*")
+    source.dispose
+    width = [size, across].min
+    rows = Array.new(size) { |y| pixels[y * across, width] }
+    seen = lambda { |pixel| pixel & 0xFF > 60 }
+    lines = rows.each_index.select { |y| rows[y].any?(&seen) }
+    return nil if lines.empty?
+    left = rows.map { |row| row.index(&seen) }.compact.min
+    right = rows.map { |row| row.rindex(&seen) }.compact.max
+    top = lines[0] / 2 * 2
+    left = left / 2 * 2
+    ys = (top..lines[-1]).step(2).to_a
+    xs = (left..right).step(2).to_a
+    if xs.length > most_wide   # Wider than the box: the middle of it
+      cut = (xs.length - most_wide) / 2
+      xs = xs[cut, most_wide]
+    end
+    ys = ys.last(most_tall) if ys.length > most_tall   # Taller: the feet stay on the ground
+    xs.push(xs[-1] + 2) if xs.length.odd?   # Even sizes, like every other picture here
+    ys.unshift([ys[0] - 2, 0].max) if ys.length.odd?
+    picture = Bitmap.new(xs.length, ys.length)
+    picture.raw_data = ys.flat_map { |y| rows[y].values_at(*xs).map { |p| p || 0 } }.pack("N*")
+    return picture
+  rescue Exception => e
+    DeckUI.note_error("Half portrait", e) rescue nil
+    return nil
+  end
+end
+
+class PokemonPokedex_Scene
+  def draw_portrait(data)
+    return if !data
+    @portraits.delete(@portraits.keys[0])&.dispose if @portraits.length > 60
+    @portraits[data.id] = DeckStyle.half_portrait(data, 96, 80) if !@portraits.key?(data.id)
+    picture = @portraits[data.id]
+    return if !picture
+    @sprites["overlay"].bitmap.blt((58 - picture.width / 2) / 2 * 2, 368 - picture.height, picture, picture.rect)
+  end
+end
