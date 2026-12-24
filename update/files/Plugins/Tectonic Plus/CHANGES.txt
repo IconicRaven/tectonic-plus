@@ -1,3 +1,16 @@
+Version 1.2.64
+- Selling looks like buying: one box with your money, how many and what you get, in place of the two old windows
+- Areas in Collections open with A, like Trainers: the area's wild Pokémon, caught or not yet
+- The PC's box menu has the box's name on top from X too, like from the name
+- The battle's party list never has the MasterDex, the one after a faint included
+- The level-up panel in battle: the HP boxes step aside, so no edge shows under it
+- Your Journey: every moment has its own tile, not only the top ones
+- Counts are written one way: x1 in the Safe and the shop (was "x 1"), "0 of 8" on the Town Map (was "0/8")
+- Long shop names line up with the others
+- The move learner shows the whole ability name, scrolling, never shortened
+- The change list says "Version 1.2.64", so every line fits in full-size letters
+- The Settings screen is called Settings, like in the menu
+
 Version 1.2.63
 - Fixed: the power beside a long move name you're on (like Power-Up Punch) showed as a dark square. Emptying part of a picture no longer upsets later words on it
 

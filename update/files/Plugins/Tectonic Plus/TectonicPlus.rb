@@ -12491,8 +12491,8 @@ class PokemonMart_Scene
           cut = (1...words.length).to_a.reverse.find { |n| bmp.text_size(words[0, n].join(" ")).width <= 286 - left } || 1
           top_line, rest = words[0, cut].join(" "), words[cut..-1].join(" ")
         end
-        DeckStyle.write(bmp, left + 6, y + 3, 286 - left, top_line, chosen ? :here : :soft)
-        DeckStyle.write(bmp, left + 6, y + 25, 292 - wide - left - 14, rest, chosen ? :here : :soft) if rest
+        DeckStyle.write(bmp, left, y + 3, 292 - left, top_line, chosen ? :here : :soft)
+        DeckStyle.write(bmp, left, y + 25, 292 - wide - left - 8, rest, chosen ? :here : :soft) if rest
         DeckStyle.write(bmp, 292 - wide, y + 25, wide, price, chosen ? :text : color, 2)
         next
       end
@@ -12520,7 +12520,7 @@ class PokemonMart_Scene
     if buying
       pbSetSystemFont(bmp)
       DeckStyle.write(bmp, 328, 303, 80, _INTL("Buy"))
-      DeckStyle.write(bmp, 398, 303, 90, "x #{@count}", :text, 2)
+      DeckStyle.write(bmp, 398, 303, 90, "x#{@count}", :text, 2)
       pbSetSmallFont(bmp)
       DeckStyle.write(bmp, 328, 335, 60, "Total", :soft)
       pbSetSystemFont(bmp)
@@ -15320,7 +15320,7 @@ class DeckMoveLearner < MoveLearner_Scene
       DeckStyle.write(bmp, 16, y, 100, name, lit ? :text : :soft)
       DeckStyle.write(bmp, 112, y, 50, value, lit ? :good : :text, 2)
     end
-    DeckStyle.write(bmp, 16, 342, 148, @pokemon.ability ? @pokemon.ability.name : "", :soft)
+    DeckStyle.roll_text(bmp, 16, 342, 148, @pokemon.ability ? @pokemon.ability.name : "", :soft)   # Whole, scrolling, never shortened
     ["PHYSICAL", "SPECIAL", "STATUS"].each_with_index do |name, i|
       x = 184 + i * 106
       chosen = i == @tabSelected
@@ -17771,7 +17771,7 @@ class ItemStorage_Scene
       DeckPoint.mid(bmp, 6, y + 25) if chosen
       draw_icon(bmp, item, 40, y + 25)
       DeckStyle.write(bmp, 72, y + 9, data.is_important? ? 214 : 154, data.name, chosen ? :here : :soft)
-      DeckStyle.write(bmp, 230, y + 9, 58, "x #{many}", chosen ? :text : :soft, 2) if !data.is_important?
+      DeckStyle.write(bmp, 230, y + 9, 58, "x#{many}", chosen ? :text : :soft, 2) if !data.is_important?
     end
     if @bag.length > DECK_SHOWN
       size = [308 * DECK_SHOWN / @bag.length, 16].max / 2 * 2
@@ -17795,7 +17795,7 @@ class ItemStorage_Scene
     if busy
       pbSetSystemFont(bmp)
       DeckStyle.write(bmp, 328, 303, 110, deck_tossing? ? _INTL("Toss") : _INTL("Withdraw"))
-      DeckStyle.write(bmp, 428, 303, 60, "x #{@count}", :text, 2)
+      DeckStyle.write(bmp, 428, 303, 60, "x#{@count}", :text, 2)
       pbSetSmallFont(bmp)
       DeckStyle.write(bmp, 328, 335, 110, "Left in the Safe", :soft)
       DeckStyle.write(bmp, 438, 335, 50, many - @count, :accent, 2)
@@ -21770,7 +21770,7 @@ class DeckJourneyScreen
   # A date is only there where a new day starts
   def draw_moment(bmp, one, i, y)
     here = i == @here
-    DeckStyle.box(bmp, 34, y, 248, 33, DeckTheme[here ? :edge : :box], DeckTheme[here ? :lit : :box])
+    DeckStyle.box(bmp, 34, y, 248, 33, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])   # Every row its own tile
     role = COLORS[one[:kind]] || :soft
     bmp.fill_rect(18, y + 12, 10, 10, DeckTheme[:box])
     bmp.fill_rect(here ? 18 : 20, y + (here ? 12 : 14), here ? 10 : 6, here ? 10 : 6, DeckTheme[here ? :edge : role])
@@ -29249,7 +29249,7 @@ class DeckChangeLog < DeckBattleGuide
     notes = {}
     entries = DeckNotes.sections(text).first(10).map do |found, changes|   # The 10 newest
       notes[found] = changes
-      ["Tectonic+ #{found}", "", found]
+      ["Version #{found}", "", found]   # The title already says Tectonic+, and this fits the list in full-size letters
     end
     pbFadeOutIn { new("Tectonic+ Changes", entries).tap { |one| one.notes = notes }.main }
   end
@@ -30345,7 +30345,7 @@ class DeckChangeLog
     notes = {}
     entries = DeckNotes.sections(text).first(10).map do |found, changes|
       notes[found] = changes
-      ["Tectonic+ #{found}", "", found]
+      ["Version #{found}", "", found]   # The title already says Tectonic+, and this fits the list in full-size letters
     end
     return new("Tectonic+ Changes", entries).tap { |one| one.notes = notes }
   end
@@ -33396,7 +33396,7 @@ class DeckStorageScene
     names = shown.map { |i| commands[i] }
     title = words.to_s.gsub(/\\[a-z]+\[[^\]]*\]|<[^>]*>/, "")
     title = nil if title.length > 30
-    title = @storage[@storage.currentBox].getName(@storage.currentBox) if @area == :name   # What it's about, not the question
+    title = @storage[@storage.currentBox].getName(@storage.currentBox) if @area == :name || commands.include?(_INTL("Jump"))   # What it's about, not the question, from the name or X
     ret = DeckTiles.choose(names, shown.index(index) || 0, title, 494, [(Graphics.height - DeckTiles.height_for(names, title)) / 4 * 2, 8].max) { update }   # Not step: that reads the buttons a second time, which lost every other press
     return ret < 0 ? -1 : shown[ret]   # B, as before
   end
@@ -39984,7 +39984,7 @@ class DeckRegionMap
     return deck_wild_small(bmp, wild, y) if !DeckStyle.on?
     y -= 8
     caught = wild.count { |one| $Trainer.owned?(one.species) }
-    deck_head(bmp, y, _INTL("Wild"), wild.empty? ? nil : "#{caught}/#{wild.length}", caught == wild.length ? :good : :text)
+    deck_head(bmp, y, _INTL("Wild"), wild.empty? ? nil : "#{caught} of #{wild.length}", caught == wild.length ? :good : :text)
     if wild.empty?
       DeckStyle.write(bmp, 338, y + 24, 158, _INTL("None"), :faint)
       return y + 56
@@ -40015,9 +40015,9 @@ class DeckRegionMap
     end
     beaten = people.count { |one| [:beaten, :perfect].include?(DeckTrainers.state(one)) }
     perfect = DeckTrainers.perfect(people)
-    deck_head(bmp, y + 4, _INTL("Trainers"), "#{beaten}/#{people.length}", beaten == people.length ? :good : :text)
+    deck_head(bmp, y + 4, _INTL("Trainers"), "#{beaten} of #{people.length}", beaten == people.length ? :good : :text)
     DeckStyle.write(bmp, 338, y + 26, 158, _INTL("Perfected"), :soft)
-    DeckStyle.write(bmp, 338, y + 26, 158, "#{perfect}/#{people.length}", perfect == people.length ? :good : :text, 2)
+    DeckStyle.write(bmp, 338, y + 26, 158, "#{perfect} of #{people.length}", perfect == people.length ? :good : :text, 2)
     return y + 58
   end
 
@@ -41620,7 +41620,7 @@ class DeckSettings
     [[4, 8, 504, 40], [4, 52, 504, 274], [4, 330, 504, 50]].each { |x, y, wide, high| DeckStyle.box(back, x, y, wide, high, DeckTheme[:edge], DeckTheme[:box]) }
     bmp = blank_sheet
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 18, 12, 300, "Options", :accent)
+    DeckStyle.write(bmp, 18, 12, 300, "Settings", :accent)
     list = hub_pins
     links = hub_links
     total = list.length + links.length
@@ -42535,7 +42535,7 @@ class PokemonParty_Scene
   def pbShowCommands(*args)
     words, commands = args[0], args[1]
     dex = commands.is_a?(Array) ? commands.index(_INTL("MasterDex")) : nil
-    if !dex || !($game_temp && $game_temp.in_battle) || !words.to_s.start_with?(_INTL("Do what with").to_s.split("{")[0].strip)
+    if !dex || !($game_temp && $game_temp.in_battle)   # Any of a Pokémon's lists in battle, the one after a faint too
       return deck_commands_before_no_dex(*args)
     end
     shown = commands.dup
@@ -43795,5 +43795,134 @@ class Bitmap
       return clear_rect(*args[0...-1])
     end
     deck_fill_before_clear(*args)
+  end
+end
+
+# Areas open like Trainers do: A lists the area's wild Pokémon, caught or not yet
+module DeckCollections
+  class << self
+    def area_species(name)
+      visited = $PokemonGlobal.visitedMaps || {}
+      ids = visited.is_a?(Hash) ? visited.select { |_id, seen| seen }.keys : visited.each_index.select { |id| visited[id] }
+      ids = ids.select { |id| GameData::Encounter.get(id, $PokemonGlobal.encounter_version) && ((DeckTrainers.name_of(id) rescue nil) || pbGetMapNameFromId(id)) == name }
+      return ids.flat_map { |id| (getDexNavEncounterDataForMap(id) || []).map { |_kind, data| data.species } }.uniq
+    rescue StandardError
+      return []
+    end
+
+    def wild_of(bmp, name)
+      @given = area_species(name).map do |species|
+        got = owned?(species)
+        seen = $Trainer.seen?(species)
+        words = got ? "Caught" : seen ? "Seen" : "Not yet"
+        [seen ? GameData::Species.get(species).name : "???", words, got ? :good : seen ? :text : :faint, species, words]
+      end
+      details(bmp, :given, name)
+    ensure
+      @given = nil
+    end
+
+    alias_method :deck_tabs_before_area_open, :explore_tabs if !method_defined?(:deck_tabs_before_area_open)
+    def explore_tabs(kind)
+      tabs = deck_tabs_before_area_open(kind)
+      return tabs if kind != :areas
+      tabs.each do |_title, items|
+        items.each { |item| item[:open] ||= proc { |bmp| wild_of(bmp, item[:name]) } }
+      end
+      return tabs
+    end
+  end
+end
+
+# Selling looks like buying: one box with your money, how many and what you get, in place of the
+# game's two old windows
+class PokemonMart_Scene
+  def deck_selling?
+    return DeckStyle.on? && !@buying && @subscene ? true : false
+  end
+
+  alias_method :deck_money_before_sell_box, :pbShowMoney if !method_defined?(:deck_money_before_sell_box)
+  def pbShowMoney
+    return deck_money_before_sell_box if !deck_selling?
+    pbRefresh rescue nil
+    @sprites["moneywindow"].visible = false if @sprites["moneywindow"]
+  end
+
+  def deck_sell_box(item, count, price)
+    sprite = @sprites["deck_sell"] ||= Sprite.new(@viewport)
+    sprite.z = 50
+    sprite.bitmap ||= Bitmap.new(Graphics.width, 96)
+    sprite.y = Graphics.height - 96 - 100
+    bmp = sprite.bitmap
+    bmp.clear
+    DeckStyle.box(bmp, 4, 0, 504, 92, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 18, 6, 240, GameData::Item.get(item).name, :accent)
+    DeckStyle.pair(bmp, 18, 46, 220, _INTL("Money"), @adapter.getMoneyDisplay)
+    DeckStyle.box(bmp, 270, 8, 228, 76, DeckTheme[:edge], DeckTheme[:lit])
+    DeckStyle.write(bmp, 284, 14, 90, _INTL("Sell"), :soft)
+    DeckStyle.write(bmp, 384, 14, 100, "x#{count}", :text, 2)
+    DeckStyle.write(bmp, 284, 46, 90, _INTL("Get"), :soft)
+    DeckStyle.write(bmp, 360, 46, 124, @adapter.getMoneyDisplay(count * price), :good, 2)
+    sprite.visible = true
+  end
+
+  alias_method :deck_number_before_sell_box, :pbChooseNumber if !method_defined?(:deck_number_before_sell_box)
+  def pbChooseNumber(helptext, item, maximum)
+    return deck_number_before_sell_box(helptext, item, maximum) if !deck_selling?
+    @sprites["moneywindow"].visible = false if @sprites["moneywindow"]
+    price = @adapter.getPrice(item, true) / 2
+    count = 1
+    pbDisplay(helptext, true)
+    deck_sell_box(item, count, price)
+    loop do
+      Graphics.update
+      Input.update
+      update
+      before = count
+      if Input.trigger?(Input::USE)
+        pbPlayDecisionSE
+        break
+      elsif Input.trigger?(Input::BACK)
+        pbPlayCancelSE
+        count = 0
+        break
+      elsif Input.repeat?(Input::UP) then count = count < maximum ? count + 1 : Input.trigger?(Input::UP) ? 1 : maximum
+      elsif Input.repeat?(Input::DOWN) then count = count > 1 ? count - 1 : Input.trigger?(Input::DOWN) ? maximum : 1
+      elsif Input.repeat?(Input::RIGHT) then count = [count + 10, maximum].min
+      elsif Input.repeat?(Input::LEFT) then count = [count - 10, 1].max
+      end
+      next if count == before
+      pbPlayCursorSE
+      deck_sell_box(item, count, price)
+    end
+    @sprites["deck_sell"].visible = false if @sprites["deck_sell"]
+    @sprites["helpwindow"].visible = false if @sprites["helpwindow"]
+    return count
+  end
+end
+
+# The level-up panel in battle: the Pokémon's boxes step aside while it's up, so no edge of
+# them shows under the panel
+class DeckLevelPanel
+  alias_method :deck_open_before_hide_boxes, :open_sheet if !method_defined?(:deck_open_before_hide_boxes)
+  def open_sheet(boxes)
+    if $game_temp && $game_temp.in_battle && defined?(PokemonDataBox)
+      @deck_hidden_boxes = []
+      ObjectSpace.each_object(PokemonDataBox) do |box|
+        next if box.disposed? || !box.visible
+        box.visible = false
+        @deck_hidden_boxes.push(box)
+      end
+    end
+    deck_open_before_hide_boxes(boxes)
+  end
+
+  alias_method :deck_close_before_show_boxes, :close_sheet if !method_defined?(:deck_close_before_show_boxes)
+  def close_sheet(*args)
+    deck_close_before_show_boxes(*args)
+  ensure
+    (@deck_hidden_boxes || []).each { |box| box.visible = true if !box.disposed? }
+    @deck_hidden_boxes = nil
   end
 end
