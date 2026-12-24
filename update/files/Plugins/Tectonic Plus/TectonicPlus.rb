@@ -42751,3 +42751,43 @@ module DeckCollections
     end
   end
 end
+
+# B in the PC just leaves, like the newer games: no "Continue Box operations?"
+class PokemonStorageScreen
+  alias_method :deck_confirm_before_leave, :pbConfirm if !method_defined?(:deck_confirm_before_leave)
+  def pbConfirm(str)
+    return false if str == _INTL("Continue Box operations?")
+    return deck_confirm_before_leave(str)
+  end
+end
+
+# Choosing a class for link play: short names, so they're in the regular letters. Pokémon Trainer
+# shows ♀ or ♂ instead of the word in brackets, and a class shared by both shows its sign too.
+# Looks of one class with the same sign are numbered, so no two rows read the same
+class CCTrainerTypeLister
+  def commands
+    @commands.clear
+    @ids.clear
+    types = GameData::TrainerType.cableClubClasses.map { |id| GameData::TrainerType.get(id) }
+    name = lambda { |t| t.cable_club_name || t.real_name }
+    sign = lambda { |t| t.gender == 0 ? "♂" : t.gender == 1 ? "♀" : nil }
+    both = types.group_by { |t| name.call(t) }.select { |_n, list| list.map(&:gender).uniq.length > 1 }.keys
+    labels = types.map { |t| both.include?(name.call(t)) && sign.call(t) ? "#{name.call(t)} #{sign.call(t)}" : name.call(t) }
+    counts = Hash.new(0)
+    labels.each { |label| counts[label] += 1 }
+    seen = Hash.new(0)
+    types.each_with_index do |t, i|
+      label = labels[i]
+      if counts[label] > 1
+        seen[label] += 1
+        label = "#{label} #{seen[label]}"
+      end
+      @commands.push(label)
+      @ids.push(t.id)
+    end
+    @index = @selection
+    @index = @commands.length - 1 if @index >= @commands.length
+    @index = 0 if @index < 0
+    return @commands
+  end
+end

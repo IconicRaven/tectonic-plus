@@ -1,3 +1,7 @@
+Version 1.2.49
+- PC: B leaves right away, with no "Continue Box operations?"
+- Link play, choosing a class: short names in the regular letters. Pokémon Trainer shows ♀ or ♂ instead of the word in brackets, classes for both show their sign, and looks of the same class are numbered, like Aroma Lady 1, 2 and 3
+
 Version 1.2.48
 - Collections: the Pokémon and Legendaries cards no longer have the little region squares. Every card is its name, its count and its bar
 
