@@ -43049,8 +43049,7 @@ module DeckCollections
 
 end
 
-# The Focus Search tag where yours lives: the odds, a pip for each step the chain has reached,
-# and how long until the next one
+# The Focus Search tag where yours lives: the odds, and how long until the next step
 module DeckFocusTag
   class << self
     alias_method :deck_draw_before_meter, :draw if !method_defined?(:deck_draw_before_meter)
@@ -43070,7 +43069,7 @@ module DeckFocusTag
       pbSetSmallFont(probe)
       w = 72 + lines.map { |words, _color| probe.text_size(words).width }.max + 12
       probe.dispose
-      h = 8 + lines.length * 22 + 14
+      h = 12 + lines.length * 22
       bmp = tag.bitmap = Bitmap.new(w, h)
       tag.x = Graphics.width - 6 - w
       DeckStyle.box(bmp, 0, 0, w, h, DeckTheme[:edge], DeckTheme[:box])
@@ -43080,13 +43079,6 @@ module DeckFocusTag
       icon.dispose if icon
       pbSetSmallFont(bmp)
       lines.each_with_index { |(words, color), i| DeckStyle.write(bmp, 72, 2 + i * 22, w - 78, words, color) }
-      # The steps as pips: lit up to where the chain has come
-      (steps.length + 1).times do |i|
-        lit = i <= reached
-        x = 72 + i * 14
-        bmp.fill_rect(x, h - 16, 10, 8, DeckTheme[lit ? :edge : :hollow])
-        bmp.fill_rect(x + 2, h - 14, 6, 4, DeckTheme[lit ? (i == steps.length ? :accent : :good) : :slot])
-      end
     end
   end
 end

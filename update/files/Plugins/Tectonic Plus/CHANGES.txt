@@ -1,3 +1,6 @@
+Version 1.2.54
+- Focus Search: no squares under the odds. The words already say it: the next step, or "The best odds"
+
 Version 1.2.53
 - The Shiny Log is called the Shiny Record now: [X] in Collections
 - MasterDex: no gold stars. Your caught shinies are in the Shiny Record
