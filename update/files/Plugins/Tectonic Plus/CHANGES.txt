@@ -1,3 +1,7 @@
+Version 1.2.61
+- PC: the menu always starts on Boxes
+- PC, Evolves page with three or more ways: how many, and a picture of each side by side. With more than five, the last spot says how many more. How each one evolves is in the MasterDex, on [X]
+
 Version 1.2.60
 - MasterDex: the picture at the bottom sits in the middle of its part of the box, up and down and across
 

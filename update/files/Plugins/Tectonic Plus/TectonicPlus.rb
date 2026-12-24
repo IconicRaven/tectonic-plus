@@ -34335,7 +34335,7 @@ module DeckPCMenu
   end
 
   def choose(commands)
-    @here ||= 0
+    @here = 0   # Boxes, every time the PC is turned on
     loop do
       shown = NAMES.select { |_name, line| line.nil? || commands.include?(_INTL(line)) }
       words = shown.map { |name, line| name == "Daily Wish" && DeckWish.wished? ? "Wished Today" : _INTL(name) }
@@ -43512,5 +43512,34 @@ class PokemonPokedex_Scene
     x = (58 - picture.width / 2) / 2 * 2
     y = (330 - picture.height / 2) / 2 * 2
     @sprites["overlay"].bitmap.blt(x, y, picture, picture.rect)
+  end
+end
+
+# PC, Evolves page with three or more ways: how many, and a picture of each, side by side.
+# How each one evolves is in the MasterDex, on X
+class DeckStorageScene
+  alias_method :deck_draw_page_before_many, :deck_draw_page if !method_defined?(:deck_draw_page_before_many)
+  def deck_draw_page(bmp, pokemon, page)
+    return deck_draw_page_before_many(bmp, pokemon, page) if PAGES[page] != "Evolves"
+    evos = pokemon.species_data.get_evolutions.reject { |evo| evo[1] == :None }
+    return deck_draw_page_before_many(bmp, pokemon, page) if evos.length < 3
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 254, 284, 170, "#{evos.length} evolutions", :soft)
+    level = "Lv. #{pokemon.level}"
+    DeckStyle.write(bmp, 494 - bmp.text_size(level).width, 284, 90, level, :soft)
+    slots = [evos.length, 5].min
+    shown = evos.length > 5 ? evos.first(4) : evos   # With more, the last spot says how many more
+    step = [240 / slots, 64].min / 2 * 2
+    left = 254 + (240 - step * slots) / 4 * 2
+    shown.each_with_index do |(into, _method, _parameter), i|
+      icon = deck_evo_icon(into)
+      next if !icon
+      size = icon.height
+      bmp.blt(left + i * step + (step - 56) / 2, 314, icon, Rect.new((size - 56) / 2, (size - 56) / 2 + 4, 56, 52))
+    end
+    if evos.length > shown.length
+      more = "+#{evos.length - shown.length}"
+      DeckStyle.write(bmp, left + 4 * step, 326, step, more, :soft, 1)
+    end
   end
 end
