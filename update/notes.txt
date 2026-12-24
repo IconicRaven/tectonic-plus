@@ -1,3 +1,8 @@
+Version 1.2.65
+- Title bars and the Bag's pocket bar fade along their bottom edge through a row of checker dots, like the handheld games. A plain bar takes a little of your theme's color
+- The row you're on is a little lighter along its top, through the same dots. The words stay on solid color
+- Menu Shading is stronger, so it shows on the Deck's screen: Subtle and Strong both. Off turns all of this off
+
 Version 1.2.64
 - Selling looks like buying: one box with your money, how many and what you get, in place of the two old windows
 - Areas in Collections open with A, like Trainers: the area's wild Pokémon, caught or not yet

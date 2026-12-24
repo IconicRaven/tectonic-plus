@@ -28410,7 +28410,7 @@ end
 # words, which sit on their own layer and never change.
 #===============================================================================
 module DeckStyle
-  SHADES = [nil, [14, 22], [26, 40]].freeze unless const_defined?(:SHADES, false)   # Off, Subtle, Strong: how much lighter and darker
+  SHADES = [nil, [20, 30], [32, 48]].freeze unless const_defined?(:SHADES, false)   # Off, Subtle, Strong: how much lighter and darker
 
   module_function
 
@@ -43924,5 +43924,55 @@ class DeckLevelPanel
   ensure
     (@deck_hidden_boxes || []).each { |box| box.visible = true if !box.disposed? }
     @deck_hidden_boxes = nil
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.65: DITHERED BARS AND ROWS, like the handheld games. A title bar or the Bag's
+# pocket bar fades a little darker along its bottom edge, and the row you're on is a little
+# lighter along its top, each through a row of checker dots on the 2-pixel grid. The middle,
+# where the words are, stays solid
+#===============================================================================
+module DeckDither
+  module_function
+
+  def mix(color, toward, part)
+    return Color.new(*[[color.red, toward.red], [color.green, toward.green], [color.blue, toward.blue]].map { |a, b| (a + (b - a) * part).round })
+  end
+
+  # A solid band, with a row of checker dots on the side toward the middle
+  def band(bmp, x, y, wide, color, dots_below)
+    bmp.fill_rect(x, y, wide, 2, color)
+    dot_y = dots_below ? y + 2 : y - 2
+    (0...wide).step(4) { |i| bmp.fill_rect(x + i, dot_y, 2, 2, color) }
+    (2...wide).step(4) { |i| bmp.fill_rect(x + i, dots_below ? dot_y + 2 : dot_y - 2, 2, 2, color) }
+  end
+
+  def bar?(wide, tall, y); return wide >= 400 && tall.between?(32, 44) && y <= 20; end
+  def row?(fill, wide, tall); return fill == DeckTheme[:lit] && wide >= 100 && tall.between?(26, 130); end
+end
+
+module DeckStyle
+  class << self
+    alias_method :deck_box_before_dither, :box if !method_defined?(:deck_box_before_dither)
+    def box(bmp, x, y, wide, tall, edge = DeckTheme[:edge], fill = DeckTheme[:see])
+      deck_box_before_dither(bmp, x, y, wide, tall, edge, fill)
+      return if !on? || !fill.is_a?(Color) || fill.alpha < 255 || DeckUI.setting(:shading).to_i == 0   # Menu Shading Off: flat
+      inner_x = x + 2
+      inner_w = (wide - 4) / 2 * 2
+      if DeckDither.bar?(wide, tall, y)   # Darker along the bottom
+        plain = fill == DeckTheme[:box] || fill == DeckTheme[:see]   # A plain bar takes a little of the theme's color, a colored one goes darker
+        shade = plain ? DeckDither.mix(fill, DeckTheme[:edge], DeckTheme.light? ? 0.18 : 0.24) : DeckDither.mix(fill, Color.new(0, 0, 0), DeckTheme.light? ? 0.10 : 0.16)
+        bmp.fill_rect(x + 2, y + 2, wide - 4, tall - 4, fill)   # Solid behind the title: this band is the bar's only shading
+        bmp.fill_rect(inner_x, y + tall - 4, inner_w, 2, shade)
+        DeckDither.band(bmp, inner_x, y + tall - 6, inner_w, shade, false)
+      elsif DeckDither.row?(fill, wide, tall)   # Lighter along the top
+        shine = DeckDither.mix(fill, Color.new(255, 255, 255), 0.14)
+        bmp.fill_rect(inner_x, y + 2, inner_w, 2, shine)
+        DeckDither.band(bmp, inner_x, y + 4, inner_w, shine, true)
+      end
+    rescue StandardError
+      nil
+    end
   end
 end
