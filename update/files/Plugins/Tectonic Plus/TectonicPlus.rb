@@ -23311,7 +23311,7 @@ module DeckBattle
         @scene.pbFrameUpdate(window)
         Graphics.update
         Input.update
-        @connection.stop(:quit) if Input.trigger?(Input::BACK) && pbConfirmMessageSerious(_INTL("Would you like to disconnect?"))
+        @connection.stop(:quit) if Input.trigger?(Input::BACK) && pbConfirmMessageSerious(_INTL("End the link?"))
       end
     ensure
       window.letterbyletter = true if window
@@ -23520,7 +23520,7 @@ module DeckBattle
       _rules, format, even, seed = message
       raise DeckTrade::Broken, "bad rules" if !format.is_a?(Integer) || !format.between?(0, FORMATS.length - 1) || !seed.is_a?(Integer) || too_few(format)
       kind = even ? _INTL("{1} with everyone at Level {2}", _INTL(FORMATS[format][0]), TOP_LEVEL) : _INTL(FORMATS[format][0])
-      agreed = pbConfirmMessage(_INTL("{1} wants a {2}. Do you accept?", @name, kind))
+      agreed = pbConfirmMessage(_INTL("{1} wants a {2}. Accept?", @name, kind))
       @link.send(:answer, agreed)
       return agreed ? [format, even == true, seed] : :again
     end
@@ -35597,7 +35597,7 @@ module DeckChain
       return if !data || !registered?(data)
       return if state[:told]   # Once is enough
       state[:told] = true
-      pbMessage(_INTL("{1} is registered. Walking around where it lives, press R1 to search for it, and it's the next Pokémon you meet. Hold R1 to open the DexNav.", data.real_name))
+      pbMessage(_INTL("{1} is registered. Walking around where it lives, press {2} to search for it, and it's the next Pokémon you meet. Hold {2} to open the DexNav.", data.real_name, DeckUI::ICONS[:R1]))
     end
   end
 end
@@ -37806,10 +37806,10 @@ module DeckLink
           say(_INTL("{1} wants to trade, but the game can't be saved where you are.", @name))
           return false
         end
-        return pbConfirmMessage(_INTL("{1} wants to trade. Trading saves your game. Okay?", @name))
+        return pbConfirmMessage(_INTL("{1} wants to trade. Trading saves your game. Accept?", @name))
       when :battle
         return false if $Trainer.party.none? { |one| !one.egg? }
-        return pbConfirmMessage(_INTL("{1} wants to battle. Okay?", @name))
+        return pbConfirmMessage(_INTL("{1} wants to battle. Accept?", @name))
       when :gift
         item, count = what
         return false if !item.is_a?(Symbol) || !GameData::Item.exists?(item) || !count.is_a?(Integer) || !count.between?(1, 999)
@@ -42546,4 +42546,36 @@ class PokemonSummary_Scene
   def deck_dex_here?
     return DeckStyle.on? && @pokemon && !@pokemon.egg? && $Trainer && ($Trainer.has_pokedex || $DEBUG) && !@swapping
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.46: ONE VOICE FOR EVERY SETTING. Tectonic's own settings said "Whether to…"
+# and "Disable if laggy." Now each says what its choice does, like the rest of Settings.
+# Tectonic's names for things stay as they are.
+#===============================================================================
+if defined?(DeckAbout) && DeckAbout.const_defined?(:WORDS, false)
+  words = DeckAbout::WORDS.merge(
+    "Particles"           => ["Leaves, sparkles and other little effects drift across the screen.", "No drifting effects, for a steadier picture."],
+    "Screenshake"         => ["Big hits and quakes shake the screen.", "The screen never shakes."],
+    "Flashing"            => ["Lightning storms flash the screen.", "Lightning storms don't flash the screen."],
+    "Text Speed"          => ["The slowest text.", "Slower text.", "Text at a middle speed.", "Faster text.", "The fastest text."],
+    "Team Snapshots"      => ["A photo of your Party Showcase is taken after big wins.", "No photos of your Party Showcase after big wins."],
+    "Name on Showcase"    => ["Party Showcases show your name.", "Party Showcases leave your name off."],
+    "Effect. Messages"    => ["Battles say when a move is super effective, or not very effective.", "Battles don't say how effective a move was."],
+    "Weather Messages"    => ["Battles explain what the weather is doing.", "Battles don't explain the weather."],
+    "Status Messages"     => ["Battles explain what status conditions are doing.", "Battles don't explain status conditions."],
+    "Move Messages"       => ["Battles say when a move's power or category changes.", "Battles don't say when a move's power or category changes."],
+    "Avatar Messages"     => ["Battles explain what avatars are doing.", "Battles don't explain avatars."],
+    "Nicknaming Prompt"   => ["A new Pokémon asks if you'd like to give it a nickname.", "New Pokémon don't ask for a nickname."],
+    "Dex Register Popup"  => ["A species' MasterDex entry shows the first time you catch one.", "No MasterDex entry when you catch a new species."],
+    "Trait Unlock Popups" => ["A message when one of your Pokémon shows a new personality trait.", "New traits show up quietly in the Summary."],
+    "Show Stat Changes"   => ["Stat changes show after a level-up or an evolution.", "No stat changes after a level-up or an evolution."],
+    "Prompt Level Moves"  => ["A Pokémon asks to learn each new move when it levels up.", "Pokémon don't ask to learn new moves when they level up."],
+    "Item Popups"         => ["A new item's description shows the first time you get one.", "No description when you get a new item."],
+    "Aid Kit Animation"   => ["Your party is healed with a short animation.", "Your party is healed right away."],
+    "Advanced Tutorials"  => ["Pop-ups explain Tectonic's changes and new mechanics as they come up.", "No pop-ups explaining mechanics."],
+    "Bicycle Music"       => ["Riding the bicycle plays its own music.", "The area's music keeps playing on the bicycle."]
+  )
+  DeckAbout.send(:remove_const, :WORDS)
+  DeckAbout.const_set(:WORDS, words.freeze)
 end

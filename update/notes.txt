@@ -1,3 +1,7 @@
+Version 1.2.46
+- Settings: every setting says what its choice does, in the same voice. No more "Whether to…" or "Disable if laggy" on Tectonic's own settings, like Particles, Text Speed, the battle messages, Item Pop-ups and Bicycle Music
+- Link play: every offer from the other player asks "Accept?", and leaving asks "End the link?"
+
 Version 1.2.45
 - Battles: a Pokémon's menu when switching is just Switch In and Summary, like the party and the PC. [X] in the Summary opens the MasterDex, in battles too
 
