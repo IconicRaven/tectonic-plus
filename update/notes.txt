@@ -1,3 +1,6 @@
+Version 1.2.45
+- Battles: a Pokémon's menu when switching is just Switch In and Summary, like the party and the PC. [X] in the Summary opens the MasterDex, in battles too
+
 Version 1.2.44
 - Settings: pages are picked from Options, like the official games. L1 and R1 no longer flip between pages or jump around Options, and a page's title is just its name. B goes back to pick another
 - Battles: the level-up panel shows over the battle, a little dimmer behind it, instead of on a blank page

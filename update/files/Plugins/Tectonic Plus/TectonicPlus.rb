@@ -42521,3 +42521,29 @@ class DeckLevelPanel
     pbFadeInAndShow(@sprites) { pbUpdateSpriteHash(@sprites) }
   end
 end
+
+# The battle's party menu matches the others: Switch In and Summary, with the MasterDex on
+# [X] in the Summary, battle or not
+class PokemonParty_Scene
+  alias_method :deck_commands_before_no_dex, :pbShowCommands if !method_defined?(:deck_commands_before_no_dex)
+  def pbShowCommands(*args)
+    words, commands = args[0], args[1]
+    dex = commands.is_a?(Array) ? commands.index(_INTL("MasterDex")) : nil
+    if !dex || !($game_temp && $game_temp.in_battle) || !words.to_s.start_with?(_INTL("Do what with").to_s.split("{")[0].strip)
+      return deck_commands_before_no_dex(*args)
+    end
+    shown = commands.dup
+    shown.delete_at(dex)
+    rest = args[2..-1] || []
+    rest[0] = rest[0] - 1 if rest[0].is_a?(Integer) && rest[0] > dex
+    picked = deck_commands_before_no_dex(words, shown, *rest)
+    return picked if !picked.is_a?(Integer) || picked < 0
+    return picked >= dex ? picked + 1 : picked
+  end
+end
+
+class PokemonSummary_Scene
+  def deck_dex_here?
+    return DeckStyle.on? && @pokemon && !@pokemon.egg? && $Trainer && ($Trainer.has_pokedex || $DEBUG) && !@swapping
+  end
+end
