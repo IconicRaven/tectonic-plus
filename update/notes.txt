@@ -1,3 +1,6 @@
+Version 1.2.63
+- Fixed: the power beside a long move name you're on (like Power-Up Punch) showed as a dark square. Emptying part of a picture no longer upsets later words on it
+
 Version 1.2.62
 - The PC opens in Select: A on a Pokémon opens its menu. Select is first in the X list
 - The PC's Pokémon menu is one column of words, like the party's, on the side away from the picked Pokémon

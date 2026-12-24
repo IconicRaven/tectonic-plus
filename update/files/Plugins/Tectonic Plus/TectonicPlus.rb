@@ -43783,3 +43783,17 @@ class PokemonBag_Scene
     deck_end_before_search
   end
 end
+
+# The engine has a fault: after a picture is filled with a see-through colour, writing on it
+# later empties the box the words go in. The scrolling name of the row you're on did this, so
+# the number beside it showed as a dark square. Emptying a box is done the engine's own way now
+class Bitmap
+  alias_method :deck_fill_before_clear, :fill_rect if !method_defined?(:deck_fill_before_clear)
+  def fill_rect(*args)
+    color = args[-1]
+    if color.is_a?(Color) && color.alpha == 0 && respond_to?(:clear_rect)
+      return clear_rect(*args[0...-1])
+    end
+    deck_fill_before_clear(*args)
+  end
+end
