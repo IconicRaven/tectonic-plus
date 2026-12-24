@@ -42713,16 +42713,14 @@ module DeckUI
       top = BAR_LOOKS[setting(:bar_look)] == "Line" ? 2 : 1
       bmp.clear
       bmp.blt(0, 0, whole, Rect.new(whole.width - bmp.width, 0, bmp.width, bmp.height))
-      measure = Bitmap.new(8, 8)
-      pbSetSystemFont(measure)
       mark = fast_rate > 1
       percent = "#{status[1]}%"
       gap = 4
-      fits = lambda { |words| measure.text_size(words).width <= bmp.width - (mark ? 10 + gap : 0) }
+      # Measured in the letters it's drawn in: the bar's own little ones on the Deck
+      fits = lambda { |words| tiny_width(words) <= bmp.width - (mark ? 10 + gap : 0) }
       gap = 2 if mark && !fits.call(percent)
       percent = status[1].to_s if !fits.call(percent)   # 100% without its sign, rather than cut short
-      wide = measure.text_size(percent).width
-      measure.dispose
+      wide = tiny_width(percent)
       group = wide + (mark ? 10 + gap : 0)
       x = [(bmp.width - group) / 4 * 2, 0].max
       if mark

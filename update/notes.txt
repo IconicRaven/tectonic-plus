@@ -1,3 +1,6 @@
+Version 1.2.50
+- Side bar: the fast-forward mark and the battery are centered in the bar for real now, measured in the bar's own letters. 100% keeps its sign
+
 Version 1.2.49
 - PC: B leaves right away, with no "Continue Box operations?"
 - Link play, choosing a class: short names in the regular letters. Pokémon Trainer shows ♀ or ♂ instead of the word in brackets, classes for both show their sign, and looks of the same class are numbered, like Aroma Lady 1, 2 and 3
