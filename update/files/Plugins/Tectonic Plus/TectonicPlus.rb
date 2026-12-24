@@ -42789,3 +42789,304 @@ class CCTrainerTypeLister
     return @commands
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.51: SHINY HUNTING. A shiny wild Pokémon sparkles around you before the battle,
+# with the shiny sound, at normal speed even with fast-forward on. Each one goes in a Shiny Log,
+# X in Collections, with where it was, the chain and the day, and a photo once it's out.
+# The Focus Search tag shows how far the chain's odds have come, and what the next step is.
+#===============================================================================
+module DeckShiny
+  module_function
+
+  def log
+    return [] if !$PokemonGlobal
+    found = $PokemonGlobal.instance_variable_get(:@deck_shiny_log)
+    $PokemonGlobal.instance_variable_set(:@deck_shiny_log, found = backfill) if !found.is_a?(Array)
+    return found
+  end
+
+  # The first time: the shinies you already have, oldest first
+  def backfill
+    kept = $Trainer ? $Trainer.party.compact : []
+    $PokemonStorage.boxes.each { |box| box.pokemon.each { |one| kept.push(one) if one } } if $PokemonStorage
+    kept.select { |one| one.shiny? && !one.egg? }.sort_by { |one| one.timeReceived.to_i }.map do |one|
+      place = (pbGetMapNameFromId(one.obtain_map.to_i).gsub("\\PN", $Trainer.name) rescue "")
+      { :species => one.species, :form => one.form, :place => place, :chain => 0, :at => one.timeReceived.to_i, :caught => true }
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Shiny log", e) rescue nil
+    return []
+  end
+
+  def pending; return @pending; end
+  def pending=(value); @pending = value; end
+
+  # Stars around you: the shiny sound, a soft flash, and a ring of sparkles that open and fade
+  def sparkle
+    return if !$scene.is_a?(Scene_Map) || !$game_player
+    fasts = DeckUI.fasts.dup
+    DeckUI.fasts.each_key { |place| DeckUI.fasts[place] = false }   # This part is worth seeing at its own speed
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 99_998
+    star = Bitmap.new(14, 14)
+    gold = Color.new(255, 226, 120)
+    white = Color.new(255, 255, 255)
+    [[6, 0, 2, 14], [0, 6, 14, 2]].each { |x, y, w, h| star.fill_rect(x, y, w, h, gold) }
+    [[4, 4, 6, 6]].each { |x, y, w, h| star.fill_rect(x, y, w, h, gold) }
+    star.fill_rect(6, 6, 2, 2, white)
+    cx = $game_player.screen_x
+    cy = $game_player.screen_y - 16
+    stars = (0...8).map do |i|
+      s = Sprite.new(view)
+      s.bitmap = star
+      s.ox = s.oy = 7
+      s.opacity = 0
+      s.z = i
+      s
+    end
+    pbSEPlay("Anim/PRSFX- Shiny", 100) rescue nil
+    view.flash(Color.new(255, 255, 255, 120), 10)
+    frames = Graphics.frame_rate * 3 / 2
+    frames.times do |t|
+      stars.each_with_index do |s, i|
+        start = i * 3
+        life = t - start
+        next s.opacity = 0 if life < 0
+        part = [life.to_f / (frames - start), 1.0].min
+        angle = i * Math::PI / 4 + part * 1.2
+        reach = 16 + part * 36
+        s.x = cx + (Math.cos(angle) * reach).round
+        s.y = cy + (Math.sin(angle) * reach).round
+        s.zoom_x = s.zoom_y = part < 0.3 ? part / 0.3 * 2.0 : 2.0 - (part - 0.3) * 1.8
+        s.opacity = part < 0.6 ? 255 : (255 * (1 - (part - 0.6) / 0.4)).round
+      end
+      Graphics.update
+      view.update
+      pbUpdateSceneMap rescue nil
+    end
+    stars.each(&:dispose)
+    star.dispose
+    view.dispose
+  rescue StandardError => e
+    DeckUI.note_error("Shiny sparkle", e) rescue nil
+  ensure
+    fasts.each { |place, on| DeckUI.fasts[place] = on } if fasts
+  end
+
+  # Once it's out: into the log, and a photo for the album
+  def found(pokemon)
+    chain = DeckChain.species == pokemon.species ? DeckChain.count : 0
+    place = pbGetMapNameFromId($game_map.map_id).gsub("\\PN", $Trainer.name) rescue ""
+    log.push({ :species => pokemon.species, :form => pokemon.form, :place => place, :chain => chain,
+               :at => Time.now.to_i, :caught => false })
+    DeckUI.take_photo rescue nil
+  rescue StandardError => e
+    DeckUI.note_error("Shiny log", e) rescue nil
+  end
+end
+
+Events.onWildPokemonCreate += proc { |_sender, e|
+  DeckShiny.pending = true if e[0] && e[0].shiny?
+}
+Events.onMapChanging += proc { |_sender, _e| DeckShiny.pending = nil }
+
+alias deck_battle_animation_before_shiny pbBattleAnimation if !defined?(deck_battle_animation_before_shiny)
+def pbBattleAnimation(*args, &block)
+  if DeckShiny.pending
+    DeckShiny.pending = nil
+    DeckShiny.sparkle
+  end
+  return deck_battle_animation_before_shiny(*args, &block)
+end
+
+class PokeBattle_Battle
+  alias_method :deck_send_out_before_shiny, :pbStartBattleSendOut if !method_defined?(:deck_send_out_before_shiny)
+  def pbStartBattleSendOut(*args)
+    deck_send_out_before_shiny(*args)
+    return if !wildBattle? || (bossBattle? rescue false)
+    pbParty(1).each { |pokemon| DeckShiny.found(pokemon) if pokemon && pokemon.shiny? }
+  rescue StandardError => e
+    DeckUI.note_error("Shiny log", e) rescue nil
+  end
+end
+
+Events.onWildBattleEnd += proc { |_sender, e|
+  next if e[2] != 4   # Caught
+  last = DeckShiny.log.reverse.find { |one| one[:species] == e[0] && !one[:caught] }
+  last[:caught] = true if last
+}
+
+# The Shiny Log: every shiny you've met, newest first
+class DeckShinyLog
+  include DeckSheet
+  include DeckReader
+  ROW = 52
+  SHOWN = 6
+
+  def main
+    @list = DeckShiny.log.reverse
+    open_sheet([[4, 8, 504, 40], [4, 52, 504, 324]])
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        elsif @list.length > 0 && (Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN))
+          was = @here
+          @here = (@here + (Input.repeat?(Input::UP) ? -1 : 1)) % @list.length
+          @above = @here if @here < @above
+          @above = @here - SHOWN + 1 if @here >= @above + SHOWN
+          next if was == @here
+          pbPlayCursorSE
+          draw_sheet
+        end
+      end
+    end
+    close_sheet
+  end
+
+  def deck_hints; return @list && @list.length > 1 ? [[:DPAD, "Look"], [:B, "Back"]] : [[:B, "Back"]]; end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 240, "Shiny Log", :accent)
+    caught = @list.count { |one| one[:caught] }
+    total = @list.length == 1 ? "1 found" : "#{@list.length} found"
+    DeckStyle.write(bmp, 250, 12, 244, @list.empty? ? "" : "#{total}, #{caught} caught", :soft, 2)
+    if @list.empty?
+      DeckStyle.write(bmp, 18, 180, 476, "No shinies yet.", :text, 1)
+      DeckStyle.write(bmp, 18, 208, 476, "When one sparkles, it's kept here.", :soft, 1)
+      return
+    end
+    @list[@above, SHOWN].each_with_index do |one, n|
+      i = @above + n
+      y = 58 + n * ROW
+      chosen = i == @here
+      DeckStyle.box(bmp, 10, y, 492, ROW - 4, DeckTheme[:edge], DeckTheme[:edge]) if chosen
+      icon = Bitmap.new(GameData::Species.icon_filename(one[:species], one[:form], nil, true)) rescue nil
+      if icon
+        bmp.blt(12, y - 8, icon, Rect.new(0, 0, icon.height, icon.height))
+        icon.dispose
+      end
+      name = GameData::Species.get(one[:species]).name rescue one[:species].to_s
+      ink = chosen ? :dark : :text
+      soft = chosen ? :dark : :soft
+      DeckStyle.write(bmp, 80, y - 6, 260, name, ink)
+      DeckStyle.write(bmp, 80, y + 16, 280, one[:place].to_s, soft)
+      DeckStyle.write(bmp, 330, y - 6, 164, one[:caught] ? "Caught" : "Got away", chosen ? :dark : one[:caught] ? :good : :faint, 2)
+      when_words = Time.at(one[:at].to_i).strftime("%b %-d, %Y")
+      when_words = "Chain #{one[:chain]}, #{when_words}" if one[:chain].to_i > 0
+      DeckStyle.write(bmp, 300, y + 16, 194, when_words, soft, 2)
+    end
+    scroll_bar(bmp, 58, SHOWN * ROW - 4, @list.length, SHOWN)
+  end
+end
+module DeckCollections
+  module_function
+
+  # X opens the Shiny Log
+  def open
+    @dex = nil
+    pbFadeOutIn do
+      view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      view.z = 99_999
+      page = Sprite.new(view)
+      page.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      here = 0
+      begin
+        overview(page.bitmap, here, 0)
+        steps = Graphics.frame_rate / 3
+        (1..steps).each do |i|
+          Graphics.update
+          overview(page.bitmap, here, (1 - (1 - i.to_f / steps)**2))
+        end
+        DeckUI.during(:collections) do
+          loop do
+            Graphics.update
+            Input.update
+            was = here
+            DeckUI::HINTS[:collections] = [[:DPAD, "Choose"], [:A, "Open"], [:X, "Shiny Log"]] + (DeckTrainerLevel.reward_ready? ? [[:Y, "Claim"]] : []) + [[:B, "Back"]]
+            if Input.trigger?(Input::BACK)
+              pbPlayCloseMenuSE
+              break
+            elsif Input.trigger?(Input::SPECIAL) && DeckTrainerLevel.reward_ready?
+              DeckTrainerLevel.claim
+              @sums = nil
+              overview(page.bitmap, here)
+            elsif Input.trigger?(Input::ACTION)
+              pbPlayDecisionSE
+              DeckShinyLog.new.main
+              overview(page.bitmap, here)
+            elsif Input.trigger?(Input::USE)
+              pbPlayDecisionSE
+              kind = KINDS[here][0]
+              if [:quests, :achievements].include?(kind) then open_own(kind)
+              elsif [:trainers, :areas, :legends].include?(kind) then explore(page.bitmap, kind, KINDS[here][1])
+              else details(page.bitmap, kind, KINDS[here][1])
+              end
+              @sums = nil
+              overview(page.bitmap, here)
+            elsif Input.repeat?(Input::LEFT) && here.odd? then here -= 1
+            elsif Input.repeat?(Input::RIGHT) && here.even? then here += 1
+            elsif Input.repeat?(Input::UP) && here >= 2 then here -= 2
+            elsif Input.repeat?(Input::DOWN) && here + 2 < KINDS.length then here += 2
+            end
+            next if here == was
+            pbPlayCursorSE
+            overview(page.bitmap, here)
+          end
+        end
+      ensure
+        page.bitmap.dispose
+        page.dispose
+        view.dispose
+      end
+    end
+  end
+
+end
+
+# The Focus Search tag where yours lives: the odds, a pip for each step the chain has reached,
+# and how long until the next one
+module DeckFocusTag
+  class << self
+    alias_method :deck_draw_before_meter, :draw if !method_defined?(:deck_draw_before_meter)
+    def draw(tag, want, state, count)
+      return deck_draw_before_meter(tag, want, state, count) if !DeckStyle.on? || state != :here
+      tag.bitmap.dispose if tag.bitmap
+      since = DeckChain.species == want[0] ? DeckChain.since_shiny : nil
+      comma = lambda { |n| n.to_s.reverse.scan(/\d{1,3}/).join(",").reverse }
+      steps = DeckChain::COMBO.map(&:first).sort   # 11, 21, 31
+      reached = steps.count { |at| count >= at }
+      upcoming = steps.find { |at| count < at }
+      lines = [["Focus Search", :accent], [count > 0 ? "Chain #{count}" : "Searching...", :text],
+               ["Shiny 1 in #{comma.call(DeckChain.odds(count))}", DeckChain.extra(count) > 0 ? :good : :soft],
+               [upcoming ? "Better at #{upcoming}: 1 in #{comma.call(DeckChain.odds(upcoming))}" : "The best odds", upcoming ? :soft : :accent]]
+      lines.push([since == 0 ? "Shiny just now!" : since == 1 ? "1 since last shiny" : "#{since} since last shiny", :accent]) if since
+      probe = Bitmap.new(8, 8)
+      pbSetSmallFont(probe)
+      w = 72 + lines.map { |words, _color| probe.text_size(words).width }.max + 12
+      probe.dispose
+      h = 8 + lines.length * 22 + 14
+      bmp = tag.bitmap = Bitmap.new(w, h)
+      tag.x = Graphics.width - 6 - w
+      DeckStyle.box(bmp, 0, 0, w, h, DeckTheme[:edge], DeckTheme[:box])
+      icon = Bitmap.new(GameData::Species.icon_filename(want[0], want[1])) rescue nil
+      bmp.fill_rect(8, (h - 50) / 2, 54, 50, DeckTheme[:hollow])
+      bmp.blt(3, (h - 50) / 2 - 7, icon, Rect.new(0, 0, icon.height, icon.height)) if icon
+      icon.dispose if icon
+      pbSetSmallFont(bmp)
+      lines.each_with_index { |(words, color), i| DeckStyle.write(bmp, 72, 2 + i * 22, w - 78, words, color) }
+      # The steps as pips: lit up to where the chain has come
+      (steps.length + 1).times do |i|
+        lit = i <= reached
+        x = 72 + i * 14
+        bmp.fill_rect(x, h - 16, 10, 8, DeckTheme[lit ? :edge : :hollow])
+        bmp.fill_rect(x + 2, h - 14, 6, 4, DeckTheme[lit ? (i == steps.length ? :accent : :good) : :slot])
+      end
+    end
+  end
+end

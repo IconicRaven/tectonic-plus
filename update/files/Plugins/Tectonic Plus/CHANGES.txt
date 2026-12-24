@@ -1,3 +1,9 @@
+Version 1.2.51
+- Shiny sparkle: when a shiny wild Pokémon is about to appear, stars burst around you with the shiny sound and a soft flash, at normal speed even with fast-forward on
+- Shiny Log: [X] in Collections. Every shiny you meet, newest first, with where it was, the chain, the day, and whether you caught it. Shinies you already have are in it from the start
+- A photo of each shiny for your Photo Album, taken as soon as it's out in battle
+- Focus Search: where yours lives, the tag shows the odds now, the odds at the next step ("Better at 21: 1 in 512") and a pip for each step reached, up to "The best odds"
+
 Version 1.2.50
 - Side bar: the fast-forward mark and the battery are centered in the bar for real now, measured in the bar's own letters. 100% keeps its sign
 
