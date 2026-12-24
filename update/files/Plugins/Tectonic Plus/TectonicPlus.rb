@@ -12147,7 +12147,7 @@ class DeckSettings
     end
     DeckStyle.box(bmp, 260, 216, 236, 104, DeckTheme[:edge], DeckTheme[:lit])
     DeckStyle.write(bmp, 276, 221, 130, "Mareep")
-    DeckStyle.write(bmp, 400, 221, 84, "Lv 15", :soft, 2)
+    DeckStyle.write(bmp, 400, 221, 84, "Lv. 15", :soft, 2)
     DeckStyle.hp_bar(bmp, 276, 257, 206, 61, 69)
     DeckStyle.write(bmp, 276, 266, 206, "61/69", :text, 2)
     DeckStyle.type_row(bmp, 276, 288, [:ELECTRIC])
@@ -18062,7 +18062,7 @@ class DeckGuide
   def rows
     fast = DeckUI.fast_rate > 1 ? [[:L2], "Fast-Forward", "Press again to stop."] : nil
     bag = DeckUI.setting(:opens) == 1
-    stick = [["Photo", "Press the right stick to take one."], ["Button Guide", "Press the right stick to see this."]][DeckUI.setting(:stick)]
+    stick = [["Photo", "Press it to take one."], ["Button Guide", "Press it to see this."]][DeckUI.setting(:stick)]
     more = DeckUI.setting(:bar) == 0 ? "The bar shows what it does." : "Search, sort and more."
     walking = [[[:DPAD], "Move", "The left stick works too."], [[:A], "Talk and Check", "People, signs, items and doors."],
                [[:X], "Change Speed", "Hold it to go faster."], [[:MENU], "Start Menu", "Pokémon, Bag, options, saving."], fast]
@@ -24405,7 +24405,7 @@ module DeckUI
     return pokemon.level >= GameData::GrowthRate.max_level || (LEVEL_CAPS_USED && pokemon.level >= getLevelCap)
   end
 
-  # "Lv 34/40", in gold once it's at the cap
+  # "Lv. 34/40", in gold once it's at the cap
   def level_words(pokemon)
     return "Lv. #{pokemon.level}" if !LEVEL_CAPS_USED || getLevelCap.to_i <= 0 || pokemon.egg? || pokemon.level > getLevelCap
     return "Lv. #{pokemon.level}/#{getLevelCap}"
@@ -25619,10 +25619,10 @@ module DeckLevel
     params.setRange(pokemon.level + 1, top)
     params.setInitialValue(top)
     params.setCancelValue(0)
-    level = pbMessageChooseNumber(_INTL("Up to which level? Lv {1} is as far as it can go.", top), params)
+    level = pbMessageChooseNumber(_INTL("Up to which level? Lv. {1} is as far as it can go.", top), params)
     return false if level.to_i <= pokemon.level
     from_jar, used, spare = plan(pokemon, level)
-    return false if !pbConfirmMessage(_INTL("Use {1} to reach Lv {2}?", words(from_jar, used), level))
+    return false if !pbConfirmMessage(_INTL("Use {1} to reach Lv. {2}?", words(from_jar, used), level))
     $PokemonGlobal.expJAR -= from_jar if from_jar > 0
     used.each { |item, count| $PokemonBag.pbDeleteItem(item, count) }
     $PokemonGlobal.expJAR += spare if spare > 0 && jar?
@@ -26880,7 +26880,7 @@ module DeckTitles
     :badges => ["Eight-Badge", "On your team for all eight badges.", :journey], :champion => ["Champion", "On your team when you became Champion.", :journey],
     :steps1 => ["Wandering", "Led your team for 10,000 steps.", :journey], :steps2 => ["Well-Traveled", "Led your team for 50,000 steps.", :journey],
     :steps3 => ["Globe-Trotting", "Led your team for 150,000 steps.", :journey], :explorer => ["Exploring", "Led your team into 100 different areas.", :journey],
-    :veteran => ["Veteran", "Reached Lv 70.", :journey], :peak => ["Peak", "Reached the highest level.", :journey],
+    :veteran => ["Veteran", "Reached Lv. 70.", :journey], :peak => ["Peak", "Reached the highest level.", :journey],
     :scratch => ["Raised-From-Scratch", "You raised it from its first stage to its last.", :growing],
     :tribe => ["Tribe-Leading", "Led your team, with a tribe bonus on, in 100 wins.", :growing]
   }.freeze unless const_defined?(:ALL, false)
@@ -28088,7 +28088,7 @@ class DeckBattleGuide
     :prime => ["Prime Pokémon", [
       "When a Pokémon is ready to evolve, you choose: Evolve, Stay as Prime, or Not Now.",
       "A Prime Pokémon keeps everything that's its own: its look, its types, its ability, its moves and the moves it learns later. Only its base stats change, to those of the evolution you picked. In battle it counts as fully evolved.",
-      "Take Eevee. Use a Fire Stone on it and choose Stay as Prime, and it stays an Eevee with Flareon's stats. The stone is used up, but Flareon stays unlocked for good. A Water Stone later unlocks Vaporeon too, and at Lv 40 it can take Giganteon's stats. Choose Evolve or Prime in its menu to switch between everything it has unlocked, or go back to Eevee's own stats. Switching costs nothing.",
+      "Take Eevee. Use a Fire Stone on it and choose Stay as Prime, and it stays an Eevee with Flareon's stats. The stone is used up, but Flareon stays unlocked for good. A Water Stone later unlocks Vaporeon too, and at Lv. 40 it can take Giganteon's stats. Choose Evolve or Prime in its menu to switch between everything it has unlocked, or go back to Eevee's own stats. Switching costs nothing.",
       "Pokémon that evolve more than once go one step at a time. A Prime Mareep has Flaaffy's stats, and at the level Flaaffy would evolve, it can take Ampharos's.",
       "It can still evolve for real from the same menu. Holding an Everstone or an Eviolite stops it from asking. Battles with other players always use everyone's own stats. Prime can be turned off in Settings, under Game."]]
   }.freeze unless const_defined?(:MORE, false)
@@ -31801,7 +31801,7 @@ class PokemonSummary_Scene
       if bmp.text_size(level).width + 12 + hp_wide <= 172
         DeckStyle.write(bmp, 186 - hp_wide, 238, hp_wide + 2, hp, :text, 2)
         DeckStyle.hp_bar(bmp, 16, 270, 172, @pokemon.hp, @pokemon.totalhp)
-      else   # Long ones like Lv 100/100 and 999/999: the HP goes beside its bar, under the level
+      else   # Long ones like Lv. 100/100 and 999/999: the HP goes beside its bar, under the level
         DeckStyle.write(bmp, 186 - hp_wide, 259, hp_wide + 2, hp, :text, 2)
         DeckStyle.hp_bar(bmp, 16, 270, 172 - hp_wide - 10, @pokemon.hp, @pokemon.totalhp)
       end
@@ -32541,7 +32541,7 @@ class DeckGuide
   TITLES = %w[WALK QUICK MENUS MORE STEAM].freeze   # Short, so the five tabs have room between them
 
   def rows
-    stick = [["Photo", "Press the right stick to take one."], ["Button Guide", "Press the right stick to see this."]][DeckUI.setting(:stick)]
+    stick = [["Photo", "Press it to take one."], ["Button Guide", "Press it to see this."]][DeckUI.setting(:stick)]
     walking = [[[:DPAD], "Move", "The left stick works too."], [[:A], "Talk and Check", "People, signs, items and doors."],
                [[:X], "Run", "Hold it to go faster."], [[:MENU], "Start Menu", "Pokémon, Bag, Settings, saving."],
                [[:VIEW], "Registered Items", "Up to four, ready to use."]]
@@ -32602,7 +32602,7 @@ class DeckStorageScene
   remove_const(:PAGES) if const_defined?(:PAGES, false)
   PAGES = ["Details", "Gifts", "Tags", "Moves", "Evolves", "Origin"].freeze
 
-  # The way it evolves, in a few words: "Lv 16", "Water Stone", "Lv 38, Origin Ore"
+  # The way it evolves, in a few words: "Lv. 16", "Water Stone", "Lv. 38, Origin Ore"
   def deck_evo_words(method, parameter)
     words = describeEvolutionMethod(method, parameter).to_s
     words = words.sub(/\Aat level (\d+) if you spend an? (.+)\z/, 'Lv \1, \2')
@@ -32983,7 +32983,7 @@ class DeckStorageScene
     return deck_draw_page_before_level_now(bmp, pokemon, page) if PAGES[page] != "Evolves"
     evos = pokemon.species_data.get_evolutions.reject { |evo| evo[1] == :None }
     return deck_draw_page_before_level_now(bmp, pokemon, page) if evos.empty?
-    now = "Now Lv #{pokemon.level}"
+    now = "Now Lv. #{pokemon.level}"
     pbSetSmallFont(bmp)
     now_wide = bmp.text_size(now).width
     if evos.length <= 2   # Each with its name, and how below it
@@ -33045,7 +33045,7 @@ end
 
 #===============================================================================
 # Tectonic+ 1.1.5: one evolution on the PC's Evolves page reads at a glance: its picture,
-# "Lv 20 → 42" with how many to go, and a bar that fills as it gets there
+# "Lv. 20 → 42" with how many to go, and a bar that fills as it gets there
 #===============================================================================
 class DeckStorageScene
   def deck_evo_icon(species)
@@ -33688,7 +33688,7 @@ end
 
 #===============================================================================
 # Tectonic+ 1.2.1: the MasterDex's Evolves cards say how in the PC's short words, like
-# "Lv 36, via Ivysaur", so it fits on the card's one line instead of being cut off
+# "Lv. 36, via Ivysaur", so it fits on the card's one line instead of being cut off
 #===============================================================================
 class PokemonPokedexInfo_Scene
   def deck_short_evo(method, value)
@@ -34263,7 +34263,7 @@ module DeckCollections
              kept = kept.select(&:shiny?) if filter == "Shiny"
              kept.sort_by { |one| -one.timeReceived.to_i }.first(RECENT).map do |one|
                got = one.timeReceived.to_i > 0 ? Time.at(one.timeReceived.to_i).strftime("%b %-d") : ""
-               ["#{one.name}  Lv #{one.level}", one.shiny? ? "Shiny  #{got}".strip : got, one.shiny? ? :accent : :soft, one.species, nil, one]
+               ["#{one.name}  Lv. #{one.level}", one.shiny? ? "Shiny  #{got}".strip : got, one.shiny? ? :accent : :soft, one.species, nil, one]
              end
            when :trainers
              DeckTrainers.areas.flat_map { |_name, people| people }.map do |one|
@@ -34713,6 +34713,7 @@ module DeckAsk
     leaves = DeckChoosing.leaves?(commands)
     shown = leaves ? commands[0...-1] : commands
     top = msgwindow.y - DeckTiles.height_for(commands) - 4
+    top -= 30 if msgwindow.instance_variable_get(:@deck_talk).is_a?(DeckTalk)   # Clear of the speaker's name over the text
     top = [top / 2 * 2, 8].max
     index = [[defaultCmd.to_i, 0].max, shown.length - 1].min
     loop do
@@ -35914,7 +35915,7 @@ class PokemonTrainerCard_Scene
     bmp.fill_rect(18, 62, 476, 10, DeckTheme[:hollow])
     bmp.fill_rect(20, 64, 472, 6, DeckTheme[:line])
     bmp.fill_rect(20, 64, (472 * part / 2).floor * 2, 6, tint) if part > 0
-    words = level >= most ? "The highest level" : "#{high - score} more #{high - score == 1 ? "point" : "points"} to Lv #{level + 1}"
+    words = level >= most ? "The highest level" : "#{high - score} more #{high - score == 1 ? "point" : "points"} to Lv. #{level + 1}"
     DeckStyle.write(bmp, 130, 80, 250, words, :text)
     DeckStyle.write(bmp, 380, 80, 114, "#{score}/#{high}", :soft, 2)
     # Where the points come from
@@ -40642,7 +40643,7 @@ class PokemonPokedexInfo_Scene
       ink = chosen ? :dark : move.is_signature? ? :accent : :text
       if @part == 0
         DeckStyle.write(bmp, 264, y - 1, 190, move.name, ink)
-        DeckStyle.write(bmp, 190, y - 1, 72, lead, chosen ? :dark : :soft)   # Same letters and line as the name, so "Evo" and "Lv 4" line up with it
+        DeckStyle.write(bmp, 190, y - 1, 72, lead, chosen ? :dark : :soft)   # Same letters and line as the name, so "Evo" and "Lv. 4" line up with it
       else
         DeckStyle.write(bmp, 190, y - 1, 264, move.name, ink)
       end
@@ -42071,7 +42072,7 @@ class DeckSettings
     if @hub_spot < list.length
       there = @hub_spot + step
       there = list.length if there >= list.length   # Down from the last pin: the first page
-      return if there < 0
+      there = list.length + (links.length - 1) / 3 * 3 if there < 0   # Up from the first pin: round to the bottom row, like every list
     else
       i = @hub_spot - list.length
       there = i + step * 3
@@ -42079,7 +42080,8 @@ class DeckSettings
         return if list.empty?
         there = list.length - 1   # Up from the top row of pages: the last pin
       elsif there >= links.length
-        return
+        there = list.empty? ? i % 3 : 0   # Down from the bottom row: round to the top
+        there += list.length if list.empty?
       else
         there += list.length
       end
@@ -42597,7 +42599,9 @@ module DeckAsk
         return deck_choose_before_order(msgwindow, commands, cmdIfCancel, DeckOrder.start_on(commands, text, defaultCmd), &block)
       end
       shown = order.map { |i| commands[i] }
-      top = [(msgwindow.y - DeckTiles.height_for(shown) - 4) / 2 * 2, 8].max
+      top = msgwindow.y - DeckTiles.height_for(shown) - 4
+      top -= 30 if msgwindow.instance_variable_get(:@deck_talk).is_a?(DeckTalk)   # Clear of the speaker's name over the text
+      top = [top / 2 * 2, 8].max
       loop do
         picked = DeckTiles.choose(shown, start, nil, 494, top) do
           msgwindow.update
@@ -42619,5 +42623,32 @@ class DeckStorageScene
     return deck_commands_before_order(words, commands, DeckOrder.start_on(commands, words, index)) if !order
     picked = deck_commands_before_order(words, order.map { |i| commands[i] }, start)
     return picked < 0 ? picked : order[picked]
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.39: ONE WAY OF WRITING. Short labels stay in Title Case, like "Main Story" and
+# "Can Buy". Anything of three words or more reads like a sentence, the way the official games
+# write their headings: "Choose a move to forget", "In your party", "No bonus yet"
+#===============================================================================
+module DeckUI
+  class << self
+    alias_method :deck_label_before_sentence, :label_case if !method_defined?(:deck_label_before_sentence)
+    def label_case(text)
+      titled = deck_label_before_sentence(text)
+      parts = titled.split(/(\s+)/)
+      words = parts.reject { |part| part =~ /\A\s*\z/ }
+      return titled if words.count { |word| word =~ /[A-Za-zÉé]{2,}/ } < 3
+      seen = false
+      return parts.map do |part|
+        next part if part =~ /\A\s*\z/
+        first = !seen
+        seen = true
+        next part if first || part =~ /\d/ || part !~ /\A[A-ZÉ][a-zé'.!?,:-]+\z/
+        bare = part.sub(/[.!?,:]+\z/, "")
+        next part if WORDS.value?(part) || WORDS.value?(bare) || WORDS.value?(bare + ".") || DeckStyle.game_name?(bare)   # Pokémon, MasterDex, Lv., Exp. and names keep their capitals
+        part.downcase
+      end.join
+    end
   end
 end

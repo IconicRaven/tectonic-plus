@@ -1,4 +1,8 @@
-Version 1.2.38
+Version 1.2.39
+- One way of writing: short labels stay in Title Case, like "Main Story", and anything of three words or more reads like a sentence, like "Choose a move to forget" and "In your party"
+- Levels are written "Lv." everywhere, like "Lv. 36"
+- Options: Up from the top and Down from the bottom go round, like every other list
+- The intro's questions sit clear of the speaker's name, and the Buttons guide's Photo line fits in the regular letters
 - Choices in the official order: when a question's first answer is the "no", like "No / Yes" or "Maybe later. / Sure, let's go.", the "yes" is shown first and the cursor starts on it. What each answer does, and what B picks, is the same
 - Questions about something that can't be undone (releasing, donating, deleting, saving over, ending a chain) show Yes first but start on No, so a stray A never confirms them
 - Prime: when a Pokémon can evolve, the cursor starts on Evolve. Catch card: with room in your party, Add to Party comes first. PC search: Cancel is at the end
