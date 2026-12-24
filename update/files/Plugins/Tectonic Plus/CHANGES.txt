@@ -1,4 +1,7 @@
-Version 1.2.36
+Version 1.2.37
+- Colors easy to read in every theme: in Light mode the yellow for running low (like PP 2/10 or Needs Level 24) is a deeper amber, and the green deeper too
+- In Dark mode, what can't be picked is a darker grey, so it stands apart from the other choices
+- Light bars that read better in white have white letters, like Charcoal and Indigo. Collections: the totals, like / 1060, are easy to read
 - Messages are in a framed box, like HGSS, instead of fading into the map
 - Summary and the forget-a-move screen: each move takes two lines, like HGSS: its whole name, then its type and PP
 - Save: the four choices are one list in one box, like every other choice

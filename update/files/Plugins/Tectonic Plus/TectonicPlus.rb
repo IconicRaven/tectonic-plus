@@ -36666,7 +36666,7 @@ module DeckCollections
         end
         DeckStyle.write(bmp, x + 16, y + 44, 120, "#{done}", complete ? :accent : :text)
         shown = bmp.text_size("#{done}").width
-        DeckStyle.write(bmp, x + 20 + shown, y + 44, 140, "/ #{of}", :faint)
+        DeckStyle.write(bmp, x + 20 + shown, y + 44, 140, "/ #{of}", :soft)   # The total is something to read, not something greyed out
         bar(bmp, x + 16, y + 80, 218, done, of)
       end
       pbSetSystemFont(bmp)
@@ -36779,7 +36779,7 @@ module DeckCollections
         done = (done * part).round
         DeckStyle.write(bmp, x + 74, y + 40, 100, "#{done}", complete ? :accent : :text)
         shown = bmp.text_size("#{done}").width
-        DeckStyle.write(bmp, x + 78 + shown, y + 40, 120, "/ #{of}", :faint)
+        DeckStyle.write(bmp, x + 78 + shown, y + 40, 120, "/ #{of}", :soft)   # The total is something to read, not something greyed out
         if complete && part >= 1
           DeckStyle.box(bmp, x + 160, y + 44, 76, 20, DeckTheme[:edge], DeckTheme[:edge])
           DeckUI.tiny_text(bmp, x + 198 - DeckUI.tiny_width("COMPLETE") / 4 * 2, y + 50, "COMPLETE", DeckTheme[:dark])
@@ -42501,5 +42501,38 @@ module DeckTiles
     sprite.bitmap.dispose if sprite && sprite.bitmap
     sprite.dispose if sprite
     view.dispose if view
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.37: COLORS EASY TO READ IN EVERY THEME. In Light mode the yellow for "running
+# low" is a deeper amber and the green deeper too. In Dark mode the grey for what can't be picked
+# stands apart from the softer letters. Light bars that read better in white have white letters
+#===============================================================================
+module DeckTheme
+  class << self
+    alias_method :deck_make_before_contrast, :make if !method_defined?(:deck_make_before_contrast)
+    def make(light, theme, soft = false)
+      colors = deck_make_before_contrast(light, theme, soft)
+      if light
+        colors[:half] = Color.new(170, 112, 0)
+        colors[:good] = Color.new(28, 134, 64)
+        edge = colors[:edge]
+        on = lambda { |c| DeckTheme.contrast([c.red, c.green, c.blue], [edge.red, edge.green, edge.blue]) }
+        colors[:dark] = Color.new(255, 255, 255) if on.call(Color.new(255, 255, 255)) > on.call(colors[:dark])   # Letters on the bars
+      else
+        colors[:faint] = Color.new(92, 98, 120)
+      end
+      return colors
+    end
+
+    def contrast(a, b)
+      shine = lambda do |c|
+        r, g, bl = c.map { |v| v /= 255.0; v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055)**2.4 }
+        0.2126 * r + 0.7152 * g + 0.0722 * bl
+      end
+      x, y = shine.call(a), shine.call(b)
+      return ([x, y].max + 0.05) / ([x, y].min + 0.05)
+    end
   end
 end
