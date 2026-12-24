@@ -1,3 +1,6 @@
+Version 1.2.40
+- Compare is gone: it's no longer in a Pokémon's menu in the party or the PC, in the PC's menu for several picked Pokémon, or in the Battle Guide
+
 Version 1.2.39
 - One way of writing: short labels stay in Title Case, like "Main Story", and anything of three words or more reads like a sentence, like "Choose a move to forget" and "In your party"
 - Levels are written "Lv." everywhere, like "Lv. 36"
@@ -20,7 +23,7 @@ Version 1.2.39
 - Setting names use all the room before their choices, so "Start Where You Saved" is never squeezed
 - Type tags say the whole type, like DRAGON, on the Summary's moves and in double battles
 - An item with nothing to do buzzes, in place of a menu with only Cancel. Double battles: no empty target tile
-- Compare: a move's power always has its room. Collections: the region dots no longer touch the count
+- Collections: the region dots no longer touch the count
 - Start menu: a space between Tectonic+ and its version. Photo Album: "Press" the right stick
 - Options: L1 or R1 jumps between your pinned settings and the list of pages, back to where you were in each
 - Trainer Card titles: the box under the list says how you earned the one you're on
@@ -31,10 +34,9 @@ Version 1.2.39
 - Town Map: the D-pad moves one square at a time, for aiming, and the stick is a little slower. R1 still jumps between towns
 - Shiny Rapidash has blue flames, like shiny Ponyta
 - Names too long for their room: on the row you're on, the name scrolls in full. Everywhere else it's shortened, like "H. Duty Hooves" or "H.H. Clap"
-- R2 shows abilities in full, with what they do: in the DexNav, on the Summary's Skills page and on Compare's Details page
+- R2 shows abilities in full, with what they do: in the DexNav and on the Summary's Skills page
 - Learning a fifth move: the new move's name is gold, and its tag fades between its type and New
-- Battle and Compare: how well a move does is a short marker, like the MasterDex: x2, x4, x1/2, x1/4, x0 or Neutral
-- Compare: a thin type-color bar beside each move so most names fit, and three lines of each ability, clear of Item and Tribes
+- Battle: how well a move does is a short marker, like the MasterDex: x2, x4, x1/2, x1/4, x0 or Neutral
 - Party cards: the HP keeps a gap from the level, even at Lv. 70 with 3-digit HP
 - Showcase: a long move stays on one line. Move Relearner: the moves it knows are one line each
 - Shop: "Can Buy" stays beside a 2-digit number, and one-of-a-kind items say "Only one needed"

@@ -19889,230 +19889,8 @@ class DeckOutlineOption < DeckCycleOption
   def swatches; return DeckStyle::OUTLINES.map { |_name, red, green, blue| Color.new(red, green, blue) }; end
 end
 
-#===============================================================================
-# 62. COMPARE
-# Two Pokémon next to each other: their stats, their moves on one another, and the rest.
-# Up and down go through the others from the same place.
-#===============================================================================
-class DeckCompare
-  include DeckSheet
-  TITLES = %w[STATS MOVES DETAILS] unless const_defined?(:TITLES, false)
-  STATS = [[:HP, "HP"], [:ATTACK, "Attack"], [:DEFENSE, "Defense"], [:SPECIAL_ATTACK, "Sp. Atk"], [:SPECIAL_DEFENSE, "Sp. Def"],
-           [:SPEED, "Speed"]].freeze unless const_defined?(:STATS, false)
-  @page = 0
-  class << self; attr_accessor :page; end   # The one that was open last time
-
-  # `pool`: everyone the one on the right can be changed for
-  def initialize(first, second, pool)
-    @pair = [first, second]
-    @pool = pool.compact.reject { |pokemon| pokemon.egg? }
-    @even = false
-  end
-
-  def main
-    @page = DeckCompare.page || 0
-    open_sheet([[8, 40], [4, 52, 250, 96], [258, 52, 250, 96], [152, 224]])
-    before = DeckStyle.reader
-    DeckStyle.reader = self
-    DeckUI.during(:compare) { browse }
-    close_sheet
-  ensure
-    DeckStyle.reader = before
-    DeckCompare.page = @page
-  end
-
-  def deck_hints
-    hints = [[:L1, ""], [:R1, "Page"]]
-    hints.push([:DPAD, "Next"]) if others.length > 1
-    hints.push([:X, @even ? "Own Level" : "Same Level"]) if @page == 0 && @pair[0].level != @pair[1].level
-    return hints + [[:Y, "Swap"], [:B, "Back"]]
-  end
-
-  def others; return @pool.reject { |pokemon| pokemon.equal?(@pair[0]) }; end
-
-  def browse
-    loop do
-      Graphics.update
-      Input.update
-      if Input.trigger?(Input::BACK)
-        return pbPlayCloseMenuSE
-      elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
-        @page = (@page + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % TITLES.length
-        pbSEPlay("GUI summary change page")
-      elsif Input.trigger?(Input::SPECIAL)
-        pbPlayDecisionSE
-        @pair.reverse!
-      elsif Input.trigger?(Input::ACTION) && @page == 0 && @pair[0].level != @pair[1].level
-        pbPlayDecisionSE
-        @even = !@even
-      elsif (Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)) && others.length > 1
-        here = others.index { |pokemon| pokemon.equal?(@pair[1]) } || 0
-        @pair[1] = others[(here + (Input.repeat?(Input::UP) ? -1 : 1)) % others.length]
-        pbPlayCursorSE
-      else next
-      end
-      draw_sheet
-    end
-  end
-
-  def draw_sheet
-    bmp = blank_sheet
-    DeckUI.tab_spots(TITLES, *DeckUI.header(bmp, "Compare", TITLES.length)).each_with_index do |(x, wide), i|
-      DeckStyle.box(bmp, x + 2, 14, wide - 4, 28, DeckTheme[:edge], DeckTheme[:edge]) if i == @page
-      DeckUI.tiny_text(bmp, x + (wide - DeckUI.tiny_width(TITLES[i])) / 4 * 2, 23, TITLES[i], DeckTheme[i == @page ? :dark : :soft])
-    end
-    @pair.each_with_index { |pokemon, side| draw_head(bmp, pokemon, side * 254) }
-    send([:draw_stats, :draw_moves, :draw_details][@page], bmp)
-    pbSetSystemFont(bmp)
-  end
-
-  def draw_head(bmp, pokemon, left)
-    picture = DeckStyle.portrait(pokemon, 92, 84)
-    if picture
-      bmp.blt((left + 56 - picture.width / 2) / 2 * 2, 142 - picture.height, picture, picture.rect)
-      picture.dispose
-    end
-    pbSetSystemFont(bmp)
-    DeckStyle.write_name(bmp, left + 110, 54, 138, pokemon)
-    DeckStyle.write(bmp, left + 110, 82, 138, "Lv. #{shown(pokemon).level}", @even && @page == 0 ? :accent : :soft)
-    DeckStyle.type_row(bmp, left + 110, 114, pokemon.types.uniq.first(2))
-  end
-
-  # As it would be at the higher of the two levels, if that's asked for
-  def shown(pokemon)
-    level = @pair.map(&:level).max
-    return pokemon if !@even || @page != 0 || pokemon.level == level
-    @raised ||= {}
-    return @raised[[pokemon.object_id, level]] ||= pokemon.clone.tap do |copy|
-      copy.level = level
-      copy.calc_stats
-    end
-  end
-
-  # The bars grow outward from the names in the middle, and the better one is green
-  def draw_stats(bmp)
-    values = @pair.map { |pokemon| one = shown(pokemon); [one.totalhp, one.attack, one.defense, one.spatk, one.spdef, one.speed] }
-    most = [values.flatten.max, 1].max
-    (STATS.map(&:last) + ["Total"]).each_with_index do |name, i|
-      y = 154 + i * 31
-      two = i < STATS.length ? values.map { |list| list[i] } : values.map(&:sum)
-      if i == STATS.length
-        bmp.fill_rect(16, y + 1, 480, 2, DeckTheme[:line])
-        y += 2
-      end
-      DeckStyle.write(bmp, 206, y, 100, name, :soft, 1)
-      two.each_with_index do |value, side|
-        ahead = value > two[1 - side]
-        color = ahead ? :good : value == two[1 - side] ? :text : :soft
-        DeckStyle.write(bmp, side == 0 ? 16 : 440, y, 56, value, color, side == 0 ? 0 : 2)
-        next if i == STATS.length
-        wide = [(61.0 * value / most).round * 2, 2].max
-        bmp.fill_rect(side == 0 ? 78 : 312, y + 14, 122, 8, DeckTheme[:slot])
-        bmp.fill_rect(side == 0 ? 200 - wide : 312, y + 14, wide, 8, DeckTheme[ahead ? :good : :faint])
-      end
-    end
-  end
-
-  # What each move would do to the other one, going by types
-  def draw_moves(bmp)
-    bmp.fill_rect(255, 162, 2, 204, DeckTheme[:line])
-    @pair.each_with_index do |pokemon, side|
-      left = side * 254
-      other = @pair[1 - side].types
-      4.times do |i|
-        y = 158 + i * 54
-        bmp.fill_rect(left + 14, y, 230, 2, DeckTheme[:line]) if i > 0
-        move = pokemon.moves[i]
-        next DeckStyle.write(bmp, left + 14, y + 11, 230, "---", :faint, 1) if !move
-        data = GameData::Move.get(move.id)
-        bmp.fill_rect(left + 14, y + 9, 4, 14, GameData::Type.get(data.type).color || DeckTheme[:soft])   # Its type's color, as in the PC, so the name has the row
-        DeckStyle.write(bmp, left + 24, y, 220, data.name)
-        pbSetSmallFont(bmp)
-        power = data.base_damage
-        words, color = data.category == 2 ? nil : effect(data.type, other)
-        mark = words ? bmp.text_size(words).width + 4 : 0
-        DeckStyle.write(bmp, left + 14, y + 25, 226 - mark, data.category == 2 ? "Status" : power <= 1 ? "Power ?" : "Power #{power}", :soft)   # All the room the marker leaves
-        DeckStyle.write(bmp, left + 244 - mark, y + 25, mark, words, color, 2) if words
-      end
-    end
-  end
-
-  def effect(type, types)
-    worth = Effectiveness.calculate(type, types)
-    times = worth.to_f / Effectiveness::NORMAL_EFFECTIVE rescue 1.0
-    return ["×0", :low] if Effectiveness.ineffective?(worth)
-    return [times >= 4 ? "×4" : "×2", :good] if Effectiveness.super_effective?(worth)
-    return [times <= 0.25 ? "×1/4" : "×1/2", :half] if Effectiveness.not_very_effective?(worth)
-    return ["Neutral", :soft]
-  end
-
-  def draw_details(bmp)
-    bmp.fill_rect(255, 162, 2, 204, DeckTheme[:line])
-    lines = @pair.map { |pokemon| pokemon.ability ? DeckStyle.count_lines(bmp, pokemon.ability.description, 230) : 0 }.max
-    down = lines > 5 ? 10 : 0
-    @pair.each_with_index do |pokemon, side|
-      left = 14 + side * 254
-      ability = pokemon.ability
-      DeckUI.tiny_text(bmp, left, 160, "ABILITY", DeckTheme[:accent])
-      pbSetSystemFont(bmp)
-      DeckStyle.write_ability(bmp, left, 168, 230, ability ? ability.name : "None", ability ? :text : :faint)
-      DeckStyle.write_marked(bmp, left, 196, 230, 72, ability.description) if ability   # Three lines, clear of Item. R2 shows all of it
-      pbSetSmallFont(bmp)
-      items = pokemon.items.map { |item| GameData::Item.get(item).name }.join(", ")
-      tribes = pokemon.tribes.map { |tribe| getTribeName(tribe) }.join(", ")
-      [["ITEM", items, 282], ["TRIBES", tribes, 328]].each do |name, words, y|
-        DeckUI.tiny_text(bmp, left, y, name, DeckTheme[:accent])
-        DeckStyle.write_marked(bmp, left, y + 10, 230, name == "ITEM" ? 24 : 36, words.empty? ? "None" : words)
-      end
-    end
-  end
-end
-
-# In the menu for a Pokémon in the party
-class TilingCardsPokemonMenu_Scene
-  deck_cards = instance_method(:initializeMenuButtons)
-  define_method(:initializeMenuButtons) do
-    deck_cards.bind(self).call
-    next if !DeckStyle.on? || !@partyScene.respond_to?(:deck_party?) || !@partyScene.deck_party?
-    @cardButtons[:COMPARE] = {
-      :label => "Compare", :active_proc => proc { !@pkmn.egg? && @party.count { |pokemon| !pokemon.egg? } > 1 },
-      :press_proc => proc { |_scene| deck_compare }
-    }
-  end
-
-  def deck_compare
-    hideTileMenu
-    @partyScene.pbSetHelpText("Compare with whom?")
-    @partyScene.deck_verb = "Compare"
-    other = @partyScene.pbChoosePokemon(true, @pkmnid)
-    @partyScene.pbClearSwitching
-    if other.is_a?(Integer) && other >= 0 && other != @pkmnid
-      @party[other].egg? ? pbPlayBuzzerSE : pbFadeOutIn { DeckCompare.new(@pkmn, @party[other], @party).main }
-    end
-    return true
-  ensure
-    @partyScene.deck_verb = nil
-  end
-end
-
 class PokemonParty_Scene; attr_accessor :deck_verb; end
 
-# And in the PC, where the other one can be in any box
-class TilingCardsStorageInteractionMenu_Scene
-  deck_cards = instance_method(:initializeMenuButtons)
-  define_method(:initializeMenuButtons) do
-    deck_cards.bind(self).call
-    next if !@storageScene.is_a?(DeckStorageScene) || !@pkmn || @heldpoke
-    @cardButtons[:COMPARE] = {
-      :label => "Compare", :active_proc => proc { !@pkmn.egg? },
-      :press_proc => proc { |_scene|
-        hideTileMenu
-        @storageScene.compare_with(@pkmn)
-        next true
-      }
-    }
-  end
-end
 
 #===============================================================================
 # 63. SEVERAL POKÉMON AT ONCE IN THE PC
@@ -20135,13 +19913,11 @@ class DeckStorageScene
       return draw_all
     end
     count = gathered.length
-    choices = [[:move, _INTL("Move")], [:compare, "Compare"], [:items, _INTL("Take All Items")], [:clear, _INTL("Clear Selection")], [nil, _INTL("Cancel")]]
-    choices.delete_at(1) if count != 2 || gathered.any? { |pokemon| pokemon.egg? }
+    choices = [[:move, _INTL("Move")], [:items, _INTL("Take All Items")], [:clear, _INTL("Clear Selection")], [nil, _INTL("Cancel")]]
     words = count == 1 ? "Do what with the one you picked?" : "Do what with the #{count} you picked?"
     choice = pbShowCommands(words, choices.map(&:last))
     case choice < 0 ? nil : choices[choice][0]
     when :move then carry
-    when :compare then compare(*gathered)
     when :items then @screen.takeItemsMultiSelection
     when :clear then @screen.clearMultiSelection
     end
@@ -20233,36 +20009,6 @@ class DeckStorageScene
     picked.clear
     pbSEPlay("GUI storage put down")
     return true
-  end
-
-  # Picks the other one, in any box or the party
-  def compare_with(pokemon)
-    @verb = "Compare"
-    draw_all
-    with_hints do
-      loop do
-        step
-        if Input.trigger?(Input::BACK) then return pbPlayCancelSE
-        elsif Input.trigger?(Input::JUMPUP) then next_box(-1)
-        elsif Input.trigger?(Input::JUMPDOWN) then next_box(1)
-        elsif Input.trigger?(Input::USE)
-          other = pokemon_at(@area, @spot)
-          next pbPlayBuzzerSE if !other || other.egg? || other.equal?(pokemon)
-          pbPlayDecisionSE
-          return compare(pokemon, other)
-        else move_cursor
-        end
-      end
-    end
-  ensure
-    @verb = nil
-    draw_all
-  end
-
-  def compare(first, second)
-    place = @area == :party ? @storage.party : (0...@storage[@storage.currentBox].length).map { |spot| @storage[@storage.currentBox, spot] }
-    place = [first, second] if !place.include?(second)
-    pbFadeOutIn { DeckCompare.new(first, second, place).main }
   end
 end
 
@@ -21089,7 +20835,6 @@ class DeckBattleGuide
     [:battle, "Battle Nearby", "Battle another player on the same Wi-Fi, with copies of your team. In a Pokémon Center PC, both choose Visit Cable Club, then Battle Nearby."],
     [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In a Pokémon Center PC, both choose Visit Cable Club, then Trade Nearby."],
     [:several, "Moving Several", "In the PC, press [X] and choose Pick Several. Pick with [A], then [Y] and Move carries them all to any box."],
-    [:compare, "Comparing", "Choose Compare in a Pokémon's menu, in your party or the PC. [X] shows both at the same level."],
     [:dexnav, "DexNav", "[R1] while walking shows who lives here, and who you've caught. Choose one and Search Nearby to find it."],
     [:trainers, "Area Trainers", "The DexNav's other page: who's left to beat or perfect. [X] there shows every area."],
     [:prime, "Prime Pokémon", "Stay as Prime keeps a Pokémon as it is, with an evolution's stats: an Eevee with Flareon's strength. [X] tells all of it."],
@@ -25638,7 +25383,7 @@ module DeckLevel
 end
 
 class TilingCardsPokemonMenu_Scene
-  ORDER = [:SUMMARY, :ITEM, :LEVEL, :MODIFY, :SEND_PC, :MASTERDEX, :COMPARE, :TAGS, :SWITCH, :DEBUG].freeze unless const_defined?(:ORDER, false)
+  ORDER = [:SUMMARY, :ITEM, :LEVEL, :MODIFY, :SEND_PC, :MASTERDEX, :TAGS, :SWITCH, :DEBUG].freeze unless const_defined?(:ORDER, false)
 
   deck_order_cards = instance_method(:initializeMenuButtons)
   define_method(:initializeMenuButtons) do
@@ -30913,7 +30658,7 @@ class PokeBattle_Scene
 end
 
 #-------------------------------------------------------------------------------
-# A Pokémon's menu in the party: Summary, Item, Level, Modify, Send to PC, Compare. Tags is
+# A Pokémon's menu in the party: Summary, Item, Level, Modify, Send to PC. Tags is
 # in Modify, and the MasterDex is X on the Summary
 #-------------------------------------------------------------------------------
 class TilingCardsPokemonMenu_Scene
@@ -30925,7 +30670,7 @@ class TilingCardsPokemonMenu_Scene
     [:MASTERDEX, :TAGS].each { |key| @cardButtons.delete(key) }
     # Most used first, so the grid has no gaps
     ordered = {}
-    [:SUMMARY, :ITEM, :LEVEL, :MODIFY, :SEND_PC, :COMPARE].each { |key| ordered[key] = @cardButtons[key] if @cardButtons[key] }
+    [:SUMMARY, :ITEM, :LEVEL, :MODIFY, :SEND_PC].each { |key| ordered[key] = @cardButtons[key] if @cardButtons[key] }
     @cardButtons.each { |key, button| ordered[key] ||= button }
     @cardButtons = ordered
   end
@@ -31928,12 +31673,12 @@ end
 
 #===============================================================================
 # Tectonic+ 1.0.7: the PC and party menus for a Pokémon match. Both have Summary, Item, Level,
-# Modify and Compare in the same spots, with Tags inside Modify, and what's only for that
+# Modify in the same spot, with Tags inside it, and what's only for that
 # place last: Move and Donate in the PC, Send to PC in the party. The MasterDex is X on the
 # Summary, in both.
 #===============================================================================
 module DeckMenus
-  SHARED = [:SUMMARY, :ITEM, :LEVEL, :MODIFY, :COMPARE].freeze unless const_defined?(:SHARED, false)
+  SHARED = [:SUMMARY, :ITEM, :LEVEL, :MODIFY].freeze unless const_defined?(:SHARED, false)
 
   def self.order(buttons, last)
     ordered = {}
@@ -41443,52 +41188,7 @@ class DeckDexNav
   end
 end
 
-# Compare, Details page
-class DeckCompare
-  def deck_cut_abilities   # On the Details page: both abilities, in full
-    return [] if @page != 2
-    return @pair.map(&:ability).compact
-  end
 
-  alias_method :deck_hints_before_abilities, :deck_hints if !method_defined?(:deck_hints_before_abilities)
-  def deck_hints
-    hints = deck_hints_before_abilities
-    return hints if deck_cut_abilities.empty?
-    return hints[0...-1] + [[:R2, "Abilities"]] + hints[-1, 1]
-  end
-end
-
-class DeckCompare
-  alias_method :deck_draw_sheet_before_abilities, :draw_sheet if !method_defined?(:deck_draw_sheet_before_abilities)
-  def browse
-    loop do
-      Graphics.update
-      Input.update
-      if Input.trigger?(Input::BACK)
-        return pbPlayCloseMenuSE
-      elsif DeckUI.trigger?(DeckUI.shown(:R2)) && !deck_cut_abilities.empty?
-        DeckGlossary.show_abilities("Abilities", deck_cut_abilities)
-        Input.update
-        next
-      elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
-        @page = (@page + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % TITLES.length
-        pbSEPlay("GUI summary change page")
-      elsif Input.trigger?(Input::SPECIAL)
-        pbPlayDecisionSE
-        @pair.reverse!
-      elsif Input.trigger?(Input::ACTION) && @page == 0 && @pair[0].level != @pair[1].level
-        pbPlayDecisionSE
-        @even = !@even
-      elsif (Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)) && others.length > 1
-        here = others.index { |pokemon| pokemon.equal?(@pair[1]) } || 0
-        @pair[1] = others[(here + (Input.repeat?(Input::UP) ? -1 : 1)) % others.length]
-        pbPlayCursorSE
-      else next
-      end
-      draw_sheet
-    end
-  end
-end
 
 # Summary, Skills page: the Glossary card starts with the ability when its name is shortened
 class PokemonSummary_Scene
