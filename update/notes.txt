@@ -1,3 +1,6 @@
+Version 1.2.57
+- Battles: no dark shadow left on the ground after a Pokémon faints
+
 Version 1.2.56
 - Shiny Charms help Focus Search chains too: each one adds to a chain's odds once they start climbing. At a chain of 200 it's 1 in 114 with one charm and 1 in 100 with both
 

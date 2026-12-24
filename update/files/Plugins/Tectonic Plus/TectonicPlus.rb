@@ -43309,3 +43309,21 @@ module DeckChain
     return [base_rolls * 2, base_rolls + more + (more > 0 ? 3 * charms : 0)].max
   end
 end
+
+# Battles: a Pokémon's shadow on the ground goes when it does. After a faint, an animation
+# could put back the shadow it had saved, leaving a dark patch on the empty spot
+class PokeBattle_Scene
+  alias_method :deck_frame_before_shadows, :pbFrameUpdate if !method_defined?(:deck_frame_before_shadows)
+  def pbFrameUpdate(*args)
+    deck_frame_before_shadows(*args)
+    return if !@battle || !@sprites
+    @battle.battlers.each_with_index do |b, i|
+      shadow = @sprites["shadow_#{i}"]
+      next if !shadow || !shadow.visible
+      sprite = @sprites["pokemon_#{i}"]
+      gone = !b || b.fainted? || !sprite || !sprite.visible || sprite.opacity == 0
+      shadow.visible = false if gone
+    end
+  rescue StandardError
+  end
+end
