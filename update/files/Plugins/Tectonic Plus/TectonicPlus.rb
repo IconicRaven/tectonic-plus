@@ -42352,3 +42352,77 @@ module DeckUI
     end
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.41: STYLE POINTS, LAID OUT FOR THE REGULAR LETTERS
+# Each stat's name has its room, the bars are a little narrower, and the numbers have
+# columns of their own. Attack and Sp. Atk share points, so the other one gets a frame,
+# not a second highlight. The left side's numbers have their labels again.
+#===============================================================================
+class StyleValueScene
+  DECK_ROW = 86 unless const_defined?(:DECK_ROW, false)
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 200, _INTL("Style Points"), :accent)
+    words = @pool == 0 ? "All points used" : @pool == 1 ? "1 point left" : "#{@pool} points left"
+    DeckStyle.write(bmp, 250, 12, 244, words, @pool == 0 ? :soft : :text, 2)
+    draw_pokemon(bmp)
+    DeckStyle.write(bmp, 356, 54, 76, "Points", :soft, 2)
+    DeckStyle.write(bmp, 436, 54, 60, "Stat", :soft, 2)
+    totals = deck_totals
+    both = COMBINE_ATTACKING_STATS && [1, 3].include?(@index)
+    DECK_STATS.each_with_index { |(stat, name), i| draw_stat(bmp, i, name, @pokemon.ev[stat], totals[i], both && [1, 3].include?(i)) }
+    bmp.fill_rect(192, 292, 306, 2, DeckTheme[:line])
+    [_INTL("Take All Back"), _INTL("Done")].each_with_index do |name, i|
+      chosen = @index == 6 + i
+      DeckStyle.box(bmp, 188, 299 + i * 37, 314, 34, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :edge : :slot])
+      DeckStyle.write(bmp, 196, 300 + i * 37, 298, name, chosen ? :dark : i == 1 && @pool > 0 ? :faint : :text, 1)
+    end
+  end
+
+  def draw_stat(bmp, i, name, points, total, linked)
+    y = DECK_ROW + i * 34
+    chosen = @index == i
+    linked = false if chosen
+    if chosen
+      DeckStyle.box(bmp, 188, y, 314, 32, DeckTheme[:edge], DeckTheme[:edge])
+    elsif linked
+      DeckStyle.box(bmp, 188, y, 314, 32, DeckTheme[:edge], DeckTheme[:slot])
+    end
+    DeckStyle.write(bmp, 196, y, 98, name, chosen ? :dark : :text)
+    STYLE_VALUE_MAX.times do |one|
+      color = one < points ? (chosen ? :dark : :edge) : chosen ? :pick : linked ? :box : :slot
+      bmp.fill_rect(304 + one * 4, y + 10, 3, 12, DeckTheme[color])
+    end
+    if chosen
+      DeckUI.paint(bmp, DECK_LEFT, 296, y + 11, 2, DeckTheme[:dark], nil)
+      DeckUI.paint(bmp, DECK_LEFT.map(&:reverse), 386, y + 11, 2, DeckTheme[:dark], nil)
+    end
+    DeckStyle.write(bmp, 396, y, 36, points, chosen ? :dark : points == 0 ? :faint : :text, 2)
+    color = chosen ? :dark : total > @before[i] ? :good : total < @before[i] ? :low : :text
+    DeckStyle.write(bmp, 436, y, 60, total, color, 2)
+  end
+
+  def draw_pokemon(bmp)
+    bmp.blt((91 - @figure.width / 2) / 2 * 2, DeckStyle.middle_y(@figure, 0, 56, 170), @figure, @figure.rect) if @figure
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 12, 168, 158, @pokemon.name, :text, 1)
+    DeckStyle.write(bmp, 12, 192, 158, "Lv. #{@pokemon.level}", :soft, 1)
+    bmp.fill_rect(16, 228, 150, 2, DeckTheme[:line])
+    DeckStyle.write(bmp, 12, 232, 158, getStyleName(@pokemon.ev), :accent, 1)
+    bulk = [[@pokemon.defense, "Phys. EHP"], [@pokemon.spdef, "Spec. EHP"]]
+    bulk.each_with_index do |(guard, label), i|
+      y = 258 + i * 26
+      DeckStyle.write(bmp, 16, y, 110, label, :soft)
+      DeckStyle.write(bmp, 116, y, 50, @pokemon.totalhp * guard / 100, :text, 2)
+    end
+    bmp.fill_rect(16, 316, 150, 2, DeckTheme[:line])
+    words = @index == 1 ? "Shared with Sp. Atk" : "Shared with Attack"
+    words = "Start over from 0" if @index == 6
+    words = "Up to #{STYLE_VALUE_MAX} per stat" if [0, 2, 4, 5].include?(@index)
+    words = @pool > 0 ? "Use all points first" : "Keep these points" if @index == 7
+    lines = DeckStyle.wrap(bmp, words, 150)
+    lines.each_with_index { |line, i| DeckStyle.write(bmp, 12, (lines.length == 1 ? 332 : 320) + i * 24, 158, line, :soft, 1) }
+  end
+end
