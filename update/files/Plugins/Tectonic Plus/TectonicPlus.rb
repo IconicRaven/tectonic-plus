@@ -35654,8 +35654,7 @@ class PokemonTrainerCard_Scene
     DeckStyle.write(bmp, 494 - pill, 8, pill, card, :dark, 1)
     # The level, and the way to the next one
     DeckStyle.box(bmp, 4, 48, 504, 78, DeckTheme[:edge], DeckTheme[:box])
-    DeckStyle.write(bmp, 18, 80, 60, "#{level}", :accent)   # The level and its ceiling on one line, in the same letters
-    DeckStyle.write(bmp, 20 + bmp.text_size("#{level}").width, 80, 60, "/#{most}", :faint)
+    DeckStyle.write(bmp, 18, 80, 150, "Lv. #{level}", :accent)   # The level, and what's left to the next one: the total is below
     low = DeckTrainerLevel.needed(level)
     high = level >= most ? score : DeckTrainerLevel.needed(level + 1)
     part = level >= most ? 1.0 : [(score - low).to_f / [high - low, 1].max, 1.0].min
@@ -35663,8 +35662,7 @@ class PokemonTrainerCard_Scene
     bmp.fill_rect(20, 64, 472, 6, DeckTheme[:line])
     bmp.fill_rect(20, 64, (472 * part / 2).floor * 2, 6, tint) if part > 0
     words = level >= most ? "The highest level" : "#{high - score} more #{high - score == 1 ? "point" : "points"} to Lv. #{level + 1}"
-    DeckStyle.write(bmp, 130, 80, 250, words, :text)
-    DeckStyle.write(bmp, 380, 80, 114, "#{score}/#{high}", :soft, 2)
+    DeckStyle.write(bmp, 150, 80, 344, words, :text, 2)
     # Where the points come from
     worth = DeckTrainerLevel::WORTH
     champion = DeckTrainerLevel.champion?
@@ -35693,9 +35691,10 @@ class PokemonTrainerCard_Scene
     if DeckTrainerLevel.reward_ready?
       DeckStyle.write(bmp, 18, 346, 476, "Reward ready! Claim it with Y in Collections", :good)
     elsif (at = DeckTrainerLevel.next_reward)
-      tag = "NEXT REWARD AT LV #{at}"
-      DeckUI.tiny_text(bmp, 18, 358, tag, DeckTheme[:soft])
-      DeckStyle.write_fit(bmp, 30 + DeckUI.tiny_width(tag), 346, 464 - DeckUI.tiny_width(tag), DeckTrainerLevel.reward_words(at), :text)
+      tag = "Next reward at Lv. #{at}:"
+      DeckStyle.write(bmp, 18, 346, 476, tag, :soft)
+      left = 26 + bmp.text_size(tag).width
+      DeckStyle.write(bmp, left, 346, 494 - left, DeckTrainerLevel.reward_words(at), :text)
     else
       DeckStyle.write(bmp, 18, 346, 476, "Every reward claimed", :soft)
     end
@@ -43325,5 +43324,140 @@ class PokeBattle_Scene
       shadow.visible = false if gone
     end
   rescue StandardError
+  end
+end
+
+# After a battle the map is there right away: it stays built while the battle is on, instead of
+# being taken apart and drawn again from nothing, which stalled for a moment once it ended
+def pbSceneStandby
+  Graphics.frame_reset
+  yield
+  if $scene.is_a?(Scene_Map) && $scene.respond_to?(:spriteset)
+    ($scene.spriteset rescue nil)&.update rescue nil
+  end
+end
+
+# PC, Evolves page with two ways to evolve: each its whole name, and how below it. The level
+# only shows where a way needs one, as "Lv. 30, 15 to go"
+class DeckStorageScene
+  alias_method :deck_draw_page_before_pair, :deck_draw_page if !method_defined?(:deck_draw_page_before_pair)
+  def deck_draw_page(bmp, pokemon, page)
+    return deck_draw_page_before_pair(bmp, pokemon, page) if PAGES[page] != "Evolves"
+    evos = pokemon.species_data.get_evolutions.reject { |evo| evo[1] == :None }
+    return deck_draw_page_before_pair(bmp, pokemon, page) if evos.length != 2
+    evos.each_with_index do |(into, method, parameter), i|
+      y = 284 + i * 44
+      bmp.fill_rect(254, y - 2, 240, 2, DeckTheme[:line]) if i == 1
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, 254, y, 240, GameData::Species.get(into).name, :accent)
+      pbSetSmallFont(bmp)
+      words = deck_evo_words(method, parameter)
+      longer = deck_evo_left(pokemon, words)
+      words = longer if bmp.text_size(longer).width <= 240
+      words = words.sub(/\ALv (\d+)/) { "Lv. #{$1}" }
+      DeckStyle.write(bmp, 254, y + 20, 240, words, :soft)
+    end
+    pbSetSystemFont(bmp)
+  end
+end
+
+# The big buttons in the Button Guide and on the title are the same smooth buttons as the bar
+# and Settings, only larger
+module DeckUI
+  class << self
+    alias_method :deck_big_icon_before_smooth, :big_icon if !method_defined?(:deck_big_icon_before_smooth)
+    def big_icon(name, cell = 4)
+      real = shown(name)
+      return deck_big_icon_before_smooth(name, cell) if pad_look == 4 || !SMOOTH.include?(real)
+      small = icon_bitmap(name, DeckTheme[:text])
+      zoom = cell / 2.0
+      bmp = Bitmap.new((small.width * zoom).round, (small.height * zoom).round)
+      bmp.stretch_blt(bmp.rect, small, small.rect)   # A copy: the small one stays in its cache
+      return bmp
+    rescue StandardError
+      return deck_big_icon_before_smooth(name, cell)
+    end
+  end
+end
+
+# The PC's panel: 3-letter type chips, so two types, the gender sign and a shiny star always fit
+module DeckStyle
+  class << self
+    attr_accessor :short_tags
+    alias_method :deck_type_row_before_short, :type_row if !method_defined?(:deck_type_row_before_short)
+    def type_row(bmp, x, y, types, middle = false)
+      return deck_type_row_before_short(bmp, x, y, types, middle) if !@short_tags
+      x -= (types.length * 38 - 4) / 2 / 2 * 2 if middle
+      types.each_with_index { |type, i| short_type(bmp, x - 2 + i * 38, y + 6, type) }
+    end
+  end
+end
+
+class DeckStorageScene
+  alias_method :deck_draw_rest_before_short, :draw_rest if !method_defined?(:deck_draw_rest_before_short)
+  def draw_rest(*args)
+    DeckStyle.short_tags = true
+    deck_draw_rest_before_short(*args)
+  ensure
+    DeckStyle.short_tags = false
+  end
+
+  alias_method :deck_sex_before_short, :deck_sex_mark if !method_defined?(:deck_sex_before_short)
+  def deck_sex_mark(bmp, y, pokemon)
+    return deck_sex_before_short(bmp, y, pokemon) if !DeckStyle.short_tags
+    return if pokemon.egg?
+    types = [pokemon.type1, pokemon.type2].compact.uniq
+    x = 84 + types.length * 38 + 2
+    if pokemon.male? || pokemon.female?
+      DeckStyle.write(bmp, x, y - 2, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female)
+      x += 18
+    end
+    DeckStyle.write_star(bmp, x, y + 6, pokemon) if pokemon.shiny?
+  end
+end
+
+# A name or line too long for its room scrolls, like the row you're on, instead of being
+# shortened or squeezed
+module DeckStyle
+  class << self
+    def roll_text(bmp, x, y, wide, text, color = :text)
+      text = text.to_s
+      return write(bmp, x, y, wide, text, color) if !DeckUI.chicago? || bmp.text_size(text).width <= wide
+      draw = lambda do |strip, sx, sy, sw, words, ink|
+        @deck_in_strip = true
+        deck_write_before_whole(strip, sx, sy, sw, words, ink, 0)
+        @deck_in_strip = false
+      end
+      DeckMarquee.add(bmp, x, y, wide, text, color, draw)
+    end
+  end
+end
+
+# The MasterDex's box at the bottom: a long name or kind scrolls
+class PokemonPokedex_Scene
+  alias_method :deck_refresh_before_roll, :deck_pbRefresh if !method_defined?(:deck_refresh_before_roll)
+  def deck_pbRefresh
+    deck_refresh_before_roll
+    data = deck_shown
+    return if !data
+    bmp = @sprites["overlay"].bitmap
+    pbSetSystemFont(bmp)
+    if bmp.text_size(data.real_name).width > 150
+      bmp.clear_rect(112, 286, 150, 24)
+      DeckStyle.roll_text(bmp, 112, 286, 150, data.real_name)
+    end
+    pbSetSmallFont(bmp)
+    kind = _INTL("{1} Pokémon", data.category)
+    if bmp.text_size(kind).width > 216
+      lines = [[kind, :soft]]
+      data.abilities.compact.uniq.each { |one| DeckStyle.wrap(bmp, GameData::Ability.get(one).name, 216).each { |line| lines.push([line, :accent]) } }
+      if lines.length <= 3   # The kind is on the box: it scrolls in its place
+        step = DeckStyle.line_step(lines.length, 80)
+        top = 290 + (72 - lines.length * step) / 4 * 2
+        bmp.clear_rect(284, top, 216, step)
+        DeckStyle.roll_text(bmp, 284, top, 216, kind, :soft)
+      end
+    end
+    pbSetSystemFont(bmp)
   end
 end

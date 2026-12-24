@@ -1,3 +1,11 @@
+Version 1.2.58
+- After a battle the map is back right away, with no pause, even at 4x: it stays built during the battle instead of being drawn again from nothing
+- PC, Evolves page with two ways to evolve: each its whole name with how below it, and the level only where a way needs one
+- PC panel: 3-letter type chips, so two types, the gender sign and a shiny star always fit
+- Trainer Level: "Lv. 31" and "2 more points to Lv. 32" in the regular letters, and the next reward on one line
+- Button Guide: the same smooth buttons as the button bar and Settings, only bigger
+- MasterDex: a long name or kind in the box at the bottom scrolls instead of being squeezed
+
 Version 1.2.57
 - Battles: no dark shadow left on the ground after a Pokémon faints
 
