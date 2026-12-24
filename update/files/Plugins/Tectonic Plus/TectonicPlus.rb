@@ -43296,3 +43296,16 @@ module DeckFocusTag
   # Past the last step. The sure one at 500 stays a secret, like the games' own luck
   def deck_sure_words(_want); return "The best odds"; end
 end
+
+# Shiny Charms count on a chain too: each one adds 3 rolls once the chain's odds start climbing,
+# on top of doubling the base roll. With both, a chain of 200 is 1 in 100
+module DeckChain
+  module_function
+
+  def charms; return $PokemonBag ? $PokemonBag.pbQuantity(:SHINYCHARM).to_i : 0; end
+
+  def rolls(length = count)
+    more = extra(length)
+    return [base_rolls * 2, base_rolls + more + (more > 0 ? 3 * charms : 0)].max
+  end
+end
