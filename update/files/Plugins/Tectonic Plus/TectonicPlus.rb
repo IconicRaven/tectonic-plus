@@ -70,7 +70,7 @@ module DeckUI
     :title_look => 0,  # 0 = Moving, 1 = Tectonic's own
     :main_menu  => 0,  # These are all 0 = On, 1 = Off, and only for the New style
     :start_look => 1,
-    :talk       => 0,
+    :talk       => 1,  # Messages in a box, like the official games
     :toasts     => 0,
     :area_title => 0,
     :soft       => 0,
@@ -7503,7 +7503,7 @@ class TilingCardsPauseMenu_Scene
     @viewport.z = 99_999
     $viewport4 = @viewport
     @flat = DeckUI.new_look?(:start_look)
-    @head = @flat ? 22 : 36   # Room for the greeting at the top
+    @head = @flat ? 22 : 8   # The words start at the top: no title over the menu, like the official games
     @row = [(Graphics.height - (@flat ? 76 : 58)) / @buttons.length, @flat ? 36 : 40].min / 2 * 2
     @wide = @flat ? 202 : 204
     @tall = @buttons.length * @row + @head + 6
@@ -7573,9 +7573,6 @@ class TilingCardsPauseMenu_Scene
     back.clear
     DeckStyle.box(back, 0, 0, @wide, @tall)
     pbSetSystemFont(back)
-    DeckStyle.write(back, 10, 4, 120, "Tectonic+", :accent)   # The game, and the version it's on, a space apart
-    gap = back.text_size("Tectonic+").width + 12
-    DeckStyle.write(back, 10 + gap, 4, @wide - 20 - gap, "v#{DeckNotes.version}", :soft, 2)
     mark = @sprites["mark"].bitmap
     mark.clear
     DeckStyle.box(mark, 0, 0, @wide - 12, @row, DeckTheme[:edge], DeckTheme[:edge])
@@ -33396,9 +33393,8 @@ module DeckSaveCard
       y = y0 + 8 + i * 38
       wide = 452
       chosen = i == here
-      DeckStyle.box(bmp, x, y, wide, 34, DeckTheme[:rim], DeckTheme[:page])
-      DeckPoint.at(bmp, x + 12, y + 1) if chosen
-      DeckStyle.write(bmp, x + 30, y + 1, wide - 44, name, chosen ? :here : :soft)
+      DeckPoint.at(bmp, x + 4, y + 1) if chosen   # One box, like every other list
+      DeckStyle.write(bmp, x + 22, y + 1, wide - 36, name, chosen ? :here : :soft)
     end
   rescue StandardError => e
     DeckUI.note_error("Save card", e)
@@ -33909,7 +33905,7 @@ end
 module DeckUI
   FIXED = {
     :buttons => {}, :key_fill => 0, :glyph_keys => nil, :bar_keys => -1, :bar_top => 0,
-    :title_look => 0, :main_menu => 0, :intro => 0, :talk => 0, :toasts => 0, :area_title => 0,
+    :title_look => 0, :main_menu => 0, :intro => 0, :talk => 1, :toasts => 0, :area_title => 0,   # Messages in a framed box, like HGSS
     :party => 1, :start_look => 1, :soft => 0, :shading => 1, :types => 0, :outline => 1, :outline_color => 0,
     :outline_battle => 0, :outline_map => 0, :outline_summary => 0, :outline_party => 0, :outline_pc => 0, :sprite_tint => 0,
     :banner => 0   # Achievements: the banner
@@ -37775,7 +37771,7 @@ module DeckPlusDocs
       more = DeckBattleGuide::MORE[key] rescue nil
       [name, more ? more[1] : text]
     end
-    chapters = [[_INTL("New Features"), _INTL("What's new in Pokémon Tectonic+, in the order you'll find it."), features]]
+    chapters = [[_INTL("New Features"), _INTL("Tectonic+ {1}, made from Pokémon Tectonic {2}. What's new, in the order you'll find it.", DeckNotes.version, Settings::GAME_VERSION), features]]
     text = File.read(DeckNotes::FOLDER + "CHANGES.txt") rescue ""
     DeckNotes.sections(text).first(10).each do |found, changes|
       list = changes.map do |line|   # The list says what it's about; the box below has all of it
@@ -37789,7 +37785,7 @@ module DeckPlusDocs
       end
       chapters.push([_INTL("Version {1}", found), _INTL("{1} changes in this version.", changes.length), list])
     end
-    pbFadeOutIn { DeckGuideBook.new("Tectonic+", chapters).main }
+    pbFadeOutIn { DeckGuideBook.new(_INTL("Tectonic+ {1}", DeckNotes.version), chapters).main }   # Which version, at the top of what's new in it
   end
 end
 
@@ -40047,23 +40043,29 @@ class PokemonSummary_Scene
     @deck_chip = nil
     return deck_moves_before_move_side(bmp) if !deck_move_side?
     moves = shown_moves
-    tall = moves.length > 4 ? 28 : 30
+    tall = moves.length > 4 ? 44 : 46   # Two lines each, like HGSS: the name, then its type and PP
     full = DeckStyle.full_types? && !moves.any? { |move| move.equal?(@new_move) }   # The fading chip is the short one
-    sizes = moves.map { |move| [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max }
-    left = full ? 214 + sizes.max + 8 : 260   # Every name starts in one line, a gap after the widest tag
     moves.each_with_index do |move, i|
       y = 58 + i * tall
       chosen = i == @picked
       moving = @swapping == i
-      DeckStyle.box(bmp, 210, y, 292, tall, DeckTheme[:edge], DeckTheme[moving ? :lit : :edge]) if chosen || moving
+      DeckStyle.box(bmp, 210, y, 292, tall - 2, DeckTheme[:edge], DeckTheme[moving ? :lit : :edge]) if chosen || moving
       ink = chosen && !moving ? :dark : :text
+      tag_y = y + tall - 21
+      pbSetSystemFont(bmp)
+      name = DeckStyle.short_words(bmp, move.name, 276)   # Shortened, not scrolling: a scrolling name would wipe the PP under it
       if move.equal?(@new_move)   # A gold name, and a chip that fades between its type and "New" (drawn as it changes, in pbUpdate)
-        @deck_chip = [214, y + tall / 2 - 8, move.type]
-        DeckStyle.write(bmp, left, y + tall / 2 - 16, 494 - left, move.name, chosen && !moving ? ink : :gold)
+        @deck_chip = [214, tag_y, move.type]
+        DeckStyle.write(bmp, 216, y - 6, 276, name, chosen && !moving ? ink : :gold)
       else
-        full ? DeckStyle.type_tag(bmp, 214, y + tall / 2 - 8, move.type, sizes[i]) : DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
-        DeckStyle.write(bmp, left, y + tall / 2 - 16, 494 - left, move.name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)   # PP is with the move's facts
+        size = [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max
+        full ? DeckStyle.type_tag(bmp, 216, tag_y, move.type, size) : DeckStyle.short_type(bmp, 214, tag_y, move.type)
+        DeckStyle.write(bmp, 216, y - 6, 276, name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)
       end
+      next if move.total_pp <= 0
+      pp = "PP #{move.pp}/#{move.total_pp}"
+      pp_ink = chosen && !moving ? :dark : move.pp == 0 ? :low : move.pp * 4 <= move.total_pp ? :half : :soft
+      DeckStyle.write(bmp, 300, tag_y - 8, 192, pp, pp_ink, 2)
     end
     top = 58 + moves.length * tall + 4
     bmp.fill_rect(216, top, 280, 2, DeckTheme[:line])
