@@ -1,3 +1,7 @@
+Version 1.2.43
+- Leftovers from removed features are gone: Mode no longer mentions the Classic style, the Controls page's summary no longer mentions a controller setting, Profiles no longer talks about stars and recommended choices, and the Profiles page no longer has an "Every Setting" heading over its one row
+- New Features: Colors & Looks no longer mentions a menu style, and Trainer Titles shows the [A] button
+
 Version 1.2.42
 - Style Points: no EHP. The left side shows the stat you're on, from what it was to what it'll be, and on the buttons how many points are left
 

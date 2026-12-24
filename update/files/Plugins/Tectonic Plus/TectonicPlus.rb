@@ -3918,7 +3918,7 @@ module DeckOptions
         DeckStyle.on? ? nil : "Classic has a party screen of its own."
       }
     when :mode
-      return EnumOption.new("Mode", "Dark or light menus. This also works with the Classic style.", %w[Dark Light],
+      return EnumOption.new("Mode", "Dark or light menus.", %w[Dark Light],
                             proc { $Options.dark_mode }, proc { |value| $Options.dark_mode = value })
     when :theme
       return greyed(DeckThemeOption.new) { DeckUI.setting(:theme_auto) == 0 ? nil : "Auto Theme is picking the color. Turn it off to choose one." }
@@ -20027,7 +20027,7 @@ module DeckAbout
   end
 
   WORDS = {
-    :mode => ["Dark menus, easy on the eyes. This also works with the Classic style.", "Light menus. This also works with the Classic style."],
+    :mode => ["Dark menus, easy on the eyes.", "Light menus."],
     :theme_auto => ["The menus always have the Color Theme that you picked.", "The color follows the type of your first Pokémon.", "The color follows the area you're in."],
     :pattern => ["Nothing behind the menus.", "Faint Poké Balls behind the menus.", "Faint leaves behind the menus.", "Faint stars behind the menus."],
     :soft => ["Soft boxes, where only what's picked stands out.", "A bright line around every box."],
@@ -20844,7 +20844,7 @@ class DeckBattleGuide
     [:hints, "Matchup Hints", "When you choose a move, it says how well it works on the other Pokémon."],
     [:area, "Area Complete", "Catch everyone in an area, or perfect all its trainers, and there's a little party."],
     [:album, "Photo Album", "Press [RS] while playing to take a photo. The album is under Game State."],
-    [:looks, "Colors & Looks", "Settings, under Display, changes the color and style of every menu, and shows what it will be like."],
+    [:looks, "Colors & Looks", "Settings, under Display, changes the color of every menu, and shows what it will be like."],
     [:sides, "Side Art", "It follows the time and the weather, and shows both teams in battles. Change it in Settings, under Display."],
     [:screen, "Screen Types", "Settings, under Display, can make it look like an old TV or handheld, from the Game Boy to the PSP."],
     [:saves, "Saved Games", "Every save is a card with its team. To delete one, hold [COMBO] on the title screen."]
@@ -26439,6 +26439,7 @@ class DeckSettings
   def read_settings
     deck_read_before_profiles
     return if @search || (@page || 0) != 0
+    @rows = @rows.reject { |one| one == "EVERY SETTING" || (one.is_a?(Array) && one[0] == :all) }
     @rows.push([:profiles, DeckPageOption.new("Profiles", "Keep every setting as it is now, and go back to it later. Up to #{DeckProfiles::SLOTS}.", proc { "Open" }) {
       read_settings if DeckProfiles.menu
     }, "Profiles"])
@@ -28069,7 +28070,7 @@ class DeckSettings
     titles.each_with_index.map do |title, i|
       if i == 0
         count = pins.count { |key| @pages.any? { |_t, groups| groups.any? { |_h, list| list.any? { |one, _o| one == key } } } }
-        [title, count == 0 ? "Pin settings with Y. Use Recommended and Profiles" : "#{count} pinned, Use Recommended and Profiles", count]
+        [title, count == 0 ? "Pin settings with Y, and Profiles" : "#{count} pinned, and Profiles", count]
       else
         groups = @pages[i - 1][1]
         [title, groups.map { |heading, _list| heading.split.map(&:capitalize).join(" ").sub(/\(L3\)/i, "(L3)") }.join(", "), groups.sum { |_h, list| list.length }]
@@ -28277,7 +28278,7 @@ class DeckSettings
     end
     pbSetSystemFont(bmp)
     title, _about, count = tiles[@spot]
-    tell(bmp, @spot == 0 ? "Pinned: the settings you use most, and every setting at once." : "#{title}: #{count} settings. #{DeckUI::ICONS[:A]} opens it, and #{DeckUI::ICONS[:B]} comes back here.")
+    tell(bmp, @spot == 0 ? "Pinned: the settings you use most, and your profiles." : "#{title}: #{count} settings. #{DeckUI::ICONS[:A]} opens it, and #{DeckUI::ICONS[:B]} comes back here.")
   end
 
   #-----------------------------------------------------------------------------
@@ -30127,9 +30128,9 @@ class DeckSettings
     tell(bmp, HUB_WORDS[names[@spot]] || "")
   end
 
-  HUB_WORDS = { "Pinned" => "The settings you pin with Y, every setting at once, and profiles.",
+  HUB_WORDS = { "Pinned" => "The settings you pin with Y, and profiles.",
                 "Display" => "Style, colors, screen type, side art, clock and outlines.",
-                "Controls" => "Button help, your controller, button layout and fast-forward.",
+                "Controls" => "Fast-forward, the right stick, the button guide and how you move.",
                 "Battle" => "Battle help, the teams beside battles, and animations.",
                 "Game" => "Saving, Welcome Back, the Field Report, Prime Pokémon and language.",
                 "Messages" => "Text speed, talking, and how much is said in battles and after them.",
@@ -38713,7 +38714,7 @@ end
 
 class DeckBattleGuide
   entries = ENTRIES + [[:stars, "Trainer Card Stars", "Your Trainer Card has five stars to earn: all eight badges, becoming Champion, catching a shiny Pokémon, a Focus Search chain of 30, and Trainer Level 100."],
-                       [:titles, "Trainer Titles", "Your Trainer Card shows a title under your picture. There are 32 to earn, for badges, catching, legends, shinies, chains, battles, areas, quests, donations, achievements, trading and your Trainer Level. A on the card picks which one it shows."]]
+                       [:titles, "Trainer Titles", "Your Trainer Card shows a title under your picture. There are 32 to earn, for badges, catching, legends, shinies, chains, battles, areas, quests, donations, achievements, trading and your Trainer Level. [A] on the card picks which one it shows."]]
   remove_const(:ENTRIES)
   ENTRIES = entries.freeze
 end
@@ -41659,7 +41660,7 @@ class DeckSettings
     return "Pick it up and move it with the D-pad. #{DeckUI::ICONS[:X]} or #{DeckUI::ICONS[:A]} puts it down." if @hub_moving
     return list[@hub_spot][1].description.to_s if @hub_spot < list.length && list[@hub_spot][1].respond_to?(:description)
     name, page = hub_links[@hub_spot - list.length] || ["", nil]
-    return "Set every setting with a star to its recommended choice, and keep your settings in profiles." if page == :profiles
+    return "Keep every setting as it is now, and go back to it later." if page == :profiles
     return HUB_WORDS[name == "Quick Setup" ? "Setup" : name] || ""
   end
 
