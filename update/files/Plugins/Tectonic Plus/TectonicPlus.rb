@@ -39793,7 +39793,7 @@ class PokemonSummary_Scene
     return deck_moves_before_move_side(bmp) if !deck_move_side?
     moves = shown_moves
     tall = moves.length > 4 ? 44 : 46   # Two lines each, like HGSS: the name, then its type and PP
-    full = DeckStyle.full_types? && !moves.any? { |move| move.equal?(@new_move) }   # The fading chip is the short one
+    full = DeckStyle.full_types?   # Full names, the new move's fading chip too
     moves.each_with_index do |move, i|
       y = 58 + i * tall
       chosen = i == @picked
@@ -39803,11 +39803,11 @@ class PokemonSummary_Scene
       tag_y = y + tall - 21
       pbSetSystemFont(bmp)
       name = DeckStyle.short_words(bmp, move.name, 276)   # Shortened, not scrolling: a scrolling name would wipe the PP under it
+      size = [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max
       if move.equal?(@new_move)   # A gold name, and a chip that fades between its type and "New" (drawn as it changes, in pbUpdate)
-        @deck_chip = [214, tag_y, move.type]
+        @deck_chip = full ? [216, tag_y, move.type, size] : [214, tag_y, move.type]
         DeckStyle.write(bmp, 216, y - 6, 276, name, chosen && !moving ? ink : :gold)
       else
-        size = [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max
         full ? DeckStyle.type_tag(bmp, 216, tag_y, move.type, size) : DeckStyle.short_type(bmp, 214, tag_y, move.type)
         DeckStyle.write(bmp, 216, y - 6, 276, name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)
       end
@@ -41247,17 +41247,29 @@ end
 # The new move's chip fades back and forth: its type for 2 seconds, then the gold "New" for 1
 class PokemonSummary_Scene
   def deck_chip_sprites(spot)
-    key = [spot[2]]
+    key = [spot[2], spot[3]]
     if @deck_chip_key != key || !@sprites["deck_chip_type"] || @sprites["deck_chip_type"].disposed?
       %w[deck_chip_type deck_chip_new].each do |name|
         @sprites[name].bitmap.dispose if @sprites[name] && !@sprites[name].disposed? && @sprites[name].bitmap
         @sprites[name].dispose if @sprites[name] && !@sprites[name].disposed?
         @sprites[name] = Sprite.new(@viewport)
         @sprites[name].z = 2
-        @sprites[name].bitmap = Bitmap.new(48, 24)
+        @sprites[name].bitmap = Bitmap.new((spot[3] || 40) + 8, 24)
       end
-      DeckStyle.short_type(@sprites["deck_chip_type"].bitmap, 4, 4, spot[2])
-      DeckStyle.new_chip(@sprites["deck_chip_new"].bitmap, 4, 4)
+      if spot[3]   # The full type name, and a gold "NEW" as wide as it
+        DeckStyle.type_tag(@sprites["deck_chip_type"].bitmap, 4, 4, spot[2], spot[3])
+        bmp = @sprites["deck_chip_new"].bitmap
+        tint = (DeckStyle[:gold] rescue nil) || Color.new(232, 184, 64)
+        DeckStyle.outline(bmp, 4, 4, spot[3], 16, tint)
+        DeckStyle.box(bmp, 4, 4, spot[3], 16, tint, tint)
+        was = DeckUI.raw_tiny
+        DeckUI.raw_tiny = true
+        DeckUI.tiny_text(bmp, 4 + (spot[3] - DeckUI.tiny_width("NEW")) / 4 * 2, 7, "NEW", Color.new(24, 24, 34))
+        DeckUI.raw_tiny = was
+      else
+        DeckStyle.short_type(@sprites["deck_chip_type"].bitmap, 4, 4, spot[2])
+        DeckStyle.new_chip(@sprites["deck_chip_new"].bitmap, 4, 4)
+      end
       @deck_chip_key = key
     end
     return [@sprites["deck_chip_type"], @sprites["deck_chip_new"]]
@@ -42430,5 +42442,82 @@ class StyleValueScene
     words = @pool > 0 ? "Use all points first" : "Keep these points" if @index == 7
     lines = DeckStyle.wrap(bmp, words, 150)
     lines.each_with_index { |line, i| DeckStyle.write(bmp, 12, (lines.length == 1 ? 332 : 320) + i * 24, 158, line, :soft, 1) }
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.44: SETTINGS PAGES ARE PICKED, NOT FLIPPED. Like the official games' menus:
+# back out with B and choose the next page from Options. L1 and R1 do nothing on a page or on
+# Options itself, the bar doesn't list them, and the page's name stands alone at the top.
+# Search still uses them as it did.
+#===============================================================================
+class DeckSettings
+  def deck_flipping?
+    return Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
+  end
+
+  def deck_no_flips?
+    return !@search && !@quick
+  end
+
+  alias_method :deck_listen_before_no_flip, :listen if !method_defined?(:deck_listen_before_no_flip)
+  def listen
+    return if deck_no_flips? && !@hub && deck_flipping?
+    deck_listen_before_no_flip
+  end
+
+  if method_defined?(:listen_hub)
+    alias_method :deck_listen_hub_before_no_flip, :listen_hub if !method_defined?(:deck_listen_hub_before_no_flip)
+    def listen_hub(*args)
+      return if deck_no_flips? && deck_flipping?
+      deck_listen_hub_before_no_flip(*args)
+    end
+  end
+
+  alias_method :deck_hints_before_no_flip, :deck_hints if !method_defined?(:deck_hints_before_no_flip)
+  def deck_hints
+    hints = deck_hints_before_no_flip
+    return hints if !deck_no_flips?
+    return hints.reject { |button, _words| [:L1, :R1].include?(button) }
+  end
+
+  if method_defined?(:hub_hints)
+    alias_method :deck_hub_hints_before_no_flip, :hub_hints if !method_defined?(:deck_hub_hints_before_no_flip)
+    def hub_hints
+      return deck_hub_hints_before_no_flip.reject { |button, _words| [:L1, :R1].include?(button) }
+    end
+  end
+
+  def draw_fitted_tabs(bmp)
+    pbSetSystemFont(bmp)
+    DeckStyle.box(bmp, 8, 12, 496, 32, DeckTheme[:edge], DeckTheme[:edge])
+    title = @page == 0 ? _INTL("Profiles") : titles[@page].to_s
+    wide = bmp.text_size(title).width
+    DeckStyle.write(bmp, 256 - wide / 2, 12, wide + 8, title, :dark)
+  end
+end
+
+# The level-up panel in a battle sits over the battle, which stays in sight, a little dimmer
+# behind it, like the official games' stat box. After a battle it's a page of its own as before.
+class DeckLevelPanel
+  def open_sheet(boxes)
+    return super if !($game_temp && $game_temp.in_battle)
+    @viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    @viewport.z = 99_999
+    @sprites = {}
+    %w[background overlay].each_with_index do |name, i|
+      @sprites[name] = Sprite.new(@viewport)
+      @sprites[name].z = i
+      @sprites[name].bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    end
+    back = @sprites["background"].bitmap
+    back.fill_rect(back.rect, Color.new(0, 0, 0, 110))
+    boxes.each do |box|
+      x, y, wide, tall = box.length == 2 ? [4, box[0], 504, box[1]] : box
+      DeckStyle.box(back, x, y, wide, tall, DeckTheme[:edge], DeckTheme[:box])
+    end
+    @here = @above = 0
+    draw_sheet
+    pbFadeInAndShow(@sprites) { pbUpdateSpriteHash(@sprites) }
   end
 end

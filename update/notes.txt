@@ -1,3 +1,8 @@
+Version 1.2.44
+- Settings: pages are picked from Options, like the official games. L1 and R1 no longer flip between pages or jump around Options, and a page's title is just its name. B goes back to pick another
+- Battles: the level-up panel shows over the battle, a little dimmer behind it, instead of on a blank page
+- Learning a move with four already: every move shows its full type name, and the new move's chip turns between its full type and NEW
+
 Version 1.2.43
 - Leftovers from removed features are gone: Mode no longer mentions the Classic style, the Controls page's summary no longer mentions a controller setting, Profiles no longer talks about stars and recommended choices, and the Profiles page no longer has an "Every Setting" heading over its one row
 - New Features: Colors & Looks no longer mentions a menu style, and Trainer Titles shows the [A] button
