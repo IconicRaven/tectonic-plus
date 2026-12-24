@@ -1,3 +1,7 @@
+Version 1.2.53
+- The Shiny Log is called the Shiny Record now: [X] in Collections
+- MasterDex: no gold stars. Your caught shinies are in the Shiny Record
+
 Version 1.2.52
 - Shiny Log is a collection now, like the Pokémon page: every Pokémon by region, with L1 and R1 between regions. One you've caught shiny shows in its shiny colors with a gold star, and the rest are dim. Each region counts its shinies, like Unova 1/157. Only caught ones count
 - [A] on one tells every time you met it shiny: where, the day, the chain, and whether you caught it

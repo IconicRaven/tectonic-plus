@@ -42792,7 +42792,7 @@ end
 
 #===============================================================================
 # Tectonic+ 1.2.51: SHINY HUNTING. A shiny wild Pokémon sparkles around you before the battle,
-# with the shiny sound, at normal speed even with fast-forward on. Each one goes in a Shiny Log,
+# with the shiny sound, at normal speed even with fast-forward on. Each one goes in a Shiny Record,
 # X in Collections, with where it was, the chain and the day, and a photo once it's out.
 # The Focus Search tag shows how far the chain's odds have come, and what the next step is.
 #===============================================================================
@@ -42917,7 +42917,7 @@ Events.onWildBattleEnd += proc { |_sender, e|
   last[:caught] = true if last
 }
 
-# The Shiny Log: every shiny you've met, newest first
+# The Shiny Record: every shiny you've met, newest first
 class DeckShinyLog
   include DeckSheet
   include DeckReader
@@ -42952,7 +42952,7 @@ class DeckShinyLog
 
   def draw_sheet
     bmp = blank_sheet
-    DeckStyle.write(bmp, 18, 12, 240, "Shiny Log", :accent)
+    DeckStyle.write(bmp, 18, 12, 240, "Shiny Record", :accent)
     caught = @list.count { |one| one[:caught] }
     total = @list.length == 1 ? "1 found" : "#{@list.length} found"
     DeckStyle.write(bmp, 250, 12, 244, @list.empty? ? "" : "#{total}, #{caught} caught", :soft, 2)
@@ -42987,7 +42987,7 @@ end
 module DeckCollections
   module_function
 
-  # X opens the Shiny Log
+  # X opens the Shiny Record
   def open
     @dex = nil
     pbFadeOutIn do
@@ -43008,7 +43008,7 @@ module DeckCollections
             Graphics.update
             Input.update
             was = here
-            DeckUI::HINTS[:collections] = [[:DPAD, "Choose"], [:A, "Open"], [:X, "Shiny Log"]] + (DeckTrainerLevel.reward_ready? ? [[:Y, "Claim"]] : []) + [[:B, "Back"]]
+            DeckUI::HINTS[:collections] = [[:DPAD, "Choose"], [:A, "Open"], [:X, "Shiny Record"]] + (DeckTrainerLevel.reward_ready? ? [[:Y, "Claim"]] : []) + [[:B, "Back"]]
             if Input.trigger?(Input::BACK)
               pbPlayCloseMenuSE
               break
@@ -43095,7 +43095,7 @@ end
 # Tectonic+ 1.2.52: THE SHINY LOG IS A COLLECTION. Like the Pokémon page: every Pokémon by
 # region, L1 and R1 between regions. One you've caught shiny shows in its shiny colors, the
 # rest are dim. A on one tells every time you met it shiny, caught or not. Only caught ones
-# count. The MasterDex marks a species you've caught shiny with a gold star.
+# count.
 #===============================================================================
 module DeckShiny
   module_function
@@ -43150,9 +43150,9 @@ module DeckShinyGrid
     bmp.fill_rect(bmp.rect, DeckTheme[:page])
     DeckStyle.box(bmp, 4, 8, 504, 40, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 18, 12, 150, "Shinies", :accent)
+    DeckStyle.write(bmp, 18, 12, 180, "Shiny Record", :accent)
     pill = [bmp.text_size(name).width + 28, 110].max
-    px = [256 - pill / 2, 18 + bmp.text_size("Shinies").width + 34].max / 2 * 2
+    px = [256 - pill / 2, 18 + bmp.text_size("Shiny Record").width + 34].max / 2 * 2
     DeckStyle.box(bmp, px, 13, pill, 30, DeckTheme[:edge], DeckTheme[:edge])
     DeckStyle.write(bmp, px, 13, pill, name, :dark, 1)
     got = list.count { |species| caught[species] }
@@ -43270,13 +43270,3 @@ module DeckShinyGrid
   end
 end
 
-# The MasterDex: a gold star on a species you've caught shiny
-class DeckDexGrid
-  alias_method :deck_words_before_shiny, :draw_words if !method_defined?(:deck_words_before_shiny)
-  def draw_words(entry, x, y, chosen)
-    deck_words_before_shiny(entry, x, y, chosen)
-    return if self.class != DeckDexGrid || !entry || !DeckShiny.caught_species[entry[:species]]
-    return if !speciesInfoViewable?(entry[:species])
-    bitmap.blt(x + size[0] - 18, y + 2, DeckShiny.gold_star, DeckShiny.gold_star.rect)
-  end
-end
