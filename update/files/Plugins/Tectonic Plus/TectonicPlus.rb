@@ -43266,7 +43266,7 @@ end
 #===============================================================================
 # Tectonic+ 1.2.55: LONG CHAINS KEEP PAYING. The odds keep getting better past 31: 1 in 256 at
 # 50, 1 in 171 at 100, 1 in 128 at 200. And a chain that goes 500 without a shiny makes the
-# next one shiny for sure. The Focus Search tag says how many are left until then.
+# next one shiny for sure. That one isn't told: it just happens.
 #===============================================================================
 module DeckChain
   remove_const(:COMBO) if const_defined?(:COMBO, false)
@@ -43293,11 +43293,6 @@ Events.onWildPokemonCreate += proc { |_sender, e|
 module DeckFocusTag
   module_function
 
-  # Past the last step: how many until one is shiny for sure
-  def deck_sure_words(want)
-    return "The best odds" if !defined?(DeckChain::SURE) || DeckChain.species != want[0]
-    left = DeckChain.sure_in
-    return "Next one is shiny!" if left <= 0
-    return left == 1 ? "Sure shiny in 1" : "Sure shiny in #{left}"
-  end
+  # Past the last step. The sure one at 500 stays a secret, like the games' own luck
+  def deck_sure_words(_want); return "The best odds"; end
 end
