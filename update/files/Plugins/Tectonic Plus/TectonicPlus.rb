@@ -43063,7 +43063,7 @@ module DeckFocusTag
       upcoming = steps.find { |at| count < at }
       lines = [["Focus Search", :accent], [count > 0 ? "Chain #{count}" : "Searching...", :text],
                ["Shiny 1 in #{comma.call(DeckChain.odds(count))}", DeckChain.extra(count) > 0 ? :good : :soft],
-               [upcoming ? "Better at #{upcoming}: 1 in #{comma.call(DeckChain.odds(upcoming))}" : "The best odds", upcoming ? :soft : :accent]]
+               [upcoming ? "Better at #{upcoming}: 1 in #{comma.call(DeckChain.odds(upcoming))}" : deck_sure_words(want), upcoming ? :soft : :accent]]
       lines.push([since == 0 ? "Shiny just now!" : since == 1 ? "1 since last shiny" : "#{since} since last shiny", :accent]) if since
       probe = Bitmap.new(8, 8)
       pbSetSmallFont(probe)
@@ -43262,3 +43262,42 @@ module DeckShinyGrid
   end
 end
 
+
+#===============================================================================
+# Tectonic+ 1.2.55: LONG CHAINS KEEP PAYING. The odds keep getting better past 31: 1 in 256 at
+# 50, 1 in 171 at 100, 1 in 128 at 200. And a chain that goes 500 without a shiny makes the
+# next one shiny for sure. The Focus Search tag says how many are left until then.
+#===============================================================================
+module DeckChain
+  remove_const(:COMBO) if const_defined?(:COMBO, false)
+  COMBO = [[200, 31], [100, 23], [50, 15], [31, 11], [21, 7], [11, 3]].freeze
+  SURE = 500 unless const_defined?(:SURE, false)
+
+  module_function
+
+  # Met in this chain without a shiny: since the last one, or since it started
+  def dry; return since_shiny || count; end
+  def sure_in; return [SURE - dry, 0].max; end
+end
+
+# The 500th with no shiny is one. Runs after the chain's own rolls
+Events.onWildPokemonCreate += proc { |_sender, e|
+  pokemon = e[0]
+  next if !pokemon || pokemon.shiny?
+  next if !DeckChain.pending || pokemon.species != DeckChain.pending || DeckChain.species != pokemon.species
+  next if DeckChain.dry < DeckChain::SURE
+  pokemon.shiny = true
+  DeckShiny.pending = true   # So it sparkles like any other
+}
+
+module DeckFocusTag
+  module_function
+
+  # Past the last step: how many until one is shiny for sure
+  def deck_sure_words(want)
+    return "The best odds" if !defined?(DeckChain::SURE) || DeckChain.species != want[0]
+    left = DeckChain.sure_in
+    return "Next one is shiny!" if left <= 0
+    return left == 1 ? "Sure shiny in 1" : "Sure shiny in #{left}"
+  end
+end

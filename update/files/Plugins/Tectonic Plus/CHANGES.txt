@@ -1,3 +1,7 @@
+Version 1.2.55
+- Focus Search: long chains keep paying. The odds get better past 31 too: 1 in 256 at 50, 1 in 171 at 100 and 1 in 128 at 200
+- And a chain that goes 500 without a shiny makes the next one shiny for sure. Past 200, the tag counts down: "Sure shiny in 281"
+
 Version 1.2.54
 - Focus Search: no squares under the odds. The words already say it: the next step, or "The best odds"
 
