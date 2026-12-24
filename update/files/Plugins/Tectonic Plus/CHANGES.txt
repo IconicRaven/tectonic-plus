@@ -1,3 +1,6 @@
+Version 1.2.48
+- Collections: the Pokémon and Legendaries cards no longer have the little region squares. Every card is its name, its count and its bar
+
 Version 1.2.47
 - Fewer settings: 27 small ones that a main setting already covers are gone, from 87 to 60. Motion now sets the side art, menu motion, particles and shaking. Battle Messages, New Pokémon, Leveling Up and Field Report set their parts. Battle Animations also sets how fast battles start. Second Screen Type, Smooth Motion, Clock Color, Button Fill, Bar Buttons, the catch card, the level-up panel, the Aid Kit animation and Area Complete stay as a new game has them. Nicknaming Prompt and Prompt Level Moves are settings of their own
 - Fast-forward is on at 1.5x in a new game, and stays on or off the way you left it with [L2] the next time you play

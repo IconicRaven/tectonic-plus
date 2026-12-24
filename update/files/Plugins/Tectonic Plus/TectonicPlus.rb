@@ -42741,3 +42741,13 @@ module DeckUI
     end
   end
 end
+
+# Collections: the Pokémon and Legendaries cards are just their name, count and bar, like the
+# others. The regions are inside each one
+module DeckCollections
+  class << self
+    def overview(bmp, here, part = 1.0)
+      deck_overview_before_regions(bmp, here, part)
+    end
+  end
+end
