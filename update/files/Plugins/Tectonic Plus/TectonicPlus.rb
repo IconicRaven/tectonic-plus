@@ -764,6 +764,7 @@ module DeckUI
       DeckHelp.flip
     elsif trigger?(shown(:L2)) && fast_context? && fast_rate > 1
       fasts[fast_place] = !fasts[fast_place]
+      set(fast_place == :battle ? :ff_battle : :ff_map, fasts[fast_place] ? 0 : 1) rescue nil   # Remembered, so it's the same next time
       pbPlayCursorSE
     end
     take_photo if setting(:stick) == 0 && trigger?(shown(:RS)) && photo_time?
@@ -39744,9 +39745,9 @@ class PokemonSummary_Scene
     DeckStyle.write(bmp, 80, 56, 108, level, DeckUI.level_color(@pokemon))
     DeckStyle.write(bmp, 80, 80, 108, "#{@pokemon.hp}/#{@pokemon.totalhp}", :text)
     DeckStyle.write_name(bmp, 16, 110, 172, @pokemon)   # The whole width, so a name never gets cut short
-    DeckStyle.type_row(bmp, 102, 140, @pokemon.types.uniq.first(2), true)
-    bmp.fill_rect(16, 164, 172, 2, DeckTheme[:line])
-    y = 168
+    DeckStyle.type_row(bmp, 102, 138, @pokemon.types.uniq.first(2), true)
+    bmp.fill_rect(16, 166, 172, 2, DeckTheme[:line])
+    y = 170
     DeckStyle.write(bmp, 16, y, 172, _INTL("Category"), :soft)
     DeckStyle.category_badge(bmp, 128, y + 2, data.category)
     rows = [[_INTL("Power"), data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s],
@@ -42578,4 +42579,165 @@ if defined?(DeckAbout) && DeckAbout.const_defined?(:WORDS, false)
   )
   DeckAbout.send(:remove_const, :WORDS)
   DeckAbout.const_set(:WORDS, words.freeze)
+end
+
+# Fast-forward starts on, at 1.5x, in a new game, and stays as you left it with [L2] the next
+# time you play
+module DeckUI
+  module_function
+
+  def fasts
+    return @fasts ||= { :map => setting(:ff_map).to_i != 1, :battle => setting(:ff_battle).to_i != 1 }
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.47: FEWER SETTINGS. The small settings that a main one already covers are gone
+# from the pages and from Search. Each stays as a new game has it, or follows its main setting:
+# Motion sets the side art, menu motion, particles and shaking; Battle Messages, New Pokémon,
+# Leveling Up and Field Report set their parts. Battle Animations also sets how fast battles
+# start. Nicknaming Prompt and Prompt Level Moves are settings of their own now.
+#===============================================================================
+module DeckOptions
+  CUT = [:filter2, :alive, :motion, "Particles", "Screenshake", :smooth, :clock_color, :key_fill, :bar_keys,
+         "Battle Transitions", :report_quest, :report_pokemon, :report_trainers, :report_items,
+         "Effect. Messages", "Weather Messages", "Status Messages", "Move Messages", "Avatar Messages",
+         :catch_card, "Dex Register Popup", "Trait Unlock Popups", :level_panel, "Show Stat Changes", "Quick Evolution",
+         "Aid Kit Animation", :area_card].freeze unless const_defined?(:CUT, false)
+  # Settled to how a new game has them, since nothing sets them now
+  ALONE = [:filter2, :smooth, :clock_color, :key_fill, :bar_keys, :catch_card, :level_panel, "Aid Kit Animation", :area_card].freeze unless const_defined?(:ALONE, false)
+  # A main setting's parts that aren't its own anymore
+  FREED = { :new_pokemon => ["Nicknaming Prompt"], :leveling => ["Prompt Level Moves"] }.freeze unless const_defined?(:FREED, false)
+  WORDS_NOW = {
+    :motion_mix  => ["Menus slide in, the side art moves, and the screen shakes.", "Still menus and side art, no particles and no shaking."],
+    :report      => [nil, "#{DeckUI::ICONS[:LS]} shows nothing."],
+    :battle_msgs => [nil, nil, "Only what happens."],
+    :new_pokemon => ["Its MasterDex entry and new traits, after the catch card.", "Just the catch card and new traits. No MasterDex stop."],
+    :leveling    => ["The level-up panel, stat changes and the whole evolution.", "The level-up panel and short evolutions."]
+  }.freeze unless const_defined?(:WORDS_NOW, false)
+
+  class << self
+    alias_method :deck_ours_before_trim, :ours if !method_defined?(:deck_ours_before_trim)
+    def ours(key)
+      option = deck_ours_before_trim(key)
+      return option if !option.is_a?(DeckGroupOption)
+      if FREED[key]
+        presets = option.instance_variable_get(:@presets).map { |name, set| [name, set.reject { |part, _v| FREED[key].include?(part) }] }
+        option.instance_variable_set(:@presets, presets)
+      end
+      if WORDS_NOW[key]
+        words = (option.instance_variable_get(:@words) || []).dup
+        WORDS_NOW[key].each_with_index { |line, i| words[i] = line if line }
+        option.instance_variable_set(:@words, words)
+      end
+      return option
+    end
+
+    alias_method :deck_everything_before_trim, :everything if !method_defined?(:deck_everything_before_trim)
+    def everything
+      list = deck_everything_before_trim
+      settle_trim(list) if !@trim_settled
+      return list
+    end
+
+    # Once a session: what's gone goes back to how a new game has it, and a main setting that
+    # reads "Custom" takes the choice closest to how its parts are
+    def settle_trim(list)
+      @trim_settled = true
+      all = list.flat_map { |_title, groups| groups.flat_map { |_heading, rows| rows } }.to_h
+      ALONE.each do |key|
+        option = all[key] || part(key)
+        next if !option
+        fresh = fresh_value(key, option)
+        put(key, option, fresh) if !fresh.nil? && (option.get || 0) != fresh
+      end
+      [:motion_mix, :report, :battle_msgs, :new_pokemon, :leveling].each do |key|
+        option = all[key]
+        next if !option.is_a?(DeckGroupOption) || option.now < option.instance_variable_get(:@presets).length
+        presets = option.instance_variable_get(:@presets)
+        best = presets.each_index.max_by { |i| presets[i][1].count { |part_key, value| option.read(part_key).to_i == value } }
+        option.use(best)
+      end
+      deck_battle_intros
+    rescue StandardError => e
+      DeckUI.note_error("Settings trim", e) rescue nil
+    end
+
+    # Battle Intros follow Battle Animations: fast animations, fast intros
+    def deck_battle_intros
+      effects = part("Battle Effects")
+      intros = part("Battle Transitions")
+      return if !effects || !intros
+      want = (effects.get || 0) == 0 ? 0 : 1
+      intros.set(want) if (intros.get || 0) != want
+    end
+  end
+end
+
+if defined?(DeckAbout) && DeckAbout.const_defined?(:WORDS, false)
+  words = DeckAbout::WORDS.merge("Battle Effects" => ["Every move has its whole animation, and battles start at the usual speed.",
+                                                      "Moves animate twice as fast, and battles start faster.",
+                                                      "No move animations, and battles start faster."])
+  DeckAbout.send(:remove_const, :WORDS)
+  DeckAbout.const_set(:WORDS, words.freeze)
+end
+
+class DeckSettings
+  alias_method :deck_hidden_before_trim, :hidden? if !method_defined?(:deck_hidden_before_trim)
+  def hidden?(key, option)
+    return true if DeckOptions::CUT.include?(key)
+    return deck_hidden_before_trim(key, option)
+  end
+
+  alias_method :deck_change_before_trim, :change if !method_defined?(:deck_change_before_trim)
+  def change(option, there)
+    deck_change_before_trim(option, there)
+    DeckOptions.deck_battle_intros if row && row[0] == "Battle Effects"
+  end
+end
+
+# The fast-forward mark and the battery percent as one, in the middle of the side bar: the
+# mark level with the numbers, a little space between, and room for 100% too
+module DeckUI
+  class << self
+    alias_method :deck_split_before_flush, :draw_split if !method_defined?(:deck_split_before_flush)
+    def draw_split(status)
+      deck_split_before_flush(status)
+      return if !status || !status[1]
+      _left, right = split_sprites
+      bmp = right.bitmap
+      whole = @split_back && @split_back.bitmap
+      return if !whole || whole.disposed?
+      back, words, _edge, _plain = bar_colors
+      text = stand_out(clock_color || words, back, 90)
+      top = BAR_LOOKS[setting(:bar_look)] == "Line" ? 2 : 1
+      bmp.clear
+      bmp.blt(0, 0, whole, Rect.new(whole.width - bmp.width, 0, bmp.width, bmp.height))
+      measure = Bitmap.new(8, 8)
+      pbSetSystemFont(measure)
+      mark = fast_rate > 1
+      percent = "#{status[1]}%"
+      gap = 4
+      fits = lambda { |words| measure.text_size(words).width <= bmp.width - (mark ? 10 + gap : 0) }
+      gap = 2 if mark && !fits.call(percent)
+      percent = status[1].to_s if !fits.call(percent)   # 100% without its sign, rather than cut short
+      wide = measure.text_size(percent).width
+      measure.dispose
+      group = wide + (mark ? 10 + gap : 0)
+      x = [(bmp.width - group) / 4 * 2, 0].max
+      if mark
+        color = fast? && fast_context? ? stand_out(DeckTheme[:accent], back, 80) : blend(back, text, 0.35)
+        FAST_MARK.each_with_index { |line, j| line.each_char.with_index { |dot, i| bmp.fill_rect(x + i * 2, top + 2 + j * 2, 2, 2, color) if dot == "#" } }
+        x += 10 + gap
+      end
+      if status[2]
+        green = stand_out(Color.new(96, 216, 120), back, 70)
+        halo = blend(back, green, 0.4)
+        [[-2, 0], [2, 0], [0, -2], [0, 2]].each { |dx, dy| tiny_text(bmp, x + dx, top + 2 + dy, percent, halo) }
+        tiny_text(bmp, x, top + 2, percent, green)
+      else
+        tiny_text(bmp, x, top + 2, percent, text)
+      end
+    end
+  end
 end
