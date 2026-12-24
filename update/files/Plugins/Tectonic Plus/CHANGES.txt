@@ -1,3 +1,10 @@
+Version 1.2.62
+- The PC opens in Select: A on a Pokémon opens its menu. Select is first in the X list
+- The PC's Pokémon menu is one column of words, like the party's, on the side away from the picked Pokémon
+- The Bag shows every pocket's picture in a row, with the open one raised, and the item's picture beside its description
+- Y searches the Bag by name across every pocket and jumps to the item
+- Move (for hand sorting) is in an item's A menu now
+
 Version 1.2.61
 - PC: the menu always starts on Boxes
 - PC, Evolves page with three or more ways: how many, and a picture of each side by side. With more than five, the last spot says how many more. How each one evolves is in the MasterDex, on [X]

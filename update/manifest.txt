@@ -1,6 +1,22 @@
-version 1.2.61
-Data/PluginScripts.rxdata	2136737	2902900401
-Plugins/Tectonic Plus/CHANGES.txt	49862	304758547
+version 1.2.62
+Data/PluginScripts.rxdata	2139737	2788360842
+Graphics/Pictures/Town Map/Map Extras/Barren Island.png	5144	695806416
+Graphics/Pictures/Town Map/Map Extras/Battle Monument.png	1413	4076007982
+Graphics/Pictures/Town Map/Map Extras/Eventide Isle.png	1468	4114327472
+Graphics/Pictures/Town Map/Map Extras/Guardian Island.png	1743	2657519270
+Graphics/Pictures/Town Map/Map Extras/Hollowed Layer.png	6999	2652715183
+Graphics/Pictures/Town Map/Map Extras/Isle of Dragons.png	1518	1809432522
+Graphics/Pictures/Town Map/Map Extras/Spirit Atoll.png	6179	568236460
+Graphics/Pictures/Town Map/Map Extras/Tempest Realm.png	5916	3758142747
+Graphics/Pictures/Town Map/Map Extras/Tri Island.png	1613	1678256444
+Graphics/Pictures/Town Map/Map Extras/Underground River.png	969	2522414374
+Graphics/Pictures/Town Map/Map Extras/Volcanic Shore.png	968	528627011
+Graphics/Pictures/Town Map/Map Extras/Windborn Island.png	5383	3812893060
+Graphics/Pictures/Town Map/Region Maps/Map_Makya.png	31811	4177305756
+Graphics/Pokemon/Back shiny/RAPIDASH.png	3763	2874320194
+Graphics/Pokemon/Front shiny/RAPIDASH.png	3100	1801089178
+Graphics/Pokemon/Icons shiny/RAPIDASH.png	2824	1804310030
+Plugins/Tectonic Plus/CHANGES.txt	50320	1569962433
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
 Plugins/Tectonic Plus/Examples/area_card_0.png	8198	2757380141
@@ -109,6 +125,7 @@ Plugins/Tectonic Plus/Guide/trade.png	6683	2500476753
 Plugins/Tectonic Plus/Guide/trade_big.png	8927	1241917337
 Plugins/Tectonic Plus/Guide/trainers.png	9078	1661586171
 Plugins/Tectonic Plus/Guide/trainers_big.png	10973	2233853019
+Plugins/Tectonic Plus/Icons/shiny.png	157	3488632591
 Plugins/Tectonic Plus/Intro/arrow.png	168	3195650663
 Plugins/Tectonic Plus/Intro/arrow_up.png	167	145966424
 Plugins/Tectonic Plus/Intro/clouds_0.png	5058	102051007
@@ -123,7 +140,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	1923859	687882229
+Plugins/Tectonic Plus/TectonicPlus.rb	1934459	804162312
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844
@@ -152,22 +169,5 @@ Plugins/Tectonic Plus/Title/plate_7.png	8211	2091225651
 Plugins/Tectonic Plus/Title/plate_8.png	7321	2640614584
 Plugins/Tectonic Plus/Title/plate_9.png	3255	4288915458
 Plugins/Tectonic Plus/Title/splash.png	3334	167410691
-Plugins/Tectonic Plus/meta.txt	100	4179562318
+Plugins/Tectonic Plus/meta.txt	100	3504372194
 Plugins/Tectonic Plus/screen.frag	12570	3989000312
-Plugins/Tectonic Plus/Icons/shiny.png	157	3488632591
-Graphics/Pokemon/Front shiny/RAPIDASH.png	3100	1801089178
-Graphics/Pokemon/Back shiny/RAPIDASH.png	3763	2874320194
-Graphics/Pokemon/Icons shiny/RAPIDASH.png	2824	1804310030
-Graphics/Pictures/Town Map/Region Maps/Map_Makya.png	31811	4177305756
-Graphics/Pictures/Town Map/Map Extras/Barren Island.png	5144	695806416
-Graphics/Pictures/Town Map/Map Extras/Battle Monument.png	1413	4076007982
-Graphics/Pictures/Town Map/Map Extras/Eventide Isle.png	1468	4114327472
-Graphics/Pictures/Town Map/Map Extras/Guardian Island.png	1743	2657519270
-Graphics/Pictures/Town Map/Map Extras/Hollowed Layer.png	6999	2652715183
-Graphics/Pictures/Town Map/Map Extras/Isle of Dragons.png	1518	1809432522
-Graphics/Pictures/Town Map/Map Extras/Spirit Atoll.png	6179	568236460
-Graphics/Pictures/Town Map/Map Extras/Tempest Realm.png	5916	3758142747
-Graphics/Pictures/Town Map/Map Extras/Tri Island.png	1613	1678256444
-Graphics/Pictures/Town Map/Map Extras/Underground River.png	969	2522414374
-Graphics/Pictures/Town Map/Map Extras/Volcanic Shore.png	968	528627011
-Graphics/Pictures/Town Map/Map Extras/Windborn Island.png	5383	3812893060

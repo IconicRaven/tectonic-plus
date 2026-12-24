@@ -7369,7 +7369,7 @@ class TilingCardsMenu_Scene
   deck_start = instance_method(:pbStartScene)
   define_method(:pbStartScene) do
     deck_before_start if respond_to?(:deck_before_start)
-    @deck_list = DeckStyle.on? && is_a?(TilingCardsPokemonMenu_Scene) && @partyScene.respond_to?(:deck_party?) && @partyScene.deck_party?
+    @deck_list = DeckStyle.on? && ((is_a?(TilingCardsPokemonMenu_Scene) && @partyScene.respond_to?(:deck_party?) && @partyScene.deck_party?) || is_a?(TilingCardsStorageInteractionMenu_Scene))
     if @deck_list   # Like the official games: one column of words beside the Pokémon, never over it
       @columnCount = 1
       @buttonRowHeight = 32
@@ -7395,6 +7395,12 @@ class TilingCardsMenu_Scene
       slot = @pkmnid.to_i
       bx = (slot.even? ? 258 : 4) + (246 - box_w) / 4 * 2   # The other column from the Pokémon
       by = (12 + slot / 2 * 120).clamp(8, Graphics.height - 8 - box_h) / 2 * 2
+      if is_a?(TilingCardsStorageInteractionMenu_Scene)   # The PC: at the right of the box, clear of the panel below
+        spot = @selected.is_a?(Array) ? @selected : [-1, 0]
+        left = spot[0].to_i >= 0 && spot[1].to_i % 6 >= 3   # Never over the picked Pokémon
+        bx = left ? 96 : (Graphics.width - 8 - box_w) / 2 * 2
+        by = [[52, Graphics.height - 100 - box_h].min, 8].max / 2 * 2
+      end
       @xOffset = bx + 10
       @yOffset = by + 10 + 28
       @cardButtons.keys.each_with_index { |button, i| (t = @tiles[button]) && (t.x = xFromIndex(i); t.y = yFromIndex(i)) }
@@ -43541,5 +43547,239 @@ class DeckStorageScene
       more = "+#{evos.length - shown.length}"
       DeckStyle.write(bmp, left + 4 * step, 326, step, more, :soft, 1)
     end
+  end
+end
+
+# The PC opens in Select: A on a Pokémon opens its menu. Select is first in the X list too
+class DeckStorageScene
+  remove_const(:MODES_LIST) if const_defined?(:MODES_LIST, false)
+  MODES_LIST = [[:Default, "Select", "A picks up a Pokémon, with a menu of what to do."],
+                [:QuickSwap, "Quick Swap", "A picks up and puts down at once, with no menu."],
+                [:MultiSelect, "Pick Several", "A picks several to move together. A on the box name picks them all."],
+                [:Donate, "Donate", "A picks Pokémon to donate, for gifts in return."]].freeze
+
+  alias_method :deck_start_before_select, :pbStartBox if !method_defined?(:deck_start_before_select)
+  def pbStartBox(screen, command, iconFadeProc: nil, iconMultiSelectionProc: nil)
+    deck_start_before_select(screen, command, iconFadeProc: iconFadeProc, iconMultiSelectionProc: iconMultiSelectionProc)
+    return if command != 0
+    @cursormode = :Default
+    @sprites["arrow"].quickswap = false if @sprites["arrow"] && @sprites["arrow"].respond_to?(:quickswap=)
+    draw_all if respond_to?(:draw_all)
+  end
+end
+
+# The Bag, more like the official ones: a row of every pocket's picture under the pocket's name,
+# the item's picture beside its description, and Y finds an item by name. Move is in A's menu
+class PokemonBag_Scene
+  remove_const(:DECK_ROW_TALL) if const_defined?(:DECK_ROW_TALL, false)
+  DECK_ROW_TALL = 42
+
+  def draw_bag
+    return if !@sprites["list"]
+    bmp = @sprites["list"].bitmap
+    bmp.clear
+    @pocket_icons ||= AnimatedBitmap.new(addLanguageSuffix("Graphics/Pictures/Bag/icon_pocket"))
+    count = PokemonBag.numPockets
+    DeckStyle.box(bmp, 12, 14, 488, 36, DeckStyle[:edge], DeckStyle[:edge])
+    DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckStyle[:dark], nil)
+    DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckStyle[:dark], nil)
+    pbSetSystemFont(bmp)
+    name = PokemonBag.pocketNames[@pocket].to_s
+    DeckStyle.write(bmp, 40, 16, 432, name, :dark, 1)
+    # Every pocket's picture, the open one raised in a box. Empty ones are faint
+    step = [448 / count, 28].min
+    left = 256 - step * count / 2
+    count.times do |i|
+      pocket = i + 1
+      x = left + i * step
+      if pocket == @pocket
+        DeckStyle.box(bmp, x - 2, 54, step + 4, 32, DeckStyle[:edge], DeckStyle[:lit])
+      end
+      faint = pocket == @pocket ? 255 : entries(pocket).empty? ? 60 : 150
+      bmp.blt(x + (step - 28) / 2, 56, @pocket_icons.bitmap, Rect.new(i * 28, 0, 28, 28), faint)
+    end
+    list = entries
+    return DeckStyle.write(bmp, 16, 150, 480, "Nothing here", :soft, 1) if list.empty?
+    here = place_in_pocket
+    @top = @top.clamp(here - DECK_ROWS + 1, here).clamp(0, [list.length - DECK_ROWS, 0].max)
+    shown = list[@top, DECK_ROWS]
+    alone = DeckCatch.foes.length == 1
+    if alone && shown.any? { |item, _number| !DeckCatch.chances(item).empty? }
+      DeckStyle.write(bmp, 380, 16, 90, "Catch", :dark, 2)
+    end
+    tall = DECK_ROW_TALL
+    shown.each_with_index do |(item, number), i|
+      y = 90 + i * tall
+      chosen = @top + i == here
+      DeckStyle.box(bmp, 12, y, 482, tall, DeckStyle[:edge], DeckStyle[:lit]) if chosen && @sorting
+      ink = chosen ? :here : :soft
+      DeckPoint.mid(bmp, 8, y + tall / 2) if chosen && !@sorting
+      bmp.blt(20, y + (tall - 48) / 2, item_icon(item), Rect.new(0, 0, 48, 48))
+      words = amount_of(item, number)
+      words_wide = words ? bmp.text_size(words).width + 4 : 0
+      DeckStyle.write(bmp, 484 - words_wide, y + 5, words_wide, words, :accent, 2) if words
+      right = 476 - words_wide
+      part = alone && DeckCatch.chances(item)[0]
+      if part
+        DeckStyle.write(bmp, 354, y + 5, 70, DeckCatch.words(part[1]), DeckCatch.color(part[1]), 2)
+        right = 350
+      end
+      if @bag.respond_to?(:pbIsRegistered?) && @bag.pbIsRegistered?(item)
+        DeckStyle.write(bmp, right - 40, y + 5, 40, DeckUI::ICONS[:VIEW], :soft, 2)
+        right -= 30
+      end
+      DeckStyle.write(bmp, 76, y + 5, right - 76, @naming.getDisplayName(item), ink)
+    end
+    if list.length > DECK_ROWS
+      room = tall * DECK_ROWS
+      bar = [room * DECK_ROWS / list.length, 16].max
+      bmp.fill_rect(498, 90, 4, room, DeckStyle[:slot])
+      bmp.fill_rect(498, 90 + (room - bar) * @top / (list.length - DECK_ROWS), 4, bar, DeckStyle[:soft])
+    end
+    item = list[here][0]
+    chances = alone ? [] : DeckCatch.chances(item)
+    bmp.blt(16, 276, item_icon(item), Rect.new(0, 0, 48, 48))
+    DeckStyle.write_block(bmp, 72, 272, 420, chances.empty? ? 96 : 64, GameData::Item.get(item).description, true)
+    return if chances.empty?
+    bmp.fill_rect(20, 342, 472, 2, DeckStyle[:line])
+    pbSetSmallFont(bmp)
+    DeckUI.tiny_text(bmp, 20, 354, "CATCH", DeckStyle[:soft])
+    start = 32 + DeckUI.tiny_width("CATCH")
+    wide = (492 - start) / chances.length
+    chances.each_with_index do |(who, part), i|
+      words = DeckCatch.words(part)
+      size = bmp.text_size(words).width + 4
+      space = [bmp.text_size(who).width + 4, wide - size - 10].min
+      DeckStyle.write(bmp, start + i * wide, 343, space, who)
+      DeckStyle.write(bmp, start + i * wide + space + 2, 343, size, words, DeckCatch.color(part))
+    end
+    pbSetSystemFont(bmp)
+  end
+
+  # Y (the game's X button here) looks through every pocket for a name
+  def deck_search_bag
+    pbPlayDecisionSE
+    words = pbEnterText(_INTL("Search the Bag for what?"), 0, 20, @deck_bag_search || "").to_s.strip
+    return draw_bag if words.empty?
+    @deck_bag_search = words
+    want = words.downcase
+    found = []
+    (1..PokemonBag.numPockets).each do |pocket|
+      entries(pocket).each_with_index do |(item, _number), spot|
+        found.push([pocket, spot, @naming.getDisplayName(item)]) if @naming.getDisplayName(item).to_s.downcase.include?(want)
+      end
+    end
+    if found.empty?
+      pbPlayBuzzerSE
+      pbMessage(_INTL("Nothing in the Bag matches \"{1}\".", words)) { pbUpdate }
+      return draw_bag
+    end
+    pick = 0
+    if found.length > 1
+      names = found.map { |_pocket, _spot, name| name }
+      top = [(Graphics.height - DeckTiles.height_for(names, "Found")) / 4 * 2, 8].max
+      pick = DeckTiles.choose(names, 0, _INTL("Found {1}", found.length), names.length > 8 ? 500 : 494, top) { pbUpdate }
+      return draw_bag if pick.nil? || pick < 0
+    end
+    pocket, spot, _name = found[pick]
+    @pocket = pocket
+    @bag.lastpocket = pocket
+    @bag.setChoice(pocket, spot)
+    @top = 0
+    pbPlayDecisionSE
+    draw_bag
+  end
+
+  def deck_can_move?
+    return !@choosing && !DeckCatch.open? && $Options.bag_sorting == 0 && entries.length > 1
+  end
+
+  alias_method :deck_choose_before_search, :deck_pbChooseItem if !method_defined?(:deck_choose_before_search)
+  def deck_pbChooseItem(open_now = false)
+    @sprites["helpwindow"].visible = false
+    if @deck_move_next   # Move was picked from the item's menu
+      @deck_move_next = false
+      @sorting = true
+      @sorted_from = place_in_pocket
+      draw_bag
+      loop do
+        Graphics.update
+        Input.update
+        deck_pbUpdate
+        if Input.trigger?(Input::ACTION) || Input.trigger?(Input::USE)
+          @sorting = false
+          pbPlayDecisionSE
+          break
+        elsif Input.trigger?(Input::BACK)
+          pocket = @bag.pockets[@pocket]
+          pocket.insert(@sorted_from, pocket.delete_at(place_in_pocket))
+          @bag.setChoice(@pocket, @sorted_from)
+          @sorting = false
+          pbPlayCancelSE
+          break
+        else
+          move_in_pocket
+        end
+      end
+    end
+    @deck_search_on = true
+    begin
+      return deck_choose_before_search(open_now)
+    ensure
+      @deck_search_on = false
+    end
+  end
+
+  alias_method :deck_commands_before_move, :deck_pbShowCommands if !method_defined?(:deck_commands_before_move)
+  def deck_pbShowCommands(help, commands, index = 0)
+    names = (PokemonBag.pocketNames rescue []).map(&:to_s)
+    pockets = commands.length > 2 && (commands.map(&:to_s) - names - [_INTL("Cancel")]).empty?
+    cancel = commands.index(_INTL("Cancel"))
+    return deck_commands_before_move(help, commands, index) if pockets || !cancel || !deck_can_move? || !help.to_s.include?("selected")
+    list = commands.dup
+    list.insert(cancel, _INTL("Move"))
+    ret = deck_commands_before_move(help, list, index)
+    return ret < cancel ? ret : ret > cancel ? ret - 1 : (@deck_move_next = true; cancel)
+  end
+
+  def deck_buttons(*)
+    return [[:A, "Place"], [:B, "Cancel"]] if @sorting
+    return [[:A, "Select"], [:B, "Back"]] if !DeckStyle.on?
+    list = @sprites && @sprites["itemlist"]
+    item = respond_to?(:entries) && !@choosing && !entries.empty? ? entries[place_in_pocket][0] : nil
+    register = item && pbCanRegisterItem?(item) ? [[:VIEW, @bag.pbIsRegistered?(item) ? "Unregister" : "Register"]] : []
+    return [[:L1, ""], [:R1, "Pocket"], [:A, "Select"], [:X, "Search"], [:Y, "Pockets"]] + register + [[:B, "Back"]]
+  end
+end
+
+# In the Bag, the game's X button (Y on the Deck) searches instead of picking an item up
+module Input
+  class << self
+    alias_method :deck_trigger_before_bag_search, :trigger? if !method_defined?(:deck_trigger_before_bag_search)
+    def trigger?(button)
+      scene = $deck_bag_scene
+      if button == Input::ACTION && scene && scene.instance_variable_get(:@deck_search_on) && !scene.instance_variable_get(:@sorting) &&
+         deck_trigger_before_bag_search(Input::ACTION)
+        scene.instance_variable_set(:@deck_search_on, false)
+        scene.deck_search_bag
+        scene.instance_variable_set(:@deck_search_on, true)
+        return false
+      end
+      return deck_trigger_before_bag_search(button)
+    end
+  end
+end
+
+class PokemonBag_Scene
+  alias_method :deck_start_before_search, :deck_pbStartScene if !method_defined?(:deck_start_before_search)
+  def deck_pbStartScene(*args)
+    $deck_bag_scene = self
+    deck_start_before_search(*args)
+  end
+
+  alias_method :deck_end_before_search, :deck_pbEndScene if !method_defined?(:deck_end_before_search)
+  def deck_pbEndScene
+    $deck_bag_scene = nil if $deck_bag_scene == self
+    deck_end_before_search
   end
 end
