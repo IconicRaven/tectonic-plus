@@ -6458,7 +6458,7 @@ module DeckUI
   # less a few of the plainest ones if it's too big. The icons are made of 2x2 blocks,
   # so columns and rows always go in pairs, which keeps every block whole.
   def fit_icon(rows, size, most_wide, most_tall)
-    solid = lambda { |x, y| rows[y].any? { |row| (row[x] & 0xFF) > 60 } }
+    solid = lambda { |x, y| (rows[y] || []).any? { |row| ((row[x] || 0) & 0xFF) > 60 } }   # Past the edge counts as empty
     pairs = (0...size / 2).to_a
     down = pairs.select { |y| rows[y * 2, 2].any? { |poses| poses.any? { |row| row.any? { |pixel| (pixel & 0xFF) > 60 } } } }
     return [[], []] if down.empty?
@@ -6469,7 +6469,7 @@ module DeckUI
     if scale < 1   # The same amount off both ways, so that it keeps its proportions
       wide = [(across.length * scale).round, most_wide / 2].min
       tall = [(down.length * scale).round, most_tall / 2].min
-      seen = lambda { |x, y| [0, 1].map { |pose| pixel = rows[y * 2][pose][x * 2]; (pixel & 0xFF) > 60 ? pixel : 0 } }
+      seen = lambda { |x, y| [0, 1].map { |pose| pixel = ((rows[y * 2] || [])[pose] || [])[x * 2] || 0; (pixel & 0xFF) > 60 ? pixel : 0 } }
       fewer_across = thin_out(across, across.length - wide) { |a, b| down.count { |y| seen.call(a, y) != seen.call(b, y) } }
       fewer_down = thin_out(down, down.length - tall) { |a, b| across.count { |x| seen.call(x, a) != seen.call(x, b) } }
       across = fewer_across
@@ -43949,6 +43949,14 @@ module DeckDither
   end
 
   def bar?(wide, tall, y); return wide >= 400 && tall.between?(32, 44) && y <= 20; end
+
+  # A highlighted tab inside the last bar: narrower than it, within its height, in another color
+  def tab?(bar, x, y, wide, tall, fill)
+    bx, by, bw, bt, bfill = bar
+    return false if fill == bfill || fill == DeckTheme[:box] || fill == DeckTheme[:see] || fill == DeckTheme[:slot]
+    return false if wide > bw * 0.6 || x < bx || x + wide > bx + bw
+    return y >= by && y + tall <= by + bt && y + tall < by + bt - 2
+  end
   def row?(fill, wide, tall); return fill == DeckTheme[:lit] && wide >= 100 && tall.between?(26, 130); end
 end
 
@@ -43956,8 +43964,14 @@ module DeckStyle
   class << self
     alias_method :deck_box_before_dither, :box if !method_defined?(:deck_box_before_dither)
     def box(bmp, x, y, wide, tall, edge = DeckTheme[:edge], fill = DeckTheme[:see])
+      shaded = on? && fill.is_a?(Color) && fill.alpha == 255 && DeckUI.setting(:shading).to_i != 0
+      bar = @deck_bar
+      if shaded && bar && DeckDither.tab?(bar, x, y, wide, tall, fill)   # The open tab reaches down through the bar's band, like a folder tab
+        tall = bar[1] + bar[3] - 2 - y
+      end
       deck_box_before_dither(bmp, x, y, wide, tall, edge, fill)
-      return if !on? || !fill.is_a?(Color) || fill.alpha < 255 || DeckUI.setting(:shading).to_i == 0   # Menu Shading Off: flat
+      return if !shaded   # Menu Shading Off: flat
+      @deck_bar = [x, y, wide, tall, fill] if DeckDither.bar?(wide, tall, y)
       inner_x = x + 2
       inner_w = (wide - 4) / 2 * 2
       if DeckDither.bar?(wide, tall, y)   # Darker along the bottom
@@ -43969,10 +43983,116 @@ module DeckStyle
       elsif DeckDither.row?(fill, wide, tall)   # Lighter along the top
         shine = DeckDither.mix(fill, Color.new(255, 255, 255), 0.14)
         bmp.fill_rect(inner_x, y + 2, inner_w, 2, shine)
-        DeckDither.band(bmp, inner_x, y + 4, inner_w, shine, true)
+        DeckDither.band(bmp, inner_x, y + 4, inner_w, shine, true) if tall <= 56   # A tall tile has its label at the top: only the line along the edge
       end
     rescue StandardError
       nil
     end
   end
+end
+
+# The PC: X is always the MasterDex (a buzz where there's nobody), and Start opens the box's menu,
+# wherever the cursor is
+class DeckStorageScene
+  def deck_plain_box?
+    return DeckStyle.on? && !@carried && !@verb && !@finding && @command != 2 && !donating? && !gathering?
+  end
+
+  alias_method :deck_step_before_start_menu, :step if !method_defined?(:deck_step_before_start_menu)
+  def step(*args)
+    result = deck_step_before_start_menu(*args)
+    if deck_plain_box? && Input.trigger?(Input::SPECIAL) && !deck_dex_spot && @area != :name
+      pbPlayBuzzerSE
+      Input.update   # Not the box's menu: that's on Start now
+    end
+    @deck_start_menu = deck_plain_box? && DeckUI.trigger?(DeckUI.shown(:MENU))
+    return result
+  end
+
+  alias_method :deck_select_before_start_menu, :pbSelectBox if !method_defined?(:deck_select_before_start_menu)
+  def pbSelectBox(party)
+    return deck_select_before_start_menu(party) if !DeckStyle.on?
+    @deck_start_menu = false
+    @deck_select_on = true
+    begin
+      return deck_select_before_start_menu(party)
+    ensure
+      @deck_select_on = false
+    end
+  end
+
+  # pbSelectBox's own loop reads SPECIAL for the box menu: Start stands in for it
+  def deck_start_wanted?
+    return false if !@deck_select_on || !@deck_start_menu
+    @deck_start_menu = false
+    return true
+  end
+
+  alias_method :deck_hints_before_start_menu, :deck_hints if !method_defined?(:deck_hints_before_start_menu)
+  def deck_hints
+    hints = deck_hints_before_start_menu
+    return hints if !deck_plain_box? || @area == :name
+    hints = hints.map { |button, words| button == :Y && words == "Box" ? nil : [button, words] }.compact
+    hints = hints.map { |button, words| button == :Y ? [:Y, "MasterDex"] : [button, words] } if deck_dex_spot
+    at = hints.index { |button, _words| button == :L1 } || hints.length - 1
+    return hints.insert(at, [:MENU, "Box"])
+  end
+end
+
+module Input
+  class << self
+    alias_method :deck_trigger_before_pc_start, :trigger? if !method_defined?(:deck_trigger_before_pc_start)
+    def trigger?(button)
+      if button == Input::SPECIAL && $scene && (scene = $deck_pc_scene) && scene.respond_to?(:deck_start_wanted?) && scene.deck_start_wanted?
+        return true
+      end
+      return deck_trigger_before_pc_start(button)
+    end
+  end
+end
+
+class DeckStorageScene
+  alias_method :deck_start_box_before_pc_ref, :pbStartBox if !method_defined?(:deck_start_box_before_pc_ref)
+  def pbStartBox(*args, **kw)
+    $deck_pc_scene = self
+    deck_start_box_before_pc_ref(*args, **kw)
+  end
+end
+
+# The Aid Kit's healing picture can never stop the game: if anything in it goes wrong, the
+# team is already healed, so it says so in words and writes down what happened
+class PokemonPartyHealingDisplayScreen
+  alias_method :deck_play_before_safe, :playHealingAnimation if !method_defined?(:deck_play_before_safe)
+  def playHealingAnimation(*args)
+    deck_play_before_safe(*args)
+  rescue StandardError => e
+    DeckUI.note_error("Aid Kit", e)
+    pbDisposeSpriteHash(@sprites) rescue nil
+    @viewport.dispose if @viewport && !@viewport.disposed? rescue nil
+    pbMessage(_INTL("Your team was healed."))
+  ensure
+    @viewport.dispose if @viewport && !@viewport.disposed? rescue nil   # It was never let go before
+  end
+end
+
+def showPartyHealing(party, previousHealthValues, previousStatusIndices = nil)
+  # The game leaves eggs out of the lists, so a party with an egg had them one place off
+  before = []
+  statuses = []
+  hp = previousHealthValues.dup
+  st = previousStatusIndices ? previousStatusIndices.dup : nil
+  party.each do |pokemon|
+    if pokemon.nil? || pokemon.egg?
+      before.push(pokemon ? pokemon.hp : 0)
+      statuses.push(0)
+    else
+      before.push(hp.shift || pokemon.hp)
+      statuses.push(st ? (st.shift || 0) : 0)
+    end
+  end
+  scene = PokemonPartyHealingDisplayScreen.new(party, before, statuses)
+  scene.playHealingAnimation
+rescue StandardError => e
+  DeckUI.note_error("Aid Kit", e)
+  pbMessage(_INTL("Your team was healed."))
 end

@@ -1,3 +1,11 @@
+Version 1.2.66
+- The Aid Kit's healing picture can't stop the game anymore. If anything in it goes wrong, your team is still healed, it says so, and what happened is written to Save Game/Tectonic Plus notes.txt
+- Fixed: the Aid Kit's healing picture got the HP of everyone after an egg wrong
+- Fixed: a party picture could fail to fit for some Pokémon
+- PC: X is always the MasterDex (a buzz on an empty spot), and Start opens the box's menu wherever you are
+- The open tab reaches down through its bar's dotted edge, like a folder tab
+- Tall tiles with a label at the top (like Evolves) get only a thin light line along their top edge, so nothing runs behind the label
+
 Version 1.2.65
 - Title bars and the Bag's pocket bar fade along their bottom edge through a row of checker dots, like the handheld games. A plain bar takes a little of your theme's color
 - The row you're on is a little lighter along its top, through the same dots. The words stay on solid color
