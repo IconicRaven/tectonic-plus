@@ -16214,7 +16214,7 @@ class DeckPrimeScreen
     @more = DeckPrime.more(pokemon)
     @here = @list.index { |evo| evo[0] == (with || @more[0] || @prime || open[0]) } || 0
     @choices = @prime && !with ? [:evolve, :stay, :own, :later] : [:evolve, :stay, :later]
-    @choice = allowed?(1) ? 1 : @choices.length - 1
+    @choice = allowed?(0) ? 0 : allowed?(1) ? 1 : @choices.length - 1   # Evolving comes first when it can
     @now = pokemon.getCalculatedStats
     @icons = {}
   end
@@ -21310,7 +21310,7 @@ class DeckCatchCard
     return [[:A, "Select"], [:Y, "Nickname"], [:X, "MasterDex"]]
   end
 
-  def buttons; return @asking ? ["No", "Yes"] : @choices.map(&:last); end
+  def buttons; return @asking ? ["Yes", "No"] : @choices.map(&:last); end
 
   def choose
     20.times do   # Whoever was still pressing A for the messages shouldn't pick by accident
@@ -21322,7 +21322,7 @@ class DeckCatchCard
       Input.update
       if Input.trigger?(Input::USE)
         if @asking
-          return :donate if @place == 1
+          return :donate if @place == 0
           step_back
         elsif @choices[@place][0] != :donate
           pbPlayDecisionSE
@@ -21331,7 +21331,7 @@ class DeckCatchCard
         else
           pbPlayDecisionSE
           @asking = true
-          @place = 0
+          @place = 1   # On No, so a stray A gives nothing away
           draw_sheet
         end
       elsif Input.trigger?(Input::BACK)
@@ -22314,7 +22314,7 @@ class DeckTeamsPage
     return true
   end
 
-  def buttons; return @asking ? %w[No Yes] : BUTTONS; end
+  def buttons; return @asking ? %w[Yes No] : BUTTONS; end
 
   def press
     name = buttons[@button]
@@ -22331,7 +22331,7 @@ class DeckTeamsPage
     when "Rename" then rename(team)
     when "Delete"
       @asking = true
-      @button = 0
+      @button = 1   # On No
     when "Yes"
       DeckTeams.all.delete(team)
       @asking = @button = nil
@@ -25374,7 +25374,9 @@ class DeckStorageScene
   def pbChooseSearch(msg)
     methods = [_INTL("Cancel"), _INTL("Name"), _INTL("Species"), _INTL("Type"), _INTL("Tribe")]
     methods.push(_INTL("Tag")) if DeckTags.on? && !DeckTags.list.empty?   # Nothing to find with no tags yet
-    choice = pbShowCommands(msg, methods)
+    shown = methods[1..-1] + [methods[0]]   # Cancel at the end, like every list
+    picked = pbShowCommands(msg, shown)
+    choice = picked < 0 || picked == shown.length - 1 ? 0 : picked + 1
     return choice if choice != 5
     find_tag
     return 0
@@ -41775,8 +41777,12 @@ class DeckCatchCard
   alias_method :deck_initialize_before_party_first, :initialize if !method_defined?(:deck_initialize_before_party_first)
   def initialize(*args)
     deck_initialize_before_party_first(*args)
-    spot = @choices.index { |key, _words| key == :party }
-    @place = spot if spot && !$Trainer.party_full?
+    if !$Trainer.party_full?   # Room in the party: adding it comes first, like the official games
+      party = @choices.find { |key, _words| key == :party }
+      @choices.delete(party)
+      @choices.unshift(party) if party
+      @place = 0
+    end
   end
 end
 
@@ -42534,5 +42540,84 @@ module DeckTheme
       x, y = shine.call(a), shine.call(b)
       return ([x, y].max + 0.05) / ([x, y].min + 0.05)
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.38: CHOICES IN THE OFFICIAL ORDER. When a question's first answer is the "no",
+# like "No / Yes" or "Maybe later. / Sure, let's go.", the "yes" is shown first and the cursor
+# starts on it. Questions about something that can't be undone (releasing, donating, deleting,
+# saving over, ending a chain) start on No. What each answer does, and what B picks, is the same
+#===============================================================================
+module DeckOrder
+  DECLINE = /\A(no|nah|nope|not\b|maybe later|i'?m good|i'?m not interested|no thanks|hold up|hold on|just a moment|one moment|give me a (minute|moment|sec)|let me (think|prep|prepare)|wait|don'?t\b|do not\b|later|cancel)/i unless const_defined?(:DECLINE, false)
+  SERIOUS = /(are you (really )?sure|forever|for good|permanent|never|can'?t (get|take|undo|be undone)|cannot be undone|delete|overwrite|save over|release|donate|ends your chain|gone|disconnect)/i unless const_defined?(:SERIOUS, false)
+
+  class << self
+    attr_accessor :serious
+
+    def plain(text)
+      return text.to_s.gsub(/\\[a-z]+\[[^\]]*\]|\\[a-z]|<[^>]*>/i, "").strip
+    end
+
+    def decline?(choice); return plain(choice) =~ DECLINE ? true : false; end
+
+    # [the order to show them in, as indexes of the original, and where the cursor starts there]
+    # or nil to leave them as they are
+    def arrange(commands, text, default)
+      return nil if !DeckStyle.on? || !commands.is_a?(Array) || commands.length != 2
+      return nil if !decline?(commands[0]) || decline?(commands[1])
+      careful = @serious || plain(text) =~ SERIOUS
+      return [[1, 0], careful ? 1 : 0]
+    end
+
+    # Where the cursor starts on a "Yes / No" that's already in order
+    def start_on(commands, text, default)
+      return default if !commands.is_a?(Array) || commands.length != 2 || decline?(commands[0]) || !decline?(commands[1])
+      return @serious || plain(text) =~ SERIOUS ? 1 : default
+    end
+  end
+end
+
+alias deck_serious_before_order pbConfirmMessageSerious if !defined?(deck_serious_before_order)
+def pbConfirmMessageSerious(*args, &block)
+  DeckOrder.serious = true
+  return deck_serious_before_order(*args, &block)
+ensure
+  DeckOrder.serious = false
+end
+
+module DeckAsk
+  class << self
+    alias_method :deck_choose_before_order, :choose if !method_defined?(:deck_choose_before_order)
+    def choose(msgwindow, commands, cmdIfCancel, defaultCmd, &block)
+      text = msgwindow && !msgwindow.disposed? ? msgwindow.text : ""
+      order, start = DeckOrder.arrange(commands, text, defaultCmd)
+      if !order
+        return deck_choose_before_order(msgwindow, commands, cmdIfCancel, DeckOrder.start_on(commands, text, defaultCmd), &block)
+      end
+      shown = order.map { |i| commands[i] }
+      top = [(msgwindow.y - DeckTiles.height_for(shown) - 4) / 2 * 2, 8].max
+      loop do
+        picked = DeckTiles.choose(shown, start, nil, 494, top) do
+          msgwindow.update
+          block.call if block
+          pbUpdateSceneMap
+        end
+        return order[picked] if picked >= 0
+        return cmdIfCancel - 1 if cmdIfCancel > 0   # B, as the question had it
+        return cmdIfCancel if cmdIfCancel < 0
+      end
+    end
+  end
+end
+
+class DeckStorageScene
+  alias_method :deck_commands_before_order, :pbShowCommands if !method_defined?(:deck_commands_before_order)
+  def pbShowCommands(words, commands, index = 0)
+    order, start = DeckOrder.arrange(commands, words, index)
+    return deck_commands_before_order(words, commands, DeckOrder.start_on(commands, words, index)) if !order
+    picked = deck_commands_before_order(words, order.map { |i| commands[i] }, start)
+    return picked < 0 ? picked : order[picked]
   end
 end
