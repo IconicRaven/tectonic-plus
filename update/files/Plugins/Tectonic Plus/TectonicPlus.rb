@@ -43508,6 +43508,9 @@ class PokemonPokedex_Scene
     @portraits[data.id] = DeckStyle.half_portrait(data, 96, 80) if !@portraits.key?(data.id)
     picture = @portraits[data.id]
     return if !picture
-    @sprites["overlay"].bitmap.blt((58 - picture.width / 2) / 2 * 2, 368 - picture.height, picture, picture.rect)
+    # In the middle of its part of the box, both ways
+    x = (58 - picture.width / 2) / 2 * 2
+    y = (330 - picture.height / 2) / 2 * 2
+    @sprites["overlay"].bitmap.blt(x, y, picture, picture.rect)
   end
 end

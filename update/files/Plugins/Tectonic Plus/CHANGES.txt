@@ -1,3 +1,6 @@
+Version 1.2.60
+- MasterDex: the picture at the bottom sits in the middle of its part of the box, up and down and across
+
 Version 1.2.59
 - MasterDex: the big picture at the bottom is the battle sprite at exactly half size, so it stays crisp instead of breaking up
 
