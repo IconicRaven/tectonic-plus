@@ -1,4 +1,8 @@
-Version 1.2.32
+Version 1.2.33
+- Options: L1 or R1 jumps between your pinned settings and the list of pages, back to where you were in each
+- Trainer Card titles: the box under the list says how you earned the one you're on
+- Move Relearner: no list of the moves it knows, since the next screen shows them. The space shows its level, types, the stat each kind of move uses, and its ability
+- A Pokémon's menu never runs off the side of the screen, for the Pokémon on the right too
 - One look for every menu: Crystal's arrow beside the one you're on, in bright letters, with the rest softer. That's the Start menu, Yes/No and every choice, battle commands, the Bag, the Shop, the PC, a Pokémon's menu, Save, the title and Options. Tabs stay filled in, and cards like moves and places keep their frame
 - MasterDex, Area: Map opens the Town Map with the Pokémon's places lit up in your menu color, and the top shows how it's met there, like "Grass 20%"
 - Town Map: the D-pad moves one square at a time, for aiming, and the stick is a little slower. R1 still jumps between towns

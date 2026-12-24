@@ -7378,6 +7378,15 @@ class TilingCardsMenu_Scene
     next if !@deck_cards
     wide = @tileBitmap.width + @deck_wider.to_i
     tall = @tileBitmap.height
+    if (count = @cardButtons.length) > 0   # Never past either side of the screen
+      left = (0...count).map { |i| xFromIndex(i) }.min - 10
+      right = (0...count).map { |i| xFromIndex(i) }.max + wide + 10
+      shift = left < 4 ? 4 - left : right > Graphics.width - 4 ? Graphics.width - 4 - right : 0
+      if shift != 0
+        @xOffset += shift
+        @cardButtons.keys.each_with_index { |button, i| @tiles[button].x = xFromIndex(i) if @tiles[button] }
+      end
+    end
     @deck_tile = Bitmap.new(wide, tall)
     shade = DeckTheme[:slot]
     DeckStyle.box(@deck_tile, 0, 0, wide, tall, shade, shade)
@@ -15225,8 +15234,8 @@ class DeckMoveLearner < MoveLearner_Scene
     [[4, 8, 170, 368], [178, 8, 330, 40], [178, 52, 330, 152], [178, 208, 330, 168]].each do |box|
       DeckStyle.box(back, *box, DeckTheme[:edge], DeckTheme[:box])
     end
-    picture = DeckStyle.portrait(pokemon, 140, 116)
-    back.blt((89 - picture.width / 2) / 2 * 2, DeckStyle.middle_y(picture, 0, 14, 132), picture, picture.rect) if picture   # In the middle of its space
+    picture = DeckStyle.portrait(pokemon, 150, 136)
+    back.blt((89 - picture.width / 2) / 2 * 2, DeckStyle.middle_y(picture, 0, 14, 152), picture, picture.rect) if picture   # In the middle of its space
     picture.dispose if picture
     @sprites["msgwindow"] = Window_AdvancedTextPokemon.new("")
     @sprites["msgwindow"].visible = false
@@ -15254,19 +15263,19 @@ class DeckMoveLearner < MoveLearner_Scene
     bmp = @sprites["overlay"].bitmap
     bmp.clear
     pbSetSystemFont(bmp)
-    bmp.fill_rect(16, 136, 146, 2, DeckTheme[:line])
-    DeckStyle.write_name(bmp, 16, 137, 148, @pokemon, :accent)
-    bmp.fill_rect(16, 170, 146, 2, DeckTheme[:line])
-    DeckUI.tiny_text(bmp, 16, DeckStyle.on? ? 175 : 178, "KNOWS NOW", DeckTheme[:soft])
-    @pokemon.moves.first(6).each_with_index do |move, i|
-      step = @pokemon.moves.length > 4 ? 30 : DeckStyle.on? ? 44 : 45
-      y = (DeckStyle.on? ? 196 : 191) + i * step   # Room under the label in the regular letters
-      DeckStyle.box(bmp, 10, y, 158, step - 2, DeckTheme[:slot], DeckTheme[:slot])
-      bmp.fill_rect(16, y + 6, 6, step - 14, GameData::Type.get(move.type).color || DeckTheme[:soft])
-      pbSetSystemFont(bmp)
-      DeckStyle.write(bmp, 30, y + (step - 34) / 4 * 2, 134, move.name, :text)   # One line: shortened if it must be, like everywhere else
-      pbSetSmallFont(bmp)
+    # Who's learning: no list of what it knows, since the next screen shows that. What helps pick a move instead
+    bmp.fill_rect(16, 156, 146, 2, DeckTheme[:line])
+    DeckStyle.write_name(bmp, 16, 158, 148, @pokemon, :accent)
+    DeckStyle.write(bmp, 16, 186, 148, _INTL("Lv. {1}", @pokemon.level), :soft)
+    @pokemon.types.uniq.first(2).each_with_index { |type, i| DeckStyle.type_badge(bmp, 16 + i * 72, 220, type) }
+    bmp.fill_rect(16, 256, 146, 2, DeckTheme[:line])
+    [[_INTL("Attack"), @pokemon.attack, 0], [_INTL("Sp. Atk"), @pokemon.spatk, 1], [_INTL("Speed"), @pokemon.speed, nil]].each_with_index do |(name, value, tab), i|
+      y = 260 + i * 28
+      lit = tab == @tabSelected   # The stat this kind of move uses
+      DeckStyle.write(bmp, 16, y, 100, name, lit ? :text : :soft)
+      DeckStyle.write(bmp, 112, y, 50, value, lit ? :good : :text, 2)
     end
+    DeckStyle.write(bmp, 16, 342, 148, @pokemon.ability ? @pokemon.ability.name : "", :soft)
     ["PHYSICAL", "SPECIAL", "STATUS"].each_with_index do |name, i|
       x = 184 + i * 106
       chosen = i == @tabSelected
@@ -42200,5 +42209,109 @@ class TilingCardsPauseMenu_Scene
       DeckStyle.write(bmp, left + 18, y, @wide - left - 30, DeckUI.menu_label(@cardButtons[button][:label]), color)
     end
     place_list
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.33: on the Options page, L1 or R1 goes between the pinned settings at the top
+# and the pages at the bottom, back to where you were in each
+#===============================================================================
+class DeckSettings
+  alias_method :deck_hub_before_jump, :listen_hub if !method_defined?(:deck_hub_before_jump)
+  def listen_hub
+    if !@hub_moving && (Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN))
+      count = hub_pins.length
+      total = count + hub_links.length
+      return if count == 0 || total == count   # Only one part: nowhere to go
+      if @hub_spot < count
+        @hub_pin_spot = @hub_spot
+        @hub_spot = (@hub_link_spot || count).clamp(count, total - 1)
+      else
+        @hub_link_spot = @hub_spot
+        @hub_spot = (@hub_pin_spot || 0).clamp(0, count - 1)
+      end
+      pbPlayCursorSE
+      return draw_sheet
+    end
+    deck_hub_before_jump
+  end
+
+  alias_method :deck_hub_hints_before_jump, :hub_hints if !method_defined?(:deck_hub_hints_before_jump)
+  def hub_hints
+    hints = deck_hub_hints_before_jump
+    return hints if @hub_moving || hub_pins.empty?
+    at = hints.index { |button, _words| button == :B } || hints.length
+    return hints.insert(at, [:R1, @hub_spot < hub_pins.length ? "Pages" : "Pinned"])
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.33: picking a title for your Trainer Card, the box under the list says how you
+# earned the one you're on
+#===============================================================================
+module DeckCharm
+  EARNED_BY = { "Earn" => "earning", "Become" => "becoming", "Catch" => "catching", "Have" => "having", "Reach" => "reaching",
+                "Beat" => "beating", "Perfect" => "perfecting", "Complete" => "completing", "Finish" => "finishing",
+                "Donate" => "donating", "Trade" => "trading" }.freeze unless const_defined?(:EARNED_BY, false)
+
+  class << self
+    def title_story(name)
+      return _INTL("Every trainer starts out as a Newcomer.") if name == _INTL("Newcomer")
+      found = title_goals.find { |one| one[0] == name }
+      return "" if !found
+      words = found[2].to_s
+      verb = words[/\A\S+/]
+      return words if !EARNED_BY[verb]
+      return _INTL("You earned it by {1}.", EARNED_BY[verb] + words[verb.length..-1].sub(/\.\z/, ""))
+    end
+
+    alias_method :deck_pick_before_story, :pick_title if !method_defined?(:deck_pick_before_story)
+    def pick_title
+      return deck_pick_before_story if !DeckStyle.on?
+      list = earned_titles
+      return false if list.empty?
+      fresh = new_titles.dup
+      seen_titles
+      names = list.map { |name| fresh.include?(name) ? _INTL("{1}   New!", name) : name }
+      here = list.index(title) || 0
+      picked = -1
+      msgwindow = pbCreateMessageWindow
+      list_window = Window_CommandPokemonEx.new(names)
+      begin
+        msgwindow.letterbyletter = false
+        list_window.z = 99_999
+        list_window.resizeToFit(list_window.commands)
+        pbPositionNearMsgWindow(list_window, msgwindow, :right)
+        list_window.index = here
+        shown = nil
+        DeckUI.during(:tiles) do
+          loop do
+            if shown != list_window.index
+              shown = list_window.index
+              msgwindow.text = title_story(list[shown])
+            end
+            Graphics.update
+            Input.update
+            list_window.update
+            msgwindow.update
+            if Input.trigger?(Input::USE)
+              pbPlayDecisionSE
+              picked = list_window.index
+              break
+            elsif Input.trigger?(Input::BACK)
+              pbPlayCancelSE
+              break
+            end
+          end
+        end
+      ensure
+        list_window.dispose
+        pbDisposeMessageWindow(msgwindow)
+      end
+      Input.update
+      return false if picked < 0
+      $PokemonGlobal.instance_variable_set(:@deck_title, list[picked])
+      return true
+    end
   end
 end
