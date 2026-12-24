@@ -43090,3 +43090,193 @@ module DeckFocusTag
     end
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.52: THE SHINY LOG IS A COLLECTION. Like the Pokémon page: every Pokémon by
+# region, L1 and R1 between regions. One you've caught shiny shows in its shiny colors, the
+# rest are dim. A on one tells every time you met it shiny, caught or not. Only caught ones
+# count. The MasterDex marks a species you've caught shiny with a gold star.
+#===============================================================================
+module DeckShiny
+  module_function
+
+  # Species caught shiny: in the log, and any shiny you keep
+  def caught_species
+    return @caught_set if @caught_set && @caught_at == Graphics.frame_count / 20
+    @caught_at = Graphics.frame_count / 20
+    set = {}
+    log.each { |one| set[one[:species]] = true if one[:caught] }
+    DeckCollections.everyone_kept.each { |one| set[one.species] = true if one.shiny? && !one.egg? } rescue nil
+    return @caught_set = set
+  end
+
+  def forget_caught; @caught_set = nil; end
+
+  def entries_for(species); return log.select { |one| one[:species] == species }.reverse; end
+end
+
+class DeckShinyLog
+  def main
+    DeckShiny.forget_caught
+    DeckShinyGrid.run
+  end
+end
+
+module DeckShinyGrid
+  G = DeckRegionGrid
+  module_function
+
+  def pages
+    G.instance_variable_set(:@kind, :pokemon)
+    return G.pages
+  end
+
+  def icon(species, shiny)
+    @icons ||= {}
+    key = [species, shiny]
+    return @icons[key] if @icons.key?(key)
+    return @icons[key] = (Bitmap.new(GameData::Species.icon_filename(species, 0, nil, shiny)) rescue nil)
+  end
+
+  def forget_icons
+    (@icons || {}).each_value { |one| one.dispose if one && !one.disposed? }
+    @icons = {}
+  end
+
+  def draw(bmp, page, here, top)
+    name, list = pages[page]
+    caught = DeckShiny.caught_species
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    DeckStyle.box(bmp, 4, 8, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 18, 12, 150, "Shinies", :accent)
+    pill = [bmp.text_size(name).width + 28, 110].max
+    px = [256 - pill / 2, 18 + bmp.text_size("Shinies").width + 34].max / 2 * 2
+    DeckStyle.box(bmp, px, 13, pill, 30, DeckTheme[:edge], DeckTheme[:edge])
+    DeckStyle.write(bmp, px, 13, pill, name, :dark, 1)
+    got = list.count { |species| caught[species] }
+    DeckStyle.write(bmp, 380, 12, 114, "#{got}/#{list.length}", got == list.length ? :accent : :text, 2)
+    DeckStyle.box(bmp, 4, 52, 504, 288, DeckTheme[:edge], DeckTheme[:box])
+    G::ROWS.times do |r|
+      G::COLS.times do |c|
+        i = (top + r) * G::COLS + c
+        species = list[i]
+        next if !species
+        x = 12 + c * (G::TILE_W + G::GAP)
+        y = 60 + r * (G::TILE_H + G::GAP)
+        chosen = i == here
+        shiny = caught[species]
+        DeckStyle.box(bmp, x, y, G::TILE_W, G::TILE_H, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
+        if $Trainer.seen?(species) && (art = icon(species, shiny ? true : false))
+          frame = Rect.new((art.height - G::TILE_W) / 2, (art.height - G::TILE_H) / 2 + 2, G::TILE_W - 4, G::TILE_H - 4)
+          bmp.blt(x + 2, y + 2, art, frame, shiny ? 255 : 60)
+        else
+          DeckStyle.write(bmp, x, y + 12, G::TILE_W, "?", :faint, 1)
+        end
+        bmp.blt(x + G::TILE_W - 18, y + 2, DeckShiny.gold_star, DeckShiny.gold_star.rect) if shiny
+      end
+    end
+    rows = (list.length + G::COLS - 1) / G::COLS
+    if rows > G::ROWS
+      size = [276 * G::ROWS / rows, 12].max / 2 * 2
+      bmp.fill_rect(500, 60, 2, 276, DeckTheme[:slot])
+      bmp.fill_rect(500, 60 + (276 - size) * top / (rows - G::ROWS) / 2 * 2, 2, size, DeckTheme[:soft])
+    end
+    DeckStyle.box(bmp, 4, 344, 504, 36, DeckTheme[:edge], DeckTheme[:box])
+    species = list[here]
+    return if !species
+    data = GameData::Species.get(species)
+    seen = $Trainer.seen?(species)
+    number = format("No. %03d", data.id_number)
+    DeckStyle.write(bmp, 18, 346, 100, number, :soft)
+    DeckStyle.write(bmp, 26 + bmp.text_size(number).width, 346, 200, seen ? data.name : "???", seen ? :text : :faint)
+    met = DeckShiny.entries_for(species)
+    kept = met.count { |one| one[:caught] }
+    state = caught[species] ? (kept > 1 ? "Caught shiny, #{kept} times" : "Caught shiny") : met.empty? ? "Not yet" : "Met, but got away"
+    DeckStyle.write(bmp, 260, 346, 234, state, caught[species] ? :accent : met.empty? ? :faint : :soft, 2)
+  end
+
+  def hints(page, here)
+    names = pages.map(&:first)
+    list = []
+    list.push([:A, "Look"]) if !DeckShiny.entries_for(pages[page][1][here]).empty?
+    list.push([:B, "Back"])
+    list = [[:L1, names[(page - 1) % names.length]], [:R1, names[(page + 1) % names.length]]] + list if names.length > 1
+    DeckUI::HINTS[:dex_grid] = list
+  end
+
+  # Every time it was met shiny, newest first
+  def tell(species)
+    met = DeckShiny.entries_for(species)
+    return pbPlayBuzzerSE if met.empty?
+    pbPlayDecisionSE
+    name = GameData::Species.get(species).name
+    met.first(5).each do |one|
+      day = Time.at(one[:at].to_i).strftime("%b %-d, %Y")
+      where = one[:place].to_s.empty? ? "" : " at #{one[:place]}"
+      chain = one[:chain].to_i > 0 ? ", on a chain of #{one[:chain]}" : ""
+      pbMessage(one[:caught] ? "A shiny #{name}, caught#{where} on #{day}#{chain}." : "A shiny #{name} met#{where} on #{day}#{chain}. It got away.")
+    end
+  end
+
+  def run
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 99_999
+    sheet = Sprite.new(view)
+    sheet.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    @last ||= 0
+    page = [@last, pages.length - 1].min
+    here = top = 0
+    hints(page, here)
+    DeckUI.during(:dex_grid) do
+      draw(sheet.bitmap, page, here, top)
+      loop do
+        Graphics.update
+        Input.update
+        list = pages[page][1]
+        before = [page, here]
+        if Input.trigger?(Input::BACK)
+          pbPlayCancelSE
+          break
+        elsif Input.trigger?(Input::USE) && list[here]
+          tell(list[here])
+        elsif pages.length > 1 && (Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN))
+          page = (page + (Input.trigger?(Input::JUMPDOWN) ? 1 : -1)) % pages.length
+          @last = page
+          here = top = 0
+          forget_icons
+          pbSEPlay("GUI summary change page")
+        elsif Input.repeat?(Input::LEFT) then here = here % G::COLS > 0 ? here - 1 : [here + G::COLS - 1, list.length - 1].min
+        elsif Input.repeat?(Input::RIGHT) then here = here % G::COLS < G::COLS - 1 && here + 1 < list.length ? here + 1 : here - here % G::COLS
+        elsif Input.repeat?(Input::UP) then here = here - G::COLS >= 0 ? here - G::COLS : here
+        elsif Input.repeat?(Input::DOWN) then here = here + G::COLS < list.length ? here + G::COLS : (here / G::COLS < (list.length - 1) / G::COLS ? list.length - 1 : here)
+        end
+        next if before == [page, here]
+        pbPlayCursorSE if before[0] == page
+        row = here / G::COLS
+        top = row if row < top
+        top = row - G::ROWS + 1 if row >= top + G::ROWS
+        hints(page, here)
+        draw(sheet.bitmap, page, here, top)
+      end
+    end
+  ensure
+    forget_icons
+    sheet.bitmap.dispose if sheet && sheet.bitmap
+    sheet.dispose if sheet
+    view.dispose if view
+    G.instance_variable_set(:@kind, nil)
+  end
+end
+
+# The MasterDex: a gold star on a species you've caught shiny
+class DeckDexGrid
+  alias_method :deck_words_before_shiny, :draw_words if !method_defined?(:deck_words_before_shiny)
+  def draw_words(entry, x, y, chosen)
+    deck_words_before_shiny(entry, x, y, chosen)
+    return if self.class != DeckDexGrid || !entry || !DeckShiny.caught_species[entry[:species]]
+    return if !speciesInfoViewable?(entry[:species])
+    bitmap.blt(x + size[0] - 18, y + 2, DeckShiny.gold_star, DeckShiny.gold_star.rect)
+  end
+end

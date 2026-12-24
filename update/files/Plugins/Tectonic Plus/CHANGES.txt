@@ -1,3 +1,8 @@
+Version 1.2.52
+- Shiny Log is a collection now, like the Pokémon page: every Pokémon by region, with L1 and R1 between regions. One you've caught shiny shows in its shiny colors with a gold star, and the rest are dim. Each region counts its shinies, like Unova 1/157. Only caught ones count
+- [A] on one tells every time you met it shiny: where, the day, the chain, and whether you caught it
+- MasterDex: a gold star on every species you've caught shiny
+
 Version 1.2.51
 - Shiny sparkle: when a shiny wild Pokémon is about to appear, stars burst around you with the shiny sound and a soft flash, at normal speed even with fast-forward on
 - Shiny Log: [X] in Collections. Every shiny you meet, newest first, with where it was, the chain, the day, and whether you caught it. Shinies you already have are in it from the start
