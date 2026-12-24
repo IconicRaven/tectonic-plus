@@ -1155,7 +1155,7 @@ class DeckControlsScene < ButtonEventScene
     [[:R2, "Opens and closes your party while walking. Settings, Controls can make it the Bag."],
      [:L2, "Turn fast-forward on or off. In a list, hold it and press [L1] or [R1] to jump to the top or bottom."]],
     [[:LS, "Quicksave while walking."], [:VIEW, "While walking, shows where you are and your quest."]],
-    [[:RS, "Click the right stick to take a photo. They're in Game State, Photo Album."]],
+    [[:RS, "Press the right stick to take a photo. They're in Game State, Photo Album."]],
     [[:STEAM, "[STEAM]+[=R1] takes a screenshot."]],
     [[nil, "Hold [=L1]+[=R1]+[=VIEW]+[=MENU] to reset to the title screen. Anything you haven't saved is lost.\n\nChange any button under Settings, Controls."]]
   ] unless const_defined?(:PAGES, false)
@@ -7368,7 +7368,12 @@ class TilingCardsMenu_Scene
   deck_start = instance_method(:pbStartScene)
   define_method(:pbStartScene) do
     deck_before_start if respond_to?(:deck_before_start)
-    @deck_wider = DeckStyle.on? && @buttonColumnWidth.to_i > 0 && @cardButtons.to_h.none? { |_key, info| info[:position] } ? 18 : 0
+    @deck_list = DeckStyle.on? && is_a?(TilingCardsPokemonMenu_Scene) && @partyScene.respond_to?(:deck_party?) && @partyScene.deck_party?
+    if @deck_list   # Like the official games: one column of words beside the Pokémon, never over it
+      @columnCount = 1
+      @buttonRowHeight = 32
+    end
+    @deck_wider = !@deck_list && DeckStyle.on? && @buttonColumnWidth.to_i > 0 && @cardButtons.to_h.none? { |_key, info| info[:position] } ? 18 : 0
     if @deck_wider > 0   # Room for the arrow and every name whole. The right side stays where it was
       @xOffset -= (@columnCount.to_i - 1) * 14 + @deck_wider
       @buttonColumnWidth += 14
@@ -7378,7 +7383,22 @@ class TilingCardsMenu_Scene
     next if !@deck_cards
     wide = @tileBitmap.width + @deck_wider.to_i
     tall = @tileBitmap.height
-    if (count = @cardButtons.length) > 0   # Never past either side of the screen
+    if @deck_list && (count = @cardButtons.length) > 0
+      measure = @buttonNameOverlay.bitmap
+      pbSetSystemFont(measure)
+      longest = @cardButtons.values.map { |info| measure.text_size(DeckUI.menu_label(info[:label])).width }.max
+      wide = [[longest + 34, 150].max, 206].min / 2 * 2
+      tall = 32
+      box_w = wide + 20
+      box_h = count * tall + 20 + 28
+      slot = @pkmnid.to_i
+      bx = (slot.even? ? 258 : 4) + (246 - box_w) / 4 * 2   # The other column from the Pokémon
+      by = (12 + slot / 2 * 120).clamp(8, Graphics.height - 8 - box_h) / 2 * 2
+      @xOffset = bx + 10
+      @yOffset = by + 10 + 28
+      @cardButtons.keys.each_with_index { |button, i| (t = @tiles[button]) && (t.x = xFromIndex(i); t.y = yFromIndex(i)) }
+    end
+    if !@deck_list && (count = @cardButtons.length) > 0   # Never past either side of the screen
       left = (0...count).map { |i| xFromIndex(i) }.min - 10
       right = (0...count).map { |i| xFromIndex(i) }.max + wide + 10
       shift = left < 4 ? 4 - left : right > Graphics.width - 4 ? Graphics.width - 4 - right : 0
@@ -7389,7 +7409,7 @@ class TilingCardsMenu_Scene
     end
     @deck_tile = Bitmap.new(wide, tall)
     shade = DeckTheme[:slot]
-    DeckStyle.box(@deck_tile, 0, 0, wide, tall, shade, shade)
+    DeckStyle.box(@deck_tile, 0, 0, wide, tall, shade, shade) if !@deck_list   # A list is words alone
     @deck_mark = Bitmap.new(wide, tall)   # Nothing over the card: the arrow shows where you are
     @sprites["cursor"].bitmap = @deck_mark
     @sprites["cursor"].z = 2
@@ -7403,6 +7423,14 @@ class TilingCardsMenu_Scene
       DeckStyle.box(@deck_back, 0, 0, @deck_back.width, @deck_back.height, DeckTheme[:edge], DeckTheme[:box])
       back.x = across.min - 10
       back.y = down.min - 10
+      if @deck_list   # Its name on top, like "Do what with it?"
+        @deck_back.dispose
+        back.bitmap = @deck_back = Bitmap.new(wide + 20, count * tall + 48)
+        DeckStyle.box(@deck_back, 0, 0, @deck_back.width, @deck_back.height, DeckTheme[:edge], DeckTheme[:box])
+        pbSetSystemFont(@deck_back)
+        DeckStyle.write(@deck_back, 12, 4, wide - 4, @pkmn ? @pkmn.name : "", :accent)
+        back.y = down.min - 38
+      end
     end
     drawButtons
   end
@@ -7545,8 +7573,9 @@ class TilingCardsPauseMenu_Scene
     back.clear
     DeckStyle.box(back, 0, 0, @wide, @tall)
     pbSetSystemFont(back)
-    DeckStyle.write(back, 10, 4, 120, "Tectonic+", :accent)   # The game, and the version it's on
-    DeckStyle.write(back, 100, 4, @wide - 110, "v#{DeckNotes.version}", :soft, 2)
+    DeckStyle.write(back, 10, 4, 120, "Tectonic+", :accent)   # The game, and the version it's on, a space apart
+    gap = back.text_size("Tectonic+").width + 12
+    DeckStyle.write(back, 10 + gap, 4, @wide - 20 - gap, "v#{DeckNotes.version}", :soft, 2)
     mark = @sprites["mark"].bitmap
     mark.clear
     DeckStyle.box(mark, 0, 0, @wide - 12, @row, DeckTheme[:edge], DeckTheme[:edge])
@@ -8776,15 +8805,18 @@ class PokemonBag_Scene
     bmp.clear
     @pocket_icons ||= AnimatedBitmap.new(addLanguageSuffix("Graphics/Pictures/Bag/icon_pocket"))
     count = PokemonBag.numPockets
-    left = 256 - count * 15 + 1
-    count.times do |i|
-      open = i + 1 == @pocket
-      bmp.blt(left + i * 30, 16, @pocket_icons.bitmap, Rect.new(i * 28, 0, 28, 28), open ? 255 : entries(i + 1).empty? ? 45 : 170)
-      bmp.fill_rect(left + i * 30, 48, 28, 2, DeckStyle[:edge]) if open
-    end
-    name = PokemonBag.pocketNames[@pocket].upcase.tr("É", "E")
-    DeckUI.tiny_text(bmp, 256 - DeckUI.tiny_width(name) / 2, 58, name, DeckStyle[:accent])
+    # One pocket at a time, like the official Bag: its picture and name between L1 and R1's arrows
+    DeckStyle.box(bmp, 12, 14, 488, 36, DeckStyle[:edge], DeckStyle[:edge])
+    DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckStyle[:dark], nil)
+    DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckStyle[:dark], nil)
     pbSetSystemFont(bmp)
+    name = PokemonBag.pocketNames[@pocket].to_s
+    wide = bmp.text_size(name).width
+    start = 256 - (wide + 36) / 2
+    bmp.blt(start, 18, @pocket_icons.bitmap, Rect.new((@pocket - 1) * 28, 0, 28, 28))
+    DeckStyle.write(bmp, start + 36, 16, wide + 8, name, :dark)
+    words = "#{@pocket} of #{count}"
+    DeckStyle.write(bmp, 470 - bmp.text_size(words).width, 16, 120, words, :dark)
     list = entries
     return DeckStyle.write(bmp, 16, 140, 480, "Nothing here", :soft, 1) if list.empty?
     here = place_in_pocket
@@ -8792,7 +8824,7 @@ class PokemonBag_Scene
     shown = list[@top, DECK_ROWS]
     alone = DeckCatch.foes.length == 1   # Otherwise they're at the bottom, with names
     if alone && shown.any? { |item, _number| !DeckCatch.chances(item).empty? }
-      DeckUI.tiny_text(bmp, 424 - DeckUI.tiny_width("CATCH"), 58, "CATCH", DeckStyle[:soft])
+      DeckStyle.write(bmp, 304, 46, 120, "Catch", :soft, 2)
     end
     shown.each_with_index do |(item, number), i|
       y = 72 + i * 46
@@ -13151,7 +13183,7 @@ class DeckDataBox < PokemonDataBox
       x = 12
       statuses.each { |status, count| draw_status(bmp, x, low, status, count); x += 52 }
       marks.each { |name| put(bmp, name, x, low); x += 16 }
-      draw_types(bmp, low)
+      draw_types(bmp, low, x)
     end
   end
 
@@ -13159,9 +13191,17 @@ class DeckDataBox < PokemonDataBox
     DeckStyle.stamp(bmp, x, y, "Battle/icon_statuses", GameData::Status.get(status).id_number(count), 44, 16)
   end
 
-  def draw_types(bmp, y)
+  def draw_types(bmp, y, left = nil)
     types = @battler.pbTypes(true, true).compact.uniq
     return DeckStyle.type_row(bmp, 12, y, types) if @side == 1 && types.length < 3
+    if left && DeckStyle.full_types?   # Whole names, like "NORMAL", when they fit beside what's on the left
+      sizes = types.map { |type| [DeckStyle.tag_width(GameData::Type.get(type).name) + 12, 44].max }
+      x = (WIDE - 10 - sizes.sum - 6 * (sizes.length - 1)) / 2 * 2
+      if x >= left + 6
+        types.each_with_index { |type, i| DeckStyle.type_tag(bmp, x, y, type, sizes[i]); x += sizes[i] + 6 }
+        return
+      end
+    end
     step = DeckUI.setting(:outline) == 0 ? 36 : 40
     from = @side == 1 ? 12 : WIDE - 10 - types.length * step
     types.each_with_index { |type, i| DeckStyle.short_type(bmp, from + i * step, y, type) }   # Where there's less room
@@ -13510,6 +13550,7 @@ class DeckTargetMenu < TargetMenuDisplay
         place = side == 0 ? spot : count - 1 - spot   # As they stand, seen from your side
         x = 256 - (count * (wide + 2) - 2) / 2 + place * (wide + 2)
         y = side == 0 ? 48 : 8
+        next if !@texts[i] || @texts[i].to_s.empty?   # Nobody there to pick: no empty tile
         chosen = @texts[i] && (@mode == 1 || i == @index)
         tile(bmp, x, y, wide, 38, chosen)
         DeckStyle.write(bmp, x + 6, y + 3, wide - 12, @texts[i], chosen ? :dark : :text, 1) if @texts[i]
@@ -15595,7 +15636,7 @@ class DeckAlbum
     if @photos.empty?
       DeckStyle.write(bmp, 24, 178, 464, "No photos yet", :text, 1)
       pbSetSmallFont(bmp)
-      DeckStyle.write(bmp, 24, 208, 464, "Click #{DeckUI::ICONS[:RS]} any time to take one.", :soft, 1) if DeckUI.setting(:stick) == 0
+      DeckStyle.write(bmp, 24, 208, 464, "Press #{DeckUI::ICONS[:RS]} any time to take one.", :soft, 1) if DeckUI.setting(:stick) == 0
       return
     end
     rows = (@photos.length + ACROSS - 1) / ACROSS
@@ -18024,7 +18065,7 @@ class DeckGuide
   def rows
     fast = DeckUI.fast_rate > 1 ? [[:L2], "Fast-Forward", "Press again to stop."] : nil
     bag = DeckUI.setting(:opens) == 1
-    stick = [["Photo", "Click the right stick to take one."], ["Button Guide", "Click the right stick to see this."]][DeckUI.setting(:stick)]
+    stick = [["Photo", "Press the right stick to take one."], ["Button Guide", "Press the right stick to see this."]][DeckUI.setting(:stick)]
     more = DeckUI.setting(:bar) == 0 ? "The bar shows what it does." : "Search, sort and more."
     walking = [[[:DPAD], "Move", "The left stick works too."], [[:A], "Talk and Check", "People, signs, items and doors."],
                [[:X], "Change Speed", "Hold it to go faster."], [[:MENU], "Start Menu", "Pokémon, Bag, options, saving."], fast]
@@ -19991,9 +20032,10 @@ class DeckCompare
         DeckStyle.write(bmp, left + 24, y, 220, data.name)
         pbSetSmallFont(bmp)
         power = data.base_damage
-        DeckStyle.write(bmp, left + 14, y + 25, 110, data.category == 2 ? "Status" : power <= 1 ? "Power ?" : "Power #{power}", :soft)
         words, color = data.category == 2 ? nil : effect(data.type, other)
-        DeckStyle.write(bmp, left + 124, y + 25, 120, words, color, 2) if words
+        mark = words ? bmp.text_size(words).width + 4 : 0
+        DeckStyle.write(bmp, left + 14, y + 25, 226 - mark, data.category == 2 ? "Status" : power <= 1 ? "Power ?" : "Power #{power}", :soft)   # All the room the marker leaves
+        DeckStyle.write(bmp, left + 244 - mark, y + 25, mark, words, color, 2) if words
       end
     end
   end
@@ -21059,7 +21101,7 @@ class DeckBattleGuide
     [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
     [:hints, "Matchup Hints", "When you choose a move, it says how well it works on the other Pokémon."],
     [:area, "Area Complete", "Catch everyone in an area, or perfect all its trainers, and there's a little party."],
-    [:album, "Photo Album", "Click [RS] while playing to take a photo. The album is under Game State."],
+    [:album, "Photo Album", "Press [RS] while playing to take a photo. The album is under Game State."],
     [:looks, "Colors & Looks", "Settings, under Display, changes the color and style of every menu, and shows what it will be like."],
     [:sides, "Side Art", "It follows the time and the weather, and shows both teams in battles. Change it in Settings, under Display."],
     [:screen, "Screen Types", "Settings, under Display, can make it look like an old TV or handheld, from the Game Boy to the PSP."],
@@ -28504,7 +28546,8 @@ class DeckSettings
     return search if Input.trigger?(Input::ACTION) && (@hub || @search)
     return listen_hub if @hub
     if !@search && (Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN))
-      @page = (@page + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % titles.length
+      return if @page == 0   # Profiles is a page of its own
+      @page = (@page - 1 + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % (titles.length - 1) + 1   # Pinned settings are on Options now
       @spot = @page
       @here = @top_line = 0
       pbSEPlay("GUI summary change page")
@@ -30227,9 +30270,10 @@ class DeckSettings
     pbSetSystemFont(bmp)
     name = name.to_s
     DeckPoint.at(bmp, 12, y) if here
-    DeckStyle.write(bmp, 30, y, 226, name, grey ? :faint : here ? :here : :soft)
     pinned = @page > 0 && !@search && !@quick && pins.include?(key)
-    DeckUI.paint(bmp, PIN, 38 + [bmp.text_size(name).width, 218].min, y + 10, 2, DeckTheme[:accent], nil) if pinned
+    room = [value_left(bmp, key, option, here) - 44 - (pinned ? 16 : 0), 226].max   # As far as the choices: names stay whole
+    DeckStyle.write(bmp, 30, y, room, name, grey ? :faint : here ? :here : :soft)
+    DeckUI.paint(bmp, PIN, 38 + [bmp.text_size(name).width, room].min, y + 10, 2, DeckTheme[:accent], nil) if pinned
     if option.is_a?(DeckPageOption)
       words = "#{value_of(option)} #{DeckUI::ICONS[:A]}"
       return DeckStyle.write(bmp, 252, y, 236, words, here ? :accent : :soft, 2)
@@ -32498,7 +32542,7 @@ class DeckGuide
   TITLES = %w[WALK QUICK MENUS MORE STEAM].freeze   # Short, so the five tabs have room between them
 
   def rows
-    stick = [["Photo", "Click the right stick to take one."], ["Button Guide", "Click the right stick to see this."]][DeckUI.setting(:stick)]
+    stick = [["Photo", "Press the right stick to take one."], ["Button Guide", "Press the right stick to see this."]][DeckUI.setting(:stick)]
     walking = [[[:DPAD], "Move", "The left stick works too."], [[:A], "Talk and Check", "People, signs, items and doors."],
                [[:X], "Run", "Hold it to go faster."], [[:MENU], "Start Menu", "Pokémon, Bag, Settings, saving."],
                [[:VIEW], "Registered Items", "Up to four, ready to use."]]
@@ -33483,6 +33527,10 @@ module DeckTiles
 
   # Gives back the index of what was picked, or -1 for B. `right` and `top` place the panel
   def choose(commands, index = 0, title = nil, right = 494, top = nil, viewport_z = 99_999)
+    if commands.is_a?(Array) && commands.length == 1 && DeckChoosing::LEAVE.any? { |word| commands[0].to_s.strip == _INTL(word) }
+      pbPlayBuzzerSE   # Nothing to do with it: no menu with only Cancel in it
+      return 0
+    end
     shown = DeckChoosing.leaves?(commands) ? commands[0...-1] : commands
     return -1 if shown.empty?
     many = shown.length > 8   # Like the Bag's pockets: three across and shorter, so all of them fit on the screen
@@ -34705,9 +34753,11 @@ class DeckSettings
     names = titles rescue nil
     return hints if !names || names.length < 2
     at = @page || 0
+    return hints.reject { |button, _words| button == :L1 || button == :R1 } if at == 0
+    count = names.length - 1   # The pages, without Pinned
     return hints.map do |button, words|
-      next [:L1, names[(at - 1) % names.length]] if button == :L1
-      next [:R1, names[(at + 1) % names.length]] if button == :R1 && words == "Page"
+      next [:L1, names[(at - 2) % count + 1]] if button == :L1
+      next [:R1, names[at % count + 1]] if button == :R1 && words == "Page"
       [button, words]
     end
   end
@@ -37243,9 +37293,9 @@ module DeckCollections
         x = 4 + i % 2 * 254
         y = 52 + i / 2 * 110
         DeckRegionGrid.region_marks(kind).each_with_index do |done, n|   # A pip for each region, gold once it's finished
-          px = x + 76 + n * 14
-          bmp.fill_rect(px, y + 66, 10, 10, DeckTheme[done ? :edge : :hollow])
-          bmp.fill_rect(px + 2, y + 68, 6, 6, DeckTheme[done ? :accent : :slot])
+          px = x + 76 + n * 12
+          bmp.fill_rect(px, y + 66, 8, 8, DeckTheme[done ? :edge : :hollow])   # Between the count and the bar, clear of both
+          bmp.fill_rect(px + 2, y + 68, 4, 4, DeckTheme[done ? :accent : :slot])
         end
       end
     end
@@ -39998,6 +40048,9 @@ class PokemonSummary_Scene
     return deck_moves_before_move_side(bmp) if !deck_move_side?
     moves = shown_moves
     tall = moves.length > 4 ? 28 : 30
+    full = DeckStyle.full_types? && !moves.any? { |move| move.equal?(@new_move) }   # The fading chip is the short one
+    sizes = moves.map { |move| [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max }
+    left = full ? 214 + sizes.max + 8 : 260   # Every name starts in one line, a gap after the widest tag
     moves.each_with_index do |move, i|
       y = 58 + i * tall
       chosen = i == @picked
@@ -40006,10 +40059,10 @@ class PokemonSummary_Scene
       ink = chosen && !moving ? :dark : :text
       if move.equal?(@new_move)   # A gold name, and a chip that fades between its type and "New" (drawn as it changes, in pbUpdate)
         @deck_chip = [214, y + tall / 2 - 8, move.type]
-        DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, chosen && !moving ? ink : :gold)
+        DeckStyle.write(bmp, left, y + tall / 2 - 16, 494 - left, move.name, chosen && !moving ? ink : :gold)
       else
-        DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
-        DeckStyle.write(bmp, 256, y + tall / 2 - 16, 238, move.name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)   # PP is with the move's facts
+        full ? DeckStyle.type_tag(bmp, 214, y + tall / 2 - 8, move.type, sizes[i]) : DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
+        DeckStyle.write(bmp, left, y + tall / 2 - 16, 494 - left, move.name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)   # PP is with the move's facts
       end
     end
     top = 58 + moves.length * tall + 4
@@ -42132,12 +42185,13 @@ class DeckSettings
   def draw_fitted_tabs(bmp)
     pbSetSystemFont(bmp)
     DeckStyle.box(bmp, 8, 12, 496, 32, DeckTheme[:edge], DeckTheme[:edge])
-    page_arrow(bmp, 20, 21, true)
-    page_arrow(bmp, 484, 21, false)
-    title = titles[@page].to_s
+    page_arrow(bmp, 20, 21, true) if @page != 0
+    page_arrow(bmp, 484, 21, false) if @page != 0
+    title = @page == 0 ? _INTL("Profiles") : titles[@page].to_s
     wide = bmp.text_size(title).width
     DeckStyle.write(bmp, 256 - wide / 2, 12, wide + 8, title, :dark)
-    words = "#{@page + 1} of #{titles.length}"
+    return if @page == 0   # Opened from Options on its own, not one of the pages
+    words = "#{@page} of #{titles.length - 1}"
     DeckStyle.write(bmp, 470 - bmp.text_size(words).width, 12, 120, words, :dark)
   end
 
@@ -42313,5 +42367,41 @@ module DeckCharm
       $PokemonGlobal.instance_variable_set(:@deck_title, list[picked])
       return true
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.34: the old Pinned page is gone, since Options has the pins. Profiles opens a
+# page of its own, and L1 and R1 go round the six pages: "Display 1 of 6"
+#===============================================================================
+class DeckSettings
+  alias_method :deck_read_before_own_profiles, :read_settings if !method_defined?(:deck_read_before_own_profiles)
+  def read_settings(*args)
+    deck_read_before_own_profiles(*args)
+    return if @hub || @search || @quick || (@page || 0) != 0 || !@rows
+    first = @rows.index { |one| !one.is_a?(Array) }   # Its heading: what's above it is the pins
+    return if !first
+    @rows = @rows[first..-1]
+    @choices = @rows.each_index.select { |i| @rows[i].is_a?(Array) }
+  end
+end
+
+class DeckSettings
+  # Where a row's choices start, so its name can use the room before them
+  def value_left(bmp, key, option, here)
+    return 488 - bmp.text_size("#{value_of(option)} #{DeckUI::ICONS[:A]}").width if option.is_a?(DeckPageOption)
+    star = DeckUI::RECOMMENDED.key?(key) && key != :side_art
+    now = option.get || 0
+    if option.respond_to?(:swatches) && option.swatches[now]
+      return 488 - [bmp.text_size(value_of(option).to_s).width, 200].min - 44
+    end
+    if option.respond_to?(:values) && option.values.is_a?(Array) && !option.is_a?(SliderOption) && !option.is_a?(NumberOption)
+      names = option.values.map(&:to_s)
+      total = names.sum { |words| bmp.text_size(words).width } + (names.length - 1) * 16 + (star ? 14 : 0)
+      return 488 - total if total <= 228
+    end
+    return (here ? 474 : 488) - [bmp.text_size(value_of(option).to_s).width, 200].min - (here ? 34 : 16)
+  rescue StandardError
+    return 270
   end
 end

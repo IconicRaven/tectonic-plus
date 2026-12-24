@@ -1,4 +1,12 @@
-Version 1.2.33
+Version 1.2.34
+- A Pokémon's menu is one column of words, like the official games: its name on top, beside the Pokémon and never over its card
+- Bag: one pocket at a time, with its picture and name between L1 and R1's arrows, like "Medicine 2 of 16", in place of the row of small icons
+- Options: the old Pinned page is gone, since the pins are on Options itself. L1 and R1 go round the six pages, "Display 1 of 6". Profiles is a page of its own
+- Setting names use all the room before their choices, so "Start Where You Saved" is never squeezed
+- Type tags say the whole type, like DRAGON, on the Summary's moves and in double battles
+- An item with nothing to do buzzes, in place of a menu with only Cancel. Double battles: no empty target tile
+- Compare: a move's power always has its room. Collections: the region dots no longer touch the count
+- Start menu: a space between Tectonic+ and its version. Photo Album: "Press" the right stick
 - Options: L1 or R1 jumps between your pinned settings and the list of pages, back to where you were in each
 - Trainer Card titles: the box under the list says how you earned the one you're on
 - Move Relearner: no list of the moves it knows, since the next screen shows them. The space shows its level, types, the stat each kind of move uses, and its ability
