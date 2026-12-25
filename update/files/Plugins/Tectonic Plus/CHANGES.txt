@@ -1,3 +1,10 @@
+Version 1.2.70
+- Picking up or getting an item uses the text box again, like the official games: Tectonic's jingle, the pocket it went in, and the item's picture in a small box above the words
+- A new item's description shows in the same text box, with its picture, instead of a separate card at the top
+- Chain rewards are handed over in the text box too, once you're free on the map
+- Only saving still shows in the corner (the setting is now called Saving)
+- Banners (new titles, battery low) have more room, and every one but battery low plays a sound
+
 Version 1.2.69
 - Fixed the Aid Kit crash: a shiny Pokémon with a status and a gender sign left no room for its HP bar in the healing picture, and that stopped the game. Its marks go up on its name's line now
 - Fixed: when the healing picture couldn't be made, the first Pokémon's picture stayed on the map with a message

@@ -3545,34 +3545,34 @@ module DeckUI
   def open_banner(heading, text, kind)
     probe = Bitmap.new(8, 8)
     pbSetSystemFont(probe)
-    width = [[probe.text_size(text).width, tiny_width(heading)].max + 64, 180].max
+    width = [[probe.text_size(text).width, tiny_width(heading)].max + 74, 180].max
     width = [(width + 1) / 2 * 2, Graphics.width - 16].min
     probe.dispose
-    bmp = Bitmap.new(width, 48)
+    bmp = Bitmap.new(width, 58)
     rim = kind == :battery ? DeckTheme[:low] : DeckTheme[:edge]
     [[2, 0], [0, 2]].each do |inset_x, inset_y|
-      bmp.fill_rect(inset_x, inset_y, width - inset_x * 2, 48 - inset_y * 2, rim)
+      bmp.fill_rect(inset_x, inset_y, width - inset_x * 2, 58 - inset_y * 2, rim)
     end
-    bmp.fill_rect(2, 2, width - 4, 44, DeckTheme[:box])
-    bmp.fill_rect(2, 2, 40, 44, DeckTheme[:slot])
+    bmp.fill_rect(2, 2, width - 4, 54, DeckTheme[:box])
+    bmp.fill_rect(2, 2, 44, 54, DeckTheme[:slot])
     if kind.is_a?(Bitmap)   # Someone's picture
-      bmp.blt(22 - kind.width / 2, 24 - kind.height / 2, kind, kind.rect)
+      bmp.blt(24 - kind.width / 2, 29 - kind.height / 2, kind, kind.rect)
       kind.dispose
     else
-      paint(bmp, MEDAL[kind], 11, 13, 2, rim, Color.new(250, 240, 208))
+      paint(bmp, MEDAL[kind], 13, 18, 2, rim, Color.new(250, 240, 208))
     end
-    tiny_text(bmp, 52, 7, heading, kind == :battery ? rim : DeckTheme[:accent])
+    tiny_text(bmp, 58, 10, heading, kind == :battery ? rim : DeckTheme[:accent])
     pbSetSystemFont(bmp)
     bmp.font.color = DeckTheme[:text]
-    bmp.draw_text(52, 17, width - 58, 32, text)
+    bmp.draw_text(58, 23, width - 66, 32, text)
     view = raw { Viewport.new(0, 0, picture_width, picture_height) }
     view.z = 1_000_000_001
     sprite = raw { Sprite.new(view) }
     sprite.bitmap = bmp
     sprite.x = SIDE + Graphics.width - width - 8
-    sprite.y = -50
+    sprite.y = -60
     @banner = { :view => view, :sprite => sprite, :age => 0 }
-    pbSEPlay("Pkmn exp full", 80) if kind == :medal
+    pbSEPlay("Pkmn exp full", 80) if kind != :battery
   end
 
   def update_banner
@@ -3584,10 +3584,10 @@ module DeckUI
       age = @banner[:age]
       stay = 210
       if age <= 10
-        sprite.y = -50 + (58 * (1 - (1 - age / 10.0)**2)).round / 2 * 2
+        sprite.y = -60 + (68 * (1 - (1 - age / 10.0)**2)).round / 2 * 2
       elsif age > stay
         sprite.y -= 8
-        if sprite.y < -50
+        if sprite.y < -60
           sprite.bitmap.dispose
           sprite.dispose
           @banner[:view].dispose
@@ -3979,7 +3979,7 @@ module DeckOptions
     when :talk
       return new_only(choice(key, "Talking", "Text that fades into the picture with the speaker's name above it, or in a box.", %w[New Box]))
     when :toasts
-      return new_only(choice(key, "Items & Saving", "Show what you got and when the game saves in the corner, without stopping you.", ["Corner", "Text Box"]))
+      return new_only(choice(key, "Saving", "Show a small Saved badge in the corner when the game saves, without stopping you.", ["Corner", "Text Box"]))
     when :area_title
       return new_only(choice(key, "Area Names", "A large title when you get somewhere new, or a small box.", %w[Title Box]))
     when :soft
@@ -20048,7 +20048,7 @@ module DeckAbout
     :start_look => ["Along the side of the screen, with matching icons.", "In a box, with a picture for everything."],
     :party => ["A list, with details of the one that's picked.", "Six cards, with everyone's HP and item.", "One large picture, with the team along the bottom."],
     :talk => ["Text fades into the picture, with the speaker's name above it.", "Text and names are in boxes."],
-    :toasts => ["What you got shows in the corner, without stopping you. So does saving.", "A text box for what you got, and for saving."],
+    :toasts => ["A small Saved badge shows in the corner when the game saves.", "A text box when the game saves."],
     :area_title => ["A large title when you get somewhere new.", "A small box in the corner when you get somewhere new."],
     :bar => ["The bar along the bottom shows what every button does.", "Nothing along the bottom of the screen."],
     :bar_look => ["One plain color.", "A bright line along the top.", "A little raised, like a key.", "Slanted stripes.", "Light along the bottom edge.", "Every button has a tag of its own."],
@@ -44258,5 +44258,148 @@ class PokemonPartyHealingDisplayScreen
     pbDisposeSpriteHash(@sprites) rescue nil
     @viewport.dispose if @viewport && !@viewport.disposed? rescue nil
     raise
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.70: ITEMS LIKE THE OFFICIAL GAMES. What you pick up or get is said in the text box
+# again, with Tectonic's jingle and the pocket it went in, and the item's picture in a small box
+# just above the words, like HGSS. A new item's description follows in the same box, with its
+# picture. Only saving still shows in the corner. Chain rewards are handed over the same way
+#===============================================================================
+module DeckToast
+  class << self
+    # Items always go through the game's own words now
+    def give(item, count); return false; end
+  end
+end
+
+# The New Item card goes back to Tectonic's own message, with the item's picture beside it
+if DeckUI.ours?(Object.new, :showItemDescriptionMessage)
+  Object.send(:define_method, :showItemDescriptionMessage) do |item|
+    data = GameData::Item.get(item)
+    DeckPickIcon.wanted = data.id
+    pbMessage(_INTL("\\l[4]<b>{1}</b>\n{2}", data.name, data.description))
+  end
+end
+
+module DeckPickIcon
+  module_function
+
+  # The next message gets the picture of this item above it
+  def wanted=(item); @wanted = item; end
+  def take; found = @wanted; @wanted = nil; return found; end
+
+  def show(item, window)
+    return nil if !item || !window || (window.disposed? rescue true)
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = (window.viewport ? window.viewport.z : 99_999) + 1
+    sprite = Sprite.new(view)
+    bmp = Bitmap.new(64, 64)
+    DeckStyle.box(bmp, 0, 0, 64, 64, DeckTheme[:edge], DeckTheme[:box])
+    icon = Bitmap.new(GameData::Item.icon_filename(item))
+    bmp.blt(8, 8, icon, Rect.new(0, 0, 48, 48))
+    icon.dispose
+    sprite.bitmap = bmp
+    @shown = [sprite, window]
+    follow
+    return sprite
+  rescue StandardError => e
+    DeckUI.note_error("Item picture", e)
+    return nil
+  end
+
+  # The text box can grow or move once its words are in, so the picture keeps to its top edge
+  def follow
+    sprite, window = @shown
+    return if !sprite || sprite.disposed? || !window || (window.disposed? rescue true)
+    sprite.x = [window.x, 0].max + 8
+    sprite.y = [window.y - 64 - 4, 0].max
+    sprite.visible = window.visible && window.openness.to_i >= 255
+  rescue StandardError
+    @shown = nil
+  end
+
+  def hide(sprite)
+    @shown = nil
+    return if !sprite || sprite.disposed?
+    view = sprite.viewport
+    sprite.bitmap.dispose if sprite.bitmap
+    sprite.dispose
+    view.dispose if view && !view.disposed?
+  end
+end
+
+if defined?(pbMessageDisplay) || Object.private_method_defined?(:pbMessageDisplay) || Object.method_defined?(:pbMessageDisplay)
+  deck_display_before_pick = Object.instance_method(:pbMessageDisplay)
+  Object.send(:define_method, :pbMessageDisplay) do |window, *args, &block|
+    item = DeckPickIcon.take
+    sprite = item && DeckStyle.on? ? DeckPickIcon.show(item, window) : nil
+    begin
+      deck_display_before_pick.bind(self).call(window, *args, &block)
+    ensure
+      DeckPickIcon.hide(sprite)
+    end
+  end
+end
+
+[:pbItemBall, :pbReceiveItem].each do |name|
+  game_way = Object.instance_method(name)
+  Object.send(:define_method, name) do |item, quantity = 1|
+    data = GameData::Item.try_get(item)
+    DeckPickIcon.wanted = data.id if data && quantity.to_i >= 1
+    begin
+      game_way.bind(self).call(item, quantity)
+    ensure
+      DeckPickIcon.wanted = nil
+    end
+  end
+end
+
+# A chain reward waits for the map to be free, then is handed over in the text box
+module DeckChain
+  class << self
+    def gifts; return @gifts ||= []; end
+
+    def reached(species, length)
+      before = best_of(species)
+      return if length <= before
+      best[species] = length
+      MILESTONES.each do |at, item, many|
+        next if before >= at || length < at || !GameData::Item.exists?(item)
+        gifts.push([species, at, item, many])
+      end
+    end
+
+    def hand_over
+      return if gifts.empty?
+      species, at, item, many = gifts.shift
+      name = GameData::Species.get(species).name rescue species.to_s
+      pbMessage(_INTL("Your {1} chain reached {2}!\\wtnp[20]", name, at))
+      $PokemonBag.pbStoreItem(item, many) if !pbReceiveItem(item, many)
+    rescue StandardError => e
+      DeckUI.note_error("Chain reward", e)
+    end
+  end
+end
+
+class Scene_Map
+  deck_update_gifts = instance_method(:update)
+  define_method(:update) do
+    deck_update_gifts.bind(self).call
+    if !DeckChain.gifts.empty? && !$game_temp.in_battle && !$game_temp.in_menu && !$game_temp.message_window_showing &&
+       !pbMapInterpreterRunning? && !$game_player.moving? && DeckUI.context == :map
+      DeckChain.hand_over
+    end
+  end
+end
+
+module Graphics
+  class << self
+    alias_method :deck_update_before_pick, :update if !method_defined?(:deck_update_before_pick)
+    def update(*args)
+      DeckPickIcon.follow
+      deck_update_before_pick(*args)
+    end
   end
 end
