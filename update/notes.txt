@@ -1,3 +1,8 @@
+Version 1.2.79
+- Every new Tectonic+ title, medal and medal rank goes in Your Journey, with where and when you earned it
+- Tectonic+ medals count toward your Trainer Level, as part of Collections (3 points each, up to 150)
+- Circuit puzzles show their buttons: Move, Flip and Done
+
 Version 1.2.78
 - Medals that count something now have Bronze, Silver and Gold ranks, like the Medal Rally in Black 2 and White 2. One row each, with its rank and how far to the next
 - New: Big Catch, Type Master, Shiny Spectrum, Pair Up, Heavy Hitter, Status Expert, Weather Watcher, Clean Sweep, Globetrotter, Fast Learner, Photo Tour and Around the Clock

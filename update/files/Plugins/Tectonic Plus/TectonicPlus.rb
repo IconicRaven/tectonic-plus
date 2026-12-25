@@ -45167,3 +45167,90 @@ Object.send(:define_method, :pbLearnMove) do |pkmn, move, *args, &block|
   DeckPlus.add(:learned) if learned rescue nil
   learned
 end
+
+#===============================================================================
+# Tectonic+ 1.2.79: ONE GAME. Everything you earn shows up everywhere it should: a new title,
+# medal or medal rank goes in Your Journey with the day you got it, and Tectonic+ medals count
+# toward your Trainer Level with the rest of Collections. Circuit puzzles show their buttons
+#===============================================================================
+module DeckPlus
+  MEDAL_POINTS = 3 unless const_defined?(:MEDAL_POINTS, false)
+  MEDAL_MOST = 150 unless const_defined?(:MEDAL_MOST, false)   # So medals help the level along, but never carry it
+
+  class << self
+    def medal_points
+      single = medals.count { |row| row[2] }
+      ranks = ranked_rows.sum { |row| row[:rank] }
+      return [(single + ranks) * MEDAL_POINTS, MEDAL_MOST].min
+    rescue StandardError
+      return 0
+    end
+
+    alias_method :deck_tick_before_journey, :tick if !method_defined?(:deck_tick_before_journey)
+    def tick
+      before = known.dup
+      deck_tick_before_journey
+      (known - before).each do |key|
+        name, rank = key.to_s.split(":")
+        DeckJourney.note(:plus, :name => name, :rank => rank ? rank.to_i : nil)
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ journey", e)
+    end
+  end
+end
+
+module DeckTrainerLevel
+  class << self
+    alias_method :deck_collected_before_medals, :collected if !method_defined?(:deck_collected_before_medals)
+    def collected; return deck_collected_before_medals + DeckPlus.medal_points; end
+  end
+end
+
+module DeckCharm
+  class << self
+    alias_method :deck_check_before_journey, :check_titles if !method_defined?(:deck_check_before_journey)
+    def check_titles
+      before = known_titles.dup
+      result = deck_check_before_journey
+      (known_titles - before - ["Newcomer"]).each { |name| DeckJourney.note(:plus, :name => name, :title => true) } if before.length > 0
+      return result
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ journey", e)
+    end
+  end
+end
+
+module DeckJourney
+  class << self
+  alias_method :deck_words_before_plus, :words if !method_defined?(:deck_words_before_plus)
+  def words(one)
+    return deck_words_before_plus(one) if one[:kind] != :plus
+    return one[:name].to_s
+  end
+
+  alias_method :deck_about_before_plus, :about if !method_defined?(:deck_about_before_plus)
+  def about(one)
+    return deck_about_before_plus(one) if one[:kind] != :plus
+    return "A new title for your Trainer Card." if one[:title]
+    return "#{DeckPlus::RANKS[one[:rank] - 1][0]} rank of the #{one[:name]} medal." if one[:rank] && one[:rank] > 0
+    return "A Tectonic+ medal."
+  end
+  end
+end
+
+class DeckJourneyScreen
+  alias_method :deck_sign_before_plus, :draw_sign if !method_defined?(:deck_sign_before_plus)
+  def draw_sign(bmp, one)
+    return deck_sign_before_plus(bmp, one) if one[:kind] != :plus
+    DeckArt.put(bmp, DeckArt.medal(false), 402, 112)
+  end
+end
+
+DeckUI::HINTS[:circuit] = [[:DPAD, "Move"], [:A, "Flip"], [:B, "Done"]] if !DeckUI::HINTS[:circuit]
+class CircuitPuzzle_Screen
+  alias_method :deck_start_before_hints, :startPuzzle if !method_defined?(:deck_start_before_hints)
+  def startPuzzle(*args)
+    return DeckUI.during(:circuit) { deck_start_before_hints(*args) }
+  end
+end
