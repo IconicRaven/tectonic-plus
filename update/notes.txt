@@ -1,3 +1,6 @@
+Version 1.2.74
+- Chain titles now climb Starter (10), Expert (30), Master (50), Legend (100), Champion (200)
+
 Version 1.2.73
 - The 200-chain achievement and title is now Chain Champion
 

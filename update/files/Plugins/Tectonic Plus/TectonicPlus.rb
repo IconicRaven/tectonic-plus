@@ -38904,7 +38904,7 @@ module DeckCharm
               [_INTL("Pathfinder"), areas[1] > 0 && areas[0] * 2 >= areas[1]],
               [_INTL("Myth Seeker"), legends[0] >= 1],
               [_INTL("Shiny Hunter"), shiny],
-              [_INTL("Chain Master"), (DeckChain.longest >= 30 rescue false)],
+              [_INTL("Chain Expert"), (DeckChain.longest >= 30 rescue false)],
               [_INTL("Kind Soul"), donated >= 50],
               [_INTL("Champion"), (DeckTrainerLevel.champion? rescue false)],
               [_INTL("Grand Master"), level >= DeckTrainerLevel::MOST]]
@@ -39127,7 +39127,7 @@ module DeckCharm
               [_INTL("Shiny Hunter"), shinies >= 1],
               [_INTL("Shiny Star"), shinies >= 10],
               [_INTL("Chain Starter"), chain >= 10],
-              [_INTL("Chain Master"), chain >= 30],
+              [_INTL("Chain Expert"), chain >= 30],
               [_INTL("Ace Trainer"), wins >= 100],
               [_INTL("Battle Legend"), wins >= 300],
               [_INTL("Perfectionist"), all.call(*people)],
@@ -39260,7 +39260,7 @@ module DeckCharm
               goal.call(_INTL("Shiny Hunter"), shinies, 1, _INTL("Catch a shiny Pokémon.")),
               goal.call(_INTL("Shiny Star"), shinies, 10, _INTL("Have 10 shiny Pokémon.")),
               goal.call(_INTL("Chain Starter"), chain, 10, _INTL("Reach a Focus Search chain of 10.")),
-              goal.call(_INTL("Chain Master"), chain, 30, _INTL("Reach a Focus Search chain of 30.")),
+              goal.call(_INTL("Chain Expert"), chain, 30, _INTL("Reach a Focus Search chain of 30.")),
               goal.call(_INTL("Ace Trainer"), wins, 100, _INTL("Beat 100 trainers.")),
               goal.call(_INTL("Battle Legend"), wins, 300, _INTL("Beat 300 trainers.")),
               goal.call(_INTL("Perfectionist"), people[0], [people[1], 1].max, _INTL("Perfect every trainer in Collections.")),
@@ -44441,8 +44441,8 @@ module DeckCharm
                  goal.call(_INTL("Shiny Collector"), kinds, 25, _INTL("Catch 25 different kinds of shiny Pokémon.")),
                  [_INTL("Lucky Star"), shiny_legend?, _INTL("Catch a shiny Legendary Pokémon."), nil])
       chain = (DeckChain.longest rescue 0).to_i
-      after.call(_INTL("Chain Master"),
-                 goal.call(_INTL("Chain Expert"), chain, 50, _INTL("Reach a Focus Search chain of 50.")),
+      after.call(_INTL("Chain Expert"),
+                 goal.call(_INTL("Chain Master"), chain, 50, _INTL("Reach a Focus Search chain of 50.")),
                  goal.call(_INTL("Chain Legend"), chain, 100, _INTL("Reach a Focus Search chain of 100.")),
                  goal.call(_INTL("Chain Champion"), chain, 200, _INTL("Reach a Focus Search chain of 200, where the odds are best.")),
                  goal.call(_INTL("Chain Specialist"), masters, 5, _INTL("Reach a Focus Search chain of 30 with 5 different Pokémon.")))
