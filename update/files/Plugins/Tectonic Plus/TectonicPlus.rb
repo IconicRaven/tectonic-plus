@@ -3482,6 +3482,15 @@ module DeckUI
     @banners.push([heading, text, kind])
   end
 
+  # A banner waits until you're back on the map, so it never covers a menu or a battle.
+  # Low battery can't wait
+  def banner_time?(one)
+    return true if one[2] == :battery
+    return context == :map && !in_battle?
+  rescue StandardError
+    return true
+  end
+
   PHOTO_FOLDER = "Screenshots" unless const_defined?(:PHOTO_FOLDER, false)   # Where the game keeps its selfies
 
   # Anywhere in a game but where the button means something else
@@ -3594,7 +3603,7 @@ module DeckUI
           @banner = nil
         end
       end
-    elsif @banners[0]
+    elsif @banners[0] && banner_time?(@banners[0])
       open_banner(*@banners.shift)
     end
   end
@@ -13143,7 +13152,8 @@ class DeckDataBox < PokemonDataBox
     gender = @battler.displayGender
     room -= 16 if [0, 1].include?(gender)
     room -= 18 if @battler.shiny?
-    room += 6 if DeckStyle.on?   # Chicago's letters carry their own room at the end
+    signs = [0, 1].include?(gender) || @battler.shiny?
+    room += DeckStyle.on? ? (signs ? -4 : 6) : 0   # Chicago's letters carry their own room; signs keep a gap before the level
     pbSetSystemFont(bmp) if @side < 3
     DeckStyle.write(bmp, 12, @plan[:name], room, @battler.name, @battler.empowered? ? :accent : :text)
     x = 14 + [bmp.text_size(@battler.name).width, room].min
@@ -19528,9 +19538,8 @@ class DeckPadChoice
       pbSetSystemFont(bmp)
       DeckPoint.at(bmp, 14, y + 3) if i == @here
       DeckStyle.write(bmp, 32, y + 3, 246, name, i == @here ? :here : :soft)
-      pbSetSmallFont(bmp)
-      DeckStyle.write(bmp, 32, y + 28, 326, words, :soft)
-      draw_keys(bmp, i, 484, y + 31)
+      DeckStyle.write(bmp, 32, y + 28, 460, words, :soft)   # Full-size letters across the row, the buttons beside the name
+      draw_keys(bmp, i, 484, y + 16)
     end
     pbSetSystemFont(bmp)
   end
@@ -44288,7 +44297,16 @@ module DeckPickIcon
 
   # The next message gets the picture of this item above it
   def wanted=(item); @wanted = item; end
-  def take; found = @wanted; @wanted = nil; return found; end
+  def take(text = nil)
+    return nil if !@wanted
+    data = GameData::Item.try_get(@wanted)
+    words = text.to_s
+    # Only the message that names the item gets its picture
+    return nil if data && !words.empty? && !words.include?(data.name) && !words.include?(data.name_plural.to_s)
+    found = @wanted
+    @wanted = nil
+    return found
+  end
 
   def show(item, window)
     return nil if !item || !window || (window.disposed? rescue true)
@@ -44333,7 +44351,7 @@ end
 if defined?(pbMessageDisplay) || Object.private_method_defined?(:pbMessageDisplay) || Object.method_defined?(:pbMessageDisplay)
   deck_display_before_pick = Object.instance_method(:pbMessageDisplay)
   Object.send(:define_method, :pbMessageDisplay) do |window, *args, &block|
-    item = DeckPickIcon.take
+    item = DeckPickIcon.take(args[0])
     sprite = item && DeckStyle.on? ? DeckPickIcon.show(item, window) : nil
     begin
       deck_display_before_pick.bind(self).call(window, *args, &block)
@@ -45252,5 +45270,25 @@ class CircuitPuzzle_Screen
   alias_method :deck_start_before_hints, :startPuzzle if !method_defined?(:deck_start_before_hints)
   def startPuzzle(*args)
     return DeckUI.during(:circuit) { deck_start_before_hints(*args) }
+  end
+end
+
+# After an update the empty download folders go too, so nothing is left behind in the game
+module DeckOnlineUpdate
+  class << self
+    alias_method :deck_download_before_tidy, :download if !method_defined?(:deck_download_before_tidy)
+    def download(files)
+      done = deck_download_before_tidy(files)
+      tidy_staging if done
+      return done
+    end
+
+    def tidy_staging
+      root = STAGING.chomp("/")
+      return if !File.directory?(root)
+      Dir.glob(root + "/**/*").select { |path| File.directory?(path) }.sort_by { |path| -path.length }.each { |dir| Dir.rmdir(dir) rescue nil }
+      Dir.rmdir(root) rescue nil
+    rescue StandardError
+    end
   end
 end

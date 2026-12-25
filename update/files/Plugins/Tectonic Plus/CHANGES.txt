@@ -1,3 +1,10 @@
+Version 1.2.80
+- Banners wait until you're back on the map, so they never cover a menu, a battle or the Summary. Low battery still shows right away
+- Battle name boxes keep a gap between a long name's signs and the level
+- The item picture only shows above the message that names the item
+- "What are you playing with?" uses the regular letters, with each controller's buttons beside its name
+- After an in-game update, its empty download folders are tidied away
+
 Version 1.2.79
 - Every new Tectonic+ title, medal and medal rank goes in Your Journey, with where and when you earned it
 - Tectonic+ medals count toward your Trainer Level, as part of Collections (3 points each, up to 150)
