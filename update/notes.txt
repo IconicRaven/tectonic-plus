@@ -1,3 +1,9 @@
+Version 1.2.69
+- Fixed the Aid Kit crash: a shiny Pokémon with a status and a gender sign left no room for its HP bar in the healing picture, and that stopped the game. Its marks go up on its name's line now
+- Fixed: when the healing picture couldn't be made, the first Pokémon's picture stayed on the map with a message
+- If an error ever closes the game, the next time you're on the map it shows what the error was, once, so it can be photographed and sent
+- Smooth fast-forward falls back to plain frames instead of stopping the game if the map is being remade
+
 Version 1.2.68
 - Faster: the game remembers where its pictures are instead of looking on the disk every time. Paging through PC boxes and Summary pages no longer stops for half a second
 - Moving a Pokémon in the party: the one you're moving has a gold frame, so you can see right away that Y worked

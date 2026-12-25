@@ -7836,6 +7836,7 @@ module DeckStyle
     bmp.fill_rect(x + 2, y + 2, wide - 4, 4, DeckStyle[:line])
     return if hp <= 0
     color = hp <= total / 4 ? :low : hp <= total / 2 ? :half : :good
+    return if wide < 8 || total.to_f <= 0   # No room for a bar, or nothing to measure against
     bmp.fill_rect(x + 2, y + 2, [((wide - 4) * hp / total.to_f / 2).round * 2, 2].max.clamp(2, wide - 4), 4, DeckStyle[color])
   end
 
@@ -31896,11 +31897,17 @@ class DeckPartyRow
       DeckStyle.write(bitmap, right - 74, 26, 76, "#{hp}/#{@pokemon.totalhp}", :soft, 2)
       right -= 80
     end
-    right = write_signs(right, 34)
-    left = 68
+    left = (@pokemon.male? || @pokemon.female?) ? 86 : 68
+    status = @currentStatusIndex || @pokemon.getStatusImageIndex
+    signs = (@pokemon.shiny? ? 20 : 0) + (status > 0 ? 48 : 0)
+    if right - signs - left < 40 && signs > 0   # A shiny with a status and the numbers: the signs go up on the name's line
+      name_wide = bitmap.text_size(@pokemon.name).width
+      write_signs(@wide - 6, 6) if 60 + name_wide + 8 + signs <= @wide - 6
+    else
+      right = write_signs(right, 34)
+    end
     if @pokemon.male? || @pokemon.female?
       DeckStyle.write(bitmap, 66, 26, 18, @pokemon.male? ? "♂" : "♀", @pokemon.male? ? :male : :female)
-      left = 86
     end
     DeckStyle.hp_bar(bitmap, left, 38, right - left, hp, @pokemon.totalhp)
   end
@@ -44158,4 +44165,98 @@ def pbResolveBitmap(path)
   memo.clear if memo.length > 20_000
   found = memo[path] = deck_resolve_before_memo(path)
   return found && found.dup
+end
+
+#===============================================================================
+# Tectonic+ 1.2.69: WHAT STOPPED THE GAME. When an error closes the game, the next time it's
+# back on the map it shows what the error was, once, so it can be photographed and fixed. The
+# game writes these to its error log, which is hard to reach on a Deck
+#===============================================================================
+module DeckCrashNote
+  module_function
+
+  def log_path
+    return RTP.getSaveFileName("errorlog.txt") rescue "errorlog.txt"
+  end
+
+  def seen_path
+    return RTP.getSaveFileName("Tectonic Plus seen errors.txt") rescue "Tectonic Plus seen errors.txt"
+  end
+
+  def check
+    return if @checked
+    @checked = true
+    path = log_path
+    return if !File.exist?(path)
+    size = File.size(path)
+    seen = File.exist?(seen_path) ? File.read(seen_path).to_i : nil
+    File.write(seen_path, size.to_s) rescue nil
+    return if seen && size <= seen
+    text = File.open(path, "rb") { |file| file.seek(seen || [size - 20_000, 0].max); file.read }.to_s.force_encoding("UTF-8").scrub("?")
+    last = text.split("=================").last.to_s
+    if seen.nil?   # The first time: only an error from the last three days
+      stamp = last[/\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)/, 1]
+      return if !stamp || (Time.now - Time.new(*stamp.scan(/\d+/).map(&:to_i))) > 3 * 86_400
+    end
+    kind = last[/Exception: (.*)/, 1] || last[/(\w+Error) occurred/, 1] || "Error"
+    said = last[/Message: (.*)/, 1].to_s.strip
+    trace = last.split("Backtrace:", 2)[1].to_s.lines.map(&:strip).reject(&:empty?).first(4)
+    trace = trace.map { |line| (m = line.match(/([\w .-]+\.rb):(\d+):in .(.+?).?$/)) ? "#{m[1].strip.sub('TectonicPlus.rb', 'T+')}:#{m[2]} #{m[3]}" : line[0, 60] }   # Short, so it fits in one message
+    pbMessage(_INTL("Last time, the game stopped because of an error. Take a photo of the next messages to send in, please."))
+    pbMessage("#{kind}: #{said[0, 150]}")
+    pbMessage(trace.join(", ")[0, 200]) if !trace.empty?
+  rescue StandardError => e
+    DeckUI.note_error("Crash note", e) rescue nil
+  end
+end
+
+class Scene_Map
+  alias_method :deck_main_before_crash_note, :main if !method_defined?(:deck_main_before_crash_note)
+  def main(*args)
+    @deck_crash_once ||= false
+    deck_main_before_crash_note(*args)
+  end
+
+  alias_method :deck_update_before_crash_note, :update if !method_defined?(:deck_update_before_crash_note)
+  def update(*args)
+    deck_update_before_crash_note(*args)
+    if !DeckCrashNote.instance_variable_get(:@checked) && !$game_temp.message_window_showing && !pbMapInterpreterRunning? && !$game_temp.in_menu && !$game_player.moving?
+      DeckCrashNote.check
+    end
+  end
+end
+
+# Smooth fast-forward can never stop the game: if the map's views or sprites it moves between
+# frames are gone (a battle or a heal can remake them), that frame is shown the plain way
+module DeckUI
+  class << self
+    alias_method :deck_smooth_before_safe, :smooth_step if !method_defined?(:deck_smooth_before_safe)
+    def smooth_step(show)
+      view = Spriteset_Map.viewport rescue nil
+      back = Spriteset_Map.class_variable_get(:@@viewport0) rescue nil
+      if !view || view.disposed? || !back || back.disposed?
+        stop_smooth
+        return show.call
+      end
+      @moves.reject! { |sprite, *_rest| sprite.disposed? } if @moves
+      return deck_smooth_before_safe(show)
+    rescue StandardError => e
+      note_error("Smooth", e) rescue nil
+      @moves.clear if @moves
+      stop_smooth rescue nil
+      return show.call
+    end
+  end
+end
+
+# If the healing picture can't be made, nothing of it stays on the screen
+class PokemonPartyHealingDisplayScreen
+  alias_method :deck_init_before_clean, :initialize if !method_defined?(:deck_init_before_clean)
+  def initialize(*args)
+    deck_init_before_clean(*args)
+  rescue StandardError
+    pbDisposeSpriteHash(@sprites) rescue nil
+    @viewport.dispose if @viewport && !@viewport.disposed? rescue nil
+    raise
+  end
 end
