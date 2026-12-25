@@ -33905,7 +33905,7 @@ class DeckRegionMap
 
   alias_method :deck_hints_before_details, :deck_hints if !method_defined?(:deck_hints_before_details)
   def deck_hints
-    return [[:A, "Close"], [:B, "Close"]] if @mode == 0 && @deck_details
+    return [[:B, "Close"]] if @mode == 0 && @deck_details   # A closes it too, but one button is enough to show
     hints = deck_hints_before_details
     return hints if @mode > 0
     return hints.map { |button, words| button == :DPAD ? [:DPAD, "Look"] : [button, words] }.insert(1, [:A, "Details"])
@@ -40007,7 +40007,7 @@ class DeckRegionMap
     return deck_wild_small(bmp, wild, y) if !DeckStyle.on?
     y -= 8
     caught = wild.count { |one| $Trainer.owned?(one.species) }
-    deck_head(bmp, y, _INTL("Wild"), wild.empty? ? nil : "#{caught} of #{wild.length}", caught == wild.length ? :good : :text)
+    deck_head(bmp, y, _INTL("Wild"), wild.empty? ? nil : "#{caught}/#{wild.length}", caught == wild.length ? :good : :text)
     if wild.empty?
       DeckStyle.write(bmp, 338, y + 24, 158, _INTL("None"), :faint)
       return y + 56
@@ -40038,9 +40038,9 @@ class DeckRegionMap
     end
     beaten = people.count { |one| [:beaten, :perfect].include?(DeckTrainers.state(one)) }
     perfect = DeckTrainers.perfect(people)
-    deck_head(bmp, y + 4, _INTL("Trainers"), "#{beaten} of #{people.length}", beaten == people.length ? :good : :text)
+    deck_head(bmp, y + 4, _INTL("Trainers"), "#{beaten}/#{people.length}", beaten == people.length ? :good : :text)
     DeckStyle.write(bmp, 338, y + 26, 158, _INTL("Perfected"), :soft)
-    DeckStyle.write(bmp, 338, y + 26, 158, "#{perfect} of #{people.length}", perfect == people.length ? :good : :text, 2)
+    DeckStyle.write(bmp, 338, y + 26, 158, "#{perfect}/#{people.length}", perfect == people.length ? :good : :text, 2)   # Short, so it never runs into its label
     return y + 58
   end
 
@@ -45317,8 +45317,9 @@ class AchievementsListScene
     if only && @groups
       part, key = only
       picked = @groups.find { |group| group[0] == key }
-      @groups = @groups.select { |group| AchievementsListScene.deck_part(group[0]) == part }
-      @tab = [@groups.index(picked) || 0, 0].max
+      @deck_part_entries = @groups.select { |group| AchievementsListScene.deck_part(group[0]) == part }.flat_map { |group| group[1] }
+      @groups = picked ? [picked] : @groups.select { |group| AchievementsListScene.deck_part(group[0]) == part }.first(1)   # One page at a time, like Settings
+      @tab = 0
       @here = @above = 0
       draw_sheet
     end
@@ -45332,7 +45333,7 @@ class AchievementsListScene
     bmp = @sprites["overlay"].bitmap rescue nil
     return if !bmp || @groups.nil? || @groups.empty?
     plus = AchievementsListScene.deck_part(@groups[@tab][0]) == :plus
-    entries = @groups.flat_map { |group| group[1] }
+    entries = @deck_part_entries || @groups.flat_map { |group| group[1] }   # The whole part, as the page's own count is at the top
     DeckStyle.box(bmp, 8, 346, 496, 30, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 20, 345, 300, plus ? "Tectonic+ earned" : "Tectonic earned", :text)
@@ -45503,5 +45504,72 @@ class DeckRegionMap
   rescue StandardError => e
     DeckUI.note_error("Town Map place", e)
     return result
+  end
+end
+
+# A page from the Achievements list has no L1 and R1: B goes back to the list
+module DeckUI
+  class << self
+    alias_method :deck_hints_before_one_page, :hints_now if !method_defined?(:deck_hints_before_one_page)
+    def hints_now
+      hints = deck_hints_before_one_page
+      scene = AchievementsListScene.open_now
+      groups = scene && scene.instance_variable_get(:@groups)
+      return hints if context != :browse || !groups || groups.length > 1
+      return hints.reject { |button, _words| [:L1, :R1].include?(button) }
+    end
+  end
+end
+
+# Every area in Makya with wild Pokémon, been there or not: Pathfinder and Trailblazer count them all
+module DeckCollections
+  class << self
+    def every_area
+      @every_area ||= begin
+        groups = {}
+        GameData::Encounter.each_of_version($PokemonGlobal.encounter_version) do |data|
+          id = data.map
+          wild = (getDexNavEncounterDataForMap(id) || []).map { |_kind, one| one.species }
+          next if wild.empty? || !(getDisplayedPositionOfGameMap(id) rescue nil)
+          name = (DeckTrainers.name_of(id) rescue nil) || pbGetMapNameFromId(id)
+          next if name.to_s.empty?
+          (groups[name] ||= []).concat(wild)
+        end
+        groups.transform_values(&:uniq)
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Collections", e)
+      return {}
+    end
+
+    # [complete, of]
+    def every_area_count
+      all = every_area
+      return [all.count { |_name, wild| wild.all? { |species| owned?(species) } }, all.length]
+    end
+  end
+end
+
+module DeckCharm
+  class << self
+    alias_method :deck_goals_before_every_area, :title_goals if !method_defined?(:deck_goals_before_every_area)
+    def title_goals
+      list = deck_goals_before_every_area
+      done, of = DeckCollections.every_area_count
+      return list if of <= 0
+      goal = proc { |name, now, need, words| [name, now >= need, words, now >= need ? nil : "#{[now, need].min}/#{need}"] }
+      half = (of + 1) / 2
+      list.map! do |one|
+        case one[0]
+        when _INTL("Pathfinder") then goal.call(one[0], done, half, _INTL("Complete {1} of Makya's {2} areas.", half, of))
+        when _INTL("Trailblazer") then goal.call(one[0], done, of, _INTL("Complete all {1} of Makya's areas.", of))
+        else one
+        end
+      end
+      return list
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ achievements", e)
+      return deck_goals_before_every_area
+    end
   end
 end

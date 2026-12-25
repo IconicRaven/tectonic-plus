@@ -1,3 +1,9 @@
+Version 1.2.82
+- Achievements works like Settings: a page opens on its own, with no L1 and R1 between pages. B goes back to the list
+- The bottom of each page counts its whole part (Tectonic or Tectonic+), as the page's own count is at the top
+- Pathfinder and Trailblazer count every one of Makya's 78 areas with wild Pokémon, been there or not
+- Town Map place panel: counts are short (3/3), so they never run into Trainers or Perfected. The bar shows one Close
+
 Version 1.2.81
 - Achievements opens on one list like Settings: Tectonic's pages, then Tectonic+'s, each with its count. A opens a page, L1 and R1 go through that part's pages, B comes back
 - The count along the bottom of Achievements sits inside its box, so the border is closed
