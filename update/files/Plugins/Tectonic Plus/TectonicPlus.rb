@@ -39186,9 +39186,9 @@ module DeckCharm
       return if fresh.empty?
       new_titles.concat(fresh - new_titles)
       if fresh.length == 1
-        DeckUI.banner(_INTL("New title"), fresh[0])
+        DeckUI.banner(_INTL("Tectonic+ achievement"), fresh[0])
       else
-        DeckUI.banner(_INTL("{1} new titles", fresh.length), _INTL("See them in Collections, Achievements"))
+        DeckUI.banner(_INTL("{1} Tectonic+ achievements", fresh.length), _INTL("See them in Collections, Achievements"))
       end
     end
 
@@ -39291,10 +39291,10 @@ class AchievementsListScene
     shown = DeckCharm.title
     entries = DeckCharm.title_goals.map do |name, got, words, far|
       words += " " + _INTL("{1} so far.", far) if far
-      words += " " + _INTL("It gives you the title {1} for your Trainer Card.", name)
+      words += " " + _INTL("Earns the title {1}.", name)
       { :data => DeckCharm::TitleData.new(name, words, false), :done => got, :title => name, :shown => shown == name }
     end
-    return groups + [["TITLES", entries, "Titles"]]
+    return groups + [["TITLES", entries, "Tectonic+"]]
   end
 
   def deck_titles_tab?; return @groups && @groups[@tab] && @groups[@tab][0] == "TITLES"; end
@@ -39349,7 +39349,7 @@ class AchievementsListScene
     pbSetSystemFont(bmp)
     if deck_titles_tab?
       list = @groups[@tab][1]
-      DeckStyle.pair(bmp, 18, 347, 476, "Titles earned", "#{list.count { |e| e[:done] }}/#{list.length}")
+      DeckStyle.pair(bmp, 18, 347, 476, "Tectonic+ earned", "#{list.count { |e| e[:done] }}/#{list.length}")
     else
       all = @groups.reject { |group| group[0] == "TITLES" }.flat_map { |group| group[1] }
       DeckStyle.pair(bmp, 18, 347, 476, "All achievements", "#{all.count { |e| e[:done] }}/#{all.length}")
@@ -44400,6 +44400,54 @@ module Graphics
     def update(*args)
       DeckPickIcon.follow
       deck_update_before_pick(*args)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.70: TECTONIC+ ACHIEVEMENTS. The Titles page in Achievements is now the Tectonic+
+# page: each goal is an achievement of its own, with how far along you are, and earning it gives
+# its title. New ones for the Shiny Record, Focus Search and the Photo Album join the list
+#===============================================================================
+module DeckCharm
+  class << self
+    def shiny_kinds
+      return (DeckShiny.log rescue []).select { |one| one[:caught] }.map { |one| one[:species] }.uniq
+    end
+
+    def shiny_legend?
+      legends = (DeckCollections.legends rescue [])
+      return shiny_kinds.any? { |species| legends.include?(species) } ||
+             (DeckCollections.everyone_kept rescue []).any? { |one| one.shiny? && legends.include?(one.species) }
+    end
+
+    def photo_count
+      return Dir.glob("#{DeckUI::PHOTO_FOLDER}/*.png").length
+    rescue StandardError
+      return 0
+    end
+
+    alias_method :deck_goals_before_plus, :title_goals if !method_defined?(:deck_goals_before_plus)
+    def title_goals
+      list = deck_goals_before_plus
+      goal = proc { |name, now, need, words| [name, now >= need, words, now >= need ? nil : "#{[now, need].min}/#{need}"] }
+      kinds = shiny_kinds.length
+      masters = (DeckChain.best.count { |_species, length| length.to_i >= DeckChain::MILESTONES.last[0] } rescue 0)
+      after = proc do |name, *more|
+        at = list.index { |one| one[0] == name }
+        at ? list.insert(at + 1, *more) : list.push(*more)
+      end
+      after.call(_INTL("Shiny Star"),
+                 goal.call(_INTL("Shiny Collector"), kinds, 25, _INTL("Catch 25 different kinds of shiny Pokémon.")),
+                 [_INTL("Lucky Star"), shiny_legend?, _INTL("Catch a shiny Legendary Pokémon."), nil])
+      after.call(_INTL("Chain Master"),
+                 goal.call(_INTL("Chain Specialist"), masters, 5, _INTL("Reach a Focus Search chain of 30 with 5 different Pokémon.")))
+      at = list.index { |one| one[0] == _INTL("Good Friend") } || list.length
+      list.insert(at, goal.call(_INTL("Photographer"), photo_count, 10, _INTL("Take 10 photos for your Photo Album.")))
+      return list
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ achievements", e)
+      return deck_goals_before_plus
     end
   end
 end
