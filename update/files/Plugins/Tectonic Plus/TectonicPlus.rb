@@ -45948,3 +45948,506 @@ class AchievementsListScreen
     DeckAchievements.new.main
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.84: COLLECTIONS ON ONE SCREEN, like Achievements. What you collect down the left,
+# with how to sort it under them, and its list on the right. A opens one, Y shows it on the Town
+# Map, and X pins an area or a place's trainers to the Field Report (one pin, shared with
+# Achievements). Pokémon, Legendaries, the Shiny Record, Quests and Achievements open their own pages
+#===============================================================================
+module DeckPin
+  COLLECTION_SORTS = ["Default", "Least done", "A to Z"].freeze unless const_defined?(:COLLECTION_SORTS, false)
+
+  module_function
+
+  def collection_sort; return store(:@deck_col_sort).to_i; end
+  def collection_hide?; return store(:@deck_col_hide) ? true : false; end
+
+  # [name, done, of, words] for a pinned area or place, or nil
+  def collection(key)
+    found = key.to_s.match(/\AC:(areas|trainers):(.+)\z/)
+    return nil if !found
+    kind, name = found[1].to_sym, found[2]
+    if kind == :areas
+      one = DeckCollections.areas.find { |n, *_rest| n == name }
+      return nil if !one
+      _n, perfect, people, caught, wild = one
+      return [name, caught + perfect, wild + people, people > 0 ? "#{caught}/#{wild} caught, #{perfect}/#{people} trainers" : "#{caught}/#{wild} caught"]
+    end
+    one = DeckCollections.areas_with_people.find { |n, _people| n == name }
+    return nil if !one
+    perfect = DeckTrainers.perfect(one[1])
+    return [name, perfect, one[1].length, "#{perfect}/#{one[1].length} trainers perfected"]
+  rescue StandardError
+    return nil
+  end
+
+  class << self
+    alias_method :deck_words_before_collection, :words if !method_defined?(:deck_words_before_collection)
+    def words
+      return deck_words_before_collection if !pinned.to_s.start_with?("C:")
+      one = collection(pinned)
+      return one ? "#{one[0]}  #{one[3]}" : nil
+    end
+
+    alias_method :deck_check_before_collection, :check if !method_defined?(:deck_check_before_collection)
+    def check
+      return deck_check_before_collection if !pinned.to_s.start_with?("C:")
+      @look = (@look || 0) + 1
+      return if @look % (Graphics.frame_rate * 5) != 0
+      one = collection(pinned)
+      pin(false) if !one || one[1] >= one[2]
+    rescue StandardError
+    end
+  end
+end
+
+# The Achievements screen's Pinned page shows nothing for a Collections pin, and says what it is
+class DeckAchievements
+  alias_method :deck_draw_before_collection_pin, :draw if !method_defined?(:deck_draw_before_collection_pin)
+  def draw
+    deck_draw_before_collection_pin
+    return if cat[0] != :pinned || !DeckPin.pinned.to_s.start_with?("C:") || !cat[2].empty?
+    words = DeckPin.words
+    return if !words
+    bmp = @sprite.bitmap
+    DeckStyle.box(bmp, 202, 52, 302, 192, DeckTheme[:box], DeckTheme[:box])
+    DeckStyle.write(bmp, 198, 106, 310, _INTL("Pinned from Collections"), :faint, 1)
+    DeckStyle.write(bmp, 198, 136, 310, words.split("  ")[0], :text, 1)
+  end
+end
+
+class DeckCollectionsTwo
+  ROW = 26 unless const_defined?(:ROW, false)
+  SHOWN = 10 unless const_defined?(:SHOWN, false)
+  CATS = [[:areas, "Areas"], [:trainers, "Trainers"], [:pokemon, "Pokémon"], [:legends, "Legendaries"],
+          [:shiny, "Shiny Record"], [:quests, "Quests"], [:achievements, "Achievements"],
+          [:head, "View"], [:sort, "Sort"], [:hide, "Finished"]].freeze unless const_defined?(:CATS, false)
+  LISTS = [:areas, :trainers].freeze unless const_defined?(:LISTS, false)
+
+  def initialize
+    @pane = 0
+    @left = 0
+    @right = 0
+    @right_top = 0
+    @lists = {}
+  end
+
+  def cat; return CATS[@left][0]; end
+  def list?; return LISTS.include?(cat); end
+
+  def items(kind)
+    return @lists[kind] ||= begin
+      tabs = DeckCollections.explore_tabs(kind)
+      found = tabs.flat_map { |_title, list| list }
+      if kind == :areas
+        info = {}
+        DeckCollections.areas.each { |name, perfect, people, caught, wild| info[name] = [perfect, people, caught, wild] }
+        found.each do |item|
+          perfect, people, caught, wild = info[item[:name]] || [0, 0, item[:done].to_i, item[:of].to_i]
+          item[:done], item[:of] = caught + perfect, wild + people
+          item[:about] = [_INTL("{1} of {2} Pokémon caught", caught, wild), people > 0 ? _INTL("{1} of {2} trainers perfected", perfect, people) : _INTL("No trainers here")]
+          item[:short] = "#{caught}/#{wild}"
+        end
+      else
+        found.each do |item|
+          item[:about] = [_INTL("{1} of {2} trainers perfected", item[:done], item[:of])]
+          item[:short] = "#{item[:done]}/#{item[:of]}"
+        end
+      end
+      found.each { |item| item[:key] = "C:#{kind}:#{item[:name]}" }
+      found
+    end
+  end
+
+  def finished?(item); return item[:of].to_i > 0 && item[:done].to_i >= item[:of].to_i; end
+
+  def shown_list
+    return [] if !list?
+    list = items(cat).dup
+    list.reject! { |item| finished?(item) } if DeckPin.collection_hide?
+    case DeckPin.collection_sort
+    when 1 then list = list.each_with_index.sort_by { |item, i| [finished?(item) ? 1 : 0, item[:of].to_i > 0 ? item[:done].to_f / item[:of] : 1, i] }.map(&:first)
+    when 2 then list = list.sort_by { |item| item[:name].to_s.downcase }
+    end
+    return list
+  end
+
+  def pickable; return CATS.each_index.reject { |i| CATS[i][0] == :head }; end
+
+  def hints
+    hints = [[:DPAD, "Choose"]]
+    if @pane == 1
+      item = shown_list[@right]
+      hints.push([:A, "Open"]) if item && item[:open]
+      hints.push([:Y, "Town Map"]) if item && item[:map]
+      hints.push([:X, DeckPin.pinned == item[:key] ? "Unpin" : "Pin"]) if item && (!finished?(item) || DeckPin.pinned == item[:key])
+    elsif [:sort, :hide].include?(cat) then hints.push([:A, "Change"])
+    else hints.push([:A, "Open"])
+    end
+    hints.push([:Y, "Claim"]) if @pane == 0 && (DeckTrainerLevel.reward_ready? rescue false)
+    hints.push([:B, "Back"])
+    DeckUI::HINTS[:collections2] = hints
+  end
+
+  def main
+    pbFadeOutIn do
+      @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      @view.z = 99_999
+      @sprite = Sprite.new(@view)
+      @sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      hints
+      draw
+    end
+    DeckUI.during(:collections2) { run }
+  ensure
+    pbFadeOutIn do
+      @sprite.bitmap.dispose if @sprite && @sprite.bitmap
+      @sprite.dispose if @sprite
+      @view.dispose if @view
+    end
+  end
+
+  def run
+    loop do
+      Graphics.update
+      Input.update
+      list = shown_list
+      item = @pane == 1 ? list[@right] : nil
+      if Input.trigger?(Input::BACK)
+        if @pane == 1
+          @pane = 0
+          pbPlayCancelSE
+        else
+          pbPlayCloseMenuSE
+          break
+        end
+      elsif Input.trigger?(Input::USE)
+        if @pane == 1 then open_item(item)
+        else pick
+        end
+      elsif Input.trigger?(Input::SPECIAL)
+        if item && item[:map]
+          pbPlayDecisionSE
+          item[:map].call
+        elsif @pane == 0 && (DeckTrainerLevel.reward_ready? rescue false)
+          DeckTrainerLevel.claim
+          refresh
+        else
+          next
+        end
+      elsif Input.trigger?(Input::ACTION) && item
+        if DeckPin.pinned == item[:key]
+          DeckPin.pin(false)
+          pbPlayCancelSE
+        elsif finished?(item)
+          pbPlayBuzzerSE
+        else
+          DeckPin.pin(item[:key])
+          pbPlayDecisionSE
+        end
+      elsif Input.trigger?(Input::RIGHT) && @pane == 0
+        next if !list?
+        if list.empty? then pbPlayBuzzerSE
+        else
+          @pane = 1
+          @right = @right_top = 0
+          pbPlayCursorSE
+        end
+      elsif Input.trigger?(Input::LEFT) && @pane == 1
+        @pane = 0
+        pbPlayCursorSE
+      elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
+        step = Input.repeat?(Input::UP) ? -1 : 1
+        if @pane == 0
+          spots = pickable
+          at = (spots.index(@left) || 0) + step
+          next if at < 0 || at >= spots.length
+          @left = spots[at]
+          @right = @right_top = 0
+        else
+          moved = @right + step
+          next if moved < 0 || moved >= list.length
+          @right = moved
+        end
+        pbPlayCursorSE
+      else
+        next
+      end
+      hints
+      draw
+    end
+  end
+
+  def refresh
+    @lists = {}
+    DeckCollections.instance_variable_set(:@sums, nil)
+  end
+
+  # A on the left: a list goes to the right side, a page opens, and the View rows change
+  def pick
+    case cat
+    when :sort
+      DeckPin.store(:@deck_col_sort, (DeckPin.collection_sort + 1) % DeckPin::COLLECTION_SORTS.length)
+      pbPlayCursorSE
+    when :hide
+      DeckPin.store(:@deck_col_hide, !DeckPin.collection_hide?)
+      pbPlayCursorSE
+    when :areas, :trainers
+      return pbPlayBuzzerSE if shown_list.empty?
+      @pane = 1
+      @right = @right_top = 0
+      pbPlayDecisionSE
+    else
+      pbPlayDecisionSE
+      bmp = @sprite.bitmap
+      case cat
+      when :pokemon then DeckCollections.details(bmp, :pokemon, "Pokémon")
+      when :legends then DeckCollections.explore(bmp, :legends, "Legendaries")
+      when :shiny then DeckShinyLog.new.main
+      else DeckCollections.open_own(cat)
+      end
+      refresh
+    end
+  end
+
+  def open_item(item)
+    return pbPlayBuzzerSE if !item || !item[:open]
+    pbPlayDecisionSE
+    item[:open].call(@sprite.bitmap)
+    refresh
+  end
+
+  def summary
+    done, of, more = DeckCollections.summary(cat == :shiny ? :pokemon : cat)
+    if cat == :shiny
+      caught = (DeckShiny.caught_species.length rescue 0)
+      return [_INTL("{1} caught shiny", caught), _INTL("Every one you've met shiny")]
+    end
+    more = more.to_s.downcase.gsub(/\s{2,}/, ", ").sub(/\A./) { |c| c.upcase }
+    more = more.gsub("best chain", "best chain").gsub("masterdex", "MasterDex")
+    return ["#{done}/#{of}", more.empty? ? nil : more]
+  rescue StandardError
+    return ["", nil]
+  end
+
+  def draw
+    bmp = @sprite.bitmap
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    pbSetSystemFont(bmp)
+    list = shown_list
+    # Header
+    DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 18, 9, 200, _INTL("Collections"), :accent)
+    level = (DeckTrainerLevel.level(DeckTrainerLevel.points) rescue nil)
+    right = list? ? "#{items(cat).count { |item| finished?(item) }}/#{items(cat).length} done" : level ? _INTL("Trainer Level {1}", level) : ""
+    DeckStyle.write(bmp, 220, 9, 274, right, :text, 2)
+    # Left: what you collect, and the View rows
+    DeckStyle.box(bmp, 4, 48, 214, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    CATS.each_with_index do |(kind, name), i|
+      y = 56 + i * ROW
+      if kind == :head
+        bmp.fill_rect(14, y + 12, 194, 2, DeckTheme[:line])
+        next
+      end
+      chosen = i == @left
+      DeckPoint.at(bmp, 12, y - 4, @pane == 0 ? :accent : :soft) if chosen
+      value = kind == :sort ? DeckPin::COLLECTION_SORTS[DeckPin.collection_sort] : kind == :hide ? (DeckPin.collection_hide? ? _INTL("Hidden") : _INTL("Shown")) : nil
+      if value
+        wide = bmp.text_size(value).width
+        DeckStyle.write(bmp, 28, y - 4, 180 - wide - 8, name, chosen ? :text : :soft)
+        DeckStyle.write(bmp, 208 - wide, y - 4, wide, value, :accent, 2)
+      else
+        DeckStyle.write(bmp, 28, y - 4, 180, name, chosen ? :text : :soft)
+      end
+    end
+    # Right
+    DeckStyle.box(bmp, 222, 48, 286, 266, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    if list?
+      if list.empty?
+        DeckStyle.write(bmp, 222, 166, 286, DeckPin.collection_hide? ? _INTL("All finished") : _INTL("None yet"), :faint, 1)
+      else
+        @right_top = @right - SHOWN + 1 if @right - @right_top >= SHOWN
+        @right_top = @right if @right < @right_top
+        list[@right_top, SHOWN].each_with_index do |item, i|
+          y = 56 + i * ROW
+          chosen = @right_top + i == @right && @pane == 1
+          DeckPoint.at(bmp, 230, y - 4) if chosen
+          x = 246
+          if DeckPin.pinned == item[:key]
+            star = DeckShiny.gold_star rescue nil
+            bmp.blt(x, y + 4, star, star.rect) if star
+            x += 18
+          end
+          tag = finished?(item) ? _INTL("Done") : item[:short]
+          wide = bmp.text_size(tag).width + 6
+          DeckStyle.write(bmp, x, y - 4, 498 - x - wide - 6, item[:name], chosen ? :here : finished?(item) ? :accent : :soft)
+          bmp.font.color = finished?(item) ? DeckStyle[:good] : DeckStyle[:soft]
+          bmp.draw_text(498 - wide, y - 4, wide, 32, tag, 2)
+        end
+      end
+    elsif [:sort, :hide].include?(cat)
+      words = cat == :sort ? [_INTL("How Areas and"), _INTL("Trainers are listed."), _INTL("A changes it.")] : [_INTL("Show or hide what's"), _INTL("finished in Areas and"), _INTL("Trainers. A changes it.")]
+      words.each_with_index { |line, n| DeckStyle.write(bmp, 222, 132 + n * 26, 286, line, n == 2 ? :faint : :soft, 1) }
+    else
+      big, small = summary
+      DeckStyle.write(bmp, 222, 120, 286, big, :accent, 1)
+      DeckStyle.wrap(bmp, small.to_s, 270).first(2).each_with_index { |line, n| DeckStyle.write(bmp, 222, 150 + n * 26, 286, line, :soft, 1) } if small
+      DeckStyle.write(bmp, 222, 232, 286, _INTL("A to open"), :faint, 1)
+    end
+    # Below: the one you're on, or the pin
+    DeckStyle.box(bmp, 4, 318, 504, 58, DeckTheme[:edge], DeckTheme[:box])
+    item = @pane == 1 ? list[@right] : nil
+    if item
+      DeckStyle.write(bmp, 18, 320, 476, item[:about][0], :text)
+      DeckStyle.write(bmp, 18, 344, 476, item[:about][1], :soft) if item[:about][1]
+    else
+      pinned = DeckPin.words
+      DeckStyle.write(bmp, 18, 320, 476, pinned ? _INTL("Pinned") : _INTL("Nothing pinned"), pinned ? :accent : :faint)
+      DeckStyle.write(bmp, 18, 344, 476, pinned, :text) if pinned
+    end
+  end
+end
+
+module DeckCollections
+  class << self
+    alias_method :deck_open_before_two_panes, :open if !method_defined?(:deck_open_before_two_panes)
+    def open
+      return deck_open_before_two_panes if !DeckStyle.on?
+      @dex = nil
+      DeckCollectionsTwo.new.main
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.84: THE JOURNEY, BY KIND. Y goes through more ways to look: newest, oldest,
+# milestones, Pokémon, then just the shinies, the badges, the titles and medals, or the photos
+#===============================================================================
+class DeckJourneyScreen
+  remove_const(:SORTS) if const_defined?(:SORTS, false)
+  SORTS = ["Newest", "Oldest", "Milestones", "Pokémon", "Shinies", "Badges", "Medals", "Photos"].freeze
+
+  alias_method :deck_sorted_before_kinds, :sorted if !method_defined?(:deck_sorted_before_kinds)
+  def sorted
+    sort = DeckJourneyScreen.sort.to_i
+    return deck_sorted_before_kinds if sort < 4
+    all = DeckJourney.all
+    @first_at = all.map { |one| one[:at] }.compact.min
+    kinds = { 4 => [:shiny], 5 => [:badge, :champion], 6 => [:plus], 7 => [:photo] }[sort] || []
+    return all.select { |one| kinds.include?(one[:kind]) }
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.84: THE SHINY RECORD SORTS. Y: in MasterDex order, the ones caught shiny first,
+# or the newest caught first
+#===============================================================================
+module DeckShinyGrid
+  SORTS = ["Dex No.", "Caught", "Newest"].freeze unless const_defined?(:SORTS, false)
+
+  class << self
+    def sort; return ($PokemonGlobal ? $PokemonGlobal.instance_variable_get(:@deck_shiny_sort) : 0).to_i; end
+
+    alias_method :deck_pages_before_sort, :pages if !method_defined?(:deck_pages_before_sort)
+    def pages
+      found = deck_pages_before_sort
+      return found if sort == 0
+      caught = DeckShiny.caught_species
+      newest = {}
+      DeckShiny.log.each { |one| newest[one[:species]] = one[:at].to_i if one[:caught] && one[:at].to_i > newest[one[:species]].to_i }
+      return found.map do |name, list|
+        ordered = list.each_with_index.sort_by do |species, i|
+          sort == 1 ? [caught[species] ? 0 : 1, i] : [-(newest[species] || -1), i]
+        end.map(&:first)
+        [name, ordered]
+      end
+    end
+
+    # The sort, beside the count, once it isn't the MasterDex's own order
+    alias_method :deck_draw_before_sort, :draw if !method_defined?(:deck_draw_before_sort)
+    def draw(bmp, page, here, top)
+      deck_draw_before_sort(bmp, page, here, top)
+      return if sort == 0
+      name, list = pages[page]
+      caught = DeckShiny.caught_species
+      got = list.count { |species| caught[species] }
+      pbSetSystemFont(bmp)
+      count = "#{got}/#{list.length}"
+      wide = bmp.text_size(count).width
+      bmp.fill_rect(318, 12, 184, 26, DeckTheme[:box])
+      DeckStyle.write(bmp, 494 - wide, 12, wide, count, got == list.length ? :accent : :text, 2)
+      words = SORTS[sort]
+      DeckStyle.write(bmp, 480 - wide - bmp.text_size(words).width, 12, bmp.text_size(words).width + 2, words, :soft)
+    end
+
+    alias_method :deck_hints_before_sort, :hints if !method_defined?(:deck_hints_before_sort)
+    def hints(page, here)
+      deck_hints_before_sort(page, here)
+      list = DeckUI::HINTS[:dex_grid]
+      at = list.index { |button, _words| button == :B } || list.length
+      list.insert(at, [:Y, SORTS[(sort + 1) % SORTS.length]])
+    end
+
+  end
+
+  module_function
+
+  # The same as before, with Y to sort
+  def run
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 99_999
+    sheet = Sprite.new(view)
+    sheet.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    @last ||= 0
+    page = [@last, pages.length - 1].min
+    here = top = 0
+    hints(page, here)
+    DeckUI.during(:dex_grid) do
+      draw(sheet.bitmap, page, here, top)
+      loop do
+        Graphics.update
+        Input.update
+        list = pages[page][1]
+        before = [page, here]
+        if Input.trigger?(Input::BACK)
+          pbPlayCancelSE
+          break
+        elsif Input.trigger?(Input::USE) && list[here]
+          tell(list[here])
+        elsif Input.trigger?(Input::SPECIAL)
+          $PokemonGlobal.instance_variable_set(:@deck_shiny_sort, (sort + 1) % SORTS.length) if $PokemonGlobal
+          here = top = 0
+          pbPlayCursorSE
+          hints(page, here)
+          draw(sheet.bitmap, page, here, top)
+          next
+        elsif pages.length > 1 && (Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN))
+          page = (page + (Input.trigger?(Input::JUMPDOWN) ? 1 : -1)) % pages.length
+          @last = page
+          here = top = 0
+          forget_icons
+          pbSEPlay("GUI summary change page")
+        elsif Input.repeat?(Input::LEFT) then here = here % G::COLS > 0 ? here - 1 : [here + G::COLS - 1, list.length - 1].min
+        elsif Input.repeat?(Input::RIGHT) then here = here % G::COLS < G::COLS - 1 && here + 1 < list.length ? here + 1 : here - here % G::COLS
+        elsif Input.repeat?(Input::UP) then here = here - G::COLS >= 0 ? here - G::COLS : here
+        elsif Input.repeat?(Input::DOWN) then here = here + G::COLS < list.length ? here + G::COLS : (here / G::COLS < (list.length - 1) / G::COLS ? list.length - 1 : here)
+        end
+        next if before == [page, here]
+        pbPlayCursorSE if before[0] == page
+        row = here / G::COLS
+        top = row if row < top
+        top = row - G::ROWS + 1 if row >= top + G::ROWS
+        hints(page, here)
+        draw(sheet.bitmap, page, here, top)
+      end
+    end
+  ensure
+    forget_icons
+    sheet.bitmap.dispose if sheet && sheet.bitmap
+    sheet.dispose if sheet
+    view.dispose if view
+    G.instance_variable_set(:@kind, nil)
+  end
+end

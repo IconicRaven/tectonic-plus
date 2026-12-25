@@ -1,3 +1,10 @@
+Version 1.2.84
+- Collections on one screen, like Achievements: Areas, Trainers, Pokémon, Legendaries, Shiny Record, Quests and Achievements down the left, the list on the right
+- Areas and Trainers: A opens one, Y shows it on the Town Map, X pins it to the Field Report (one pin, shared with Achievements). It lets go once that place is finished
+- Under the list, Sort (Default, Least done, A to Z) and Finished (Shown or Hidden). A changes them, and they're remembered
+- Your Journey: Y now also shows just the shinies, badges, medals or photos
+- Shiny Record: Y sorts by MasterDex number, caught first, or newest
+
 Version 1.2.83
 - Achievements on one screen: the pages down the left (Pinned, In progress, then Tectonic's and Tectonic+'s), the page's achievements on the right, and the one you're on described below. Left and Right go between the sides
 - Y sorts: the game's order, closest to done, recently earned, or A to Z. It remembers your choice
