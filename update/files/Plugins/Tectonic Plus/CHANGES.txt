@@ -1,3 +1,11 @@
+Version 1.2.75
+- Tectonic+ achievements now have four pages: Collecting, Hunting, Battle, and Explore & Fun (60 in all)
+- Ranks climb the same way everywhere, with Legend only on the hardest step: Chain Starter, Expert, Master, Elite (100), Legend (200); Trainer Level 100 is now Living Legend
+- New titles: Shutterbug (50 photos) and Trade Partner (10 trades)
+- 20 new medals: Rainbow Team, Birds of a Feather, Full House, Name Dropper, Old Friend, Double Take, Beginner's Luck, Night Light, Shiny Squad, Solo Act, Lucky Strike, Clutch, Lightning Round, Marathon, Tourist, Interior Designer, and a few hidden ones
+- Medals give their medal, ladders give a title. Once earned, a medal stays earned
+- Steps, critical hits, Pokémon Centers, themes and trades count from this update on
+
 Version 1.2.74
 - Chain titles now climb Starter (10), Expert (30), Master (50), Legend (100), Champion (200)
 

@@ -38907,7 +38907,7 @@ module DeckCharm
               [_INTL("Chain Expert"), (DeckChain.longest >= 30 rescue false)],
               [_INTL("Kind Soul"), donated >= 50],
               [_INTL("Champion"), (DeckTrainerLevel.champion? rescue false)],
-              [_INTL("Grand Master"), level >= DeckTrainerLevel::MOST]]
+              [_INTL("Living Legend"), level >= DeckTrainerLevel::MOST]]
     end
 
     def earned_titles; return titles.select { |_name, got| got }.map(&:first); end
@@ -39143,7 +39143,7 @@ module DeckCharm
               [_INTL("Good Friend"), $PokemonGlobal.instance_variable_get(:@deck_link_traded) ? true : false],
               [_INTL("Veteran"), level >= 50],
               [_INTL("Elite Trainer"), level >= 75],
-              [_INTL("Grand Master"), level >= DeckTrainerLevel::MOST]]
+              [_INTL("Living Legend"), level >= DeckTrainerLevel::MOST]]
     end
   end
 end
@@ -39276,7 +39276,7 @@ module DeckCharm
               [_INTL("Good Friend"), $PokemonGlobal.instance_variable_get(:@deck_link_traded) ? true : false, _INTL("Trade with someone nearby."), nil],
               goal.call(_INTL("Veteran"), level, 50, _INTL("Reach Trainer Level 50.")),
               goal.call(_INTL("Elite Trainer"), level, 75, _INTL("Reach Trainer Level 75.")),
-              goal.call(_INTL("Grand Master"), level, most, _INTL("Reach Trainer Level {1}.", most))]
+              goal.call(_INTL("Living Legend"), level, most, _INTL("Reach Trainer Level {1}.", most))]
     end
 
     def titles; return [[_INTL("Newcomer"), true]] + title_goals.map { |name, got, _words, _far| [name, got] }; end
@@ -39310,8 +39310,8 @@ class AchievementsListScene
     return result if result != 0 || !deck_titles_tab? || !Input.trigger?(Input::USE)
     entry = @groups[@tab][1][@here]
     return 0 if !entry
-    if !entry[:done]
-      pbPlayBuzzerSE
+    if !entry[:done] || !entry[:title]   # A medal has no title to show
+      pbPlayBuzzerSE if !entry[:done]
       return 0
     end
     $PokemonGlobal.instance_variable_set(:@deck_title, entry[:title])
@@ -44443,8 +44443,8 @@ module DeckCharm
       chain = (DeckChain.longest rescue 0).to_i
       after.call(_INTL("Chain Expert"),
                  goal.call(_INTL("Chain Master"), chain, 50, _INTL("Reach a Focus Search chain of 50.")),
-                 goal.call(_INTL("Chain Legend"), chain, 100, _INTL("Reach a Focus Search chain of 100.")),
-                 goal.call(_INTL("Chain Champion"), chain, 200, _INTL("Reach a Focus Search chain of 200, where the odds are best.")),
+                 goal.call(_INTL("Chain Elite"), chain, 100, _INTL("Reach a Focus Search chain of 100.")),
+                 goal.call(_INTL("Chain Legend"), chain, 200, _INTL("Reach a Focus Search chain of 200, where the odds are best.")),
                  goal.call(_INTL("Chain Specialist"), masters, 5, _INTL("Reach a Focus Search chain of 30 with 5 different Pokémon.")))
       at = list.index { |one| one[0] == _INTL("Good Friend") } || list.length
       list.insert(at, goal.call(_INTL("Photographer"), photo_count, 10, _INTL("Take 10 photos for your Photo Album.")))
@@ -44452,6 +44452,283 @@ module DeckCharm
     rescue StandardError => e
       DeckUI.note_error("Tectonic+ achievements", e)
       return deck_goals_before_plus
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.75: TECTONIC+ ACHIEVEMENTS, IN FOUR PAGES. Collecting, Hunting, Battle and
+# Explore & Fun. The ranks climb the same way everywhere: Starter, Expert, Master, Elite, Legend,
+# and Legend is only ever the hardest step. Ladders give a title for your Trainer Card; the fun
+# one-offs give their medal. Once a medal is earned it stays earned
+#===============================================================================
+module DeckPlus
+  TABS = [["TITLES:COLLECT", "Collecting"], ["TITLES:HUNT", "Hunting"], ["TITLES:BATTLE", "Battle"],
+          ["TITLES:FUN", "Explore & Fun"]].freeze unless const_defined?(:TABS, false)
+  TAB_OF = {
+    "Catcher" => 0, "Dex Keeper" => 0, "Researcher" => 0, "Professor" => 0, "Dex Master" => 0,
+    "Myth Seeker" => 0, "Myth Keeper" => 0, "Kind Soul" => 0, "Benefactor" => 0,
+    "Shiny Hunter" => 1, "Shiny Star" => 1, "Shiny Collector" => 1, "Lucky Star" => 1, "Chain Starter" => 1,
+    "Chain Expert" => 1, "Chain Master" => 1, "Chain Elite" => 1, "Chain Legend" => 1, "Chain Specialist" => 1,
+    "Challenger" => 2, "Rising Star" => 2, "Gym Master" => 2, "Champion" => 2, "Ace Trainer" => 2,
+    "Battle Legend" => 2, "Perfectionist" => 2
+  }.freeze unless const_defined?(:TAB_OF, false)
+  RENAMED = { "Grand Master" => "Living Legend", "Chain Champion" => "Chain Legend" }.freeze unless const_defined?(:RENAMED, false)
+
+  module_function
+
+  def store(name)
+    return {} if !$PokemonGlobal
+    found = $PokemonGlobal.instance_variable_get(name)
+    $PokemonGlobal.instance_variable_set(name, found = {}) if !found.is_a?(Hash)
+    return found
+  end
+
+  def counts; return store(:@deck_plus_counts); end
+  def earned; return store(:@deck_plus_medals); end
+  def count(key); return counts[key].to_i; end
+  def add(key, many = 1); counts[key] = count(key) + many if $PokemonGlobal; end
+  def mark(key); earned[key] = true if $PokemonGlobal; end
+  def seen_set(key)
+    counts[key] = [] if !counts[key].is_a?(Array)
+    return counts[key]
+  end
+
+  def party; return $Trainer ? $Trainer.party.compact.reject(&:egg?) : []; end
+  def kept; return (DeckCollections.everyone_kept rescue party); end
+  def types_of(pkmn); return (pkmn.types rescue [pkmn.type1, pkmn.type2]).compact.uniq; end
+
+  def rainbow?
+    team = party
+    return false if team.length < 6
+    pick = lambda do |i, used|
+      next true if i == team.length
+      types_of(team[i]).any? { |type| !used.include?(type) && pick.call(i + 1, used + [type]) }
+    end
+    return pick.call(0, [])
+  end
+
+  def same_type?
+    team = party
+    return false if team.length < 6
+    return !team.map { |one| types_of(one) }.reduce(:&).empty?
+  end
+
+  def shiny_log; return (DeckShiny.log rescue []); end
+  def night?(at); hour = Time.at(at.to_i).hour; return hour >= 20 || hour < 5; end
+
+  def double_take?
+    days = shiny_log.map { |one| Time.at(one[:at].to_i).strftime("%Y-%m-%d") }
+    return days.tally.values.any? { |many| many >= 2 }
+  end
+
+  def best_hours
+    secs = kept.map { |one| one.instance_variable_get(:@deck_party_secs).to_i }.max.to_i
+    return secs / 3600
+  end
+
+  # [tab, name, done, words, how far, hidden]
+  def medals
+    shinies = shiny_log
+    themes = seen_set(:themes).length
+    centers = seen_set(:centers).length
+    crits = count(:crits)
+    steps = count(:steps)
+    commas = proc { |n| n.to_i.to_s.reverse.scan(/\d{1,3}/).join(",").reverse }
+    far = proc { |now, need| now >= need ? nil : "#{commas.call([now, need].min)}/#{commas.call(need)}" }
+    hours = best_hours
+    return [
+      [0, _INTL("Rainbow Team"), rainbow?, _INTL("Have six Pokémon in your party that each bring a different type."), nil, false],
+      [0, _INTL("Birds of a Feather"), same_type?, _INTL("Have six Pokémon in your party that all share a type."), nil, false],
+      [0, _INTL("Full House"), ($PokemonStorage.boxes.any? { |box| box.pokemon.compact.length >= box.length } rescue false),
+       _INTL("Fill a whole PC box."), nil, false],
+      [0, _INTL("Name Dropper"), kept.count(&:nicknamed?) >= 10, _INTL("Give 10 of your Pokémon nicknames."), far.call(kept.count(&:nicknamed?), 10), false],
+      [0, _INTL("Old Friend"), hours >= 10, _INTL("Keep one Pokémon in your party for 10 hours of play."), far.call(hours, 10), false],
+      [1, _INTL("Double Take"), double_take?, _INTL("Find two shiny Pokémon on the same day."), nil, false],
+      [1, _INTL("Beginner's Luck"), shinies.any? { |one| one[:chain].to_i.between?(1, 5) }, _INTL("Find a shiny within the first 5 of a Focus Search chain."), nil, false],
+      [1, _INTL("Night Light"), shinies.any? { |one| one[:caught] && night?(one[:at]) }, _INTL("Catch a shiny Pokémon at night."), nil, false],
+      [1, _INTL("Shiny Squad"), party.length >= 6 && party.all?(&:shiny?), _INTL("Have a party of six shiny Pokémon."), nil, false],
+      [1, _INTL("Patience Pays"), shinies.any? { |one| one[:chain].to_i >= 300 }, _INTL("Find a shiny on a Focus Search chain of 300 or more."), nil, true],
+      [2, _INTL("Solo Act"), earned[:solo] ? true : false, _INTL("Beat a Gym Leader with only one Pokémon taking part."), nil, false],
+      [2, _INTL("Lucky Strike"), crits >= 100, _INTL("Land 100 critical hits."), far.call(crits, 100), false],
+      [2, _INTL("Clutch"), earned[:clutch] ? true : false, _INTL("Win a battle with your last Pokémon standing below a tenth of its HP."), nil, false],
+      [2, _INTL("Lightning Round"), earned[:lightning] ? true : false, _INTL("Win a trainer battle in a single turn."), nil, false],
+      [3, _INTL("Marathon"), steps >= 50_000, _INTL("Walk 50,000 steps."), far.call(steps, 50_000), false],
+      [3, _INTL("Tourist"), centers >= 10, _INTL("Heal at 10 different Pokémon Centers."), far.call(centers, 10), false],
+      [3, _INTL("Interior Designer"), themes >= DeckTheme::THEMES.length, _INTL("Try every menu theme."), far.call(themes, DeckTheme::THEMES.length), false],
+      [3, _INTL("Night Owl"), earned[:owl] ? true : false, _INTL("Play past midnight."), nil, true],
+      [3, _INTL("Early Bird"), earned[:bird] ? true : false, _INTL("Play before 6 in the morning."), nil, true],
+      [3, _INTL("Running on Fumes"), earned[:fumes] ? true : false, _INTL("Save with the battery below 5%."), nil, true]
+    ].map do |tab, name, done, words, how, hidden|
+      mark(name) if done
+      [tab, name, done || earned[name] ? true : false, words, done || earned[name] ? nil : how, hidden]
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Tectonic+ medals", e)
+    return []
+  end
+
+  def known
+    counts[:known] = [] if !counts[:known].is_a?(Array)
+    return counts[:known]
+  end
+
+  # Now and then while walking: the clock, the theme, the party's time together, and new medals
+  def tick
+    return if !$PokemonGlobal || !$Trainer
+    @tick = (@tick || 0) + 1
+    return if @tick % (Graphics.frame_rate * 2) != 0
+    hour = Time.now.hour
+    mark(:owl) if hour < 4
+    mark(:bird) if hour >= 4 && hour < 6
+    themes = seen_set(:themes)
+    now = DeckUI.setting(:theme)
+    themes.push(now) if now && !themes.include?(now)
+    party.each { |one| one.instance_variable_set(:@deck_party_secs, one.instance_variable_get(:@deck_party_secs).to_i + 2) }
+    title = $PokemonGlobal.instance_variable_get(:@deck_title)
+    $PokemonGlobal.instance_variable_set(:@deck_title, RENAMED[title]) if RENAMED[title]
+    got = medals.select { |row| row[2] }.map { |row| row[1] }
+    fresh = got - known
+    known.concat(fresh)
+    return if fresh.empty?
+    if fresh.length == 1
+      DeckUI.banner(_INTL("Tectonic+ achievement"), fresh[0])
+    else
+      DeckUI.banner(_INTL("{1} Tectonic+ achievements", fresh.length), _INTL("See them in Collections, Achievements"))
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Tectonic+ medals", e)
+  end
+end
+
+module DeckCharm
+  class << self
+    alias_method :deck_goals_before_ladders, :title_goals if !method_defined?(:deck_goals_before_ladders)
+    def title_goals
+      list = deck_goals_before_ladders
+      goal = proc { |name, now, need, words| [name, now >= need, words, now >= need ? nil : "#{[now, need].min}/#{need}"] }
+      at = list.index { |one| one[0] == _INTL("Photographer") }
+      list.insert(at + 1, goal.call(_INTL("Shutterbug"), photo_count, 50, _INTL("Take 50 photos for your Photo Album."))) if at
+      at = list.index { |one| one[0] == _INTL("Good Friend") }
+      list.insert(at + 1, goal.call(_INTL("Trade Partner"), DeckPlus.count(:trades), 10, _INTL("Trade 10 times with someone nearby."))) if at
+      return list
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ achievements", e)
+      return deck_goals_before_ladders
+    end
+
+    alias_method :deck_moments_before_medals, :moments if !method_defined?(:deck_moments_before_medals)
+    def moments
+      deck_moments_before_medals
+      DeckPlus.tick
+    end
+  end
+end
+
+class AchievementsListScene
+  alias_method :deck_groups_before_pages, :card_groups if !method_defined?(:deck_groups_before_pages)
+  def card_groups
+    groups = deck_groups_before_pages
+    old = groups.find { |group| group[0] == "TITLES" }
+    return groups if !old
+    rest = groups.reject { |group| group[0] == "TITLES" }
+    pages = DeckPlus::TABS.map { [] }
+    old[1].each { |entry| pages[DeckPlus::TAB_OF[entry[:title]] || 3].push(entry) }
+    DeckPlus.medals.each do |tab, name, done, words, far, hidden|
+      words += " " + _INTL("{1} so far.", far) if far
+      pages[tab].push({ :data => DeckCharm::TitleData.new(name, words, hidden), :done => done, :title => nil })
+    end
+    return rest + DeckPlus::TABS.each_with_index.map { |(key, name), i| [key, pages[i], name] }
+  rescue StandardError => e
+    DeckUI.note_error("Tectonic+ pages", e)
+    return groups
+  end
+
+  def deck_titles_tab?; return @groups && @groups[@tab] && @groups[@tab][0].to_s.start_with?("TITLES"); end
+
+  alias_method :deck_sheet_before_pages, :draw_sheet if !method_defined?(:deck_sheet_before_pages)
+  def draw_sheet
+    deck_sheet_before_pages
+    bmp = @sprites["overlay"].bitmap
+    return if !bmp || @groups.empty?
+    bmp.fill_rect(12, 348, 488, 28, DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    plus = @groups.select { |group| group[0].to_s.start_with?("TITLES") }.flat_map { |group| group[1] }
+    if deck_titles_tab?
+      DeckStyle.pair(bmp, 18, 347, 476, "Tectonic+ earned", "#{plus.count { |e| e[:done] }}/#{plus.length}")
+    else
+      all = @groups.reject { |group| group[0].to_s.start_with?("TITLES") }.flat_map { |group| group[1] }
+      DeckStyle.pair(bmp, 18, 347, 476, "All achievements", "#{all.count { |e| e[:done] }}/#{all.length}")
+    end
+  end
+end
+
+# What the medals count
+Events.onStepTaken += proc { |_sender, _e| DeckPlus.add(:steps) if $PokemonGlobal }
+
+alias deck_center_before_tourist pbSetPokemonCenter if !defined?(deck_center_before_tourist)
+def pbSetPokemonCenter(*args)
+  result = deck_center_before_tourist(*args)
+  begin
+    centers = DeckPlus.seen_set(:centers)
+    centers.push($game_map.map_id) if $game_map && !centers.include?($game_map.map_id)
+  rescue StandardError
+  end
+  return result
+end
+
+class PokeBattle_Move
+  alias_method :deck_calc_before_crits, :pbCalcDamage if !method_defined?(:deck_calc_before_crits)
+  def pbCalcDamage(user, target, *args)
+    result = deck_calc_before_crits(user, target, *args)
+    begin
+      DeckPlus.add(:crits) if target.damageState.critical && user.pbOwnedByPlayer? && !target.pbOwnedByPlayer?
+    rescue StandardError
+    end
+    return result
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_end_before_medals, :pbEndOfBattle if !method_defined?(:deck_end_before_medals)
+  def pbEndOfBattle(*args)
+    begin
+      if @decision == 1 && $PokemonGlobal
+        team = pbParty(0).compact.reject(&:egg?)
+        standing = team.reject(&:fainted?)
+        DeckPlus.mark(:clutch) if team.length >= 2 && standing.length == 1 && standing[0].hp * 10 < standing[0].totalhp
+        if @opponent
+          leader = @opponent.any? { |one| one.trainer_type.to_s.start_with?("LEADER") }
+          DeckPlus.mark(:solo) if leader && @usedInBattle[0].count(true) == 1
+          DeckPlus.mark(:lightning) if @turnCount == 0
+        end
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Battle medals", e)
+    end
+    return deck_end_before_medals(*args)
+  end
+end
+
+if !DeckUI.ours?(Object.new, :properlySave) && (Object.private_method_defined?(:properlySave) || Object.method_defined?(:properlySave))
+  deck_save_before_fumes = Object.instance_method(:properlySave)
+  Object.send(:define_method, :properlySave) do |*args|
+    saved = deck_save_before_fumes.bind(self).call(*args)
+    begin
+      level = DeckUI.battery
+      DeckPlus.mark(:fumes) if saved && level && level < 5 && !DeckUI.instance_variable_get(:@charging)
+    rescue StandardError
+    end
+    saved
+  end
+end
+
+module DeckTrade
+  class Meeting
+    alias_method :deck_after_before_partner, :after_trade if !method_defined?(:deck_after_before_partner)
+    def after_trade(theirs)
+      DeckPlus.add(:trades)
+      return deck_after_before_partner(theirs)
     end
   end
 end
