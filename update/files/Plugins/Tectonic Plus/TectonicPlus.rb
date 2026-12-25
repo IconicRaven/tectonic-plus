@@ -44717,3 +44717,204 @@ module DeckTrade
     end
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.77: MORE TECTONIC+ ACHIEVEMENTS. Evolving, families, Poké Balls, shiny boxes,
+# sweeps, comebacks, fishing, shopping and treasure. All of them can be done alone, by playing
+#===============================================================================
+module DeckPlus
+  remove_const(:TAB_OF) if const_defined?(:TAB_OF, false)
+  TAB_OF = {
+    "Catcher" => 0, "Dex Keeper" => 0, "Researcher" => 0, "Professor" => 0, "Dex Master" => 0,
+    "Myth Seeker" => 0, "Myth Keeper" => 0, "Kind Soul" => 0, "Benefactor" => 0,
+    "Shiny Hunter" => 1, "Shiny Star" => 1, "Shiny Collector" => 1, "Lucky Star" => 1, "Myth Hunter" => 1,
+    "Chain Starter" => 1, "Chain Expert" => 1, "Chain Master" => 1, "Chain Elite" => 1, "Chain Legend" => 1,
+    "Chain Specialist" => 1,
+    "Challenger" => 2, "Rising Star" => 2, "Gym Master" => 2, "Champion" => 2, "Ace Trainer" => 2,
+    "Battle Legend" => 2, "Perfectionist" => 2
+  }.freeze
+
+  class << self
+    # The slow ones are looked at every half minute, not every check
+    def slow(key)
+      @slow ||= {}
+      last = @slow[key]
+      return last[1] if last && (Graphics.frame_count - last[0]).abs < Graphics.frame_rate * 30
+      value = yield
+      @slow[key] = [Graphics.frame_count, value]
+      return value
+    rescue StandardError
+      return false
+    end
+
+    def owned_kinds; return (DeckCollections.dex rescue []).select { |species| $Trainer.owned?(species) }; end
+
+    def family_tree?
+      return slow(:family) do
+        owned_kinds.any? do |species|
+          data = GameData::Species.get(species)
+          next false if data.get_previous_species != species
+          data.get_evolutions.any? do |one|
+            next false if !$Trainer.owned?(one[0])
+            GameData::Species.get(one[0]).get_evolutions.any? { |two| $Trainer.owned?(two[0]) }
+          end
+        end
+      end
+    end
+
+    def extreme(way)
+      @extremes ||= {}
+      @extremes[way] ||= begin
+        list = (DeckCollections.dex rescue []).map { |species| GameData::Species.get(species) }
+        found = way == :heavy ? list.max_by(&:weight) : list.min_by(&:weight)
+        found ? found.species : nil
+      end
+    end
+
+    def shiny_box?
+      return ($PokemonStorage.boxes.any? { |box| box.pokemon.compact.length >= box.length && box.pokemon.all? { |one| one && one.shiny? } } rescue false)
+    end
+
+    def fully_stocked?
+      return ($PokemonBag.pockets.any? { |pocket| pocket && pocket.any? { |slot| slot && slot[1].to_i >= 99 } } rescue false)
+    end
+
+    # Three shinies on one chain, counted as the Shiny Record grows
+    def watch_chain
+      log = shiny_log
+      done = counts[:log_seen].to_i
+      return if log.length <= done
+      log[done..-1].each do |one|
+        last = counts[:last_shiny]
+        same = last.is_a?(Array) && last[0] == one[:species] && one[:chain].to_i > last[1].to_i && last[1].to_i > 0
+        counts[:shiny_run] = same ? counts[:shiny_run].to_i + 1 : 1
+        counts[:last_shiny] = [one[:species], one[:chain].to_i]
+        mark(:hat_trick) if counts[:shiny_run].to_i >= 3
+      end
+      counts[:log_seen] = log.length
+    end
+
+    alias_method :deck_medals_before_more, :medals if !method_defined?(:deck_medals_before_more)
+    def medals
+      list = deck_medals_before_more
+      watch_chain
+      commas = proc { |n| n.to_i.to_s.reverse.scan(/\d{1,3}/).join(",").reverse }
+      far = proc { |now, need| now >= need ? nil : "#{commas.call([now, need].min)}/#{commas.call(need)}" }
+      balls = kept.map(&:poke_ball).uniq.length
+      heavy = extreme(:heavy)
+      light = extreme(:light)
+      more = [
+        [0, _INTL("Evolutionist"), count(:evolved) >= 50, _INTL("Evolve 50 Pokémon."), far.call(count(:evolved), 50), false],
+        [0, _INTL("Family Tree"), family_tree?, _INTL("Own all three stages of an evolution line."), nil, false],
+        [0, _INTL("Heavyweight"), heavy && $Trainer.owned?(heavy), _INTL("Catch the heaviest Pokémon."), nil, false],
+        [0, _INTL("Featherweight"), light && $Trainer.owned?(light), _INTL("Catch the lightest Pokémon."), nil, false],
+        [0, _INTL("Ball Collector"), balls >= 10, _INTL("Own Pokémon in 10 kinds of Poké Ball."), far.call(balls, 10), false],
+        [1, _INTL("Hat Trick"), earned[:hat_trick] ? true : false, _INTL("Find 3 shinies on one chain."), nil, false],
+        [1, _INTL("Shiny Box"), shiny_box?, _INTL("Fill a PC box with shiny Pokémon."), nil, false],
+        [2, _INTL("Sweep"), earned[:sweep] ? true : false, _INTL("Beat a trainer's whole team with one Pokémon."), nil, false],
+        [2, _INTL("Comeback"), earned[:comeback] ? true : false, _INTL("Win a trainer battle after five of your Pokémon faint."), nil, false],
+        [2, _INTL("Super Effective"), count(:super) >= 500, _INTL("Land 500 super-effective hits."), far.call(count(:super), 500), false],
+        [3, _INTL("Angler"), count(:fished) >= 50, _INTL("Catch 50 Pokémon by fishing."), far.call(count(:fished), 50), false],
+        [3, _INTL("Big Spender"), count(:spent) >= 100_000, _INTL("Spend ₽100,000 in shops."), far.call(count(:spent), 100_000), false],
+        [3, _INTL("Treasure Hunter"), count(:found) >= 100, _INTL("Find 100 items."), far.call(count(:found), 100), false],
+        [3, _INTL("Fully Stocked"), fully_stocked?, _INTL("Carry 99 of one item."), nil, false],
+        [3, _INTL("Well Rested"), count(:heals) >= 100, _INTL("Heal at Pokémon Centers 100 times."), far.call(count(:heals), 100), false]
+      ].map do |tab, name, done, words, how, hidden|
+        mark(name) if done
+        [tab, name, done || earned[name] ? true : false, words, done || earned[name] ? nil : how, hidden]
+      end
+      # Each page keeps its own together
+      return (list + more).each_with_index.sort_by { |row, i| [row[0], i] }.map(&:first)
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ medals", e)
+      return deck_medals_before_more rescue []
+    end
+  end
+end
+
+module DeckCharm
+  class << self
+    alias_method :deck_goals_before_myth, :title_goals if !method_defined?(:deck_goals_before_myth)
+    def title_goals
+      list = deck_goals_before_myth
+      legends = (DeckCollections.legends rescue [])
+      many = shiny_kinds.count { |species| legends.include?(species) }
+      at = list.index { |one| one[0] == _INTL("Lucky Star") }
+      row = [_INTL("Myth Hunter"), many >= 5, _INTL("Catch 5 kinds of shiny Legendary Pokémon."), many >= 5 ? nil : "#{many}/5"]
+      at ? list.insert(at + 1, row) : list.push(row)
+      return list
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ achievements", e)
+      return deck_goals_before_myth
+    end
+  end
+end
+
+# What the new ones count
+class PokemonEvolutionScene
+  deck_success_before_count = instance_method(:pbEvolutionSuccess)
+  define_method(:pbEvolutionSuccess) do |*args|
+    result = deck_success_before_count.bind(self).call(*args)
+    DeckPlus.add(:evolved) rescue nil
+    result
+  end
+end
+
+class PokeBattle_Move
+  alias_method :deck_calc_before_super, :pbCalcDamage if !method_defined?(:deck_calc_before_super)
+  def pbCalcDamage(user, target, *args)
+    result = deck_calc_before_super(user, target, *args)
+    begin
+      if user.pbOwnedByPlayer? && !target.pbOwnedByPlayer? && target.damageState.calcDamage.to_i > 0 &&
+         Effectiveness.super_effective?(target.damageState.typeMod)
+        DeckPlus.add(:super)
+      end
+    rescue StandardError
+    end
+    return result
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_end_before_more, :pbEndOfBattle if !method_defined?(:deck_end_before_more)
+  def pbEndOfBattle(*args)
+    begin
+      if $PokemonGlobal
+        if @decision == 1 && @opponent
+          team = pbParty(0).compact.reject(&:egg?)
+          DeckPlus.mark(:sweep) if @usedInBattle[0].count(true) == 1 && pbParty(1).compact.length >= 3
+          DeckPlus.mark(:comeback) if team.count(&:fainted?) >= 5
+        end
+        fishing = $PokemonTemp && $PokemonTemp.encounterType.to_s.include?("Rod")
+        DeckPlus.add(:fished) if @decision == 4 && fishing
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Battle medals", e)
+    end
+    return deck_end_before_more(*args)
+  end
+end
+
+class PokemonMartScreen
+  alias_method :deck_buy_before_spent, :pbBuyScreen if !method_defined?(:deck_buy_before_spent)
+  def pbBuyScreen(*args)
+    before = $Trainer.money
+    result = deck_buy_before_spent(*args)
+    spent = before - $Trainer.money
+    DeckPlus.add(:spent, spent) if spent > 0
+    return result
+  end
+end
+
+deck_ball_before_treasure = Object.instance_method(:pbItemBall)
+Object.send(:define_method, :pbItemBall) do |item, quantity = 1|
+  got = deck_ball_before_treasure.bind(self).call(item, quantity)
+  DeckPlus.add(:found) if got
+  got
+end
+
+deck_heal_before_rested = Object.instance_method(:pokeCenterHealing)
+Object.send(:define_method, :pokeCenterHealing) do |*args, **opts|
+  DeckPlus.add(:heals) if !opts[:respawn]
+  deck_heal_before_rested.bind(self).call(*args, **opts)
+end

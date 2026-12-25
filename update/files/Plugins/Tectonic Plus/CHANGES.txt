@@ -1,3 +1,7 @@
+Version 1.2.77
+- 16 more Tectonic+ achievements (73 in all): Evolutionist, Family Tree, Heavyweight, Featherweight, Ball Collector, Myth Hunter, Hat Trick, Shiny Box, Sweep, Comeback, Super Effective, Angler, Big Spender, Treasure Hunter, Fully Stocked and Well Rested
+- Evolving, super-effective hits, fishing catches, shopping, items found and Pokémon Center visits count from this update on
+
 Version 1.2.76
 - No Tectonic+ achievement needs another player: Good Friend and Trade Partner are gone
 - Explore & Fun is now Explore, and achievement wording is shorter
