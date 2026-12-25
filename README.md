@@ -8,19 +8,35 @@ An unofficial fan version of [Pokémon Tectonic](https://www.tectonic-game.com) 
 
 <!-- Screenshots: put the pictures in a screenshots/ folder and list them here, e.g. ![Menus](screenshots/menus.png) -->
 
-## Install in 3 Easy Steps
+## Install
 
-The installer downloads the official Pokémon Tectonic 3.4.2 from the Tectonic team's own link, then adds Tectonic+ to it. Your Tectonic saves aren't touched.
+There are three ways to get Tectonic+. They all give you the same game; pick the one you're comfortable with. Each release lists them under **Assets**, with checksums.
 
-### Steam Deck
+### 1. Installer (easiest, Steam Deck)
+The installer downloads the official Pokémon Tectonic 3.4.2 from the Tectonic team's own link, then adds Tectonic+ to it and puts it in your Steam library. Your Tectonic saves aren't touched.
+
 1. Press the Steam button, then Power, then **Switch to Desktop**.
 2. Open this page in the Deck's browser and download **[Install Tectonic+.desktop](https://github.com/IconicRaven/tectonic-plus/releases/latest/download/Install-Tectonic-Plus.desktop)** from the latest release.
 3. Double-click it in Downloads, and choose **Execute** if asked.
 4. Choose where to install, and wait for it to finish.
 5. Go back to Gaming Mode. **Pokemon Tectonic+** is in your library, under Non-Steam.
 
-Windows and Mac aren't supported yet.
-They are planned.
+### 2. Full game (no installer)
+**Tectonic-Plus-x.x.x-full.zip** is Pokémon Tectonic 3.4.2 with Tectonic+ already in it. Nothing runs to install it.
+
+1. Unzip it where you keep games.
+2. In Desktop Mode, open Steam > Games > **Add a Non-Steam Game** > Browse, and pick `Game Linux.x86_64` in the folder.
+
+### 3. Mod only (for your own copy of Tectonic)
+**Tectonic-Plus-x.x.x-mod.zip** is just the Tectonic+ files, for the Pokémon Tectonic 3.4.2 you already have.
+
+1. Make a copy of your Tectonic 3.4.2 folder first.
+2. Copy everything in the zip into it, replacing what's there.
+3. Optional: run `Optional - turn on screen filters.py` from the game folder to turn on the screen filters. It's short and easy to read. Without it everything else works.
+
+`SHA256SUMS.txt` inside lists every file, so you can check nothing changed on the way.
+
+Windows and Mac aren't supported yet. They are planned.
 
 ## Updates
 
