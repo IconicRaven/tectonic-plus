@@ -1,3 +1,9 @@
+Version 1.2.85
+- Achievements and Collections: no more blocks of wrapped text. Each line is one line, and anything too long scrolls, every row too
+- Achievements: the panes are taller, so more fits. The bottom says how it's sorted and what's pinned, and the top says how many are earned
+- Collections: the top says how many are finished. Sort and Finished show their choices on the right, and Pokémon, Legendaries and the others show their count there
+- Both open where you left them
+
 Version 1.2.84
 - Collections on one screen, like Achievements: Areas, Trainers, Pokémon, Legendaries, Shiny Record, Quests and Achievements down the left, the list on the right
 - Areas and Trainers: A opens one, Y shows it on the Town Map, X pins it to the Field Report (one pin, shared with Achievements). It lets go once that place is finished

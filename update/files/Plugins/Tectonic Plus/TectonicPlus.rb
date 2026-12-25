@@ -45681,7 +45681,7 @@ end
 
 class DeckAchievements
   ROW = 26 unless const_defined?(:ROW, false)
-  SHOWN = 7 unless const_defined?(:SHOWN, false)
+  SHOWN = 10 unless const_defined?(:SHOWN, false)
 
   def initialize
     @pane = 0
@@ -45692,6 +45692,8 @@ class DeckAchievements
     build
     @left = @cats.index { |cat| cat[0] == :page } || 0
     @left = 0 if DeckPin.pinned
+    kept = DeckAchievements.last
+    @left = kept if kept && @cats[kept] && @cats[kept][0] != :head   # Back where you were
   end
 
   def build
@@ -45708,6 +45710,8 @@ class DeckAchievements
     end
     @all = all
   end
+
+  class << self; attr_accessor :last; end
 
   def cat; return @cats[@left]; end
 
@@ -45756,6 +45760,7 @@ class DeckAchievements
             @pane = 0
             pbPlayCancelSE
           else
+            DeckAchievements.last = @left
             pbPlayCloseMenuSE
             break
           end
@@ -45879,9 +45884,9 @@ class DeckAchievements
     DeckStyle.write(bmp, 18, 9, 200, _INTL("Achievements"), :accent)
     entries = cat[2]
     done = entries.count { |entry| entry[:done] }
-    DeckStyle.write(bmp, 220, 9, 274, "#{DeckPin::SORTS[DeckPin.sort]}   #{done}/#{entries.length}", :text, 2)
+    DeckStyle.write(bmp, 220, 9, 274, _INTL("{1}/{2} earned", done, entries.length), :text, 2)
     # Left: the pages
-    DeckStyle.box(bmp, 4, 48, 190, 200, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 48, 190, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     @left_top = @left - SHOWN + 1 if @left - @left_top >= SHOWN
     @left_top = [@left - 1, 0].max if @left <= @left_top
     @left_top = 0 if @left <= 2
@@ -45894,13 +45899,13 @@ class DeckAchievements
       end
       chosen = at == @left
       DeckPoint.at(bmp, 12, y - 4, @pane == 0 ? :accent : :soft) if chosen
-      DeckStyle.write(bmp, 28, y - 4, 160, one[1], chosen ? :text : :soft)
+      DeckStyle.roll_text(bmp, 28, y - 4, 160, one[1], chosen ? :text : :soft)
     end
     # Right: what's on the page
-    DeckStyle.box(bmp, 198, 48, 310, 200, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    DeckStyle.box(bmp, 198, 48, 310, 266, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     if list.empty?
       words = cat[0] == :pinned ? _INTL("Pin one with A") : DeckPin.hide? ? _INTL("All earned") : _INTL("None yet")
-      DeckStyle.write(bmp, 198, 132, 310, words, :faint, 1)
+      DeckStyle.write(bmp, 198, 166, 310, words, :faint, 1)
     else
       @right_top = @right - SHOWN + 1 if @right - @right_top >= SHOWN
       @right_top = @right if @right < @right_top
@@ -45918,26 +45923,27 @@ class DeckAchievements
         end
         tag = secret?(entry) ? nil : tag_of(entry)
         wide = tag ? bmp.text_size(tag[0]).width + 6 : 0
-        DeckStyle.write(bmp, x, y - 4, 498 - x - wide - 6, secret?(entry) ? "???" : entry[:data].name, chosen ? :here : entry[:done] ? :accent : :soft)   # The row you're on scrolls a long name
+        DeckStyle.roll_text(bmp, x, y - 4, 498 - x - wide - 6, secret?(entry) ? "???" : entry[:data].name, chosen ? :here : entry[:done] ? :accent : :soft)   # The row you're on scrolls a long name
         if tag
           bmp.font.color = tag[1]
           bmp.draw_text(498 - wide, y - 4, wide, 32, tag[0], 2)
         end
       end
     end
-    # Below: the one you're on
-    DeckStyle.box(bmp, 4, 252, 504, 124, DeckTheme[:edge], DeckTheme[:box])
+    # Below: the one you're on, its name and one line that scrolls
+    DeckStyle.box(bmp, 4, 318, 504, 58, DeckTheme[:edge], DeckTheme[:box])
     entry = @pane == 1 ? list[@right] : nil
     if !entry
+      sorted = _INTL("Sort: {1}", DeckPin::SORTS[DeckPin.sort])
+      sorted += DeckPin.hide? ? _INTL(", earned hidden") : ""
+      DeckStyle.roll_text(bmp, 18, 320, 476, sorted, :soft)
       pinned = DeckPin.words
-      DeckStyle.write(bmp, 18, 256, 476, pinned ? _INTL("Pinned") : _INTL("Nothing pinned"), pinned ? :accent : :faint)
-      DeckStyle.write(bmp, 18, 282, 476, pinned, :text) if pinned
+      DeckStyle.roll_text(bmp, 18, 344, 476, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), pinned ? :text : :faint)
       return
     end
-    DeckArt.put(bmp, DeckArt.medal(!entry[:done]), 40, 314)
-    DeckStyle.write(bmp, 80, 256, 414, secret?(entry) ? "???" : entry[:data].name, entry[:done] ? :accent : :text)
+    DeckStyle.roll_text(bmp, 18, 320, 476, secret?(entry) ? "???" : entry[:data].name, entry[:done] ? :accent : :text)
     words = secret?(entry) ? _INTL("Keep playing to find out.") : entry[:data].description.to_s
-    DeckStyle.wrap(bmp, words, 414).first(3).each_with_index { |line, n| DeckStyle.write(bmp, 80, 282 + n * 26, 414, line, :soft) }
+    DeckStyle.roll_text(bmp, 18, 344, 476, words, :soft)
   end
 end
 
@@ -46011,9 +46017,10 @@ class DeckAchievements
     words = DeckPin.words
     return if !words
     bmp = @sprite.bitmap
-    DeckStyle.box(bmp, 202, 52, 302, 192, DeckTheme[:box], DeckTheme[:box])
-    DeckStyle.write(bmp, 198, 106, 310, _INTL("Pinned from Collections"), :faint, 1)
-    DeckStyle.write(bmp, 198, 136, 310, words.split("  ")[0], :text, 1)
+    DeckStyle.box(bmp, 202, 52, 302, 258, DeckTheme[:box], DeckTheme[:box])
+    star = DeckShiny.gold_star rescue nil
+    bmp.blt(222, 60, star, star.rect) if star
+    DeckStyle.roll_text(bmp, 240, 52, 258, words, :soft)
   end
 end
 
@@ -46025,9 +46032,11 @@ class DeckCollectionsTwo
           [:head, "View"], [:sort, "Sort"], [:hide, "Finished"]].freeze unless const_defined?(:CATS, false)
   LISTS = [:areas, :trainers].freeze unless const_defined?(:LISTS, false)
 
+  class << self; attr_accessor :last; end
+
   def initialize
     @pane = 0
-    @left = 0
+    @left = DeckCollectionsTwo.last || 0   # Back where you were
     @right = 0
     @right_top = 0
     @lists = {}
@@ -46119,6 +46128,7 @@ class DeckCollectionsTwo
           @pane = 0
           pbPlayCancelSE
         else
+          DeckCollectionsTwo.last = @left
           pbPlayCloseMenuSE
           break
         end
@@ -46222,11 +46232,11 @@ class DeckCollectionsTwo
     done, of, more = DeckCollections.summary(cat == :shiny ? :pokemon : cat)
     if cat == :shiny
       caught = (DeckShiny.caught_species.length rescue 0)
-      return [_INTL("{1} caught shiny", caught), _INTL("Every one you've met shiny")]
+      return [_INTL("{1} caught shiny", caught), nil]
     end
     more = more.to_s.downcase.gsub(/\s{2,}/, ", ").sub(/\A./) { |c| c.upcase }
     more = more.gsub("best chain", "best chain").gsub("masterdex", "MasterDex")
-    return ["#{done}/#{of}", more.empty? ? nil : more]
+    return ["#{done}/#{of} #{{ :pokemon => _INTL("caught"), :legends => _INTL("caught"), :quests => _INTL("done"), :achievements => _INTL("earned") }[cat]}", more.empty? ? nil : more]
   rescue StandardError
     return ["", nil]
   end
@@ -46241,7 +46251,7 @@ class DeckCollectionsTwo
     DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
     DeckStyle.write(bmp, 18, 9, 200, _INTL("Collections"), :accent)
     level = (DeckTrainerLevel.level(DeckTrainerLevel.points) rescue nil)
-    right = list? ? "#{items(cat).count { |item| finished?(item) }}/#{items(cat).length} done" : level ? _INTL("Trainer Level {1}", level) : ""
+    right = list? ? _INTL("{1}/{2} finished", items(cat).count { |item| finished?(item) }, items(cat).length) : level ? _INTL("Trainer Level {1}", level) : ""
     DeckStyle.write(bmp, 220, 9, 274, right, :text, 2)
     # Left: what you collect, and the View rows
     DeckStyle.box(bmp, 4, 48, 214, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
@@ -46282,30 +46292,39 @@ class DeckCollectionsTwo
           end
           tag = finished?(item) ? _INTL("Done") : item[:short]
           wide = bmp.text_size(tag).width + 6
-          DeckStyle.write(bmp, x, y - 4, 498 - x - wide - 6, item[:name], chosen ? :here : finished?(item) ? :accent : :soft)
+          DeckStyle.roll_text(bmp, x, y - 4, 498 - x - wide - 6, item[:name], chosen ? :here : finished?(item) ? :accent : :soft)
           bmp.font.color = finished?(item) ? DeckStyle[:good] : DeckStyle[:soft]
           bmp.draw_text(498 - wide, y - 4, wide, 32, tag, 2)
         end
       end
     elsif [:sort, :hide].include?(cat)
-      words = cat == :sort ? [_INTL("How Areas and"), _INTL("Trainers are listed."), _INTL("A changes it.")] : [_INTL("Show or hide what's"), _INTL("finished in Areas and"), _INTL("Trainers. A changes it.")]
-      words.each_with_index { |line, n| DeckStyle.write(bmp, 222, 132 + n * 26, 286, line, n == 2 ? :faint : :soft, 1) }
+      options = cat == :sort ? DeckPin::COLLECTION_SORTS : [_INTL("Shown"), _INTL("Hidden")]
+      now = cat == :sort ? DeckPin.collection_sort : (DeckPin.collection_hide? ? 1 : 0)
+      options.each_with_index do |name, i|
+        y = 56 + i * ROW
+        DeckPoint.at(bmp, 230, y - 4, :accent) if i == now
+        DeckStyle.write(bmp, 246, y - 4, 252, name, i == now ? :text : :soft)
+      end
     else
-      big, small = summary
-      DeckStyle.write(bmp, 222, 120, 286, big, :accent, 1)
-      DeckStyle.wrap(bmp, small.to_s, 270).first(2).each_with_index { |line, n| DeckStyle.write(bmp, 222, 150 + n * 26, 286, line, :soft, 1) } if small
-      DeckStyle.write(bmp, 222, 232, 286, _INTL("A to open"), :faint, 1)
+      done, more = summary
+      DeckStyle.write(bmp, 246, 52, 252, done, :text)
+      DeckStyle.roll_text(bmp, 246, 78, 252, more, :soft) if more
     end
     # Below: the one you're on, or the pin
     DeckStyle.box(bmp, 4, 318, 504, 58, DeckTheme[:edge], DeckTheme[:box])
     item = @pane == 1 ? list[@right] : nil
     if item
-      DeckStyle.write(bmp, 18, 320, 476, item[:about][0], :text)
-      DeckStyle.write(bmp, 18, 344, 476, item[:about][1], :soft) if item[:about][1]
+      DeckStyle.roll_text(bmp, 18, 320, 476, item[:name], :text)
+      DeckStyle.roll_text(bmp, 18, 344, 476, item[:about].compact.join(", "), :soft)
+    elsif cat == :sort || cat == :hide
+      DeckStyle.write(bmp, 18, 320, 476, CATS[@left][1], :accent)
+      words = cat == :sort ? _INTL("How Areas and Trainers are listed. A changes it.") : _INTL("Show or hide what's finished in Areas and Trainers. A changes it.")
+      DeckStyle.roll_text(bmp, 18, 344, 476, words, :soft)
     else
+      sorted = list? ? _INTL("Sort: {1}", DeckPin::COLLECTION_SORTS[DeckPin.collection_sort]) + (DeckPin.collection_hide? ? _INTL(", finished hidden") : "") : CATS[@left][1]
+      DeckStyle.roll_text(bmp, 18, 320, 476, sorted, :soft)
       pinned = DeckPin.words
-      DeckStyle.write(bmp, 18, 320, 476, pinned ? _INTL("Pinned") : _INTL("Nothing pinned"), pinned ? :accent : :faint)
-      DeckStyle.write(bmp, 18, 344, 476, pinned, :text) if pinned
+      DeckStyle.roll_text(bmp, 18, 344, 476, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), pinned ? :text : :faint)
     end
   end
 end
