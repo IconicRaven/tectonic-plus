@@ -1,3 +1,11 @@
+Version 1.2.81
+- Achievements opens on one list like Settings: Tectonic's pages, then Tectonic+'s, each with its count. A opens a page, L1 and R1 go through that part's pages, B comes back
+- The count along the bottom of Achievements sits inside its box, so the border is closed
+- Collections, Areas: Y opens the Town Map on that place. So does Trainers
+- Tags in a menu's title bar stay clear of its shaded band, so the band runs unbroken
+- No shiny mark on Pokémon in Collections: the Shiny Record has them
+- Big Catch is gone: Dex Keeper already counts that
+
 Version 1.2.80
 - Banners wait until you're back on the map, so they never cover a menu, a battle or the Summary. Low battery still shows right away
 - Battle name boxes keep a gap between a long name's signs and the level

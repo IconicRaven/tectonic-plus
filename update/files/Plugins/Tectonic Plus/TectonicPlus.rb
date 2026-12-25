@@ -34885,6 +34885,7 @@ module DeckCollections
         hints += [[:L1, tabs[(tab - 1) % tabs.length][0].then { |t| icons && t != "UB" ? "Gen #{t}" : t == "UB" ? "Ultra Beasts" : t }], [:R1, tabs[(tab + 1) % tabs.length][0].then { |t| icons && t != "UB" ? "Gen #{t}" : t == "UB" ? "Ultra Beasts" : t }]] if tabs.length > 1
         item = tabs[tab][1][here]
         hints.push([:A, "Open"]) if item && item[:open]
+        hints.push([:Y, "Town Map"]) if item && item[:map]
         DeckUI::HINTS[:collection_grid] = hints + [[:B, "Back"]]
       end
       draw = lambda do
@@ -34961,6 +34962,12 @@ module DeckCollections
             pbPlayDecisionSE
             items[here][:open].call(bmp)
             tabs = explore_tabs(kind)
+            set_hints.call
+            draw.call
+            next
+          elsif Input.trigger?(Input::SPECIAL) && items[here] && items[here][:map]   # Y: where it is on the Town Map
+            pbPlayDecisionSE
+            items[here][:map].call
             set_hints.call
             draw.call
             next
@@ -36737,7 +36744,7 @@ module DeckRegionGrid
         else
           DeckStyle.write(bmp, x, y + 12, TILE_W, "?", :faint, 1)
         end
-        bmp.blt(x + TILE_W - 18, y + 2, DeckShiny.gold_star, DeckShiny.gold_star.rect) if shiny[species]
+        bmp.blt(x + TILE_W - 18, y + 2, DeckShiny.gold_star, DeckShiny.gold_star.rect) if shiny[species] && ![:pokemon, :legends].include?(kind)   # The Shiny Record shows those
       end
     end
     count = (list.length + COLS - 1) / COLS
@@ -43989,8 +43996,8 @@ module DeckStyle
     def box(bmp, x, y, wide, tall, edge = DeckTheme[:edge], fill = DeckTheme[:see])
       shaded = on? && fill.is_a?(Color) && fill.alpha == 255 && DeckUI.setting(:shading).to_i != 0
       bar = @deck_bar
-      if shaded && bar && DeckDither.tab?(bar, x, y, wide, tall, fill)   # The open tab reaches down through the bar's band, like a folder tab
-        tall = bar[1] + bar[3] - 2 - y
+      if shaded && bar && DeckDither.tab?(bar, x, y, wide, tall, fill)   # A tag in the bar stays clear of its band, so the band runs unbroken
+        tall = [tall, bar[1] + bar[3] - 8 - y].min
       end
       deck_box_before_dither(bmp, x, y, wide, tall, edge, fill)
       return if !shaded   # Menu Shading Off: flat
@@ -44975,7 +44982,6 @@ module DeckPlus
     def ranked
       return [
         [0, _INTL("Evolutionist"), count(:evolved), [10, 50, 150], _INTL("Evolve {1} Pokémon.")],
-        [0, _INTL("Big Catch"), count(:caught), [100, 500, 1000], _INTL("Catch {1} Pokémon.")],
         [0, _INTL("Type Master"), slow(:types) { type_count(owned_kinds) }.to_i, [6, 12, 18], _INTL("Catch Pokémon of {1} types.")],
         [0, _INTL("Ball Collector"), kept.map(&:poke_ball).uniq.length, [3, 6, 10], _INTL("Own Pokémon in {1} kinds of Poké Ball.")],
         [0, _INTL("Name Dropper"), kept.count(&:nicknamed?), [3, 10, 30], _INTL("Nickname {1} Pokémon.")],
@@ -45290,5 +45296,212 @@ module DeckOnlineUpdate
       Dir.rmdir(root) rescue nil
     rescue StandardError
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.81: ACHIEVEMENTS LIKE SETTINGS. Achievements opens on one framed list, the way
+# Settings does: Tectonic's own pages, then Tectonic+'s under a line, each with its count. A opens
+# a page; L1 and R1 go through the pages of that part only, and B comes back to the list.
+# The count along the bottom sits inside its box, so every border is closed
+#===============================================================================
+class AchievementsListScene
+  class << self; attr_accessor :deck_only; end   # [part, page] to open on, from the list
+
+  def self.deck_part(key); return key.to_s.start_with?("TITLES") ? :plus : :tectonic; end
+
+  alias_method :deck_start_before_hub, :deck_pbStartScene if !method_defined?(:deck_start_before_hub)
+  def deck_pbStartScene
+    result = deck_start_before_hub
+    only = AchievementsListScene.deck_only
+    if only && @groups
+      part, key = only
+      picked = @groups.find { |group| group[0] == key }
+      @groups = @groups.select { |group| AchievementsListScene.deck_part(group[0]) == part }
+      @tab = [@groups.index(picked) || 0, 0].max
+      @here = @above = 0
+      draw_sheet
+    end
+    return result
+  end
+
+  # The bottom row: its words and count on one line, inside the box
+  alias_method :deck_sheet_before_closed, :draw_sheet if !method_defined?(:deck_sheet_before_closed)
+  def draw_sheet
+    deck_sheet_before_closed
+    bmp = @sprites["overlay"].bitmap rescue nil
+    return if !bmp || @groups.nil? || @groups.empty?
+    plus = AchievementsListScene.deck_part(@groups[@tab][0]) == :plus
+    entries = @groups.flat_map { |group| group[1] }
+    DeckStyle.box(bmp, 8, 346, 496, 30, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 20, 345, 300, plus ? "Tectonic+ earned" : "Tectonic earned", :text)
+    DeckStyle.write(bmp, 330, 345, 162, "#{entries.count { |e| e[:done] }}/#{entries.length}", :text, 2)
+  end
+end
+
+class DeckAchievementHub
+  ROW = 30 unless const_defined?(:ROW, false)
+  SHOWN = 9 unless const_defined?(:SHOWN, false)
+
+  def initialize
+    scene = AchievementsListScene.new
+    groups = scene.card_groups.reject { |_name, list, _title| list.empty? }
+    @lines = []
+    [[:tectonic, "Tectonic"], [:plus, "Tectonic+"]].each do |part, title|
+      mine = groups.select { |group| AchievementsListScene.deck_part(group[0]) == part }
+      next if mine.empty?
+      @lines.push([:head, title, mine.flat_map { |group| group[1] }])
+      mine.each { |key, list, name| @lines.push([:page, (name || key).to_s, list, part, key]) }
+    end
+    @here = @lines.index { |line| line[0] == :page } || 0
+    @above = 0
+  end
+
+  def pages; return @lines.each_index.select { |i| @lines[i][0] == :page }; end
+
+  def main
+    @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    @view.z = 99_999
+    @sprite = Sprite.new(@view)
+    @sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    draw
+    DeckUI.during(:achhub) do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE)
+          pbPlayDecisionSE
+          open_page(@lines[@here])
+          10.times { Graphics.update; Input.update; break if !Input.press?(Input::BACK) }   # The page's B stays with the page
+          draw
+        elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
+          list = pages
+          at = list.index(@here) || 0
+          at = (at + (Input.repeat?(Input::UP) ? -1 : 1)) % list.length
+          @here = list[at]
+          pbPlayCursorSE
+          draw
+        end
+      end
+    end
+  ensure
+    AchievementsListScene.deck_only = nil
+    @sprite.bitmap.dispose if @sprite && @sprite.bitmap
+    @sprite.dispose if @sprite
+    @view.dispose if @view
+  end
+
+  def open_page(line)
+    AchievementsListScene.deck_only = [line[3], line[4]]
+    pbFadeOutIn { AchievementsListScreen.new(AchievementsListScene.new).deck_page_screen }
+    AchievementsListScene.deck_only = nil
+    fresh = DeckAchievementHub.new   # Titles shown on the card can change in there
+    @lines = fresh.instance_variable_get(:@lines)
+  end
+
+  def draw
+    bmp = @sprite.bitmap
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    all = @lines.select { |line| line[0] == :head }.flat_map { |line| line[2] }
+    DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 18, 9, 300, _INTL("Achievements"), :accent)
+    DeckStyle.write(bmp, 330, 9, 164, "#{all.count { |e| e[:done] }}/#{all.length}", :text, 2)
+    DeckStyle.box(bmp, 4, 48, 504, 290, DeckTheme[:edge], DeckTheme[:box])
+    @above = @here - SHOWN + 1 if @here - @above >= SHOWN
+    @above = [@here - 1, 0].max if @here <= @above   # Keep the part's name in sight above its first page
+    @lines[@above, SHOWN].each_with_index do |line, i|
+      y = 56 + i * ROW
+      if line[0] == :head
+        bmp.fill_rect(18, y + ROW - 4, 476, 2, DeckTheme[:line]) if i > 0 || @above > 0
+        DeckStyle.write(bmp, 18, y - 2, 300, line[1], :accent)
+        DeckStyle.write(bmp, 330, y - 2, 164, "#{line[2].count { |e| e[:done] }}/#{line[2].length}", :soft, 2)
+        next
+      end
+      chosen = @above + i == @here
+      DeckPoint.at(bmp, 18, y - 2) if chosen
+      DeckStyle.write(bmp, 36, y - 2, 290, line[1], chosen ? :text : :soft)
+      DeckStyle.write(bmp, 330, y - 2, 164, "#{line[2].count { |e| e[:done] }}/#{line[2].length}", chosen ? :text : :soft, 2)
+    end
+    DeckStyle.box(bmp, 4, 342, 504, 34, DeckTheme[:edge], DeckTheme[:box])
+    line = @lines[@here]
+    words = line && line[3] == :plus ? _INTL("Tectonic+ titles and medals.") : _INTL("Tectonic's own achievements.")
+    DeckStyle.write(bmp, 18, 343, 476, words, :soft)
+  end
+end
+
+DeckUI::HINTS[:achhub] = [[:DPAD, "Choose"], [:A, "Open"], [:B, "Back"]] if !DeckUI::HINTS[:achhub]
+
+class AchievementsListScreen
+  alias_method :deck_start_before_hub, :pbStartScreen if !method_defined?(:deck_start_before_hub)
+  def deck_page_screen; deck_start_before_hub; end
+
+  def pbStartScreen(*args)
+    return deck_start_before_hub(*args) if !DeckStyle.on? || AchievementsListScene.deck_only
+    DeckAchievementHub.new.main
+  end
+end
+
+# Areas in Collections: Y opens the Town Map on that place
+module DeckCollections
+  class << self
+    def area_map_of(name)
+      ids = DeckTrainers::LIST.keys.select { |id| DeckTrainers.name_of(id) == name }
+      ids += (pbLoadMapInfos.keys rescue []).select { |id| (pbGetMapNameFromId(id) rescue nil) == name }   # Places without trainers too
+      return ids.uniq.find { |id| (getDisplayedPositionOfGameMap(id) rescue nil) }
+    rescue StandardError
+      return nil
+    end
+
+    alias_method :deck_tabs_before_area_map, :explore_tabs if !method_defined?(:deck_tabs_before_area_map)
+    def explore_tabs(kind)
+      tabs = deck_tabs_before_area_map(kind)
+      return tabs if ![:areas, :trainers].include?(kind)
+      tabs.each do |_title, items|
+        items.each do |item|
+          map = area_map_of(item[:name])
+          next if !map
+          item[:map] = proc do
+            DeckRegionMap.focus_map = map
+            begin
+              pbFadeOutIn { pbShowMap(-1, false) }
+            ensure
+              DeckRegionMap.focus_map = nil
+            end
+          end
+        end
+      end
+      return tabs
+    end
+  end
+end
+
+class DeckRegionMap
+  class << self
+    attr_accessor :focus_map
+  end
+
+  alias_method :deck_start_before_focus, :pbStartScene if !method_defined?(:deck_start_before_focus)
+  def pbStartScene(*args)
+    result = deck_start_before_focus(*args)
+    map = DeckRegionMap.focus_map
+    spot = map ? (getDisplayedPositionOfGameMap(map) rescue nil) : nil
+    if result && spot && spot[0] == @number
+      @mapX, @mapY = spot[1], spot[2]
+      @at = [@mapX * SQUAREWIDTH, @mapY * SQUAREHEIGHT]
+      @view = view_for(@at[0])
+      place_all
+      @drawn = nil
+      draw_place
+    end
+    return result
+  rescue StandardError => e
+    DeckUI.note_error("Town Map place", e)
+    return result
   end
 end
