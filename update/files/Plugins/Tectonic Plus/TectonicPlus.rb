@@ -44440,7 +44440,11 @@ module DeckCharm
       after.call(_INTL("Shiny Star"),
                  goal.call(_INTL("Shiny Collector"), kinds, 25, _INTL("Catch 25 different kinds of shiny Pokémon.")),
                  [_INTL("Lucky Star"), shiny_legend?, _INTL("Catch a shiny Legendary Pokémon."), nil])
+      chain = (DeckChain.longest rescue 0).to_i
       after.call(_INTL("Chain Master"),
+                 goal.call(_INTL("Chain Expert"), chain, 50, _INTL("Reach a Focus Search chain of 50.")),
+                 goal.call(_INTL("Chain Legend"), chain, 100, _INTL("Reach a Focus Search chain of 100.")),
+                 goal.call(_INTL("Unbroken"), chain, 200, _INTL("Reach a Focus Search chain of 200, where the odds are best.")),
                  goal.call(_INTL("Chain Specialist"), masters, 5, _INTL("Reach a Focus Search chain of 30 with 5 different Pokémon.")))
       at = list.index { |one| one[0] == _INTL("Good Friend") } || list.length
       list.insert(at, goal.call(_INTL("Photographer"), photo_count, 10, _INTL("Take 10 photos for your Photo Album.")))

@@ -1,3 +1,6 @@
+Version 1.2.72
+- New Tectonic+ achievements for long Focus Search chains: Chain Expert (50), Chain Legend (100) and Unbroken (200, where the odds are best)
+
 Version 1.2.71
 - The Titles page in Achievements is now the Tectonic+ page: 35 achievements, each showing how far along you are, and each earns its title
 - New: Shiny Collector (25 kinds of shiny), Lucky Star (a shiny Legendary), Chain Specialist (a 30 chain with 5 different Pokémon) and Photographer (10 photos)
