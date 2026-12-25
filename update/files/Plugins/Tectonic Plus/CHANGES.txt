@@ -1,3 +1,7 @@
+Version 1.2.68
+- Faster: the game remembers where its pictures are instead of looking on the disk every time. Paging through PC boxes and Summary pages no longer stops for half a second
+- Moving a Pokémon in the party: the one you're moving has a gold frame, so you can see right away that Y worked
+
 Version 1.2.67
 - Fixed: scrolling names stopped where they started when the screen they're on opened a moment after drawing them, like the move learner's ability and the Summary's name. They scroll now, and keep their place when a screen is drawn again
 - The Summary's name scrolls in full-size letters when it's too long, with its gender and shiny star right after it, not pressed narrower with the signs above

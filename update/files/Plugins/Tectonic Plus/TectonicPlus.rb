@@ -8120,9 +8120,9 @@ class DeckPartyRow < Sprite
     bitmap.clear
     edge = DeckStyle[:edge]
     if @selected
-      DeckStyle.box(bitmap, 0, 0, @wide, 58, edge, DeckStyle[:lit])
+      DeckStyle.box(bitmap, 0, 0, @wide, 58, @preselected ? DeckStyle[:gold] : edge, DeckStyle[:lit])   # Gold: the one being moved
     elsif @preselected   # On its way to another place
-      DeckStyle.box(bitmap, 0, 0, @wide, 58, edge, DeckStyle[:slot])
+      DeckStyle.box(bitmap, 0, 0, @wide, 58, DeckStyle[:gold], DeckStyle[:slot])
     end
     @icon.selected = @selected ? true : false
     DeckStyle.write_name(bitmap, 68, 2, 142, @pokemon, :text, false)   # Nothing else goes on this line, so every name fits
@@ -8205,7 +8205,7 @@ class DeckPartyCard < DeckPartyRow
     return if disposed? || !bitmap || bitmap.height < 116
     tall = @short ? 104 : 116
     bitmap.clear
-    look = @selected ? [:edge, :lit] : @preselected ? [:edge, :slot] : [:slot, :slot]
+    look = @selected && @preselected ? [:gold, :lit] : @selected ? [:edge, :lit] : @preselected ? [:gold, :slot] : [:slot, :slot]   # The one being moved has a gold frame
     DeckStyle.box(bitmap, 0, 0, WIDE, tall, DeckStyle[look[0]], DeckStyle[look[1]])
     @icon.selected = @selected ? true : false
     up = @short ? 4 : 0
@@ -8264,7 +8264,7 @@ class DeckPartySpot < DeckPartyRow
   def refresh
     return if disposed? || !bitmap || bitmap.height < 90
     bitmap.clear
-    look = @selected ? [:edge, :lit] : @preselected ? [:edge, :slot] : [:slot, :slot]
+    look = @selected && @preselected ? [:gold, :lit] : @selected ? [:edge, :lit] : @preselected ? [:gold, :slot] : [:slot, :slot]   # The one being moved has a gold frame
     DeckStyle.box(bitmap, 0, 0, 80, 90, DeckStyle[look[0]], DeckStyle[look[1]])
     @icon.selected = @selected ? true : false
     if @text && !@text.empty?
@@ -31468,7 +31468,7 @@ class DeckPartyCard
     return if disposed? || !bitmap || bitmap.height < 116
     tall = @short ? 104 : 116
     bitmap.clear
-    look = @selected ? [:edge, :lit] : @preselected ? [:edge, :slot] : [:slot, :slot]
+    look = @selected && @preselected ? [:gold, :lit] : @selected ? [:edge, :lit] : @preselected ? [:gold, :slot] : [:slot, :slot]   # The one being moved has a gold frame
     DeckStyle.box(bitmap, 0, 0, WIDE, tall, DeckStyle[look[0]], DeckStyle[look[1]])
     @icon.selected = @selected ? true : false
     up = @short ? 4 : 0
@@ -31879,9 +31879,9 @@ class DeckPartyRow
     bitmap.clear
     edge = DeckStyle[:edge]
     if @selected
-      DeckStyle.box(bitmap, 0, 0, @wide, 58, edge, DeckStyle[:lit])
+      DeckStyle.box(bitmap, 0, 0, @wide, 58, @preselected ? DeckStyle[:gold] : edge, DeckStyle[:lit])   # Gold: the one being moved
     elsif @preselected   # On its way to another place
-      DeckStyle.box(bitmap, 0, 0, @wide, 58, edge, DeckStyle[:slot])
+      DeckStyle.box(bitmap, 0, 0, @wide, 58, DeckStyle[:gold], DeckStyle[:slot])
     end
     @icon.selected = @selected ? true : false
     DeckStyle.write(bitmap, 60, 2, @wide - 64, @pokemon.name)   # The whole line: the gender sign is on the line below, by the HP bar
@@ -44134,4 +44134,28 @@ class PokemonParty_Scene
   rescue StandardError => e
     DeckUI.note_error("Party places", e)
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.68: FEWER DISK LOOKUPS. Finding a picture means trying its name with each
+# ending, on the disk, every time. Paging through PC boxes did that for 30 icons at once, which
+# held the screen still for half a second. The game's own pictures never change while it runs,
+# so each answer is kept. Pictures the game makes itself (photos, the title) live elsewhere
+#===============================================================================
+module DeckResolve
+  @found = {}
+  class << self
+    attr_reader :found
+    def keep?(path); return path.is_a?(String) && path.start_with?("Graphics/") && !path.include?("Screenshots"); end
+  end
+end
+
+alias deck_resolve_before_memo pbResolveBitmap if !defined?(deck_resolve_before_memo)
+def pbResolveBitmap(path)
+  return deck_resolve_before_memo(path) if !DeckResolve.keep?(path)
+  memo = DeckResolve.found
+  return memo[path] && memo[path].dup if memo.key?(path)   # A copy, in case a caller changes it
+  memo.clear if memo.length > 20_000
+  found = memo[path] = deck_resolve_before_memo(path)
+  return found && found.dup
 end
