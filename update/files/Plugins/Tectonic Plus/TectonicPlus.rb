@@ -44438,16 +44438,16 @@ module DeckCharm
         at ? list.insert(at + 1, *more) : list.push(*more)
       end
       after.call(_INTL("Shiny Star"),
-                 goal.call(_INTL("Shiny Collector"), kinds, 25, _INTL("Catch 25 different kinds of shiny Pokémon.")),
+                 goal.call(_INTL("Shiny Collector"), kinds, 25, _INTL("Catch 25 kinds of shiny Pokémon.")),
                  [_INTL("Lucky Star"), shiny_legend?, _INTL("Catch a shiny Legendary Pokémon."), nil])
       chain = (DeckChain.longest rescue 0).to_i
       after.call(_INTL("Chain Expert"),
                  goal.call(_INTL("Chain Master"), chain, 50, _INTL("Reach a Focus Search chain of 50.")),
                  goal.call(_INTL("Chain Elite"), chain, 100, _INTL("Reach a Focus Search chain of 100.")),
-                 goal.call(_INTL("Chain Legend"), chain, 200, _INTL("Reach a Focus Search chain of 200, where the odds are best.")),
-                 goal.call(_INTL("Chain Specialist"), masters, 5, _INTL("Reach a Focus Search chain of 30 with 5 different Pokémon.")))
+                 goal.call(_INTL("Chain Legend"), chain, 200, _INTL("Reach a Focus Search chain of 200.")),
+                 goal.call(_INTL("Chain Specialist"), masters, 5, _INTL("Reach a chain of 30 with 5 kinds of Pokémon.")))
       at = list.index { |one| one[0] == _INTL("Good Friend") } || list.length
-      list.insert(at, goal.call(_INTL("Photographer"), photo_count, 10, _INTL("Take 10 photos for your Photo Album.")))
+      list.insert(at, goal.call(_INTL("Photographer"), photo_count, 10, _INTL("Take 10 photos.")))
       return list
     rescue StandardError => e
       DeckUI.note_error("Tectonic+ achievements", e)
@@ -44464,7 +44464,7 @@ end
 #===============================================================================
 module DeckPlus
   TABS = [["TITLES:COLLECT", "Collecting"], ["TITLES:HUNT", "Hunting"], ["TITLES:BATTLE", "Battle"],
-          ["TITLES:FUN", "Explore & Fun"]].freeze unless const_defined?(:TABS, false)
+          ["TITLES:FUN", "Explore"]].freeze unless const_defined?(:TABS, false)
   TAB_OF = {
     "Catcher" => 0, "Dex Keeper" => 0, "Researcher" => 0, "Professor" => 0, "Dex Master" => 0,
     "Myth Seeker" => 0, "Myth Keeper" => 0, "Kind Soul" => 0, "Benefactor" => 0,
@@ -44538,27 +44538,26 @@ module DeckPlus
     far = proc { |now, need| now >= need ? nil : "#{commas.call([now, need].min)}/#{commas.call(need)}" }
     hours = best_hours
     return [
-      [0, _INTL("Rainbow Team"), rainbow?, _INTL("Have six Pokémon in your party that each bring a different type."), nil, false],
-      [0, _INTL("Birds of a Feather"), same_type?, _INTL("Have six Pokémon in your party that all share a type."), nil, false],
+      [0, _INTL("Rainbow Team"), rainbow?, _INTL("Have six different types in your party."), nil, false],
+      [0, _INTL("Birds of a Feather"), same_type?, _INTL("Have a party of six that share a type."), nil, false],
       [0, _INTL("Full House"), ($PokemonStorage.boxes.any? { |box| box.pokemon.compact.length >= box.length } rescue false),
        _INTL("Fill a whole PC box."), nil, false],
-      [0, _INTL("Name Dropper"), kept.count(&:nicknamed?) >= 10, _INTL("Give 10 of your Pokémon nicknames."), far.call(kept.count(&:nicknamed?), 10), false],
-      [0, _INTL("Old Friend"), hours >= 10, _INTL("Keep one Pokémon in your party for 10 hours of play."), far.call(hours, 10), false],
+      [0, _INTL("Name Dropper"), kept.count(&:nicknamed?) >= 10, _INTL("Nickname 10 Pokémon."), far.call(kept.count(&:nicknamed?), 10), false],
+      [0, _INTL("Old Friend"), hours >= 10, _INTL("Keep a Pokémon in your party for 10 hours."), far.call(hours, 10), false],
       [1, _INTL("Double Take"), double_take?, _INTL("Find two shiny Pokémon on the same day."), nil, false],
-      [1, _INTL("Beginner's Luck"), shinies.any? { |one| one[:chain].to_i.between?(1, 5) }, _INTL("Find a shiny within the first 5 of a Focus Search chain."), nil, false],
+      [1, _INTL("Beginner's Luck"), shinies.any? { |one| one[:chain].to_i.between?(1, 5) }, _INTL("Find a shiny within a chain of 5."), nil, false],
       [1, _INTL("Night Light"), shinies.any? { |one| one[:caught] && night?(one[:at]) }, _INTL("Catch a shiny Pokémon at night."), nil, false],
       [1, _INTL("Shiny Squad"), party.length >= 6 && party.all?(&:shiny?), _INTL("Have a party of six shiny Pokémon."), nil, false],
-      [1, _INTL("Patience Pays"), shinies.any? { |one| one[:chain].to_i >= 300 }, _INTL("Find a shiny on a Focus Search chain of 300 or more."), nil, true],
-      [2, _INTL("Solo Act"), earned[:solo] ? true : false, _INTL("Beat a Gym Leader with only one Pokémon taking part."), nil, false],
+      [1, _INTL("Patience Pays"), shinies.any? { |one| one[:chain].to_i >= 300 }, _INTL("Find a shiny on a chain of 300."), nil, true],
+      [2, _INTL("Solo Act"), earned[:solo] ? true : false, _INTL("Beat a Gym Leader with one Pokémon."), nil, false],
       [2, _INTL("Lucky Strike"), crits >= 100, _INTL("Land 100 critical hits."), far.call(crits, 100), false],
-      [2, _INTL("Clutch"), earned[:clutch] ? true : false, _INTL("Win a battle with your last Pokémon standing below a tenth of its HP."), nil, false],
-      [2, _INTL("Lightning Round"), earned[:lightning] ? true : false, _INTL("Win a trainer battle in a single turn."), nil, false],
+      [2, _INTL("Clutch"), earned[:clutch] ? true : false, _INTL("Win with your last Pokémon below 10% HP."), nil, false],
+      [2, _INTL("Lightning Round"), earned[:lightning] ? true : false, _INTL("Win a trainer battle in one turn."), nil, false],
       [3, _INTL("Marathon"), steps >= 50_000, _INTL("Walk 50,000 steps."), far.call(steps, 50_000), false],
       [3, _INTL("Tourist"), centers >= 10, _INTL("Heal at 10 different Pokémon Centers."), far.call(centers, 10), false],
       [3, _INTL("Interior Designer"), themes >= DeckTheme::THEMES.length, _INTL("Try every menu theme."), far.call(themes, DeckTheme::THEMES.length), false],
       [3, _INTL("Night Owl"), earned[:owl] ? true : false, _INTL("Play past midnight."), nil, true],
-      [3, _INTL("Early Bird"), earned[:bird] ? true : false, _INTL("Play before 6 in the morning."), nil, true],
-      [3, _INTL("Running on Fumes"), earned[:fumes] ? true : false, _INTL("Save with the battery below 5%."), nil, true]
+      [3, _INTL("Early Bird"), earned[:bird] ? true : false, _INTL("Play before 6 AM."), nil, true]
     ].map do |tab, name, done, words, how, hidden|
       mark(name) if done
       [tab, name, done || earned[name] ? true : false, words, done || earned[name] ? nil : how, hidden]
@@ -44608,9 +44607,8 @@ module DeckCharm
       list = deck_goals_before_ladders
       goal = proc { |name, now, need, words| [name, now >= need, words, now >= need ? nil : "#{[now, need].min}/#{need}"] }
       at = list.index { |one| one[0] == _INTL("Photographer") }
-      list.insert(at + 1, goal.call(_INTL("Shutterbug"), photo_count, 50, _INTL("Take 50 photos for your Photo Album."))) if at
-      at = list.index { |one| one[0] == _INTL("Good Friend") }
-      list.insert(at + 1, goal.call(_INTL("Trade Partner"), DeckPlus.count(:trades), 10, _INTL("Trade 10 times with someone nearby."))) if at
+      list.insert(at + 1, goal.call(_INTL("Shutterbug"), photo_count, 50, _INTL("Take 50 photos."))) if at
+      list.reject! { |one| one[0] == _INTL("Good Friend") }   # Nothing here needs someone else to play
       return list
     rescue StandardError => e
       DeckUI.note_error("Tectonic+ achievements", e)
@@ -44707,19 +44705,6 @@ class PokeBattle_Battle
       DeckUI.note_error("Battle medals", e)
     end
     return deck_end_before_medals(*args)
-  end
-end
-
-if !DeckUI.ours?(Object.new, :properlySave) && (Object.private_method_defined?(:properlySave) || Object.method_defined?(:properlySave))
-  deck_save_before_fumes = Object.instance_method(:properlySave)
-  Object.send(:define_method, :properlySave) do |*args|
-    saved = deck_save_before_fumes.bind(self).call(*args)
-    begin
-      level = DeckUI.battery
-      DeckPlus.mark(:fumes) if saved && level && level < 5 && !DeckUI.instance_variable_get(:@charging)
-    rescue StandardError
-    end
-    saved
   end
 end
 

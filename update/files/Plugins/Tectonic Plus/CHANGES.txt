@@ -1,3 +1,8 @@
+Version 1.2.76
+- No Tectonic+ achievement needs another player: Good Friend and Trade Partner are gone
+- Explore & Fun is now Explore, and achievement wording is shorter
+- Running on Fumes is gone
+
 Version 1.2.75
 - Tectonic+ achievements now have four pages: Collecting, Hunting, Battle, and Explore & Fun (60 in all)
 - Ranks climb the same way everywhere, with Legend only on the hardest step: Chain Starter, Expert, Master, Elite (100), Legend (200); Trainer Level 100 is now Living Legend
