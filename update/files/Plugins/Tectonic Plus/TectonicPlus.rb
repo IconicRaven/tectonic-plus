@@ -44918,3 +44918,252 @@ Object.send(:define_method, :pokeCenterHealing) do |*args, **opts|
   DeckPlus.add(:heals) if !opts[:respawn]
   deck_heal_before_rested.bind(self).call(*args, **opts)
 end
+
+#===============================================================================
+# Tectonic+ 1.2.78: MEDAL RANKS. Medals that count something have three ranks, Bronze, Silver
+# and Gold, like the Medal Rally in Black 2 and White 2: one row each, with the rank it's at and
+# how far to the next. More of them, and nothing that can't be done (Tectonic has no fishing,
+# so Angler is gone)
+#===============================================================================
+module DeckPlus
+  RANKS = [["Bronze", [205, 136, 76]], ["Silver", [196, 204, 218]], ["Gold", [236, 196, 84]]].freeze unless const_defined?(:RANKS, false)
+  WEATHERS = %i[Sunshine Rainstorm Sandstorm Hail HarshSun HeavyRain StrongWinds Eclipse Moonglow RingEclipse
+                BloodMoon StarStorm IceAge].freeze unless const_defined?(:WEATHERS, false)
+
+  class << self
+    def type_count(species_list)
+      found = {}
+      species_list.each do |species|
+        data = GameData::Species.get(species) rescue nil
+        next if !data
+        ((data.types rescue [data.type1, data.type2]) || []).compact.each { |type| found[type] = true }
+      end
+      return found.length
+    end
+
+    def pair_up?
+      genders = Hash.new { |h, k| h[k] = {} }
+      kept.each { |one| genders[one.species][one.gender] = true if one.gender && one.gender < 2 }
+      return genders.values.any? { |seen| seen[0] && seen[1] }
+    end
+
+    def photo_places
+      return Dir.glob("#{DeckUI::PHOTO_FOLDER}/Photo_*.png").map { |path| File.basename(path).split("_")[1] }.compact.uniq.length
+    rescue StandardError
+      return 0
+    end
+
+    # [tab, name, how many now, [bronze, silver, gold], words with {1} for the next goal]
+    def ranked
+      return [
+        [0, _INTL("Evolutionist"), count(:evolved), [10, 50, 150], _INTL("Evolve {1} Pokémon.")],
+        [0, _INTL("Big Catch"), count(:caught), [100, 500, 1000], _INTL("Catch {1} Pokémon.")],
+        [0, _INTL("Type Master"), slow(:types) { type_count(owned_kinds) }.to_i, [6, 12, 18], _INTL("Catch Pokémon of {1} types.")],
+        [0, _INTL("Ball Collector"), kept.map(&:poke_ball).uniq.length, [3, 6, 10], _INTL("Own Pokémon in {1} kinds of Poké Ball.")],
+        [0, _INTL("Name Dropper"), kept.count(&:nicknamed?), [3, 10, 30], _INTL("Nickname {1} Pokémon.")],
+        [0, _INTL("Old Friend"), best_hours, [1, 10, 50], _INTL("Keep a Pokémon in your party for {1} hours.")],
+        [1, _INTL("Shiny Spectrum"), type_count(shiny_kinds_caught), [6, 12, 18], _INTL("Catch shiny Pokémon of {1} types.")],
+        [2, _INTL("Lucky Strike"), count(:crits), [25, 100, 500], _INTL("Land {1} critical hits.")],
+        [2, _INTL("Super Effective"), count(:super), [100, 500, 2000], _INTL("Land {1} super-effective hits.")],
+        [2, _INTL("Heavy Hitter"), count(:biggest), [100, 300, 500], _INTL("Deal {1} damage in one hit.")],
+        [2, _INTL("Status Expert"), count(:statuses), [25, 100, 500], _INTL("Inflict {1} status conditions.")],
+        [2, _INTL("Weather Watcher"), seen_set(:weathers).length, [2, 4, 6], _INTL("Win battles in {1} kinds of weather.")],
+        [3, _INTL("Marathon"), count(:steps), [10_000, 50_000, 100_000], _INTL("Walk {1} steps.")],
+        [3, _INTL("Globetrotter"), seen_set(:places).length, [20, 40, 60], _INTL("Visit {1} places.")],
+        [3, _INTL("Tourist"), seen_set(:centers).length, [3, 6, 10], _INTL("Heal at {1} different Pokémon Centers.")],
+        [3, _INTL("Well Rested"), count(:heals), [25, 100, 250], _INTL("Heal at Pokémon Centers {1} times.")],
+        [3, _INTL("Treasure Hunter"), count(:found), [25, 100, 250], _INTL("Find {1} items.")],
+        [3, _INTL("Big Spender"), count(:spent), [10_000, 100_000, 1_000_000], _INTL("Spend ₽{1} in shops.")],
+        [3, _INTL("Fast Learner"), count(:learned), [10, 50, 150], _INTL("Teach your Pokémon {1} moves.")],
+        [3, _INTL("Photo Tour"), photo_places, [3, 10, 25], _INTL("Take photos in {1} different places.")],
+        [3, _INTL("Interior Designer"), seen_set(:themes).length, [3, 8, DeckTheme::THEMES.length], _INTL("Try {1} menu themes.")]
+      ]
+    end
+
+    def shiny_kinds_caught; return shiny_log.select { |one| one[:caught] }.map { |one| one[:species] }.uniq; end
+
+    def commas(n); return n.to_i.to_s.reverse.scan(/\d{1,3}/).join(",").reverse; end
+
+    # The rank a medal has reached, kept once reached: 0 none, 1 Bronze, 2 Silver, 3 Gold
+    def rank_of(name, now, steps)
+      reached = steps.count { |need| now >= need }
+      best = counts[:ranks].is_a?(Hash) ? counts[:ranks][name].to_i : 0
+      if reached > best
+        counts[:ranks] = {} if !counts[:ranks].is_a?(Hash)
+        counts[:ranks][name] = reached
+        best = reached
+      end
+      return best
+    end
+
+    def ranked_rows
+      ranked.map do |tab, name, now, steps, words|
+        rank = rank_of(name, now, steps)
+        need = steps[[rank, 2].min]
+        text = words.gsub("{1}", commas(need))
+        far = rank >= 3 ? nil : "#{commas([now, need].min)}/#{commas(need)}"
+        { :tab => tab, :name => name, :rank => rank, :words => text, :far => far }
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ ranks", e)
+      return []
+    end
+
+    SINGLE_GONE = ["Evolutionist", "Name Dropper", "Old Friend", "Ball Collector", "Lucky Strike", "Super Effective",
+                   "Marathon", "Tourist", "Well Rested", "Treasure Hunter", "Big Spender", "Interior Designer", "Angler"].freeze
+
+    alias_method :deck_medals_before_ranks, :medals if !method_defined?(:deck_medals_before_ranks)
+    def medals
+      list = deck_medals_before_ranks.reject { |row| SINGLE_GONE.include?(row[1]) }
+      more = [
+        [0, _INTL("Pair Up"), pair_up?, _INTL("Own a male and a female of one kind of Pokémon."), nil, false],
+        [2, _INTL("Clean Sweep"), earned[:clean] ? true : false, _INTL("Beat a Gym Leader without any of yours fainting."), nil, false],
+        [3, _INTL("Around the Clock"), seen_set(:clock).length >= 3, _INTL("Catch Pokémon in the morning, the day and the night."), nil, false]
+      ].map do |tab, name, done, words, how, hidden|
+        mark(name) if done
+        [tab, name, done || earned[name] ? true : false, words, how, hidden]
+      end
+      return (list + more).each_with_index.sort_by { |row, i| [row[0], i] }.map(&:first)
+    end
+
+    # Ranks get a banner of their own, once each
+    alias_method :deck_tick_before_ranks, :tick if !method_defined?(:deck_tick_before_ranks)
+    def tick
+      deck_tick_before_ranks
+      return if !$PokemonGlobal || !$Trainer || @tick % (Graphics.frame_rate * 2) != 0
+      place = (pbGetMapNameFromId($game_map.map_id) rescue nil)
+      places = seen_set(:places)
+      places.push(place) if place && !place.empty? && !places.include?(place)
+      fresh = []
+      ranked_rows.each do |row|
+        next if row[:rank] <= 0
+        key = "#{row[:name]}:#{row[:rank]}"
+        next if known.include?(key)
+        known.push(key)
+        fresh.push("#{row[:name]} (#{RANKS[row[:rank] - 1][0]})")
+      end
+      return if fresh.empty?
+      if fresh.length == 1
+        DeckUI.banner(_INTL("Tectonic+ medal"), fresh[0])
+      else
+        DeckUI.banner(_INTL("{1} Tectonic+ medals", fresh.length), _INTL("See them in Collections, Achievements"))
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ ranks", e)
+    end
+  end
+end
+
+class AchievementsListScene
+  alias_method :deck_groups_before_ranks, :card_groups if !method_defined?(:deck_groups_before_ranks)
+  def card_groups
+    groups = deck_groups_before_ranks
+    pages = groups.select { |group| group[0].to_s.start_with?("TITLES") }
+    return groups if pages.length < DeckPlus::TABS.length
+    DeckPlus.ranked_rows.each do |row|
+      words = row[:words] + (row[:far] ? " " + _INTL("{1} so far.", row[:far]) : "")
+      pages[row[:tab]][1].push({ :data => DeckCharm::TitleData.new(row[:name], words, false), :done => row[:rank] >= 1,
+                                 :title => nil, :rank => row[:rank] })
+    end
+    return groups
+  rescue StandardError => e
+    DeckUI.note_error("Tectonic+ ranks", e)
+    return groups
+  end
+
+  alias_method :deck_card_before_ranks, :draw_card if !method_defined?(:deck_card_before_ranks)
+  def draw_card(bmp, entry, y, chosen)
+    return deck_card_before_ranks(bmp, entry, y, chosen) if !entry[:rank]
+    data = entry[:data]
+    rank = entry[:rank]
+    DeckArt.put(bmp, DeckArt.medal(rank == 0), 30, y + 16, 0.5)
+    pbSetSystemFont(bmp)
+    tag = rank > 0 ? DeckPlus::RANKS[rank - 1] : nil
+    wide = tag ? bmp.text_size(tag[0]).width + 4 : 0
+    if tag
+      bmp.font.color = Color.new(*tag[1])
+      bmp.draw_text(490 - wide, y, wide, 32, tag[0], 2)
+    end
+    DeckStyle.write(bmp, 50, y, 436 - wide - 8, data.name, rank >= 1 ? :accent : chosen ? :text : :soft)
+    return if !chosen
+    DeckArt.put(bmp, DeckArt.medal(rank == 0), 48, 288)
+    DeckStyle.write(bmp, 90, 238, 400, data.name, rank >= 1 ? :accent : :text)
+    lines = DeckStyle.wrap(bmp, data.description.to_s, 400)
+    lines.first(3).each_with_index { |line, n| DeckStyle.write(bmp, 90, 264 + n * 24, 400, line, :soft) }
+  end
+end
+
+# What the ranks count
+class PokeBattle_Move
+  alias_method :deck_calc_before_ranks, :pbCalcDamage if !method_defined?(:deck_calc_before_ranks)
+  def pbCalcDamage(user, target, *args)
+    result = deck_calc_before_ranks(user, target, *args)
+    begin
+      if user.pbOwnedByPlayer? && !target.pbOwnedByPlayer?
+        hit = target.damageState.calcDamage.to_i
+        DeckPlus.counts[:biggest] = hit if hit > DeckPlus.count(:biggest)
+        (@battle.instance_variable_get(:@deck_weathers) || @battle.instance_variable_set(:@deck_weathers, [])).push(@battle.pbWeather)
+      end
+    rescue StandardError
+    end
+    return result
+  end
+end
+
+class PokeBattle_Battler
+  alias_method :deck_status_before_ranks, :pbInflictStatus if !method_defined?(:deck_status_before_ranks)
+  def pbInflictStatus(newStatus, newStatusCount = 0, msg = nil, user = nil)
+    before = @status
+    result = deck_status_before_ranks(newStatus, newStatusCount, msg, user)
+    begin
+      DeckPlus.add(:statuses) if user && user.pbOwnedByPlayer? && !pbOwnedByPlayer? && @status != before && @status == newStatus
+    rescue StandardError
+    end
+    return result
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_learn_before_ranks, :pbLearnMove if !method_defined?(:deck_learn_before_ranks)
+  def pbLearnMove(idxParty, newMove)
+    pkmn = pbParty(0)[idxParty]
+    had = pkmn && pkmn.hasMove?(newMove)
+    result = deck_learn_before_ranks(idxParty, newMove)
+    DeckPlus.add(:learned) if pkmn && !had && pkmn.hasMove?(newMove) rescue nil
+    return result
+  end
+
+  alias_method :deck_end_before_ranks, :pbEndOfBattle if !method_defined?(:deck_end_before_ranks)
+  def pbEndOfBattle(*args)
+    begin
+      if $PokemonGlobal
+        if @decision == 1
+          weathers = DeckPlus.seen_set(:weathers)
+          ((@deck_weathers || []) + [pbWeather]).uniq.each do |kind|
+            weathers.push(kind) if DeckPlus::WEATHERS.include?(kind) && !weathers.include?(kind)
+          end
+          if @opponent && @opponent.any? { |one| one.trainer_type.to_s.start_with?("LEADER") }
+            DeckPlus.mark(:clean) if pbParty(0).compact.none?(&:fainted?)
+          end
+        end
+        if @decision == 4
+          DeckPlus.add(:caught)
+          hour = Time.now.hour
+          slot = hour >= 4 && hour < 10 ? :morning : hour >= 10 && hour < 20 ? :day : :night
+          clock = DeckPlus.seen_set(:clock)
+          clock.push(slot) if !clock.include?(slot)
+        end
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Battle medals", e)
+    end
+    return deck_end_before_ranks(*args)
+  end
+end
+
+deck_learn_field_before_ranks = Object.instance_method(:pbLearnMove)
+Object.send(:define_method, :pbLearnMove) do |pkmn, move, *args, &block|
+  learned = deck_learn_field_before_ranks.bind(self).call(pkmn, move, *args, &block)
+  DeckPlus.add(:learned) if learned rescue nil
+  learned
+end
