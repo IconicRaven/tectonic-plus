@@ -26312,6 +26312,7 @@ module DeckQuestLog
     left = 46
     wide = 420
     lines = DeckFieldReport.lines
+    pinned = (DeckPin.words rescue nil)
     pbSetSmallFont(bmp)
     told = quest ? DeckStyle.wrap(bmp, $quest_data.getStageDescription(quest.id, quest.stage), wide) : []
     tall = 64
@@ -31404,6 +31405,7 @@ module DeckQuestLog
     left = 46
     wide = 420
     lines = DeckFieldReport.lines
+    pinned = (DeckPin.words rescue nil)
     pbSetSmallFont(bmp)
     told = quest ? DeckStyle.wrap(bmp, $quest_data.getStageDescription(quest.id, quest.stage), wide) : []
     if quest   # Where to go, on as many lines as it needs, next to its arrow
@@ -31414,6 +31416,7 @@ module DeckQuestLog
     end
     tall = 64
     tall += 28 + lines.length * 26 if !lines.empty?
+    tall += 58 if pinned
     tall += 72 + (told.length + where.length) * 24 + 4 if quest
     tall += 12 + 26 + 8 if !quest && DeckUI.setting(:report_quest).to_i == 0
     top = [(Graphics.height - tall) / 2, 12].min / 2 * 2
@@ -31435,6 +31438,15 @@ module DeckQuestLog
         y += 26
       end
       y += 4   # So the last count doesn't touch the line under it
+    end
+    if pinned   # The achievement you've pinned, and how far along
+      bmp.fill_rect(left - 4, y, wide + 8, 2, DeckTheme[:line])
+      y += 12
+      DeckUI.tiny_text(bmp, left, y, "PINNED", DeckTheme[:good])
+      y += 12
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, left, y, wide, pinned, :text)
+      y += 34
     end
     if DeckUI.setting(:report_quest).to_i == 0
       bmp.fill_rect(left - 4, y, wide + 8, 2, DeckTheme[:line])
@@ -45571,5 +45583,368 @@ module DeckCharm
       DeckUI.note_error("Tectonic+ achievements", e)
       return deck_goals_before_every_area
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.83: ACHIEVEMENTS ON ONE SCREEN. The pages down the left, like Settings, and the
+# page's achievements on the right, with the one you're on described below. Left and Right go
+# between the two sides. Y sorts (the game's order, closest to done, recently earned, A to Z),
+# X hides what's earned, and A pins one achievement: it's first in Pinned, on the Field Report,
+# and lets go of itself once it's earned. On a title, A also shows it on your Trainer Card
+#===============================================================================
+module DeckPin
+  SORTS = ["Default", "Closest", "Recent", "A to Z"].freeze unless const_defined?(:SORTS, false)
+
+  module_function
+
+  def store(name, value = nil)
+    return nil if !$PokemonGlobal
+    $PokemonGlobal.instance_variable_set(name, value) if !value.nil?
+    return $PokemonGlobal.instance_variable_get(name)
+  end
+
+  def pinned; return store(:@deck_pin); end
+  def pin(key); $PokemonGlobal.instance_variable_set(:@deck_pin, key) if $PokemonGlobal; end
+  def sort; return store(:@deck_ach_sort).to_i; end
+  def hide?; return store(:@deck_ach_hide) ? true : false; end
+
+  def key(entry)
+    data = entry[:data]
+    id = data.respond_to?(:id) ? data.id : nil
+    return id ? "T:#{id}" : "P:#{data.name}"
+  end
+
+  # [now, need] from "12/78 so far", or nil
+  def progress(entry)
+    found = entry[:data].description.to_s[/([\d,]+)\/([\d,]+) so far/]
+    return nil if !found
+    now, need = $1.delete(",").to_i, $2.delete(",").to_i
+    return need > 0 ? [now, need] : nil
+  end
+
+  def finished?(entry); return entry[:rank] ? entry[:rank] >= 3 : entry[:done]; end
+
+  def groups
+    scene = AchievementsListScene.new
+    return scene.card_groups.reject { |_key, list, _name| list.empty? }
+  rescue StandardError => e
+    DeckUI.note_error("Achievements", e)
+    return []
+  end
+
+  def find(key)
+    groups.each { |_k, list, _n| list.each { |entry| return entry if key(entry) == key } }
+    return nil
+  end
+
+  # What the Field Report says: its name, and how far along
+  def words
+    key = pinned
+    return nil if !key
+    entry = find(key)
+    return nil if !entry
+    far = progress(entry)
+    return entry[:data].name.to_s if !far
+    commas = proc { |n| n.to_s.reverse.scan(/\d{1,3}/).join(",").reverse }
+    return "#{entry[:data].name}  #{commas.call(far[0])}/#{commas.call(far[1])}"
+  rescue StandardError
+    return nil
+  end
+
+  # Once it's earned, the pin lets go
+  def check
+    return if !pinned
+    @look = (@look || 0) + 1
+    return if @look % (Graphics.frame_rate * 5) != 0
+    entry = find(pinned)
+    pin(false) if !entry || finished?(entry)
+  rescue StandardError
+  end
+
+  def earned_at
+    times = {}
+    (DeckJourney.data[:moments] rescue []).each { |one| times[one[:name]] = one[:at] if one[:kind] == :plus }
+    return times
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_tick_before_pin, :tick if !method_defined?(:deck_tick_before_pin)
+    def tick
+      deck_tick_before_pin
+      DeckPin.check
+    end
+  end
+end
+
+class DeckAchievements
+  ROW = 26 unless const_defined?(:ROW, false)
+  SHOWN = 7 unless const_defined?(:SHOWN, false)
+
+  def initialize
+    @pane = 0
+    @left = 0
+    @right = 0
+    @left_top = 0
+    @right_top = 0
+    build
+    @left = @cats.index { |cat| cat[0] == :page } || 0
+    @left = 0 if DeckPin.pinned
+  end
+
+  def build
+    groups = DeckPin.groups
+    all = groups.flat_map { |_k, list, _n| list }
+    pinned = all.select { |entry| DeckPin.key(entry) == DeckPin.pinned }
+    going = all.select { |entry| !DeckPin.finished?(entry) && (far = DeckPin.progress(entry)) && far[0] > 0 }
+    @cats = [[:pinned, _INTL("Pinned"), pinned], [:progress, _INTL("In progress"), going]]
+    [[:tectonic, _INTL("Tectonic")], [:plus, _INTL("Tectonic+")]].each do |part, title|
+      mine = groups.select { |key, _list, _name| AchievementsListScene.deck_part(key) == part }
+      next if mine.empty?
+      @cats.push([:head, title, mine.flat_map { |_k, list, _n| list }])
+      mine.each { |key, list, name| @cats.push([:page, (name || key).to_s, list]) }
+    end
+    @all = all
+  end
+
+  def cat; return @cats[@left]; end
+
+  def shown_list
+    list = cat[2].dup
+    list.reject! { |entry| DeckPin.finished?(entry) } if DeckPin.hide? && cat[0] != :pinned
+    case DeckPin.sort
+    when 1
+      list = list.each_with_index.sort_by do |entry, i|
+        far = DeckPin.progress(entry)
+        [DeckPin.finished?(entry) ? 1 : 0, far ? -(far[0].to_f / far[1]) : 0, i]
+      end.map(&:first)
+    when 2
+      times = DeckPin.earned_at
+      list = list.each_with_index.sort_by { |entry, i| [entry[:done] ? 0 : 1, -(times[entry[:data].name].to_i), i] }.map(&:first)
+    when 3
+      list = list.sort_by { |entry| entry[:data].name.to_s.downcase }
+    end
+    return list
+  end
+
+  def pickable; return @cats.each_index.reject { |i| @cats[i][0] == :head }; end
+
+  def hints
+    hints = [[:DPAD, "Choose"]]
+    entry = @pane == 1 ? shown_list[@right] : nil
+    hints.push([:A, DeckPin.pinned && entry && DeckPin.key(entry) == DeckPin.pinned ? "Unpin" : "Pin"]) if entry
+    hints.push([:X, DeckPin.hide? ? "Show earned" : "Hide earned"], [:Y, "Sort"], [:B, "Back"])
+    DeckUI::HINTS[:achievements2] = hints
+  end
+
+  def main
+    @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    @view.z = 99_999
+    @sprite = Sprite.new(@view)
+    @sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    hints
+    draw
+    DeckUI.during(:achievements2) do
+      loop do
+        Graphics.update
+        Input.update
+        list = shown_list
+        if Input.trigger?(Input::BACK)
+          if @pane == 1
+            @pane = 0
+            pbPlayCancelSE
+          else
+            pbPlayCloseMenuSE
+            break
+          end
+        elsif Input.trigger?(Input::USE)
+          if @pane == 0
+            if list.empty? then pbPlayBuzzerSE
+            else
+              @pane = 1
+              @right = @right_top = 0
+              pbPlayDecisionSE
+            end
+          else
+            choose(list[@right])
+          end
+        elsif Input.trigger?(Input::ACTION)
+          DeckPin.store(:@deck_ach_hide, !DeckPin.hide?)
+          @right = @right_top = 0
+          pbPlayDecisionSE
+        elsif Input.trigger?(Input::SPECIAL)
+          DeckPin.store(:@deck_ach_sort, (DeckPin.sort + 1) % DeckPin::SORTS.length)
+          @right = @right_top = 0
+          pbPlayDecisionSE
+        elsif Input.trigger?(Input::RIGHT) && @pane == 0
+          if list.empty? then pbPlayBuzzerSE
+          else
+            @pane = 1
+            @right = @right_top = 0
+            pbPlayCursorSE
+          end
+        elsif Input.trigger?(Input::LEFT) && @pane == 1
+          @pane = 0
+          pbPlayCursorSE
+        elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
+          step = Input.repeat?(Input::UP) ? -1 : 1
+          if @pane == 0
+            spots = pickable
+            at = (spots.index(@left) || 0) + step
+            next if at < 0 || at >= spots.length
+            @left = spots[at]
+            @right = @right_top = 0
+          else
+            next if list.empty?
+            moved = @right + step
+            next if moved < 0 || moved >= list.length
+            @right = moved
+          end
+          pbPlayCursorSE
+        else
+          next
+        end
+        hints
+        draw
+      end
+    end
+  ensure
+    @sprite.bitmap.dispose if @sprite && @sprite.bitmap
+    @sprite.dispose if @sprite
+    @view.dispose if @view
+  end
+
+  def choose(entry)
+    return pbPlayBuzzerSE if !entry
+    key = DeckPin.key(entry)
+    pinned = DeckPin.pinned == key
+    options = []
+    options.push(pinned ? _INTL("Unpin") : _INTL("Pin")) if !DeckPin.finished?(entry) || pinned
+    options.push(_INTL("Show on Card")) if entry[:title] && entry[:done]
+    return pbPlayBuzzerSE if options.empty?
+    pick = options.length == 1 ? options[0] : nil
+    if !pick
+      at = pbMessage(_INTL("{1}?", entry[:data].name), options + [_INTL("Cancel")], options.length + 1)
+      pick = options[at]
+    end
+    case pick
+    when _INTL("Pin")
+      DeckPin.pin(key)
+      pbPlayDecisionSE
+    when _INTL("Unpin")
+      DeckPin.pin(false)
+      pbPlayCancelSE
+    when _INTL("Show on Card")
+      $PokemonGlobal.instance_variable_set(:@deck_title, entry[:title])
+      DeckCharm.seen_titles rescue nil
+      pbPlayDecisionSE
+    end
+    keep = [@left, @right]
+    build
+    @left, @right = keep
+    @right = [[@right, shown_list.length - 1].min, 0].max
+  end
+
+  def tag_of(entry)
+    if entry[:rank]
+      return entry[:rank] > 0 ? [DeckPlus::RANKS[entry[:rank] - 1][0], Color.new(*DeckPlus::RANKS[entry[:rank] - 1][1])] : progress_tag(entry)
+    end
+    return [_INTL("On Card"), DeckTheme[:accent]] if entry[:shown]
+    return [_INTL("Earned"), DeckStyle[:good]] if entry[:done]
+    return progress_tag(entry)
+  end
+
+  def progress_tag(entry)
+    far = DeckPin.progress(entry)
+    return nil if !far
+    return ["#{far[0]}/#{far[1]}", DeckStyle[:soft]] if far[1] < 1000
+    return ["#{far[0] * 100 / far[1]}%", DeckStyle[:soft]]
+  end
+
+  def secret?(entry)
+    data = entry[:data]
+    return data.hidden && !entry[:done] && !(isAchievementUnlocked?(:BECOME_CHAMPION) rescue false)
+  end
+
+  def draw
+    bmp = @sprite.bitmap
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    list = shown_list
+    pbSetSystemFont(bmp)
+    # Header: the page, and how many are earned in it
+    DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 18, 9, 200, _INTL("Achievements"), :accent)
+    entries = cat[2]
+    done = entries.count { |entry| entry[:done] }
+    DeckStyle.write(bmp, 220, 9, 274, "#{DeckPin::SORTS[DeckPin.sort]}   #{done}/#{entries.length}", :text, 2)
+    # Left: the pages
+    DeckStyle.box(bmp, 4, 48, 190, 200, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    @left_top = @left - SHOWN + 1 if @left - @left_top >= SHOWN
+    @left_top = [@left - 1, 0].max if @left <= @left_top
+    @left_top = 0 if @left <= 2
+    @cats[@left_top, SHOWN].each_with_index do |one, i|
+      y = 56 + i * ROW
+      at = @left_top + i
+      if one[0] == :head
+        DeckStyle.write(bmp, 14, y - 4, 172, one[1], :accent)
+        next
+      end
+      chosen = at == @left
+      DeckPoint.at(bmp, 12, y - 4, @pane == 0 ? :accent : :soft) if chosen
+      DeckStyle.write(bmp, 28, y - 4, 160, one[1], chosen ? :text : :soft)
+    end
+    # Right: what's on the page
+    DeckStyle.box(bmp, 198, 48, 310, 200, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    if list.empty?
+      words = cat[0] == :pinned ? _INTL("Pin one with A") : DeckPin.hide? ? _INTL("All earned") : _INTL("None yet")
+      DeckStyle.write(bmp, 198, 132, 310, words, :faint, 1)
+    else
+      @right_top = @right - SHOWN + 1 if @right - @right_top >= SHOWN
+      @right_top = @right if @right < @right_top
+      list[@right_top, SHOWN].each_with_index do |entry, i|
+        y = 56 + i * ROW
+        at = @right_top + i
+        chosen = at == @right && @pane == 1
+        DeckPoint.at(bmp, 206, y - 4) if chosen
+        pinned = DeckPin.key(entry) == DeckPin.pinned
+        x = 222
+        if pinned
+          star = DeckShiny.gold_star rescue nil
+          bmp.blt(x, y + 4, star, star.rect) if star
+          x += 18
+        end
+        tag = secret?(entry) ? nil : tag_of(entry)
+        wide = tag ? bmp.text_size(tag[0]).width + 6 : 0
+        DeckStyle.write(bmp, x, y - 4, 498 - x - wide - 6, secret?(entry) ? "???" : entry[:data].name, chosen ? :here : entry[:done] ? :accent : :soft)   # The row you're on scrolls a long name
+        if tag
+          bmp.font.color = tag[1]
+          bmp.draw_text(498 - wide, y - 4, wide, 32, tag[0], 2)
+        end
+      end
+    end
+    # Below: the one you're on
+    DeckStyle.box(bmp, 4, 252, 504, 124, DeckTheme[:edge], DeckTheme[:box])
+    entry = @pane == 1 ? list[@right] : nil
+    if !entry
+      pinned = DeckPin.words
+      DeckStyle.write(bmp, 18, 256, 476, pinned ? _INTL("Pinned") : _INTL("Nothing pinned"), pinned ? :accent : :faint)
+      DeckStyle.write(bmp, 18, 282, 476, pinned, :text) if pinned
+      return
+    end
+    DeckArt.put(bmp, DeckArt.medal(!entry[:done]), 40, 314)
+    DeckStyle.write(bmp, 80, 256, 414, secret?(entry) ? "???" : entry[:data].name, entry[:done] ? :accent : :text)
+    words = secret?(entry) ? _INTL("Keep playing to find out.") : entry[:data].description.to_s
+    DeckStyle.wrap(bmp, words, 414).first(3).each_with_index { |line, n| DeckStyle.write(bmp, 80, 282 + n * 26, 414, line, :soft) }
+  end
+end
+
+class AchievementsListScreen
+  alias_method :deck_start_before_two_panes, :pbStartScreen if !method_defined?(:deck_start_before_two_panes)
+  def pbStartScreen(*args)
+    return deck_start_before_two_panes(*args) if !DeckStyle.on? || AchievementsListScene.deck_only
+    DeckAchievements.new.main
   end
 end
