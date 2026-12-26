@@ -1,3 +1,13 @@
+Version 1.2.88
+- Evolving: the card at the top only names who's evolving. Who it becomes shows once it has
+- Start menu: Item Bag is now Bag, and Game State is now Records
+- The opening says What Next? is in the Quest Log, where it is
+- Opening credits: Tectonic has its capital letter
+- A Pokémon's item menu just says Item
+- Counts are written one way everywhere: 1/8, not 1 of 8
+- Settings and the Bag have the same dark title bar and gold title as every other screen
+- Page arrows on the Summary and MasterDex sit inside the box, and Text Speed's choices are evenly spaced
+
 Version 1.2.87
 - Achievements are words only: no medal picture in banners or Your Journey, and no more talk of medals. In Your Journey, an achievement shows you, on the day you earned it
 - 18 new achievements for more of the game: Prime Time, Fine Tuning, Filing System, Groundskeeper, Tracker, First Try, Tribal Leader, Untouchable, First Aid, Strategist, Never Give Up, Walking Buddy, Thorough, Rain or Shine, Wishmaker, Well Read, and two hidden ones

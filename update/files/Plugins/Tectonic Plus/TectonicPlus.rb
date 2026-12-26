@@ -1156,7 +1156,7 @@ class DeckControlsScene < ButtonEventScene
     [[:R2, "Opens and closes your party while walking. Settings, Controls can make it the Bag."],
      [:L2, "Turn fast-forward on or off. In a list, hold it and press [L1] or [R1] to jump to the top or bottom."]],
     [[:LS, "Quicksave while walking."], [:VIEW, "While walking, shows where you are and your quest."]],
-    [[:RS, "Press the right stick to take a photo. They're in Game State, Photo Album."]],
+    [[:RS, "Press the right stick to take a photo. They're in Records, Photo Album."]],
     [[:STEAM, "[STEAM]+[=R1] takes a screenshot."]],
     [[nil, "Hold [=L1]+[=R1]+[=VIEW]+[=MENU] to reset to the title screen. Anything you haven't saved is lost.\n\nChange any button under Settings, Controls."]]
   ] unless const_defined?(:PAGES, false)
@@ -4087,13 +4087,13 @@ module DeckOptions
     when :guide
       return DeckPageOption.new("Button Guide", "Press #{DeckUI::ICONS[:A]} to see what every button does.", nil) { pbFadeOutIn { showControlsHelper } }
     when :stick
-      return choice(key, "Photo Key", "What #{DeckUI::ICONS[:RS]} does. Photos go in your Photo Album, under Game State.", %w[Photo Guide Nothing]) if DeckUI.keys?
-      return choice(key, "Right Stick", "What clicking #{DeckUI::ICONS[:RS]} does. Photos go in your Photo Album, under Game State.", %w[Photo Guide Nothing])
+      return choice(key, "Photo Key", "What #{DeckUI::ICONS[:RS]} does. Photos go in your Photo Album, under Records.", %w[Photo Guide Nothing]) if DeckUI.keys?
+      return choice(key, "Right Stick", "What clicking #{DeckUI::ICONS[:RS]} does. Photos go in your Photo Album, under Records.", %w[Photo Guide Nothing])
     when :seasons
       return DeckCycleOption.new("Seasons", "Let the seasons change the green side art: blossoms, deep green, orange leaves or snow.",
                                  ["Off", "By Date", "Spring", "Summer", "Autumn", "Winter"], proc { DeckUI.setting(key) }, proc { |value| DeckUI.set(key, value) })
     when :opens
-      return choice(key, "Shortcut", "What #{DeckUI::ICONS[:R2]} opens while walking.", ["Party", "Item Bag"])
+      return choice(key, "Shortcut", "What #{DeckUI::ICONS[:R2]} opens while walking.", ["Party", "Bag"])
     when :fast
       return DeckStepOption.new("Fast-Forward", "Press #{DeckUI::ICONS[:L2]} in battles or on the map to turn it on or off. This sets how fast it goes.",
                                 DeckUI::SPEEDS.map { |rate| rate == 0 ? "Off" : "#{DeckUI.speed_name(rate)}x" },
@@ -8831,7 +8831,7 @@ class PokemonBag_Scene
     start = 256 - (wide + 36) / 2
     bmp.blt(start, 18, @pocket_icons.bitmap, Rect.new((@pocket - 1) * 28, 0, 28, 28))
     DeckStyle.write(bmp, start + 36, 16, wide + 8, name, :dark)
-    words = "#{@pocket} of #{count}"
+    words = "#{@pocket}/#{count}"
     DeckStyle.write(bmp, 470 - bmp.text_size(words).width, 16, 120, words, :dark)
     list = entries
     return DeckStyle.write(bmp, 16, 140, 480, "Nothing here", :soft, 1) if list.empty?
@@ -9663,7 +9663,7 @@ class DeckDexNav
     DeckStyle.write(back, 18, 12, 100, "DexNav", :accent)
     if view == :places
       everyone = DeckTrainers.everyone
-      DeckStyle.write(back, 250, 12, 244, "#{DeckTrainers.perfect(everyone)} of #{everyone.length} perfected", :text, 2)
+      DeckStyle.write(back, 250, 12, 244, "#{DeckTrainers.perfect(everyone)}/#{everyone.length} perfected", :text, 2)
     elsif @place != @home
       DeckStyle.write(back, 250, 12, 244, _INTL("Trainers"), :text, 2)
     else
@@ -9682,7 +9682,7 @@ class DeckDexNav
   def draw_place(back)
     done, count = @view == :pokemon ? @total : [DeckTrainers.perfect(@people), @people.length]
     DeckStyle.write(back, 18, 52, 300, @place)
-    words = count == 0 ? "" : "#{done} of #{count} #{@view == :pokemon ? "caught" : "perfected"}"
+    words = count == 0 ? "" : "#{done}/#{count} #{@view == :pokemon ? "caught" : "perfected"}"
     pbSetSmallFont(back)
     DeckStyle.write(back, 320, 54, 174, words, done == count ? :good : :soft, 2)
     pbSetSystemFont(back)
@@ -9737,7 +9737,7 @@ class DeckDexNav
 
   def draw_row(bmp, row, y)
     name, caught, count, list = @rows[row]
-    words = caught == count ? "ALL CAUGHT" : "#{caught} OF #{count}"
+    words = caught == count ? "ALL CAUGHT" : "#{caught}/#{count}"
     DeckUI.tiny_text(bmp, 18, y + 2, name.upcase, DeckTheme[:accent])
     DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), y + 2, words, DeckTheme[caught == count ? :good : :soft])
     step = 488 / @across / 2 * 2
@@ -12390,7 +12390,7 @@ class TribalBonusScene
     needed = tribe.threshold
     on = @bonus.hasTribeBonus?(id)
     DeckStyle.write(bmp, 18, 270, 260, getTribeName(id), :accent)
-    DeckStyle.write(bmp, 290, 270, 204, on ? "Active" : "#{count} of #{needed}", on ? :good : :text, 2)
+    DeckStyle.write(bmp, 290, 270, 204, on ? "Active" : "#{count}/#{needed}", on ? :good : :text, 2)
     wide = 476 / needed / 2 * 2
     needed.times { |i| bmp.fill_rect(18 + i * wide, 304, wide - 2, 8, DeckTheme[i >= count ? :slot : on ? :good : :edge]) }
     level = getLevelCap
@@ -12840,7 +12840,7 @@ class MoveDex_Entry_Scene
     line(bmp, 338)
     entry = @grid.commands[@grid.index]
     DeckStyle.write(bmp, 210, 340, 200, GameData::Species.get(entry[:species]).name)
-    words = @page == 2 ? "#{@grid.index + 1} of #{@grid.commands.length}" : entry[:label].start_with?("LV") ? "Level #{entry[:label][3..-1]}" : "Evolving"
+    words = @page == 2 ? "#{@grid.index + 1}/#{@grid.commands.length}" : entry[:label].start_with?("LV") ? "Level #{entry[:label][3..-1]}" : "Evolving"
     pbSetSmallFont(bmp)
     DeckStyle.write(bmp, 400, 341, 96, words, :soft, 2)
     pbSetSystemFont(bmp)
@@ -13987,7 +13987,7 @@ module DeckCards
     pbSetSmallFont(bmp)
     all = @groups.flat_map { |group| group[1] }
     [[18, list, @groups[@tab][2], 0], [260, all, "All", 2]].each do |x, entries, words, align|
-      DeckStyle.write(bmp, x, 347, 234, "#{words}: #{entries.count { |entry| entry[:done] }} of #{entries.length}", align == 0 ? :text : :soft, align)
+      DeckStyle.write(bmp, x, 347, 234, "#{words}: #{entries.count { |entry| entry[:done] }}/#{entries.length}", align == 0 ? :text : :soft, align)
     end
     pbSetSystemFont(bmp)
   end
@@ -15151,7 +15151,7 @@ class DeckRegionMap < PokemonRegionMap_Scene
 
   def draw_wild(bmp, wild, y)
     caught = wild.count { |one| $Trainer.owned?(one.species) }
-    heading(bmp, y, wild.empty? ? "WILD" : "WILD  #{caught} OF #{wild.length}", !wild.empty? && caught == wild.length ? :good : :accent)
+    heading(bmp, y, wild.empty? ? "WILD" : "WILD  #{caught}/#{wild.length}", !wild.empty? && caught == wild.length ? :good : :accent)
     if wild.empty?
       pbSetSmallFont(bmp)
       DeckStyle.write(bmp, 338, y + 10, 158, _INTL("None"), :faint)
@@ -15179,7 +15179,7 @@ class DeckRegionMap < PokemonRegionMap_Scene
     end
     beaten = people.count { |one| [:beaten, :perfect].include?(DeckTrainers.state(one)) }
     [["Beaten", beaten], ["Perfected", DeckTrainers.perfect(people)]].each_with_index do |(words, count), i|
-      DeckStyle.pair(bmp, 338, y + 22 + i * 22, 158, words, "#{count} of #{people.length}", count == people.length ? :good : :text)
+      DeckStyle.pair(bmp, 338, y + 22 + i * 22, 158, words, "#{count}/#{people.length}", count == people.length ? :good : :text)
     end
     return y + 74
   end
@@ -15851,7 +15851,7 @@ module DeckAreas
     facts = [["Trainers", now[0], now[1]], ["Wild", now[2], now[3]]].select { |_name, _done, all| all > 0 }
     room = (wide - 28) / facts.length
     facts.each_with_index do |(name, done, all), i|
-      words = "#{done} of #{all}"
+      words = "#{done}/#{all}"
       across = bmp.text_size(name).width + 8 + bmp.text_size(words).width
       x = 14 + room * i + (room - across) / 2
       DeckStyle.write(bmp, x, y + 7, 90, name, :soft)
@@ -18089,7 +18089,7 @@ class DeckGuide
     quick = [[[:Y], "Quick Items", "Your registered items."],
              [[:L1], "Registered", "Use one of four quick items."],
              [[:R1], "DexNav", "Nearby Pokémon and trainers."],
-             [[:R2], bag ? "Item Bag" : "Party", bag ? "Opens your Bag." : "Opens and closes your party."], [[:LS], "Quicksave", "Saves right away."]]
+             [[:R2], bag ? "Bag" : "Party", bag ? "Opens your Bag." : "Opens and closes your party."], [[:LS], "Quicksave", "Saves right away."]]
     menus = [[[:DPAD], "Choose", "Move through lists and settings."], [[:A], "Select", "Moves text along too."], [[:B], "Back", "Cancels, or closes a menu."],
              [[:X], "More Actions", more], [[:L1, :R1], "Pages", "Switch tabs or skip ahead."]]
     last = [[[:X], "Move Info", "Shows what a move does."], stick && [[:RS], *stick],
@@ -18879,7 +18879,7 @@ class DeckIntro
 
   # What's said, what there is to see, and whose words they are
   LINES = [
-    [/features to help/, :world, :tips], [/What Next\?/, :lost, :tips], [/in the <imp>Game State/, :found, :tips], [/Battle Guide/, :battle, :tips],
+    [/features to help/, :world, :tips], [/What Next\?/, :lost, :tips], [/in the <imp>(?:Game State|Quest Log)/, :found, :tips], [/Battle Guide/, :battle, :tips],
     [/in the <imp>Documents/, :books, :tips], [/what do you look like/, :looks, :tips], [/Ring ring/, :ring, :phone], [/arrange for a ship/, :professor, :professor],
     [/What was your name/, :professor, :professor], [/So you're/, :professor, :professor], [/what is your name, then/, :professor, :professor],
     [/Mavis's youngest/, :professor, :professor], [/patronage/, :professor, :professor], [/Click\./, :alone, nil],
@@ -20076,7 +20076,7 @@ module DeckAbout
               "An HP and an Exp. bar under everyone in your team. Exp. turns gold at the level cap."],
     :key_fill => ["The main buttons are filled with their color.", "Only the letters have a color, so all the buttons match."],
     :opens => ["[R2] opens your party while walking.", "[R2] opens your Bag while walking."],
-    :stick => ["[RS] takes a picture for your Photo Album, under Game State.", "[RS] opens the Button Guide.", "[RS] does nothing."],
+    :stick => ["[RS] takes a picture for your Photo Album, under Records.", "[RS] opens the Button Guide.", "[RS] does nothing."],
     :fast_split => ["Fast-forward is on or off for walking and battles together.", "Walking and battles each remember if fast-forward is on."],
     :catch => ["Shows how likely each ball is to work, in the Bag in a wild battle.", "Balls don't say how likely they are to work."],
     :hints => ["Shows how well a move works on the other Pokémon before you use it.", "You only find out how well a move works by using it."],
@@ -20731,7 +20731,7 @@ class DeckDonateSheet
     DeckStyle.write(bmp, 18, @top + 4, 330, @title, :accent)
     tag = @asking ? "WHAT THEY MAY BRING" : @extra > 0 ? "LUCKY! #{@extra} EXTRA" : "NOW IN YOUR BAG"
     tag = @tag || tag
-    tag += "   PAGE #{@page + 1} OF #{pages}" if pages > 1
+    tag += "   PAGE #{@page + 1}/#{pages}" if pages > 1
     DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(tag), @top + 15, tag, DeckTheme[@extra > 0 ? :good : :soft])
     if @progress
       pbSetSmallFont(bmp)
@@ -20847,9 +20847,9 @@ class DeckBattleGuide
   ENTRIES = [
     [:card, "Catch Card", "A new Pokémon's ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
     [:levels, "Level-Up Panel", "After a battle, everyone's levels, stats and new moves are on one page. If there's no room for a move, it asks next."],
-    [:journey, "Your Journey", "Your badges, evolutions, team and photos, from today back to day one. It's under Game State."],
+    [:journey, "Your Journey", "Your badges, evolutions, team and photos, from today back to day one. It's under Records."],
     [:donate, "Donations", "In the PC, press [X] and choose Donate, then pick as many as you like. A shiny one always brings a Gleam Powder."],
-    [:log, "Donation Log", "Everyone you've donated, and a reward for every ten of them, up to 400. Press [Y] while donating, or open it from Game State."],
+    [:log, "Donation Log", "Everyone you've donated, and a reward for every ten of them, up to 400. Press [Y] while donating, or open it from Records."],
     [:teams, "My Teams", "In the PC, save up to six parties and switch to any of them at once. Everyone gets back what they held."],
     [:battle, "Battle Nearby", "Battle another player on the same Wi-Fi, with copies of your team. In a Pokémon Center PC, both choose Visit Cable Club, then Battle Nearby."],
     [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In a Pokémon Center PC, both choose Visit Cable Club, then Trade Nearby."],
@@ -20862,7 +20862,7 @@ class DeckBattleGuide
     [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
     [:hints, "Matchup Hints", "When you choose a move, it says how well it works on the other Pokémon."],
     [:area, "Area Complete", "Catch everyone in an area, or perfect all its trainers, and there's a little party."],
-    [:album, "Photo Album", "Press [RS] while playing to take a photo. The album is under Game State."],
+    [:album, "Photo Album", "Press [RS] while playing to take a photo. The album is under Records."],
     [:looks, "Colors & Looks", "Settings, under Display, changes the color of every menu, and shows what it will be like."],
     [:sides, "Side Art", "It follows the time and the weather, and shows both teams in battles. Change it in Settings, under Display."],
     [:screen, "Screen Types", "Settings, under Display, can make it look like an old TV or handheld, from the Game Boy to the PSP."],
@@ -20979,7 +20979,7 @@ class DeckBattleGuide
   def draw_sheet
     bmp = blank_sheet
     DeckStyle.write(bmp, 18, 12, 340, @title, :accent)
-    words = "#{@here + 1} OF #{@list.length}"
+    words = "#{@here + 1}/#{@list.length}"
     DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:soft])
     pbSetSmallFont(bmp)
     (@list[@above, ROWS] || []).each_with_index do |(name, _text), i|
@@ -22136,7 +22136,7 @@ class DeckTeamsPage
     bmp = blank_sheet
     @found = DeckTeams.everyone
     DeckStyle.write(bmp, 18, 12, 300, "My Teams", :accent)
-    count = "#{DeckTeams.all.length} OF #{DeckTeams::MOST}"
+    count = "#{DeckTeams.all.length}/#{DeckTeams::MOST}"
     DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(count), 23, count, DeckTheme[:soft])
     DeckTeams::MOST.times { |i| draw_team(bmp, i, 56 + i * 42) }
     @button ? draw_buttons(bmp) : draw_words(bmp)
@@ -24479,11 +24479,10 @@ class DeckSettings
     boxes.each { |x, y, wide, high| DeckStyle.box(back, x, y, wide, high, DeckTheme[:edge], DeckTheme[:box]) }
     bmp = blank_sheet
     count = @choices.length
-    DeckStyle.box(bmp, 8, 12, 496, 32, DeckTheme[:edge], DeckTheme[:edge])
-    DeckUI.paint(bmp, SEARCH_ICON, 20, 18, 2, DeckTheme[:dark], nil)
-    DeckStyle.write(bmp, 46, 12, 330, "\"#{@search}\"", :dark)
+    DeckUI.paint(bmp, SEARCH_ICON, 20, 18, 2, DeckTheme[:accent], nil)
+    DeckStyle.write(bmp, 46, 12, 330, "\"#{@search}\"", :accent)
     words = count == 1 ? "1 SETTING" : "#{count} SETTINGS"
-    DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:dark])
+    DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:text])
     if @rows.empty?
       DeckStyle.write(bmp, 16, 160, 480, "No settings match that", :soft, 1)
       return tell(bmp, "Try fewer words, or part of a word.")
@@ -25041,7 +25040,7 @@ class DeckTagManager
     bmp = blank_sheet
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 12, 300, "Tags", :accent)
-    words = "#{DeckTags.list.length} OF #{DeckTags::MOST}"
+    words = "#{DeckTags.list.length}/#{DeckTags::MOST}"
     DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:soft])
     rows[@above, ROWS].each_with_index do |one, i|
       y = 58 + i * 44
@@ -26153,7 +26152,7 @@ class PokemonTrainerCard_Scene
     DeckTrainerLevel.check(level)
     DeckStyle.box(bmp, 80, 36, 352, 320, tint, DeckTheme[:box])
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 96, 42, 230, "Trainer Level #{level} of #{DeckTrainerLevel::MOST}", :accent)
+    DeckStyle.write(bmp, 96, 42, 230, "Trainer Level #{level}/#{DeckTrainerLevel::MOST}", :accent)
     pbSetSmallFont(bmp)
     DeckStyle.write(bmp, 316, 46, 100, "#{DeckTrainerLevel.rank(level)[1]} Card", :text, 2)
     pbSetSystemFont(bmp)
@@ -26348,7 +26347,7 @@ module DeckQuestLog
         return pbSetSystemFont(bmp)
       end
       tracked = $PokemonGlobal.quests.selected_quest_id == quest.id
-      count = (tracked ? "TRACKED QUEST" : "QUEST") + (list.length > 1 ? "  #{here + 1} OF #{list.length}" : "")
+      count = (tracked ? "TRACKED QUEST" : "QUEST") + (list.length > 1 ? "  #{here + 1}/#{list.length}" : "")
       DeckUI.tiny_text(bmp, left, y, count, DeckTheme[tracked ? :good : quest.story ? :accent : :soft])
       pbSetSystemFont(bmp)
       DeckStyle.write(bmp, left, y + 10, wide, $quest_data.getName(quest.id), :text)
@@ -26553,7 +26552,7 @@ module DeckGlossary
     DeckStyle.box(bmp, 24, 24, 464, 336, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 40, 30, 300, "Glossary", :accent)
-    words = pages > 1 ? "#{page + 1} OF #{pages}" : ""
+    words = pages > 1 ? "#{page + 1}/#{pages}" : ""
     DeckUI.tiny_text(bmp, 472 - DeckUI.tiny_width(words), 42, words, DeckTheme[:soft])
     list[page * 3, 3].each_with_index do |(name, text, _pattern), i|
       y = 66 + i * 96
@@ -27750,7 +27749,7 @@ class DeckDexNav
     @items ||= item_list.map(&:first)
     done = @items.count(true)
     DeckStyle.write(back, 18, 52, 300, @place)
-    words = @items.empty? ? "" : "#{done} of #{@items.length} found"
+    words = @items.empty? ? "" : "#{done}/#{@items.length} found"
     pbSetSmallFont(back)
     DeckStyle.write(back, 320, 54, 174, words, done == @items.length ? :good : :soft, 2)
     pbSetSystemFont(back)
@@ -28224,12 +28223,11 @@ class DeckSettings
   end
 
   def draw_search_bar(bmp)
-    DeckStyle.box(bmp, 8, 12, 496, 32, DeckTheme[:edge], DeckTheme[:edge])
-    DeckUI.paint(bmp, SEARCH_ICON, 20, 18, 2, DeckTheme[:dark], nil)
-    DeckStyle.write(bmp, 46, 12, 330, "\"#{@search}\"", :dark)
+    DeckUI.paint(bmp, SEARCH_ICON, 20, 18, 2, DeckTheme[:accent], nil)
+    DeckStyle.write(bmp, 46, 12, 330, "\"#{@search}\"", :accent)
     count = @choices.length
     words = count == 1 ? "1 SETTING" : "#{count} SETTINGS"
-    DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:dark])
+    DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:text])
   end
 
   # Its name, and what it's set to, with a star when that's the recommended choice
@@ -28842,6 +28840,9 @@ module DeckPages
   @list = []
   @held = 0
 
+  # Where the arrows go: right of the words, and always inside the box's own edge
+  def self.edge_of(one); return [one[:spot][0] + one[:wide] + 4, 494].min; end
+
   def self.show(bmp, x, y, wide, tall, pages, draw)
     @list.reject! { |one| one[:bmp].disposed? || one[:bmp].equal?(bmp) && one[:spot] == [x, y] }
     return draw.call(pages[0] || []) if pages.length <= 1
@@ -28863,7 +28864,7 @@ module DeckPages
     bmp.font.name, bmp.font.size = one[:font]
     one[:draw].call(one[:pages][one[:page]])
     bmp.font.name, bmp.font.size = font
-    right = x + one[:wide] + 4
+    right = edge_of(one)
     DeckUI.paint(bmp, ARROW_UP, right, y + 4, 2, DeckTheme[:accent], nil) if one[:page] > 0
     DeckUI.paint(bmp, ARROW_DOWN, right, y + one[:tall] - 10, 2, DeckTheme[:accent], nil) if one[:page] < one[:pages].length - 1
   end
@@ -30043,7 +30044,7 @@ class DeckSettings
       words = "#{value_of(option)} #{DeckUI::ICONS[:A]}"
       return DeckStyle.write(bmp, 252, y, 236, words, here ? :accent : :soft, 2)
     end
-    star = DeckUI::RECOMMENDED.key?(key) ? (key == :side_art ? nil : DeckUI::RECOMMENDED[key]) : nil
+    star = DeckUI::RECOMMENDED.key?(key) && !STAR.empty? ? (key == :side_art ? nil : DeckUI::RECOMMENDED[key]) : nil   # No star, no room for one
     now = option.get || 0
     left = 260
     if option.respond_to?(:swatches) && option.swatches[now]
@@ -30811,7 +30812,7 @@ class PokemonPokedexInfo_Scene
     deck_entry_before_forms(bmp)
     if @available && @available.length > 1
       name = @available[form_place][0]
-      DeckStyle.pair(bmp, 190, 56, 300, "FORM #{form_place + 1} OF #{@available.length}", name, :accent)
+      DeckStyle.pair(bmp, 190, 56, 300, "FORM #{form_place + 1}/#{@available.length}", name, :accent)
     else
       label(bmp, 62, "ENTRY")
     end
@@ -31229,7 +31230,7 @@ class PokemonPokedexInfo_Scene
   def draw_ability_page(bmp)
     label(bmp, 62, "ABILITIES")
     if @available && @available.length > 1
-      words = "FORM #{form_place + 1} OF #{@available.length}"
+      words = "FORM #{form_place + 1}/#{@available.length}"
       DeckUI.tiny_text(bmp, 496 - DeckUI.tiny_width(words), 62, words, DeckTheme[:soft])
     end
     draw_abilities(bmp)
@@ -31304,9 +31305,9 @@ module DeckPages
   def self.arrows(one)
     bmp = one[:bmp]
     x, y = one[:spot]
-    right = x + one[:wide] + 4
+    right = edge_of(one)
     bmp.clear_rect(right, y, 12, one[:tall])
-    bmp.blt(right, y, one[:back], Rect.new(one[:wide] + 4, 0, 12, one[:tall]))
+    bmp.blt(right, y, one[:back], Rect.new(right - x, 0, 12, one[:tall]))
     inner = kids(one)
     up = one[:page] > 0 || inner.any? { |kid| kid[:page] > 0 }
     down = one[:page] < one[:pages].length - 1 || inner.any? { |kid| kid[:page] < kid[:pages].length - 1 }
@@ -31357,7 +31358,7 @@ module DeckAreas
     facts = [["Trainers", now[0], now[1]], ["Wild", now[2], now[3]]].select { |_name, _done, all| all > 0 }
     ruler = Bitmap.new(8, 8)
     pbSetSmallFont(ruler)
-    facts = facts.map { |name, done, all| [name, "#{done} of #{all}", done == all, ruler.text_size(name).width, ruler.text_size("#{done} of #{all}").width] }
+    facts = facts.map { |name, done, all| [name, "#{done}/#{all}", done == all, ruler.text_size(name).width, ruler.text_size("#{done}/#{all}").width] }
     ruler.dispose
     gap = 8
     space = 28   # Between the two counts
@@ -31459,7 +31460,7 @@ module DeckQuestLog
         return pbSetSystemFont(bmp)
       end
       tracked = $PokemonGlobal.quests.selected_quest_id == quest.id
-      count = (tracked ? "TRACKED QUEST" : "QUEST") + (list.length > 1 ? "  #{here + 1} OF #{list.length}" : "")
+      count = (tracked ? "TRACKED QUEST" : "QUEST") + (list.length > 1 ? "  #{here + 1}/#{list.length}" : "")
       DeckUI.tiny_text(bmp, left, y, count, DeckTheme[tracked ? :good : quest.story ? :accent : :soft])
       pbSetSystemFont(bmp)
       DeckStyle.write(bmp, left, y + 10, wide, $quest_data.getName(quest.id), :text)
@@ -31640,7 +31641,7 @@ class DeckDexNav
       done, count = @view == :pokemon ? @total : [DeckTrainers.perfect(@people), @people.length]
       word = @view == :pokemon ? "caught" : "perfected"
     end
-    words = count == 0 ? "" : "#{done} of #{count} #{word}"
+    words = count == 0 ? "" : "#{done}/#{count} #{word}"
     pbSetSmallFont(back)
     count_wide = words.empty? ? 0 : back.text_size(words).width
     DeckStyle.write(back, 494 - count_wide - 2, 54, count_wide + 4, words, done == count ? :good : :soft, 2)
@@ -32307,7 +32308,7 @@ class DeckButtonsScene
     [:L1, "Page Up / Field Report", "Jump up a page or tab. While walking, shows where you are, your quest and which way it is."],
     [:R1, "Page Down / DexNav", "Jump down a page or tab. While walking, opens the DexNav."],
     [:L2, "Town Map", "While walking, opens the Town Map."],
-    [:R2, "Item Bag", "While walking, opens your Bag."],
+    [:R2, "Bag", "While walking, opens your Bag."],
     [:VIEW, "Registered Items", "While walking, shows your four registered items. In the Bag, registers one."],
     [:MENU, "Start Menu", "Open the Start menu while walking, and close it again."],
     [:LS, "Quicksave", "Save right away while walking."],
@@ -32328,7 +32329,7 @@ class DeckGuide
     walking = [[[:DPAD], "Move", "The left stick works too."], [[:A], "Talk and Check", "People, signs, items and doors."],
                [[:X], "Run", "Hold it to go faster."], [[:MENU], "Start Menu", "Pokémon, Bag, Settings, saving."],
                [[:VIEW], "Registered Items", "Up to four, ready to use."]]
-    quick = [[[:Y], "Party", "Opens your party."], [[:R2], "Item Bag", "Opens your Bag."], [[:L1], "Field Report", "Where you are and your quest."],
+    quick = [[[:Y], "Party", "Opens your party."], [[:R2], "Bag", "Opens your Bag."], [[:L1], "Field Report", "Where you are and your quest."],
              [[:R1], "DexNav", "Nearby Pokémon and trainers."]]
     menus = [[[:A], "Select", "Moves text along too."], [[:B], "Back", "Cancels, or closes a menu."],
              [[:X], "Info", "MasterDex, move info and more."], [[:Y], "Tools", "Sort, search, move and more."],
@@ -32569,7 +32570,7 @@ class DeckBattleGuide
   def draw_sheet
     bmp = blank_sheet
     DeckStyle.write(bmp, 18, 12, 340, @title, :accent)
-    words = "#{@here + 1} OF #{@list.length}"
+    words = "#{@here + 1}/#{@list.length}"
     DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:soft])
     pbSetSmallFont(bmp)
     (@list[@above, ROWS] || []).each_with_index do |(name, _text), i|
@@ -33250,16 +33251,18 @@ class PokemonEvolutionScene
     return if !card || card.disposed?
     bmp = card.bitmap
     bmp.clear
-    from = from_name
-    into = GameData::Species.get(@newspecies).name
+    from = from_name   # Who it becomes stays a surprise until it has
+    into = head == "EVOLVED" ? GameData::Species.get(@newspecies).name : nil
     pbSetSystemFont(bmp)
-    wide = [[bmp.text_size("#{from} \u2192 #{into}").width + 40, 296].max, 496].min / 2 * 2   # Clear of the stats on the right when it can be
+    words = into ? "#{from} \u2192 #{into}" : from
+    wide = [[bmp.text_size(words).width + 40, 296].max, 496].min / 2 * 2   # Clear of the stats on the right when it can be
     DeckStyle.box(bmp, 8, 8, wide, 60, DeckTheme[:edge], DeckTheme[:box])
     DeckUI.tiny_text(bmp, 24, 20, head, DeckTheme[tint])
     x = 24
-    [[from, :soft], [" \u2192 ", :soft], [into, :accent]].each do |words, color|
-      wide = bmp.text_size(words).width
-      DeckStyle.write(bmp, x, 32, wide + 4, words, color)
+    parts = into ? [[from, :soft], [" \u2192 ", :soft], [into, :accent]] : [[from, :text]]
+    parts.each do |part, color|
+      wide = bmp.text_size(part).width
+      DeckStyle.write(bmp, x, 32, wide + 4, part, color)
       x += wide
     end
     pbSetSystemFont(bmp)
@@ -34847,7 +34850,7 @@ module DeckCollections
         return [["Trainers", items]]
       when :areas
         items = areas.map do |name, perfect, people, caught, wild|
-          { :name => name, :line => "#{caught} OF #{wild} CAUGHT", :done => caught, :of => wild }
+          { :name => name, :line => "#{caught}/#{wild} CAUGHT", :done => caught, :of => wild }
         end
         return [["Areas", items]]
       when :legends
@@ -35516,8 +35519,12 @@ end
 alias deck_retreat_messages globalMessageReplacements if !defined?(deck_retreat_messages)
 def globalMessageReplacements(message)
   message = deck_retreat_messages(message)
-  return message if message.frozen? || message !~ DeckRename::WORD
-  message.gsub!(DeckRename::WORD, "Retreat")
+  return message if message.frozen?
+  if message.include?("<imp>Game State</imp>")   # What Next? is in the Quest Log now, the rest is in Records
+    message.gsub!("<imp>Game State</imp> menu", "<imp>Quest Log</imp>")
+    message.gsub!("<imp>Game State</imp>", "<imp>Records</imp>")
+  end
+  message.gsub!(DeckRename::WORD, "Retreat") if message =~ DeckRename::WORD
   return message
 end
 
@@ -39070,7 +39077,7 @@ class DeckDexNav
     pbSetSystemFont(bmp)
     if !more || row == @top   # Once for each kind of place: its second row has no heading of its own
       DeckStyle.write(bmp, 16, y - 4, 300, name.to_s.split(/(\s+)/).map(&:capitalize).join, :accent)
-      DeckStyle.write(bmp, 330, y - 4, 166, caught == count ? "All caught" : "#{caught} of #{count}", caught == count ? :good : :soft, 2)
+      DeckStyle.write(bmp, 330, y - 4, 166, caught == count ? "All caught" : "#{caught}/#{count}", caught == count ? :good : :soft, 2)
     end
     step = 488 / @across / 2 * 2
     wide = step - 6
@@ -40304,7 +40311,7 @@ class PokemonPokedexInfo_Scene
     return deck_ability_page_tight(bmp) if !DeckStyle.on?
     label(bmp, 62, "ABILITIES")
     if @available && @available.length > 1
-      words = "FORM #{form_place + 1} OF #{@available.length}"
+      words = "FORM #{form_place + 1}/#{@available.length}"
       DeckUI.tiny_text(bmp, 486 - DeckUI.tiny_width(words), 62, words, DeckTheme[:soft])
     end
     abilities = @data.abilities.compact.uniq.first(2).map { |id| GameData::Ability.get(id) }
@@ -41937,18 +41944,18 @@ class DeckSettings
     wide = bmp.text_size(title).width
     DeckStyle.write(bmp, 256 - wide / 2, 12, wide + 8, title, :dark)
     return if @page == 0   # Opened from Options on its own, not one of the pages
-    words = "#{@page} of #{titles.length - 1}"
+    words = "#{@page}/#{titles.length - 1}"
     DeckStyle.write(bmp, 470 - bmp.text_size(words).width, 12, 120, words, :dark)
   end
 
   alias_method :deck_tabs_before_no_icons, :draw_tabs if !method_defined?(:deck_tabs_before_no_icons)
   def draw_tabs(bmp)
     if @quick || @more
-      DeckStyle.box(bmp, 8, 12, 496, 32, DeckTheme[:edge], DeckTheme[:edge])
-      DeckStyle.write(bmp, 20, 12, 300, @quick ? "Quick Setup" : "#{titles[@page]}: More", :dark)
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, 18, 12, 300, @quick ? "Quick Setup" : "#{titles[@page]}: More", :accent)
       return if !@quick
       words = "CHANGE ANY TIME"
-      return DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:dark])
+      return DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(words), 23, words, DeckTheme[:text])
     end
     deck_tabs_before_no_icons(bmp)
   end
@@ -42136,7 +42143,7 @@ class DeckSettings
   # Where a row's choices start, so its name can use the room before them
   def value_left(bmp, key, option, here)
     return 488 - bmp.text_size("#{value_of(option)} #{DeckUI::ICONS[:A]}").width if option.is_a?(DeckPageOption)
-    star = DeckUI::RECOMMENDED.key?(key) && key != :side_art
+    star = DeckUI::RECOMMENDED.key?(key) && key != :side_art && !STAR.empty?
     now = option.get || 0
     if option.respond_to?(:swatches) && option.swatches[now]
       return 488 - [bmp.text_size(value_of(option).to_s).width, 200].min - 44
@@ -42382,7 +42389,7 @@ module DeckUI
         seen = true
         next part if first || part =~ /\d/ || part !~ /\A[A-ZÉ][a-zé'.!?,:-]+\z/
         bare = part.sub(/[.!?,:]+\z/, "")
-        next part if WORDS.value?(part) || WORDS.value?(bare) || WORDS.value?(bare + ".") || DeckStyle.game_name?(bare)   # Pokémon, MasterDex, Lv., Exp. and names keep their capitals
+        next part if bare == "Tectonic" || WORDS.value?(part) || WORDS.value?(bare) || WORDS.value?(bare + ".") || DeckStyle.game_name?(bare)   # Pokémon, MasterDex, Lv., Exp. and names keep their capitals
         part.downcase
       end.join
     end
@@ -42513,10 +42520,8 @@ class DeckSettings
 
   def draw_fitted_tabs(bmp)
     pbSetSystemFont(bmp)
-    DeckStyle.box(bmp, 8, 12, 496, 32, DeckTheme[:edge], DeckTheme[:edge])
     title = @page == 0 ? _INTL("Profiles") : titles[@page].to_s
-    wide = bmp.text_size(title).width
-    DeckStyle.write(bmp, 256 - wide / 2, 12, wide + 8, title, :dark)
+    DeckStyle.write(bmp, 18, 12, 480, title, :accent)
   end
 end
 
@@ -43597,12 +43602,12 @@ class PokemonBag_Scene
     bmp.clear
     @pocket_icons ||= AnimatedBitmap.new(addLanguageSuffix("Graphics/Pictures/Bag/icon_pocket"))
     count = PokemonBag.numPockets
-    DeckStyle.box(bmp, 12, 14, 488, 36, DeckStyle[:edge], DeckStyle[:edge])
-    DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckStyle[:dark], nil)
-    DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckStyle[:dark], nil)
+    DeckStyle.box(bmp, 12, 14, 488, 36, DeckTheme[:edge], DeckTheme[:box])
+    DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckTheme[:accent], nil)
+    DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckTheme[:accent], nil)
     pbSetSystemFont(bmp)
     name = PokemonBag.pocketNames[@pocket].to_s
-    DeckStyle.write(bmp, 40, 16, 432, name, :dark, 1)
+    DeckStyle.write(bmp, 40, 16, 432, name, :accent, 1)
     # Every pocket's picture, the open one raised in a box. Empty ones are faint
     step = [448 / count, 28].min
     left = 256 - step * count / 2
@@ -43622,7 +43627,7 @@ class PokemonBag_Scene
     shown = list[@top, DECK_ROWS]
     alone = DeckCatch.foes.length == 1
     if alone && shown.any? { |item, _number| !DeckCatch.chances(item).empty? }
-      DeckStyle.write(bmp, 380, 16, 90, "Catch", :dark, 2)
+      DeckStyle.write(bmp, 380, 16, 90, "Catch", :text, 2)
     end
     tall = DECK_ROW_TALL
     shown.each_with_index do |(item, number), i|
@@ -46036,12 +46041,12 @@ class DeckCollectionsTwo
         found.each do |item|
           perfect, people, caught, wild = info[item[:name]] || [0, 0, item[:done].to_i, item[:of].to_i]
           item[:done], item[:of] = caught + perfect, wild + people
-          item[:about] = [_INTL("{1} of {2} Pokémon caught", caught, wild), people > 0 ? _INTL("{1} of {2} trainers perfected", perfect, people) : _INTL("No trainers here")]
+          item[:about] = [_INTL("{1}/{2} Pokémon caught", caught, wild), people > 0 ? _INTL("{1}/{2} trainers perfected", perfect, people) : _INTL("No trainers here")]
           item[:short] = "#{caught}/#{wild}"
         end
       else
         found.each do |item|
-          item[:about] = [_INTL("{1} of {2} trainers perfected", item[:done], item[:of])]
+          item[:about] = [_INTL("{1}/{2} trainers perfected", item[:done], item[:of])]
           item[:short] = "#{item[:done]}/#{item[:of]}"
         end
       end
@@ -46683,4 +46688,18 @@ class PokeBattle_Battle
     end
     return deck_end_before_systems(*args)
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.88: THE GAME'S OWN WORDS, SHORTER. The Bag is the Bag, Game State is Records, and
+# a Pokémon's item menu just says Item, like the main series
+#===============================================================================
+module DeckRename
+  EXACT = { "Item Bag" => "Bag", "Game State" => "Records", "Do what with an item?" => "Item" }.freeze unless const_defined?(:EXACT, false)
+end
+
+alias deck_intl_before_shorter _INTL if !defined?(deck_intl_before_shorter)
+def _INTL(*arg)
+  words = deck_intl_before_shorter(*arg)
+  return arg.length == 1 ? (DeckRename::EXACT[words] || words).dup : words
 end
