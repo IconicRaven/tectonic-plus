@@ -1,3 +1,8 @@
+Version 1.2.90
+- Continue: the title's card shows your eight badges, with your place, name, team and time
+- Try Again: losing to a trainer asks while the battle is still on screen, not over black
+- Empty pages say how to start: Quest Log, Tags, My Teams and the Photo Album
+
 Version 1.2.89
 - Collections: Pokémon, Legendaries, Shiny Record, Quests and Achievements fill their side of the screen. Each has a bar of how far along you are, then your six latest catches, the quests you're on, or the achievements you're closest to
 

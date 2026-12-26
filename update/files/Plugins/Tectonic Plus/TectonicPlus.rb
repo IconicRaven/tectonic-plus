@@ -15651,9 +15651,7 @@ class DeckAlbum
     DeckStyle.write(bmp, 18, 12, 200, "Photo Album", :accent)
     DeckStyle.write(bmp, 220, 12, 274, "#{@photos.length} photo#{"s" if @photos.length != 1}", :text, 2)
     if @photos.empty?
-      DeckStyle.write(bmp, 24, 178, 464, "No photos yet", :text, 1)
-      pbSetSmallFont(bmp)
-      DeckStyle.write(bmp, 24, 208, 464, "Press #{DeckUI::ICONS[:RS]} any time to take one.", :soft, 1) if DeckUI.setting(:stick) == 0
+      DeckEmpty.draw(bmp, 24, 120, 464, 140, "No photos yet", DeckUI.setting(:stick) == 0 ? "Press #{DeckUI::ICONS[:RS]} any time to take one." : "Set the Right Stick to Photo in Settings, Controls to take one.")
       return
     end
     rows = (@photos.length + ACROSS - 1) / ACROSS
@@ -17452,7 +17450,7 @@ class PokemonLoad_Scene
     player = data[:player]
     map = data[:map_factory] ? data[:map_factory].map.map_id : 0
     minutes = data[:frame_count].to_i / Graphics.frame_rate / 60
-    return { :name => player.name, :place => pbGetMapNameFromId(map), :time => format("%d:%02d", minutes / 60, minutes % 60), :party => player.party }
+    return { :name => player.name, :place => pbGetMapNameFromId(map), :time => format("%d:%02d", minutes / 60, minutes % 60), :party => player.party, :badges => player.badges }
   rescue StandardError => e
     DeckUI.note_error("Main menu", e)
     return nil
@@ -22139,6 +22137,7 @@ class DeckTeamsPage
     count = "#{DeckTeams.all.length}/#{DeckTeams::MOST}"
     DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width(count), 23, count, DeckTheme[:soft])
     DeckTeams::MOST.times { |i| draw_team(bmp, i, 56 + i * 42) }
+    DeckEmpty.draw(bmp, 20, 100, 472, 208, "No teams yet", "Save the party you have now, then build another. Switch between them here any time.") if DeckTeams.all.empty?
     @button ? draw_buttons(bmp) : draw_words(bmp)
   end
 
@@ -25063,6 +25062,9 @@ class DeckTagManager
       size = [262 * ROWS / rows.length, 16].max / 2 * 2
       bmp.fill_rect(502, 58, 2, 262, DeckTheme[:slot])
       bmp.fill_rect(502, 58 + (262 - size) * @above / (rows.length - ROWS) / 2 * 2, 2, size, DeckTheme[:soft])
+    end
+    if DeckTags.list.empty?
+      return DeckEmpty.draw(bmp, 20, 104, 472, 262, "No tags yet", "Make one, like Keep or Training, then give it to a Pokémon under Modify. The PC can find everyone who has it.")
     end
     DeckStyle.write_marked(bmp, 18, 326, 476, 44, "Press #{DeckUI::ICONS[:A]} on a tag to change or delete it.", true)
   end
@@ -30434,8 +30436,10 @@ class QuestList_Scene
     return draw_next(bmp) if next_tab? && @tab == 0
     list = @quests[@tab]
     if list.empty?
-      words = ["No quests right now", "No finished quests yet", "No failed quests"][list_tab]
-      return DeckStyle.write(bmp, 20, 132, 472, words, :soft, 1)
+      title, words = [["No quests right now", "Talk to people wherever you go. Some of them could use a hand."],
+                      ["No finished quests yet", "Every quest you finish is kept here, to look back on."],
+                      ["No failed quests", "Let's keep it that way!"]][list_tab]
+      return DeckEmpty.draw(bmp, 20, 52, 472, 196, title, words)
     end
     list[@above, DECK_SHOWN].each_with_index { |quest, i| draw_card(bmp, quest, 57 + i * 62, @above + i == @here) }
     scroll_bar(bmp, 60, 180, list.length, DECK_SHOWN)
@@ -34737,7 +34741,7 @@ end
 #===============================================================================
 module DeckRetry
   class << self
-    attr_accessor :depth, :wanted
+    attr_accessor :depth, :wanted, :said
 
     def copy(thing)
       return Marshal.load(Marshal.dump(thing))
@@ -34787,6 +34791,7 @@ def pbTrainerBattleCore(*args)
   loop do
     DeckRetry.depth = (DeckRetry.depth || 0) + 1
     DeckRetry.wanted = false
+    DeckRetry.said = nil
     begin
       decision = deck_trainer_core_before_retry(*DeckRetry.copy(shot[:args]))
     ensure
@@ -34799,7 +34804,7 @@ end
 
 alias deck_after_battle_before_retry pbAfterBattle if !defined?(deck_after_battle_before_retry)
 def pbAfterBattle(decision, canLose)
-  if DeckRetry.on? && [2, 5].include?(decision) && !canLose && DeckRetry.ask
+  if DeckRetry.on? && [2, 5].include?(decision) && !canLose && DeckRetry.answer
     DeckRetry.wanted = true
     return deck_after_battle_before_retry(decision, true)   # As if it could be lost: no trip back to the Center
   end
@@ -46835,5 +46840,85 @@ class DeckCollectionsTwo
       DeckStyle.roll_text(bmp, PAGE_X, y - 2 + i * ROW, PAGE_WIDE - wide - (tag ? 8 : 0), name, :soft)
       DeckStyle.write(bmp, PAGE_X + PAGE_WIDE - wide, y - 2 + i * ROW, wide, tag, :text, 2) if tag
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.90: A PAGE WITH NOTHING IN IT says how to start, not just that it's empty
+#===============================================================================
+module DeckEmpty
+  # A title and a line or two under it, in the middle of the space there is
+  def self.draw(bmp, x, y, wide, tall, title, words)
+    pbSetSystemFont(bmp)
+    room = [wide, 400].min
+    lines = DeckStyle.wrap(bmp, words, room)
+    top = y + (tall - 36 - lines.length * 26) / 4 * 2
+    DeckStyle.write(bmp, x, top, wide, title, :text, 1)
+    lines.each_with_index { |line, i| DeckStyle.write(bmp, x, top + 34 + i * 26, wide, line, :soft, 1) }
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.90: TRY AGAIN, IN THE BATTLE. The question comes before the battle fades out, so
+# whoever beat you is still standing there
+#===============================================================================
+module DeckRetry
+  class << self
+    # What was picked in the battle. Asked now if the battle never got to ask
+    def answer
+      picked = said.nil? ? ask : said
+      self.said = nil
+      return picked
+    end
+  end
+end
+
+class PokeBattle_Scene
+  alias_method :deck_end_before_retry_here, :pbEndBattle if !method_defined?(:deck_end_before_retry_here)
+  def pbEndBattle(result)
+    if DeckRetry.on? && [2, 5].include?(result) && DeckRetry.said.nil?
+      pbShowWindow(BLANK)
+      DeckRetry.said = DeckRetry.ask
+    end
+    return deck_end_before_retry_here(result)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.90: CONTINUE, WITH YOUR BADGES. Where you are and who you are on the left, your team
+# on the right, and a row for the eight badges and your time, like the main series
+#===============================================================================
+class PokemonLoad_Scene
+  CARD_TOP = 176 unless const_defined?(:CARD_TOP, false)
+
+  alias_method :deck_save_before_badges, :draw_save if !method_defined?(:deck_save_before_badges)
+  def draw_save(bmp)
+    return deck_save_before_badges(bmp) if !@save || !@save[:party]
+    here = @place == -1
+    top = CARD_TOP
+    tall = 316 - top
+    DeckStyle.box(bmp, 22, top, 468, tall, DeckTheme[here ? :edge : :rim], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 40, top + 8, 140, _INTL("Continue"), here ? :accent : :soft)
+    DeckStyle.write(bmp, 40, top + 34, 140, @save[:place], :text)
+    DeckStyle.write(bmp, 40, top + 60, 140, @save[:name], :soft)
+    @save[:party].first(6).each_with_index do |pkmn, i|
+      icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pkmn))
+      size = icon.height
+      bmp.stretch_blt(Rect.new(184 + i * 46, top + 18, 64, 64), icon, Rect.new(0, 0, size, size))
+      icon.dispose
+    end
+    bmp.fill_rect(40, top + 96, 432, 2, DeckTheme[:line])
+    sheet = Bitmap.new("Graphics/Pictures/Trainer Card/icon_badges")
+    8.times do |i|
+      x = 40 + i * 38
+      if (@save[:badges] || [])[i] then bmp.blt(x, top + 102, sheet, Rect.new(i * 32, 0, 32, 32))
+      else DeckStyle.write(bmp, x, top + 102, 32, (i + 1).to_s, :faint, 1)
+      end
+    end
+    sheet.dispose
+    DeckStyle.write(bmp, 352, top + 102, 120, @save[:time], :text, 2)
+  rescue StandardError => e
+    DeckUI.note_error("Main menu", e)
   end
 end
