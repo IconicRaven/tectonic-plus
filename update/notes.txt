@@ -1,3 +1,10 @@
+Version 1.2.87
+- Achievements are words only: no medal picture in banners or Your Journey, and no more talk of medals. In Your Journey, an achievement shows you, on the day you earned it
+- 18 new achievements for more of the game: Prime Time, Fine Tuning, Filing System, Groundskeeper, Tracker, First Try, Tribal Leader, Untouchable, First Aid, Strategist, Never Give Up, Walking Buddy, Thorough, Rain or Shine, Wishmaker, Well Read, and two hidden ones
+- Full House in Tectonic+ is now Full Box, as Tectonic has a Full House of its own
+- Party: 3-digit HP shows whole again. It was scrolling, so 146/146 could read as 46/146. No number scrolls anymore, on any screen
+- Achievements: the Monument page's name stands still
+
 Version 1.2.86
 - New style: every line is in Chicago now. A line too long for its room scrolls in place, where it used to switch to other, squeezed letters
 - A screen that never picked its letters gets Chicago too, not the computer's own large letters

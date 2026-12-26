@@ -3468,8 +3468,6 @@ module DeckUI
   # Banners slide in over the game without stopping it.
   #-----------------------------------------------------------------------------
   MEDAL = {
-    :medal   => %w[...#####... ..#######.. .####o####. .###ooo###. ##ooooooo## .###ooo###. .###ooo###.
-                   .##oo.oo##. ..#######.. ...#####... ...........],
     :photo   => %w[........... ...####.... .#########. .###...###. .##.###.##. .##.###.##. .##.###.##. .###...###.
                    .#########. ........... ...........],
     :rest    => %w[........... ....####... ..####..... .####...... .###....... .###....... .####...#.. ..########.
@@ -3554,7 +3552,9 @@ module DeckUI
   def open_banner(heading, text, kind)
     probe = Bitmap.new(8, 8)
     pbSetSystemFont(probe)
-    width = [[probe.text_size(text).width, tiny_width(heading)].max + 74, 180].max
+    plain = kind == :medal   # An achievement is its words alone; a photo, a rest or a low battery keeps its picture
+    left = plain ? 18 : 58
+    width = [[probe.text_size(text).width, tiny_width(heading)].max + left + 18, 180].max
     width = [(width + 1) / 2 * 2, Graphics.width - 16].min
     probe.dispose
     bmp = Bitmap.new(width, 58)
@@ -3563,17 +3563,19 @@ module DeckUI
       bmp.fill_rect(inset_x, inset_y, width - inset_x * 2, 58 - inset_y * 2, rim)
     end
     bmp.fill_rect(2, 2, width - 4, 54, DeckTheme[:box])
-    bmp.fill_rect(2, 2, 44, 54, DeckTheme[:slot])
-    if kind.is_a?(Bitmap)   # Someone's picture
+    bmp.fill_rect(2, 2, 44, 54, DeckTheme[:slot]) if !plain
+    if plain
+      # No picture
+    elsif kind.is_a?(Bitmap)   # Someone's picture
       bmp.blt(24 - kind.width / 2, 29 - kind.height / 2, kind, kind.rect)
       kind.dispose
     else
       paint(bmp, MEDAL[kind], 13, 18, 2, rim, Color.new(250, 240, 208))
     end
-    tiny_text(bmp, 58, 10, heading, kind == :battery ? rim : DeckTheme[:accent])
+    tiny_text(bmp, left, 10, heading, kind == :battery ? rim : DeckTheme[:accent])
     pbSetSystemFont(bmp)
     bmp.font.color = DeckTheme[:text]
-    bmp.draw_text(58, 23, width - 66, 32, text)
+    bmp.draw_text(left, 23, width - left - 8, 32, text)
     view = raw { Viewport.new(0, 0, picture_width, picture_height) }
     view.z = 1_000_000_001
     sprite = raw { Sprite.new(view) }
@@ -25678,7 +25680,7 @@ module DeckTrainerLevel
     return if !defined?(GameData::Achievement) || GameData::Achievement::DATA[GOLD]
     pages = Settings.respond_to?(:achievement_page_names) ? Settings.achievement_page_names.length - 1 : 9
     GameData::Achievement::DATA[GOLD] = GameData::Achievement.new(:id => GOLD, :id_number => GameData::Achievement::DATA.length + 1,
-      :name => "Obtain Gold Trainer Card", :description => "Reach Trainer Level 100 and earn the Gold Trainer Card.", :page => pages,
+      :name => "Gold Trainer Card", :description => "Reach Trainer Level 100 and earn the Gold Trainer Card.", :page => pages,
       :disabled_in_randomizer => true)
   rescue StandardError => e
     DeckUI.note_error("Gold achievement", e)
@@ -31499,13 +31501,13 @@ class DeckPartyCard
     if !@pokemon.egg?
       hp = (@currentHP || @pokemon.hp).to_i
       right = write_signs(236, 36 - up)
-      DeckStyle.hp_bar(bitmap, 84, 40 - up, right - 84, hp, @pokemon.totalhp)
+      DeckStyle.hp_bar(bitmap, 78, 40 - up, right - 78, hp, @pokemon.totalhp)
       pbSetSmallFont(bitmap)
       level = "Lv. #{@pokemon.level}"
-      room = bitmap.text_size(level).width + 6   # The HP keeps a gap from the level, even at Lv. 100 with 3-digit HP
-      DeckStyle.write(bitmap, 84, 51 - up, 76, level, DeckUI.level_color(@pokemon))
+      room = bitmap.text_size(level).width + 4   # Room for the level and 3-digit HP side by side, with nothing scrolling
+      DeckStyle.write(bitmap, 78, 51 - up, 76, level, DeckUI.level_color(@pokemon))
       pbSetSystemFont(bitmap)
-      DeckStyle.write(bitmap, 84 + room, 48 - up, 156 - room, "#{hp}/#{@pokemon.totalhp}", :text, 2)
+      DeckStyle.write(bitmap, 78 + room, 48 - up, 162 - room, "#{hp}/#{@pokemon.totalhp}", :text, 2)
     end
     line = tall - 34
     bitmap.fill_rect(10, line, 225, 2, DeckStyle[:line])
@@ -36502,7 +36504,6 @@ module DeckArt
 
   ITEMS = { :pokemon => "POKEBALL", :trainers => "VIPCARD", :areas => "TOWNMAP", :legends => "MASTERBALL",
             :quests => "RAGGEDJOURNAL" }.freeze unless const_defined?(:ITEMS, false)
-  MEDAL = Rect.new(16, 10, 32, 46) unless const_defined?(:MEDAL, false)
 
   def cache; @cache ||= {}; end
 
@@ -36516,28 +36517,6 @@ module DeckArt
     one = cache[:ribbons]
     return one if one && !one.disposed?
     return cache[:ribbons] = (Bitmap.new("Graphics/Pictures/ribbons") rescue nil)
-  end
-
-  # The gold medal, or a grey one for what's still to do
-  def medal(grey = false)
-    key = grey ? :medal_grey : :medal
-    one = cache[key]
-    return one if one && !one.disposed?
-    sheet = ribbons
-    return nil if !sheet
-    one = Bitmap.new(MEDAL.width, MEDAL.height)
-    one.blt(0, 0, sheet, MEDAL)
-    if grey
-      one.width.times do |x|
-        one.height.times do |y|
-          c = one.get_pixel(x, y)
-          next if c.alpha == 0
-          v = (c.red * 0.3 + c.green * 0.59 + c.blue * 0.11) * 0.55 + 30
-          one.set_pixel(x, y, Color.new(v, v, v + 8, c.alpha))
-        end
-      end
-    end
-    return cache[key] = one
   end
 
   # Something's picture, centered on a spot
@@ -36560,7 +36539,7 @@ module DeckCollections
         chosen = i == here
         back = DeckTheme[chosen ? :lit : :box]
         bmp.fill_rect(x + 6, y + 6, 238, 66, back)   # The first draw's name and count go; they come back in line with the picture
-        picture = kind == :achievements ? DeckArt.medal : DeckArt.item(DeckArt::ITEMS[kind])
+        picture = DeckArt.item(DeckArt::ITEMS[kind] || "RAGGEDJOURNAL")
         DeckArt.put(bmp, picture, x + 40, y + 40)
         pbSetSystemFont(bmp)
         DeckStyle.write(bmp, x + 74, y + 12, 162, name, chosen ? :accent : :text)
@@ -36588,14 +36567,12 @@ class AchievementsListScene
   def draw_card(bmp, entry, y, chosen)
     data = entry[:data]
     secret = data.hidden && !entry[:done] && !isAchievementUnlocked?(:BECOME_CHAMPION)
-    DeckArt.put(bmp, DeckArt.medal(!entry[:done]), 30, y + 16, 0.5)
     tag = !entry[:done] && data.disabled_in_randomizer? && Randomizer.on? ? "NOT IN RANDOMIZER" : nil
     tag ||= "EARNED" if entry[:done]
     DeckUI.tiny_text(bmp, 486 - DeckUI.tiny_width(tag), y + 11, tag, DeckTheme[entry[:done] ? :good : :faint]) if tag
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 50, y, 436 - (tag ? DeckUI.tiny_width(tag) + 12 : 0), secret ? "???" : data.name, entry[:done] ? :accent : chosen ? :text : :soft)
     return if !chosen
-    DeckArt.put(bmp, DeckArt.medal(!entry[:done]), 48, 288)
     DeckStyle.write(bmp, 90, 238, 400, secret ? "???" : data.name, entry[:done] ? :accent : :text)
     words = secret ? _INTL("Keep playing to find out.") : data.description.to_s
     pbSetSystemFont(bmp)
@@ -38755,7 +38732,7 @@ end
 
 class DeckBattleGuide
   entries = ENTRIES + [[:stars, "Trainer Card Stars", "Your Trainer Card has five stars to earn: all eight badges, becoming Champion, catching a shiny Pokémon, a Focus Search chain of 30, and Trainer Level 100."],
-                       [:titles, "Trainer Titles", "Your Trainer Card shows a title under your picture. There are 32 to earn, for badges, catching, legends, shinies, chains, battles, areas, quests, donations, achievements, trading and your Trainer Level. [A] on the card picks which one it shows."]]
+                       [:titles, "Trainer Titles", "Your Trainer Card shows a title under your picture. There are titles for badges, catching, Legendaries, shinies, chains, battles, areas, quests, donations, photos, achievements and your Trainer Level. [A] on the card picks which one it shows."]]
   remove_const(:ENTRIES)
   ENTRIES = entries.freeze
 end
@@ -39214,9 +39191,9 @@ module DeckCharm
       return if fresh.empty?
       new_titles.concat(fresh - new_titles)
       if fresh.length == 1
-        DeckUI.banner(_INTL("Tectonic+ achievement"), fresh[0])
+        DeckUI.banner(_INTL("Achievement unlocked"), fresh[0])
       else
-        DeckUI.banner(_INTL("{1} Tectonic+ achievements", fresh.length), _INTL("See them in Collections, Achievements"))
+        DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
       end
     end
 
@@ -39354,7 +39331,6 @@ class AchievementsListScene
   def draw_card(bmp, entry, y, chosen)
     data = entry[:data]
     secret = data.hidden && !entry[:done] && !isAchievementUnlocked?(:BECOME_CHAMPION)
-    DeckArt.put(bmp, DeckArt.medal(!entry[:done]), 30, y + 16, 0.5)
     pbSetSystemFont(bmp)
     tag = entry[:shown] ? _INTL("On Card") : entry[:done] ? _INTL("Earned") : nil
     tag = _INTL("Not in Randomizer") if !entry[:done] && data.disabled_in_randomizer? && Randomizer.on?
@@ -39362,7 +39338,6 @@ class AchievementsListScene
     DeckStyle.write(bmp, 490 - wide, y, wide, tag, entry[:shown] ? :accent : entry[:done] ? :good : :faint, 2) if tag
     DeckStyle.write(bmp, 50, y, 436 - wide - 8, secret ? "???" : data.name, entry[:done] ? :accent : chosen ? :text : :soft)
     return if !chosen
-    DeckArt.put(bmp, DeckArt.medal(!entry[:done]), 48, 288)
     DeckStyle.write(bmp, 90, 238, 400, secret ? "???" : data.name, entry[:done] ? :accent : :text)
     words = secret ? _INTL("Keep playing to find out.") : data.description.to_s
     lines = DeckStyle.wrap(bmp, words, 400)
@@ -44628,9 +44603,9 @@ module DeckPlus
     known.concat(fresh)
     return if fresh.empty?
     if fresh.length == 1
-      DeckUI.banner(_INTL("Tectonic+ achievement"), fresh[0])
+      DeckUI.banner(_INTL("Achievement unlocked"), fresh[0])
     else
-      DeckUI.banner(_INTL("{1} Tectonic+ achievements", fresh.length), _INTL("See them in Collections, Achievements"))
+      DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
     end
   rescue StandardError => e
     DeckUI.note_error("Tectonic+ medals", e)
@@ -45080,9 +45055,9 @@ module DeckPlus
       end
       return if fresh.empty?
       if fresh.length == 1
-        DeckUI.banner(_INTL("Tectonic+ medal"), fresh[0])
+        DeckUI.banner(_INTL("Achievement unlocked"), fresh[0])
       else
-        DeckUI.banner(_INTL("{1} Tectonic+ medals", fresh.length), _INTL("See them in Collections, Achievements"))
+        DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
       end
     rescue StandardError => e
       DeckUI.note_error("Tectonic+ ranks", e)
@@ -45112,7 +45087,6 @@ class AchievementsListScene
     return deck_card_before_ranks(bmp, entry, y, chosen) if !entry[:rank]
     data = entry[:data]
     rank = entry[:rank]
-    DeckArt.put(bmp, DeckArt.medal(rank == 0), 30, y + 16, 0.5)
     pbSetSystemFont(bmp)
     tag = rank > 0 ? DeckPlus::RANKS[rank - 1] : nil
     wide = tag ? bmp.text_size(tag[0]).width + 4 : 0
@@ -45122,7 +45096,6 @@ class AchievementsListScene
     end
     DeckStyle.write(bmp, 50, y, 436 - wide - 8, data.name, rank >= 1 ? :accent : chosen ? :text : :soft)
     return if !chosen
-    DeckArt.put(bmp, DeckArt.medal(rank == 0), 48, 288)
     DeckStyle.write(bmp, 90, 238, 400, data.name, rank >= 1 ? :accent : :text)
     lines = DeckStyle.wrap(bmp, data.description.to_s, 400)
     lines.first(3).each_with_index { |line, n| DeckStyle.write(bmp, 90, 264 + n * 24, 400, line, :soft) }
@@ -45262,6 +45235,7 @@ module DeckJourney
   alias_method :deck_words_before_plus, :words if !method_defined?(:deck_words_before_plus)
   def words(one)
     return deck_words_before_plus(one) if one[:kind] != :plus
+    return _INTL("Full Box") if one[:name].to_s == "Full House"   # Its name before 1.2.87
     return one[:name].to_s
   end
 
@@ -45269,8 +45243,8 @@ module DeckJourney
   def about(one)
     return deck_about_before_plus(one) if one[:kind] != :plus
     return "A new title for your Trainer Card." if one[:title]
-    return "#{DeckPlus::RANKS[one[:rank] - 1][0]} rank of the #{one[:name]} medal." if one[:rank] && one[:rank] > 0
-    return "A Tectonic+ medal."
+    return "#{DeckPlus::RANKS[one[:rank] - 1][0]} rank of #{one[:name]}." if one[:rank] && one[:rank] > 0
+    return "A Tectonic+ achievement."
   end
   end
 end
@@ -45279,7 +45253,14 @@ class DeckJourneyScreen
   alias_method :deck_sign_before_plus, :draw_sign if !method_defined?(:deck_sign_before_plus)
   def draw_sign(bmp, one)
     return deck_sign_before_plus(bmp, one) if one[:kind] != :plus
-    DeckArt.put(bmp, DeckArt.medal(false), 402, 112)
+    # You, on the day you earned it
+    file = GameData::TrainerType.player_front_sprite_filename($Trainer.trainer_type)
+    picture = file && DeckStyle.trim(AnimatedBitmap.new(file), 180, 108)
+    return if !picture
+    DeckArt.put(bmp, picture, 402, 112)
+    picture.dispose
+  rescue StandardError => e
+    DeckUI.note_error("Journey picture", e)
   end
 end
 
@@ -45443,7 +45424,7 @@ class DeckAchievementHub
     end
     DeckStyle.box(bmp, 4, 342, 504, 34, DeckTheme[:edge], DeckTheme[:box])
     line = @lines[@here]
-    words = line && line[3] == :plus ? _INTL("Tectonic+ titles and medals.") : _INTL("Tectonic's own achievements.")
+    words = line && line[3] == :plus ? _INTL("Tectonic+ titles and achievements.") : _INTL("Tectonic's own achievements.")
     DeckStyle.write(bmp, 18, 343, 476, words, :soft)
   end
 end
@@ -45706,7 +45687,7 @@ class DeckAchievements
       mine = groups.select { |key, _list, _name| AchievementsListScene.deck_part(key) == part }
       next if mine.empty?
       @cats.push([:head, title, mine.flat_map { |_k, list, _n| list }])
-      mine.each { |key, list, name| @cats.push([:page, (name || key).to_s, list]) }
+      mine.each { |key, list, name| @cats.push([:page, (name || key).to_s.sub("Battle Monument", "Monument"), list]) }   # Short enough to stand still
     end
     @all = all
   end
@@ -46346,7 +46327,7 @@ end
 #===============================================================================
 class DeckJourneyScreen
   remove_const(:SORTS) if const_defined?(:SORTS, false)
-  SORTS = ["Newest", "Oldest", "Milestones", "Pokémon", "Shinies", "Badges", "Medals", "Photos"].freeze
+  SORTS = ["Newest", "Oldest", "Milestones", "Pokémon", "Shinies", "Badges", "Achievements", "Photos"].freeze
 
   alias_method :deck_sorted_before_kinds, :sorted if !method_defined?(:deck_sorted_before_kinds)
   def sorted
@@ -46483,7 +46464,12 @@ module DeckStyle
       text = text.to_s
       return deck_write_before_always_chicago(bmp, x, y, wide, text, color, align) if @deck_in_strip || !DeckUI.chicago? || !bmp
       DeckStyle.chicago_letters(bmp)
-      return deck_write_before_always_chicago(bmp, x, y, wide, text, color, align) if wide <= 0 || bmp.text_size(text).width <= wide
+      full = bmp.text_size(text).width
+      return deck_write_before_always_chicago(bmp, x, y, wide, text, color, align) if wide <= 0 || full <= wide
+      if text =~ /\A[\d,.\/%₽$x+ -]+\z/   # A number is never part of itself: it takes the room it needs, on the side it isn't lined up to
+        left = align == 2 ? x + wide - full : align == 1 ? x + (wide - full) / 2 : x
+        return deck_write_before_always_chicago(bmp, left, y, full, text, color, align)
+      end
       draw = lambda do |strip, _sx, _sy, _sw, words, ink|
         @deck_in_strip = true
         deck_write_before_whole(strip, 0, 0, strip.width, words, ink, 0)
@@ -46499,5 +46485,202 @@ module DeckStyle
       return if name == "Power Green" && $deck_plain_letters
       bmp.font.name = bmp.font.size.to_i < 27 ? DeckUI::CHICAGO[1] : DeckUI::CHICAGO[0]
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.87: ACHIEVEMENTS FOR MORE OF THE GAME. The Retreat, Tribes, Style Points, Prime,
+# Focus Search, the Aid Kit, the Daily Wish, tags, My Teams, the Battle Guide, your follower and the
+# weather each have one. All of them are done alone, by playing, and none can be missed for good.
+# Achievements are words now, with no medal picture
+#===============================================================================
+module DeckPlus
+  class << self
+    def styled?(pokemon); return pokemon.ev.any? { |_stat, points| points != DEFAULT_STYLE_VALUE }; end
+
+    # The slow counts, all from one look at everyone you have
+    def kept_counts
+      return slow(:kept_counts) do
+        list = kept
+        { :prime => list.count { |one| one.deck_prime }, :styled => list.count { |one| styled?(one) },
+          :tagged => list.count { |one| !(one.instance_variable_get(:@deck_tags) || []).empty? } }
+      end || {}
+    end
+
+    def perfected; return ($game_variables ? getGlobalVariable(TRAINERS_PERFECTED_GLOBAL_VAR) : 0).to_i; end
+
+    alias_method :deck_ranked_before_systems, :ranked if !method_defined?(:deck_ranked_before_systems)
+    def ranked
+      list = deck_ranked_before_systems
+      own = kept_counts
+      return list + [
+        [0, _INTL("Prime Time"), own[:prime].to_i, [1, 3, 6], _INTL("Have {1} Prime Pokémon.")],
+        [0, _INTL("Fine Tuning"), own[:styled].to_i, [1, 6, 20], _INTL("Change the Style Points of {1} Pokémon.")],
+        [0, _INTL("Filing System"), own[:tagged].to_i, [5, 25, 100], _INTL("Tag {1} Pokémon.")],
+        [0, _INTL("Groundskeeper"), seen_set(:plots).length, [1, 5, 10], _INTL("Visit {1} parts of the Retreat.")],
+        [1, _INTL("Tracker"), DeckChain.best.values.count { |most| most >= 10 }, [1, 5, 15], _INTL("Reach a chain of 10 with {1} kinds of Pokémon.")],
+        [2, _INTL("Tribal Leader"), seen_set(:tribes).length, [3, 8, 15], _INTL("Beat trainers with {1} different Tribal Bonuses.")],
+        [2, _INTL("Untouchable"), perfected, [10, 50, 150], _INTL("Perfect {1} trainers.")],
+        [2, _INTL("First Aid"), count(:aid), [10, 50, 200], _INTL("Use the Aid Kit {1} times.")],
+        [2, _INTL("Strategist"), DeckTeams.all.length, [1, 3, 6], _INTL("Save {1} teams in My Teams.")],
+        [3, _INTL("Walking Buddy"), count(:buddy), [1_000, 10_000, 50_000], _INTL("Walk {1} steps with a Pokémon at your side.")],
+        [3, _INTL("Thorough"), seen_set(:cleared).length, [3, 10, 30], _INTL("Find every item in {1} areas.")],
+        [3, _INTL("Rain or Shine"), seen_set(:skies).length, [2, 4, 6], _INTL("Walk in {1} kinds of weather.")],
+        [3, _INTL("Wishmaker"), count(:wishes), [3, 10, 30], _INTL("Make {1} Daily Wishes.")],
+        [3, _INTL("Well Read"), seen_set(:read).length, [5, 20, 50], _INTL("Read {1} pages of the Battle Guide.")]
+      ]
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ systems", e)
+      return deck_ranked_before_systems
+    end
+
+    HOLIDAYS = [[12, 24], [12, 25], [1, 1]].freeze unless const_defined?(:HOLIDAYS, false)
+
+    alias_method :deck_medals_before_systems, :medals if !method_defined?(:deck_medals_before_systems)
+    def medals
+      list = deck_medals_before_systems
+      list.each { |row| row[1] = _INTL("Full Box") if row[1] == _INTL("Full House") }   # Tectonic has a Full House of its own
+      more = [
+        [1, _INTL("First Try"), earned[:first_try] ? true : false, _INTL("Catch a Pokémon with the first ball you throw."), nil, false],
+        [2, _INTL("Never Give Up"), earned[:retry] ? true : false, _INTL("Beat a trainer after choosing Try Again."), nil, false],
+        [3, _INTL("Anniversary"), earned[:anniversary] ? true : false, _INTL("Play on the day your journey began."), nil, true],
+        [3, _INTL("Holiday Spirit"), earned[:holiday] ? true : false, _INTL("Play on a holiday."), nil, true]
+      ].map do |tab, name, done, words, how, hidden|
+        mark(name) if done
+        [tab, name, done || earned[name] ? true : false, words, how, hidden]
+      end
+      return (list + more).each_with_index.sort_by { |row, i| [row[0], i] }.map(&:first)
+    end
+
+    def items_moved; @items_moved = true; end
+
+    # An area counts once everything the DexNav lists there is found
+    def check_items
+      list = DeckItems.all_here
+      return if list.empty? || !list.all? { |found, _item| found }
+      place = DeckTrainers.name_of($game_map.map_id)
+      seen_set(:cleared).push(place) if !seen_set(:cleared).include?(place)
+    end
+
+    alias_method :deck_tick_before_systems, :tick if !method_defined?(:deck_tick_before_systems)
+    def tick
+      watch_systems if $PokemonGlobal && $Trainer && $game_map
+      deck_tick_before_systems
+    end
+
+    def watch_systems
+      @look = (@look || 0) + 1
+      return if @look % (Graphics.frame_rate * 2) != 0
+      known.map! { |name| name == "Full House" ? "Full Box" : name } if known.include?("Full House")
+      now = Time.now
+      start = $PokemonGlobal.startTime
+      mark(:anniversary) if start && now.year > start.year && [now.month, now.day] == [start.month, start.day]
+      mark(:holiday) if HOLIDAYS.include?([now.month, now.day])
+      if $PokEstate && $PokEstate.isInEstate?
+        plot = $PokEstate.estate_box
+        seen_set(:plots).push(plot) if plot && !seen_set(:plots).include?(plot)
+      end
+      sky = ($game_screen.weather_type rescue :None) || :None
+      seen_set(:skies).push(sky) if sky != :None && !seen_set(:skies).include?(sky)
+      if @items_moved   # Not right away: the game marks an item as taken just after handing it over
+        @items_moved = false
+        check_items
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ systems", e)
+    end
+  end
+end
+
+Events.onStepTaken += proc { |_sender, _e| DeckPlus.add(:buddy) if $PokemonGlobal && (DeckCharm.follower rescue nil) }
+
+deck_ball_before_thorough = Object.instance_method(:pbItemBall)
+Object.send(:define_method, :pbItemBall) do |item, quantity = 1|
+  got = deck_ball_before_thorough.bind(self).call(item, quantity)
+  DeckPlus.items_moved if got
+  got
+end
+
+# Items found before this update count when the DexNav shows them
+class DeckDexNav
+  alias_method :deck_item_list_before_thorough, :item_list if !method_defined?(:deck_item_list_before_thorough)
+  def item_list
+    DeckPlus.items_moved if !@item_list
+    return deck_item_list_before_thorough
+  end
+end
+
+deck_aid_before_count = Object.instance_method(:useAidKit)
+Object.send(:define_method, :useAidKit) do
+  before = $PokemonGlobal.teamHealerCurrentUses
+  result = deck_aid_before_count.bind(self).call
+  DeckPlus.add(:aid) if $PokemonGlobal.teamHealerCurrentUses < before
+  result
+end
+
+module DeckWish
+  class << self
+    alias_method :deck_wish_before_count, :wish if !method_defined?(:deck_wish_before_count)
+    def wish
+      before = wished?
+      result = deck_wish_before_count
+      DeckPlus.add(:wishes) if !before && wished?
+      return result
+    end
+  end
+end
+
+class DeckGuideBook
+  alias_method :deck_draw_before_read, :draw if !method_defined?(:deck_draw_before_read)
+  def draw
+    result = deck_draw_before_read
+    if @inside && $PokemonGlobal && @title == _INTL("Battle Guide")
+      page = "#{@chapters[@ch][0]}: #{entry[0]}"
+      DeckPlus.seen_set(:read).push(page) if !DeckPlus.seen_set(:read).include?(page)
+    end
+    return result
+  end
+end
+
+module DeckRetry
+  class << self
+    alias_method :deck_snapshot_before_count, :snapshot if !method_defined?(:deck_snapshot_before_count)
+    def snapshot(args)
+      DeckPlus.counts[:retrying] = false
+      return deck_snapshot_before_count(args)
+    end
+
+    alias_method :deck_restore_before_count, :restore if !method_defined?(:deck_restore_before_count)
+    def restore(shot)
+      result = deck_restore_before_count(shot)
+      DeckPlus.counts[:retrying] = true
+      return result
+    end
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_throw_before_count, :pbThrowPokeBall if !method_defined?(:deck_throw_before_count)
+  def pbThrowPokeBall(*args)
+    @deck_thrown = (@deck_thrown || 0) + 1
+    return deck_throw_before_count(*args)
+  end
+
+  alias_method :deck_end_before_systems, :pbEndOfBattle if !method_defined?(:deck_end_before_systems)
+  def pbEndOfBattle(*args)
+    begin
+      if $PokemonGlobal
+        DeckPlus.mark(:first_try) if wildBattle? && @deck_thrown == 1 && @caughtPokemon.length == 1
+        if @decision == 1 && @opponent
+          DeckPlus.mark(:retry) if DeckPlus.counts[:retrying]
+          DeckPlus.counts[:retrying] = false
+          playerTribalBonus.updateTribeCount
+          playerTribalBonus.tribesGivingBonus.each { |tribe| DeckPlus.seen_set(:tribes).push(tribe) if !DeckPlus.seen_set(:tribes).include?(tribe) }
+        end
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Battle systems", e)
+    end
+    return deck_end_before_systems(*args)
   end
 end
