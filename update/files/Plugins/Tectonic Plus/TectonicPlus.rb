@@ -43993,8 +43993,8 @@ module DeckStyle
     def box(bmp, x, y, wide, tall, edge = DeckTheme[:edge], fill = DeckTheme[:see])
       shaded = on? && fill.is_a?(Color) && fill.alpha == 255 && DeckUI.setting(:shading).to_i != 0
       bar = @deck_bar
-      if shaded && bar && DeckDither.tab?(bar, x, y, wide, tall, fill)   # A tag in the bar stays clear of its band, so the band runs unbroken
-        tall = [tall, bar[1] + bar[3] - 8 - y].min
+      if shaded && bar && DeckDither.tab?(bar, x, y, wide, tall, fill)   # A tab stops a row above the dots, so they run unbroken under it
+        tall = [tall, bar[1] + bar[3] - 10 - y].min
       end
       deck_box_before_dither(bmp, x, y, wide, tall, edge, fill)
       return if !shaded   # Menu Shading Off: flat
@@ -44005,8 +44005,7 @@ module DeckStyle
         plain = fill == DeckTheme[:box] || fill == DeckTheme[:see]   # A plain bar takes a little of the theme's color, a colored one goes darker
         shade = plain ? DeckDither.mix(fill, DeckTheme[:edge], DeckTheme.light? ? 0.18 : 0.24) : DeckDither.mix(fill, Color.new(0, 0, 0), DeckTheme.light? ? 0.10 : 0.16)
         bmp.fill_rect(x + 2, y + 2, wide - 4, tall - 4, fill)   # Solid behind the title: this band is the bar's only shading
-        bmp.fill_rect(inner_x, y + tall - 4, inner_w, 2, shade)
-        DeckDither.band(bmp, inner_x, y + tall - 6, inner_w, shade, false)
+        DeckDither.band(bmp, inner_x, y + tall - 4, inner_w, shade, false)
       elsif DeckDither.row?(fill, wide, tall)   # Lighter along the top
         shine = DeckDither.mix(fill, Color.new(255, 255, 255), 0.14)
         bmp.fill_rect(inner_x, y + 2, inner_w, 2, shine)

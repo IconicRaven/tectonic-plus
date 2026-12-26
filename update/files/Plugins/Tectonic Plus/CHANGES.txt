@@ -1,3 +1,6 @@
+Version 1.2.91
+- Tabs: the filled-in tab at the top of a screen stops above the bar's dots instead of covering them, on every screen with tabs
+
 Version 1.2.90
 - Continue: the title's card shows your eight badges, with your place, name, team and time
 - Try Again: losing to a trainer asks while the battle is still on screen, not over black
