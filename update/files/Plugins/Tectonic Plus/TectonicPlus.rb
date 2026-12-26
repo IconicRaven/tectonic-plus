@@ -46098,6 +46098,7 @@ class DeckCollectionsTwo
   ensure
     pbFadeOutIn do
       @sprite.bitmap.dispose if @sprite && @sprite.bitmap
+      forget_pages
       @sprite.dispose if @sprite
       @view.dispose if @view
     end
@@ -46177,6 +46178,7 @@ class DeckCollectionsTwo
 
   def refresh
     @lists = {}
+    forget_pages
     DeckCollections.instance_variable_set(:@sums, nil)
   end
 
@@ -46292,9 +46294,7 @@ class DeckCollectionsTwo
         DeckStyle.write(bmp, 246, y - 4, 252, name, i == now ? :text : :soft)
       end
     else
-      done, more = summary
-      DeckStyle.write(bmp, 246, 52, 252, done, :text)
-      DeckStyle.roll_text(bmp, 246, 78, 252, more, :soft) if more
+      draw_page(bmp)
     end
     # Below: the one you're on, or the pin
     DeckStyle.box(bmp, 4, 318, 504, 58, DeckTheme[:edge], DeckTheme[:box])
@@ -46702,4 +46702,138 @@ alias deck_intl_before_shorter _INTL if !defined?(deck_intl_before_shorter)
 def _INTL(*arg)
   words = deck_intl_before_shorter(*arg)
   return arg.length == 1 ? (DeckRename::EXACT[words] || words).dup : words
+end
+
+#===============================================================================
+# Tectonic+ 1.2.89: COLLECTIONS, FILLED IN. The pages that open from here show how far along you
+# are: a bar, then your latest catches, the quests you're on, or the achievements you're closest to
+#===============================================================================
+class DeckCollectionsTwo
+  PAGE_X = 236 unless const_defined?(:PAGE_X, false)
+  PAGE_WIDE = 260 unless const_defined?(:PAGE_WIDE, false)
+
+  # What a page shows is worked out once, until something is opened
+  def page
+    @pages ||= {}
+    return @pages[cat] ||= begin
+      done, more = summary
+      now, of = DeckCollections.summary(cat == :shiny ? :pokemon : cat)
+      found = { :title => done, :now => now.to_i, :of => of.to_i, :more => more }
+      case cat
+      when :pokemon, :legends, :shiny
+        found[:more] = _INTL("{1} seen", $Trainer.pokedex.seen_count) if cat == :pokemon
+        if cat == :shiny
+          found[:of] = 0   # There's no set number of these, so no bar
+          found[:more] = DeckChain.longest > 0 ? _INTL("Best chain {1}", DeckChain.longest) : nil
+        end
+        found[:faces] = latest.map { |one| face_of(one) }.compact
+      when :quests
+        found[:more] = nil
+        found[:rows] = $PokemonGlobal.quests.active_quests.map { |quest| [$quest_data.getName(quest.id), nil] }
+      when :achievements
+        found[:rows] = nearest
+      end
+      found
+    end
+  end
+
+  def forget_pages
+    (@pages || {}).each_value { |one| (one[:faces] || []).each { |face| face.dispose if !face.disposed? } }
+    @pages = nil
+  end
+
+  def latest
+    kept = DeckCollections.everyone_kept.reject { |one| one.egg? }
+    kept = kept.select { |one| DeckCollections.legends.include?(one.species) } if cat == :legends
+    kept = kept.select { |one| one.shiny? } if cat == :shiny
+    return kept.each_with_index.sort_by { |one, i| [-one.instance_variable_get(:@timeReceived).to_i, i] }.map(&:first).first(6)
+  end
+
+  # The achievements that count something, closest to their next rank first
+  def nearest
+    close = DeckPlus.ranked.map do |_tab, name, now, steps, _words|
+      need = steps.find { |step| now.to_i < step }
+      need && now.to_i > 0 ? [name, now.to_i * 100 / need] : nil
+    end
+    close = close.compact.each_with_index.sort_by { |row, i| [-row[1], i] }.map(&:first)
+    @close = close.any? { |_name, part| part >= 50 }   # Halfway or more is almost there; before that, it's only begun
+    close = close.select { |_name, part| part >= 50 } if @close
+    return close.map { |name, part| [name, "#{part}%"] }
+  end
+
+  # A party picture's first frame, without the empty space around it
+  def face_of(pokemon)
+    file = GameData::Species.icon_filename_from_pokemon(pokemon)
+    return nil if !file
+    whole = AnimatedBitmap.new(file)
+    sheet = whole.bitmap
+    side = [sheet.height, sheet.width].min
+    across = []
+    down = []
+    (0...side).step(2) do |y|
+      (0...side).step(2) do |x|
+        next if sheet.get_pixel(x, y).alpha == 0
+        across.push(x)
+        down.push(y)
+      end
+    end
+    return nil if across.empty?
+    left, top = across.min, down.min
+    face = Bitmap.new(across.max - left + 2, down.max - top + 2)
+    face.blt(0, 0, sheet, Rect.new(left, top, face.width, face.height))
+    whole.dispose
+    return face
+  rescue StandardError => e
+    DeckUI.note_error("Collections picture", e)
+    return nil
+  end
+
+  def draw_page(bmp)
+    data = page
+    bar = data[:of] > 0
+    DeckStyle.write(bmp, PAGE_X, 52, PAGE_WIDE - (bar ? 64 : 0), data[:title], :text)
+    y = 78
+    if bar
+      DeckStyle.write(bmp, PAGE_X + PAGE_WIDE - 64, 52, 64, "#{data[:now] * 100 / data[:of]}%", :accent, 2)
+      bmp.fill_rect(PAGE_X, 86, PAGE_WIDE, 8, DeckTheme[:slot])
+      full = PAGE_WIDE * data[:now] / data[:of] / 2 * 2
+      full = 2 if full < 2 && data[:now] > 0
+      bmp.fill_rect(PAGE_X, 86, full, 8, DeckTheme[data[:now] >= data[:of] ? :good : :edge]) if full > 0
+      y = 96
+    end
+    if data[:more]
+      DeckStyle.write(bmp, PAGE_X, y, PAGE_WIDE, data[:more], :soft)
+      y += 26
+    end
+    y += 4
+    heading, none = case cat
+                    when :quests then [_INTL("In progress"), _INTL("No quests right now")]
+                    when :achievements then [@close ? _INTL("Almost there") : _INTL("In progress"), _INTL("Nothing started yet")]
+                    else [_INTL("Latest catches"), _INTL("None yet")]
+                    end
+    DeckStyle.write(bmp, PAGE_X, y, PAGE_WIDE, heading, :accent)
+    left = PAGE_X + bmp.text_size(heading).width / 2 * 2 + 10
+    bmp.fill_rect(left, y + 16, PAGE_X + PAGE_WIDE - left, 2, DeckTheme[:line])
+    y += 34
+    return DeckStyle.write(bmp, 222, (y + 306) / 4 * 2 - 16, 286, none, :faint, 1) if (data[:faces] || data[:rows]).empty?
+    data[:faces] ? draw_faces(bmp, data[:faces], y) : draw_rows(bmp, data[:rows], y)
+  end
+
+  def draw_faces(bmp, faces, y)
+    tall = [(306 - y - 6) / 4 * 2, 70].min
+    faces.each_with_index do |face, i|
+      left = PAGE_X + i % 3 * 88
+      top = y + i / 3 * (tall + 6)
+      DeckStyle.box(bmp, left, top, 84, tall, DeckTheme[:slot], DeckTheme[:slot])
+      bmp.blt(left + (84 - face.width) / 4 * 2, top + (tall - face.height) / 4 * 2, face, face.rect)
+    end
+  end
+
+  def draw_rows(bmp, rows, y)
+    rows.first((310 - y) / ROW).each_with_index do |(name, tag), i|
+      wide = tag ? bmp.text_size(tag).width + 4 : 0
+      DeckStyle.roll_text(bmp, PAGE_X, y - 2 + i * ROW, PAGE_WIDE - wide - (tag ? 8 : 0), name, :soft)
+      DeckStyle.write(bmp, PAGE_X + PAGE_WIDE - wide, y - 2 + i * ROW, wide, tag, :text, 2) if tag
+    end
+  end
 end

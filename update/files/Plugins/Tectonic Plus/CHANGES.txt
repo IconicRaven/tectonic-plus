@@ -1,3 +1,6 @@
+Version 1.2.89
+- Collections: Pokémon, Legendaries, Shiny Record, Quests and Achievements fill their side of the screen. Each has a bar of how far along you are, then your six latest catches, the quests you're on, or the achievements you're closest to
+
 Version 1.2.88
 - Evolving: the card at the top only names who's evolving. Who it becomes shows once it has
 - Start menu: Item Bag is now Bag, and Game State is now Records
