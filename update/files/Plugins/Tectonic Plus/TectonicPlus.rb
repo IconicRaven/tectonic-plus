@@ -46470,3 +46470,34 @@ module DeckShinyGrid
     G.instance_variable_set(:@kind, nil)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.2.86: CHICAGO, ALWAYS. In the New style every line is in Chicago: a line too long
+# for its room scrolls in place, never squeezed or switched to other letters, and a picture that
+# was never given letters gets Chicago, not the computer's own
+#===============================================================================
+module DeckStyle
+  class << self
+    alias_method :deck_write_before_always_chicago, :write if !method_defined?(:deck_write_before_always_chicago)
+    def write(bmp, x, y, wide, text, color = :text, align = 0)
+      text = text.to_s
+      return deck_write_before_always_chicago(bmp, x, y, wide, text, color, align) if @deck_in_strip || !DeckUI.chicago? || !bmp
+      DeckStyle.chicago_letters(bmp)
+      return deck_write_before_always_chicago(bmp, x, y, wide, text, color, align) if wide <= 0 || bmp.text_size(text).width <= wide
+      draw = lambda do |strip, _sx, _sy, _sw, words, ink|
+        @deck_in_strip = true
+        deck_write_before_whole(strip, 0, 0, strip.width, words, ink, 0)
+        @deck_in_strip = false
+      end
+      return DeckMarquee.add(bmp, x, y, wide, text, color, draw)
+    end
+
+    # Letters that aren't Chicago become the Chicago of their size
+    def chicago_letters(bmp)
+      name = bmp.font.name.is_a?(Array) ? bmp.font.name.first.to_s : bmp.font.name.to_s
+      return if name.start_with?("Deck Chicago")
+      return if name == "Power Green" && $deck_plain_letters
+      bmp.font.name = bmp.font.size.to_i < 27 ? DeckUI::CHICAGO[1] : DeckUI::CHICAGO[0]
+    end
+  end
+end

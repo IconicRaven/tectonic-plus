@@ -1,3 +1,8 @@
+Version 1.2.86
+- New style: every line is in Chicago now. A line too long for its room scrolls in place, where it used to switch to other, squeezed letters
+- A screen that never picked its letters gets Chicago too, not the computer's own large letters
+- The team Showcase keeps its small letters, so a whole team still fits
+
 Version 1.2.85
 - Achievements and Collections: no more blocks of wrapped text. Each line is one line, and anything too long scrolls, every row too
 - Achievements: the panes are taller, so more fits. The bottom says how it's sorted and what's pinned, and the top says how many are earned
