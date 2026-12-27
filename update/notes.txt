@@ -1,3 +1,10 @@
+Version 1.2.96
+- Footprints: walk on sand or snow outside and you leave prints, which fade after a few seconds
+- Trainer Card: a gleam goes from badge to badge. Not with Motion on Reduced
+- Shops say goodbye after you buy or sell something
+- Your Pokémon notices a new name, its own or a teammate's
+- The achievement banner says what it's for, and two or three at once each get their own
+
 Version 1.2.95
 - Talking to your Pokémon: it keeps one thought instead of a new one every time. Ask again and it says the same, then it only shows how it feels, until a few minutes pass, you go somewhere new or something happens
 - What just happened is what it thinks of next: a win, a close call, a new teammate, evolving, a Badge, an item you found or a rest at the Center

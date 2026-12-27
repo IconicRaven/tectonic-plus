@@ -3549,20 +3549,45 @@ module DeckUI
     @flash = nil
   end
 
+  # What an achievement is for, by its name: Tectonic+'s own, a title, or one of Tectonic's
+  def achievement_words(name)
+    name = name.to_s
+    if name =~ /\A(.+) \((.+)\)\z/
+      base, place = $1, DeckPlus::RANKS.index { |one| one[0] == $2 }
+      row = place && DeckPlus.ranked.find { |one| one[1] == base }
+      return row[4].gsub("{1}", DeckPlus.commas(row[3][place])) if row && row[3][place]
+    end
+    row = DeckPlus.medals.find { |one| one[1] == name }
+    return row[3] if row && row[3].is_a?(String) && !row[3].empty?
+    goal = DeckCharm.title_goals.find { |one| one[0] == name }
+    words = goal && goal[1..-1].reverse.find { |one| one.is_a?(String) }
+    return words if words && !words.empty?
+    GameData::Achievement.each { |one| return one.description.to_s if one.name.to_s == name }
+    return nil
+  rescue StandardError => e
+    note_error("Achievement banner", e)
+    return nil
+  end
+
   def open_banner(heading, text, kind)
     probe = Bitmap.new(8, 8)
     pbSetSystemFont(probe)
     plain = kind == :medal   # An achievement is its words alone; a photo, a rest or a low battery keeps its picture
     left = plain ? 18 : 58
-    width = [[probe.text_size(text).width, tiny_width(heading)].max + left + 18, 180].max
-    width = [(width + 1) / 2 * 2, Graphics.width - 16].min
+    why = plain ? achievement_words(text) : nil   # What it's for, on as many lines as it needs
+    lines = why ? DeckStyle.wrap(probe, why, 380) : []
+    lines = DeckStyle.wrap(probe, why, 456) if lines.length > 2
+    width = [([text] + lines).map { |line| probe.text_size(line).width }.max, tiny_width(heading)].max + left + 18
+    width = [([width, 180].max + 1) / 2 * 2, Graphics.width - 16].min
     probe.dispose
-    bmp = Bitmap.new(width, 58)
+    down = lines.empty? ? 0 : 4   # Room over the heading
+    tall = lines.empty? ? 58 : 66 + lines.length * 24
+    bmp = Bitmap.new(width, tall)
     rim = kind == :battery ? DeckTheme[:low] : DeckTheme[:edge]
     [[2, 0], [0, 2]].each do |inset_x, inset_y|
-      bmp.fill_rect(inset_x, inset_y, width - inset_x * 2, 58 - inset_y * 2, rim)
+      bmp.fill_rect(inset_x, inset_y, width - inset_x * 2, tall - inset_y * 2, rim)
     end
-    bmp.fill_rect(2, 2, width - 4, 54, DeckTheme[:box])
+    bmp.fill_rect(2, 2, width - 4, tall - 4, DeckTheme[:box])
     bmp.fill_rect(2, 2, 44, 54, DeckTheme[:slot]) if !plain
     if plain
       # No picture
@@ -3572,17 +3597,19 @@ module DeckUI
     else
       paint(bmp, MEDAL[kind], 13, 18, 2, rim, Color.new(250, 240, 208))
     end
-    tiny_text(bmp, left, 10, heading, kind == :battery ? rim : DeckTheme[:accent])
+    tiny_text(bmp, left, 10 + down, heading, kind == :battery ? rim : DeckTheme[:accent])
     pbSetSystemFont(bmp)
     bmp.font.color = DeckTheme[:text]
-    bmp.draw_text(left, 23, width - left - 8, 32, text)
+    bmp.draw_text(left, 23 + down, width - left - 8, 32, text)
+    bmp.font.color = DeckTheme[:soft]
+    lines.each_with_index { |line, i| bmp.draw_text(left, 47 + down + i * 24, width - left - 8, 32, line) }
     view = raw { Viewport.new(0, 0, picture_width, picture_height) }
     view.z = 1_000_000_001
     sprite = raw { Sprite.new(view) }
     sprite.bitmap = bmp
     sprite.x = SIDE + Graphics.width - width - 8
-    sprite.y = -60
-    @banner = { :view => view, :sprite => sprite, :age => 0 }
+    sprite.y = -tall - 2
+    @banner = { :view => view, :sprite => sprite, :age => 0, :hide => -tall - 2, :stay => lines.empty? ? 210 : 270 + lines.length * 30 }
     pbSEPlay("Pkmn exp full", 80) if kind != :battery
   end
 
@@ -3593,12 +3620,13 @@ module DeckUI
       return @banner = nil if sprite.disposed?
       @banner[:age] += 1
       age = @banner[:age]
-      stay = 210
+      stay = @banner[:stay] || 210
+      hide = @banner[:hide] || -60
       if age <= 10
-        sprite.y = -60 + (68 * (1 - (1 - age / 10.0)**2)).round / 2 * 2
+        sprite.y = hide + ((8 - hide) * (1 - (1 - age / 10.0)**2)).round / 2 * 2
       elsif age > stay
         sprite.y -= 8
-        if sprite.y < -60
+        if sprite.y < hide
           sprite.bitmap.dispose
           sprite.dispose
           @banner[:view].dispose
@@ -39245,8 +39273,8 @@ module DeckCharm
       known_titles.concat(earned - known_titles)
       return if fresh.empty?
       new_titles.concat(fresh - new_titles)
-      if fresh.length == 1
-        DeckUI.banner(_INTL("Achievement unlocked"), fresh[0])
+      if fresh.length <= 3
+        fresh.each { |one| DeckUI.banner(_INTL("Achievement unlocked"), one) }
       else
         DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
       end
@@ -44654,8 +44682,8 @@ module DeckPlus
     fresh = got - known
     known.concat(fresh)
     return if fresh.empty?
-    if fresh.length == 1
-      DeckUI.banner(_INTL("Achievement unlocked"), fresh[0])
+    if fresh.length <= 3
+      fresh.each { |one| DeckUI.banner(_INTL("Achievement unlocked"), one) }
     else
       DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
     end
@@ -45106,8 +45134,8 @@ module DeckPlus
         fresh.push("#{row[:name]} (#{RANKS[row[:rank] - 1][0]})")
       end
       return if fresh.empty?
-      if fresh.length == 1
-        DeckUI.banner(_INTL("Achievement unlocked"), fresh[0])
+      if fresh.length <= 3
+        fresh.each { |one| DeckUI.banner(_INTL("Achievement unlocked"), one) }
       else
         DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
       end
@@ -47498,6 +47526,9 @@ module DeckCharm
       when :evolved
         return [proud, _INTL("{1} is still getting used to its new look!", me)] if about == pokemon
         return [look, _INTL("{1} can't stop looking at how much {2} has changed.", me, about.name)]
+      when :named
+        return [FollowerSettings::Emo_Love, _INTL("{1} seems to love its new name!", me)] if about == pokemon
+        return [happy, _INTL("{1} is happily calling {2} by its new name.", me, about.name)]
       when :item then return [happy, _INTL("{1} is curious about the {2} that {3} found.", me, about, you)]
       end
       return nil
@@ -47673,4 +47704,169 @@ class PokeBattle_Scene
       deck_victory_hop
     end
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.96: LITTLE THINGS. Footprints in the sand and snow, a gleam that goes along your
+# badges, the shops say goodbye, and your Pokémon notices a new name
+#===============================================================================
+module DeckPrints
+  SAND = [3137, 3145, 3163, 3164, 3165, 3167, 3169].freeze unless const_defined?(:SAND, false)   # The outdoor tileset's grounds
+  SNOW = [2934, 2935, 2937, 2940, 2950, 2951, 2961, 2973, 2975, 2986, 3177, 3180, 3181, 3184, 3185, 3188, 3189, 3193, 3196, 3197, 3201, 3204, 3205].freeze unless const_defined?(:SNOW, false)
+  STAYS = 150 unless const_defined?(:STAYS, false)    # Frames before it starts to go
+  FADES = 90 unless const_defined?(:FADES, false)
+
+  class << self
+    def list; return @list ||= []; end
+
+    # What's underfoot, if it takes a print. Only the outdoor tileset has these
+    def ground(map, x, y)
+      return nil if !map.tileset_name.to_s.start_with?("Outside") || !map.valid?(x, y)
+      tile = [2, 1, 0].map { |layer| map.data[x, y, layer].to_i }.find { |one| one > 0 }
+      return SAND.include?(tile) ? :sand : SNOW.include?(tile) ? :snow : nil
+    end
+
+    # One foot, then the other, the way you were walking. Made once for each ground and way
+    def picture(kind, sideways)
+      @pictures ||= {}
+      kept = @pictures[[kind, sideways]]
+      return kept if kept && !kept.disposed?
+      bmp = Bitmap.new(32, 32)
+      deep, edge = kind == :sand ? [Color.new(186, 158, 108), Color.new(210, 188, 138)] : [Color.new(168, 188, 212), Color.new(200, 214, 228)]
+      [[8, 18], [18, 4]].each do |across, along|
+        x, y = sideways ? [along, across + 4] : [across, along]
+        wide, tall = sideways ? [8, 6] : [6, 8]
+        bmp.fill_rect(x, y, wide, tall, edge)
+        bmp.fill_rect(x + (sideways ? 0 : 2), y + (sideways ? 2 : 0), sideways ? 8 : 2, sideways ? 2 : 8, deep)
+      end
+      return @pictures[[kind, sideways]] = bmp
+    end
+
+    # After a step: a print on the tile you came from
+    def step
+      now = [$game_map.map_id, $game_player.x, $game_player.y]
+      was = @was
+      @was = now
+      return if !DeckStyle.on? || !was || was[0] != now[0] || !$scene.is_a?(Scene_Map)
+      return if (was[1] - now[1]).abs + (was[2] - now[2]).abs != 1
+      return if $PokemonGlobal.surfing || $PokemonGlobal.bicycle || $game_player.jumping?
+      kind = ground($game_map, was[1], was[2])
+      return if !kind
+      clear_at(was)
+      sprite = Sprite.new(Spriteset_Map.viewport)
+      sprite.bitmap = picture(kind, was[1] != now[1])
+      sprite.z = 1   # On the ground, under everyone
+      list.push({ :sprite => sprite, :map => $game_map, :at => was, :age => 0 })
+      place(list[-1])
+    end
+
+    def place(one)
+      sprite, map = one[:sprite], one[:map]
+      sprite.x = ((one[:at][1] * Game_Map::REAL_RES_X - map.display_x) / Game_Map::X_SUBPIXELS).ceil
+      sprite.y = ((one[:at][2] * Game_Map::REAL_RES_Y - map.display_y) / Game_Map::Y_SUBPIXELS).ceil
+      sprite.opacity = one[:age] < STAYS ? 220 : 220 * (STAYS + FADES - one[:age]) / FADES
+      pbDayNightTint(sprite)
+    end
+
+    def update(map)
+      list.each do |one|
+        next if !one[:map].equal?(map)
+        one[:age] += 1
+        one[:age] < STAYS + FADES ? place(one) : one[:sprite].dispose
+      end
+      list.reject! { |one| one[:sprite].disposed? }
+    end
+
+    def clear_at(at)
+      list.each { |one| one[:sprite].dispose if one[:at] == at }
+      list.reject! { |one| one[:sprite].disposed? }
+    end
+
+    def clear(map)
+      list.each { |one| one[:sprite].dispose if one[:map].equal?(map) && !one[:sprite].disposed? }
+      list.reject! { |one| one[:sprite].disposed? }
+    end
+  end
+end
+
+Events.onStepTaken += proc { |_sender, _e|
+  begin
+    DeckPrints.step
+  rescue StandardError => e
+    DeckUI.note_error("Footprints", e)
+  end
+}
+
+class Spriteset_Map
+  alias_method :deck_update_before_prints, :update if !method_defined?(:deck_update_before_prints)
+  def update
+    deck_update_before_prints
+    DeckPrints.update(@map) if !DeckPrints.list.empty?
+  end
+
+  alias_method :deck_dispose_before_prints, :dispose if !method_defined?(:deck_dispose_before_prints)
+  def dispose
+    DeckPrints.clear(@map)
+    deck_dispose_before_prints
+  end
+end
+
+# A gleam that goes from badge to badge on your Trainer Card
+class PokemonTrainerCard_Scene
+  GLEAM = [%w[..... ..... ..#.. ..... .....], %w[..... ..#.. .###. ..#.. .....], %w[..#.. ..#.. ##### ..#.. ..#..],
+           %w[..... ..#.. .###. ..#.. .....], %w[..... ..... ..#.. ..... .....]].freeze unless const_defined?(:GLEAM, false)
+
+  alias_method :deck_update_before_gleam, :pbUpdate if !method_defined?(:deck_update_before_gleam)
+  def pbUpdate
+    deck_update_before_gleam
+    return if !@deck || !@sprites || !@sprites["card"] || @sprites["card"].disposed? || DeckUI.setting(:motion) == 1
+    region = [pbGetCurrentRegion(0), 0].max
+    won = (0...8).select { |i| $Trainer.badges[i + region * 8] }
+    return if won.empty?
+    star = @sprites["gleam"]
+    if !star
+      star = @sprites["gleam"] = Sprite.new(@viewport)
+      star.bitmap = Bitmap.new(10, 10)
+      star.z = 5
+      @gleam = -40
+    end
+    @gleam += 1
+    each = 26   # Frames for a badge: a twinkle, and a breath before the next
+    @gleam = -140 if @gleam >= won.length * each
+    part = @gleam < 0 ? 99 : @gleam % each / 4
+    star.visible = part < GLEAM.length
+    return if !star.visible
+    i = won[@gleam / each]
+    star.x = 186 + i % 4 * 79 + 44
+    star.y = 252 + i / 4 * 60 + 12
+    return if @gleam % each % 4 != 0
+    star.bitmap.clear
+    DeckUI.paint(star.bitmap, GLEAM[part], 0, 0, 2, Color.new(255, 255, 255), nil)
+  end
+end
+
+alias deck_name_before_news pbEnterPokemonName if !defined?(deck_name_before_news)
+def pbEnterPokemonName(helptext, minlength, maxlength, initial = "", pokemon = nil, *rest)
+  name = deck_name_before_news(helptext, minlength, maxlength, initial, pokemon, *rest)
+  DeckCharm.news(:named, pokemon) if pokemon.is_a?(Pokemon) && $Trainer && $Trainer.party.include?(pokemon) && !name.to_s.empty? && name != pokemon.name
+  return name
+end
+
+# On your way out of a shop, unless the clerk has words of their own
+module DeckCharm
+  class << self
+    def mart_goodbye(now = Time.now)
+      return _INTL("Happy holidays! Please come again!") if now.month == 12 && now.day.between?(24, 25)
+      return _INTL("Please come again! Get home safe!") if now.hour >= 20 || now.hour < 5
+      return _INTL("Please come again!")
+    end
+  end
+end
+
+alias deck_mart_before_goodbye pbPokemonMart if !defined?(deck_mart_before_goodbye)
+def pbPokemonMart(stock, speech = nil, cantsell = false, polite = true)
+  money = $Trainer.money
+  result = deck_mart_before_goodbye(stock, speech, cantsell, polite)
+  pbMessage(DeckCharm.mart_goodbye) if DeckStyle.on? && speech.nil? && !cantsell && $Trainer.money != money   # Only after buying or selling
+  return result
 end
