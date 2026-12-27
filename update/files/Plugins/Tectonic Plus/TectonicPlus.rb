@@ -35638,7 +35638,7 @@ Events.onWildPokemonCreate += proc { |_sender, e|
   # here the rolls it didn't get are rolled, the DexNav's double included
   done = [pokemon.shinyRolls / 2, 1].max
   want = pokemon.shinyRolls * (DeckChain.species == wanted && DeckChain.count > 0 ? DeckChain.boost : 1.0)
-  want = want.floor + (rand < want - want.floor ? 1 : 0)   # Whole rolls, and the rest as a chance of one more
+  want = want.floor + (Random.rand < want - want.floor ? 1 : 0)   # Whole rolls, and the rest as a chance of one more
   pokemon.shinyRolls = want
   (want - done).times do
     break if pokemon.shiny?
@@ -49652,7 +49652,7 @@ module DeckLife
       sprite.z = kind == :bird ? 850 : kind == :shine ? 1 : 800
       sprite.blend_type = 1 if [:firefly, :ember, :glint, :shine].include?(kind)
       sprite.opacity = 0
-      one = { :kind => kind, :sprite => sprite, :frames => frames, :x => left + rand(Graphics.width), :y => top + rand(Graphics.height), :seed => rand(1000), :go => rand * 6.28, :wait => rand(80), :born => @age || 0 }
+      one = { :kind => kind, :sprite => sprite, :frames => frames, :x => left + rand(Graphics.width), :y => top + rand(Graphics.height), :seed => rand(1000), :go => Random.rand * 6.28, :wait => rand(80), :born => @age || 0 }
       one[:wait] = 200 + rand(500) if kind == :bird
       if kind == :firefly   # And its own little light
         one[:halo] = Sprite.new(DeckNight.view)
@@ -49699,7 +49699,7 @@ module DeckLife
       away_y = one[:y] - top - $game_player.screen_y + 16
       near = away_x.abs < 40 && away_y.abs < 40
       one[:go] = Math.atan2(away_y, away_x) if near
-      one[:go] += (rand - 0.5) * 0.5 if !near
+      one[:go] += (Random.rand - 0.5) * 0.5 if !near
       fast = near ? 2.6 : 0.7
       one[:x] += Math.cos(one[:go]) * fast
       one[:y] += Math.sin(one[:go]) * fast + Math.sin(time / 6.0) * 0.8
@@ -49709,7 +49709,7 @@ module DeckLife
 
     def firefly(one, left, top)
       time = @age + one[:seed]
-      one[:go] += (rand - 0.5) * 0.3
+      one[:go] += (Random.rand - 0.5) * 0.3
       one[:x] += Math.cos(one[:go]) * 0.45
       one[:y] += Math.sin(one[:go]) * 0.35
       around(one, left, top)
@@ -49765,7 +49765,7 @@ module DeckLife
         one[:way] = rand(2) == 0 ? 1 : -1
         one[:x] = one[:way] == 1 ? left - 64 : left + Graphics.width + 4
         one[:y] = top + 60 + rand(Graphics.height - 100)
-        one[:rise] = (rand - 0.5) * 1.4
+        one[:rise] = (Random.rand - 0.5) * 1.4
         one[:sprite].zoom_x = one[:sprite].zoom_y = 1
       end
       one[:x] += 3.0 * one[:way]
@@ -51416,49 +51416,108 @@ module DeckCloudShade
   end
 end
 
-#--- Low sun through the trees
+#--- Low sun through the trees. Each beam falls on one spot of the ground and stays there as you
+#    walk by. It comes, wavers and goes, and the next one is somewhere else, of another size
 
 module DeckSunbeams
+  WIDTHS = [18, 28, 42, 64].freeze unless const_defined?(:WIDTHS, false)
+  LENGTHS = [200, 270, 350].freeze unless const_defined?(:LENGTHS, false)
+  MOST = 7 unless const_defined?(:MOST, false)
+
   class << self
-    def beam(wide, part)
+    # Its foot is at the bottom, on the left in the evening. Soft along its edges, and at both ends
+    def beam(wide, long, part)
       color = part == :dusk ? [255, 172, 84] : [255, 224, 158]
-      return DeckCozy.picture([:sunbeam, wide, part], wide + 230, 384) do |bmp|
-        192.times do |row|
-          light = 118 * (1 - row / 200.0)
-          x = 230 - row * 1.2
-          6.times do |edge|   # Soft along its edges
-            bmp.fill_rect(x.round / 2 * 2 + edge * 2, row * 2, wide - edge * 4, 2, Color.new(*color, (light * (edge + 1) / 6.0).to_i / 6 * 6)) if wide > edge * 4
+      rows = long / 2
+      lean = (rows * 1.2).to_i
+      return DeckCozy.picture([:sunbeam, wide, long, part], wide + lean, long) do |bmp|
+        rows.times do |row|
+          light = 124 * [row / 26.0, (rows - row) / (rows * 0.55), 1].min
+          x = ((part == :dusk ? lean - row * 1.2 : row * 1.2) / 2).round * 2
+          edges = [6, wide / 4].min
+          edges.times do |edge|
+            bmp.fill_rect(x + edge * 2, row * 2, wide - edge * 4, 2, Color.new(*color, (light * (edge + 1) / edges).to_i / 6 * 6))
           end
         end
       end
     end
 
     def clear
-      (@all || []).each { |one| DeckCozy.gone(one[0]) }
+      (@all || []).each { |one| DeckCozy.gone(one[:sprite]) }
       @all = nil
     end
 
-    def update(far_x, _far_y)
-      part = DeckSky.part
-      right = [:dawn, :dusk].include?(part) && DeckCozy.outdoor? && DeckLife.fair? && DeckCozy.kind == :forest
-      clear if part != @part
-      @part = part
-      @strong = ((@strong || 0) + (right ? 0.01 : -0.02)).clamp(0, 1)
-      return clear if @strong <= 0 || ![:dawn, :dusk].include?(part)
-      @all ||= [44, 24, 64, 32].each_with_index.map do |wide, i|
-        sprite = DeckCozy.sprite(beam(wide, part), 2, DeckNight.view)
-        sprite.blend_type = 1
-        [sprite, i * 190 - 160.0]
+    # Low in the morning, once it's light, and in the evening
+    def low
+      return :dusk if DeckSky.part == :dusk
+      return pbGetTimeNow.hour.between?(5, 10) ? :dawn : nil
+    end
+
+    # Gone with the sun: less and less as it gets dark
+    def sun
+      return 0 if !low || !DeckCozy.outdoor? || !DeckLife.fair? || DeckCozy.kind != :forest
+      return ((0.7 - DeckNight.level($game_map)) / 0.4).clamp(0, 1)
+    end
+
+    def update(far_x, far_y)
+      here = [$game_map.map_id, low]
+      if here != @here
+        clear
+        @here = here
+        @fresh = true
       end
-      now = Graphics.frame_count
-      @all.each_with_index do |one, i|
-        one[1] -= far_x * 0.7
-        one[1] += 760 if one[1] < -300
-        one[1] -= 760 if one[1] > 460
-        side = [(one[1] + 300) / 90.0, (460 - one[1]) / 90.0, 1].min   # In and out at the sides
-        one[0].x = one[1].round / 2 * 2
-        one[0].opacity = @strong * [side, 0].max * (92 + 34 * Math.sin(now / 70.0 + i * 1.9))
+      @sun = sun if !@sun || @fresh || Graphics.frame_count % 40 == 0
+      return if @sun <= 0 && (!@all || @all.empty?)
+      @all ||= []
+      @all.delete_if do |one|
+        one[:x] -= far_x
+        one[:y] -= far_y
+        one[:age] += 1
+        left = one[:life] - one[:age]
+        away = one[:x] < -260 || one[:x] > Graphics.width + 260 || one[:y] < -60 || one[:y] > Graphics.height + 400
+        if left <= 0 || away
+          DeckCozy.gone(one[:sprite])
+          next true
+        end
+        waver = 1 + 0.16 * Math.sin(one[:age] / one[:slow] + one[:turn])
+        one[:sprite].x = (one[:x] / 2).round * 2
+        one[:sprite].y = (one[:y] / 2).round * 2
+        one[:sprite].opacity = one[:high] * waver * @sun * [one[:age] / 90.0, left / 110.0, 1].min
+        false
       end
+      if @fresh   # Already there when you come in
+        @fresh = false
+        (3 + rand(3)).times { shine(true) } if @sun > 0
+      elsif @sun > 0 && @all.length < MOST
+        @wait = (@wait || 60) - 1
+        return if @wait > 0
+        shine
+        shine if rand(4) == 0   # Sometimes two at once
+        @wait = 50 + rand(140)
+      end
+    end
+
+    # On open ground, somewhere on the screen or just past it, not on top of another
+    def shine(there = false)
+      return if @all.length >= MOST
+      left, top = DeckLife.camera
+      spot = nil
+      10.times do
+        x, y = rand(Graphics.width + 160) - 80, 90 + rand(Graphics.height - 40)
+        next if @all.any? { |one| (one[:foot] + one[:x] - x).abs < 46 && (one[:y] + one[:long] - y).abs < 150 }
+        tile = [((x + left) / 32).floor, ((y + top) / 32).floor]
+        next if !$game_map.valid?(*tile) || !$game_map.passable?(*tile, 0)
+        break spot = [x, y]
+      end
+      return if !spot
+      part = low
+      wide, long = WIDTHS[(Random.rand**1.5 * 4).to_i], LENGTHS.sample   # More narrow ones than wide
+      sprite = DeckCozy.sprite(beam(wide, long, part), 2, DeckNight.view)
+      sprite.blend_type = 1
+      foot = part == :dusk ? wide / 2 : sprite.bitmap.width - wide / 2
+      life = 40 * (7 + rand(10))
+      @all.push({ :sprite => sprite, :x => spot[0] - foot, :y => spot[1] - long, :foot => foot, :long => long, :life => life, :age => there ? 90 + rand(life / 3) : 0,
+                  :high => 70 + rand(80), :slow => 34.0 + rand(40), :turn => Random.rand * 6 })
     end
   end
 end
@@ -51695,7 +51754,7 @@ module DeckPal
         @shake = 0
         @drops = Array.new(10) do |i|
           { :sprite => DeckCozy.sprite(DeckCozy.picture(:splash, 4, 4) { |bmp| bmp.fill_rect(0, 0, 4, 4, Color.new(150, 196, 240)); bmp.fill_rect(0, 0, 2, 2, Color.new(240, 250, 255)) }, 900),
-            :x => @event.screen_x + (i - 4.5) * 3, :y => @event.screen_y - 24 - i % 3 * 5, :across => (i - 4.5) * 0.5, :down => -2.2 - rand * 1.2, :wait => i % 4 * 7 }
+            :x => @event.screen_x + (i - 4.5) * 3, :y => @event.screen_y - 24 - i % 3 * 5, :across => (i - 4.5) * 0.5, :down => -2.2 - Random.rand * 1.2, :wait => i % 4 * 7 }
         end
       elsif !wet_now && @soaked.to_i <= 160 then @soaked = 0
       end
@@ -52722,7 +52781,7 @@ class PokemonBattlerSprite
       if drip[1] == 0
         found = nil
         6.times do   # Somewhere along the lower edge of it
-          column = (width * (0.25 + rand * 0.5)).to_i
+          column = (width * (0.25 + Random.rand * 0.5)).to_i
           row = (height / 2).step(height - 4, 4).select { |y| bitmap.get_pixel(column, y).alpha > 200 }.last
           break found = [column, row] if row
         end
@@ -53319,7 +53378,7 @@ module DeckWake
       14.times do |i|
         way = (i - 6.5) / 6.5
         @all.push(DeckSpecks.make(Spriteset_Map.viewport, i % 3 == 0 ? :drop : :spark, i.even? ? FOAM : WATER, x + way * 10, y, 900,
-                                  :go => [way * 1.7, -2.4 - rand * 1.6], :fall => 0.2, :life => 26, :floor => y + 6))
+                                  :go => [way * 1.7, -2.4 - Random.rand * 1.6], :fall => 0.2, :life => 26, :floor => y + 6))
       end
       8.times { |i| @all.push(DeckSpecks.make(Spriteset_Map.viewport, :line, FOAM, x, y + 2, 1, :go => [Math.cos(i * 0.785) * 0.9, Math.sin(i * 0.785) * 0.5], :life => 28, :high => 210)) }
     end
@@ -53372,8 +53431,8 @@ module DeckTouch
       many.times do |i|
         side = many == 1 ? 0 : (i / (many - 1.0) - 0.5) * 2   # From -1 to 1
         how = case way
-              when :up then { :from => [side * 20, -22 - rand(12)], :go => [side * 0.25, -0.8 - rand * 0.4], :sway => 2, :life => 44, :wait => i * 5 % 23 }
-              when :burst then { :from => [side * 14, -26], :go => [side * 1.7, -2.4 - rand], :fall => 0.17, :life => 36, :floor => y, :wait => i % 3 * 3 }
+              when :up then { :from => [side * 20, -22 - rand(12)], :go => [side * 0.25, -0.8 - Random.rand * 0.4], :sway => 2, :life => 44, :wait => i * 5 % 23 }
+              when :burst then { :from => [side * 14, -26], :go => [side * 1.7, -2.4 - Random.rand], :fall => 0.17, :life => 36, :floor => y, :wait => i % 3 * 3 }
               when :fall then { :from => [side * 26, -52 - rand(8)], :go => [side * 0.2, 1.0], :sway => 5, :life => 60, :floor => y + i % 2 * 4, :wait => i * 7 % 26 }
               when :ground then { :from => [side * 12, -2], :go => [side * 0.8, -0.2], :life => 26, :wait => i % 2 * 4 }
               else { :from => [side * 26, -16 - (i * 17) % 34], :life => 20, :wait => i * 7 }
@@ -53545,8 +53604,8 @@ class PokemonBattlerSprite
     middle = @spriteY - oy + (rows[0][0] + rows[-1][0]) / 2
     @deck_specks ||= []
     16.times do |i|
-      turn = i * Math::PI / 8 + rand * 0.3
-      fast = 2.4 + rand * 2.2
+      turn = i * Math::PI / 8 + Random.rand * 0.3
+      fast = 2.4 + Random.rand * 2.2
       @deck_specks.push(DeckSpecks.make(viewport, i % 4 == 0 ? :gleam : i.even? ? :star : :grain, tint, @spriteX + Math.cos(turn) * 14, middle + Math.sin(turn) * 12, z + 2,
                                         :go => [Math.cos(turn) * fast, Math.sin(turn) * fast - 0.8], :fall => 0.13, :life => 20 + rand(8), :wait => 3 + i % 3))
     end
@@ -53567,7 +53626,7 @@ class PokemonBattlerSprite
   # A spot on it, from its top (0) to its feet (1)
   def deck_spot(from, to)
     rows = deck_body
-    y, list = rows[((from + rand * (to - from)) * (rows.length - 1)).round]
+    y, list = rows[((from + Random.rand * (to - from)) * (rows.length - 1)).round]
     return [@spriteX - ox + list.sample, @spriteY - oy + y]
   end
 
@@ -53739,7 +53798,7 @@ module DeckDust
         end
       elsif @boulder[:age] > 3
         if @boulder[:hole]   # Down it goes
-          10.times { |i| puff(x + (i - 4.5) * 4, y + 2, (i - 4.5) * 0.32, -0.5 - rand * 0.5, 900, 28) }
+          10.times { |i| puff(x + (i - 4.5) * 4, y + 2, (i - 4.5) * 0.32, -0.5 - Random.rand * 0.5, 900, 28) }
           $game_screen.start_shake(3, 18, 8)
         end
         @boulder = nil
@@ -53852,7 +53911,7 @@ module DeckSpots
       return if !DeckMoment.on? || !event || !@flame
       x, y = event.screen_x, event.screen_y - 24
       if @flame == :lit
-        12.times { |i| add(:flame, i.even? ? [255, 84, 140] : [255, 150, 186], x + (i % 5 - 2) * 4, y - i % 3 * 4, 941, :go => [(i % 5 - 2) * 0.28, -0.9 - rand], :sway => 2, :life => 26 + rand(12), :wait => i) }
+        12.times { |i| add(:flame, i.even? ? [255, 84, 140] : [255, 150, 186], x + (i % 5 - 2) * 4, y - i % 3 * 4, 941, :go => [(i % 5 - 2) * 0.28, -0.9 - Random.rand], :sway => 2, :life => 26 + rand(12), :wait => i) }
       else
         7.times { |i| add(:smoke, [176, 172, 184], x, y - 8, 941, :go => [0.1, -0.9], :sway => 4, :life => 46, :high => 220, :wait => i * 4) }
       end
@@ -54031,7 +54090,7 @@ class PokemonBattlerSprite
     18.times do |i|   # All around it, a little past its sides
       x = @spriteX - ox + left - 8 + (right - left + 16) * ((i * 0.618 + 0.1) % 1)
       y = @spriteY - oy + low - (low - top) * 0.7 * ((i * 0.382) % 1)
-      @deck_specks.push(DeckSpecks.make(viewport, i % 2 == 0 ? :plus : :star, [78, 214, 104], x, y, z + 2, :go => [0, -1.2 - rand * 0.5], :life => 30, :wait => i * 2))
+      @deck_specks.push(DeckSpecks.make(viewport, i % 2 == 0 ? :plus : :star, [78, 214, 104], x, y, z + 2, :go => [0, -1.2 - Random.rand * 0.5], :life => 30, :wait => i * 2))
     end
   rescue StandardError => e
     DeckUI.note_error("Healing", e)
@@ -54047,7 +54106,7 @@ class PokemonBattlerSprite
     many.times do |i|
       x = @spriteX - ox + left + (right - left) * ((i * 0.382 + 0.15) % 1)
       y = @spriteY - oy + (up ? low - rand(20) : top + (low - top) * 0.15 + rand(16))
-      @deck_specks.push(DeckSpecks.make(viewport, up ? :up : :down, color, x, y, z + 2, :go => [0, up ? -2.0 - rand * 0.5 : 2.0 + rand * 0.4], :life => 26, :wait => i * 3))
+      @deck_specks.push(DeckSpecks.make(viewport, up ? :up : :down, color, x, y, z + 2, :go => [0, up ? -2.0 - Random.rand * 0.5 : 2.0 + Random.rand * 0.4], :life => 26, :wait => i * 3))
     end
   end
 end
@@ -54304,7 +54363,7 @@ class PokemonParty_Scene
         row.currentHP = now
         next if frame % 2 != 0 || frame > 22
         x, y = row.deck_picture_spot
-        specks.push(DeckSpecks.make(row.viewport, frame % 4 == 0 ? :plus : :star, [98, 224, 118], x + rand(45) - 22, y + 18 - rand(20), 60, :go => [0, -1.1 - rand * 0.5], :life => 20))
+        specks.push(DeckSpecks.make(row.viewport, frame % 4 == 0 ? :plus : :star, [98, 224, 118], x + rand(45) - 22, y + 18 - rand(20), 60, :go => [0, -1.1 - Random.rand * 0.5], :life => 20))
       end
       DeckSpecks.step(specks)
       pbUpdateSpriteHash(@sprites)
