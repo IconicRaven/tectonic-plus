@@ -15758,7 +15758,7 @@ class PokemonGameInfoMenu_Scene
     next deck_commands.bind(self).call(commands) if DeckUI.true_classic?
     spot = commands.length - 1   # Above Cancel
     loop do
-      more = { "Your Journey" => DeckJourneyScreen, "Donation Log" => DeckDonateLog, "Photo Album" => DeckAlbum }
+      more = { "Today" => DeckTodayScreen, "Your Journey" => DeckJourneyScreen, "Donation Log" => DeckDonateLog, "Photo Album" => DeckAlbum }
       more = { "Photo Album" => DeckAlbum } if !DeckStyle.on?
       picked = deck_commands.bind(self).call(commands[0...spot] + more.keys + commands[spot..-1])
       break picked >= spot + more.length ? picked - more.length : picked if !picked.between?(spot, spot + more.length - 1)
@@ -47231,5 +47231,225 @@ class PokeBattle_Battle
     last = DeckStyle.on? && pbOwnedByPlayer?(idxBattler) && party.length > 1 && pbAbleCount(idxBattler) == 1 && ![:ILLUSION, :INCOGNITO].include?(party[idxParty].ability_id)
     return deck_replace_before_last(idxBattler, idxParty) if !last
     pbDisplayBrief(_INTL("It's all up to you, {1}!", party[idxParty].name))
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.94: TODAY'S ADVENTURE. Saving and quitting ends on a card of your day: your team and
+# how they've grown, what you did, and the best of it. It's in Records any time, too. A day starts
+# the first time you play on it, whether the game was opened or the Deck woke up
+#===============================================================================
+module DeckToday
+  KEYS = [:caught, :evolved, :found, :steps].freeze unless const_defined?(:KEYS, false)
+
+  class << self
+    def kept; return $PokemonGlobal ? $PokemonGlobal.instance_variable_get(:@deck_today) : nil; end
+
+    # Where everything stood when the day began. Only plain things, as it's part of the save
+    def begin_day
+      levels = {}
+      $Trainer.party.each { |one| levels[one.personalID] = one.level if !one.egg? }
+      $PokemonStorage.boxes.each { |box| box.pokemon.each { |one| levels[one.personalID] = one.level if one && !one.egg? } }
+      found = { :at => Time.now.to_i, :frames => Graphics.frame_count, :wins => battles, :species => $Trainer.pokedex.owned_count, :levels => levels }
+      KEYS.each { |key| found[key] = DeckPlus.count(key) }
+      $PokemonGlobal.instance_variable_set(:@deck_today, found)
+    end
+
+    def battles; return DeckTrainers.wins.values.sum { |count| count.to_i }; end
+
+    def check
+      return if !$PokemonGlobal || !$Trainer || !$PokemonStorage
+      begin_day if !kept || Time.at(kept[:at]).to_date_number != Time.now.to_date_number
+    rescue StandardError => e
+      DeckUI.note_error("Today", e)
+    end
+
+    # The Deck sleeps with the game open. A long jump of the clock is time away
+    def tick
+      now = Time.now.to_i
+      gone = @clock ? now - @clock : 0
+      @clock = now
+      if !kept then check
+      elsif gone >= 4 * 60 * 60
+        DeckCharm.came_back(gone)
+        check
+      end
+    end
+
+    def reset_clock; @clock = nil; end
+
+    # [name, number] for what was done, leaving out what wasn't
+    def counts
+      was = kept
+      list = [[_INTL("Caught"), DeckPlus.count(:caught) - was[:caught]], [_INTL("New Species"), $Trainer.pokedex.owned_count - was[:species]],
+              [_INTL("Trainers Beaten"), battles - was[:wins]], [_INTL("Items Found"), DeckPlus.count(:found) - was[:found]],
+              [_INTL("Evolved"), DeckPlus.count(:evolved) - was[:evolved]], [_INTL("Steps"), DeckPlus.count(:steps) - was[:steps]]]
+      return list.select { |_name, count| count > 0 }
+    end
+
+    RANK = [:champion, :badge, :legend, :shiny, :area, :trade, :evolve, :prime, :plus, :species, :donated].freeze
+
+    # The best of the day, best first
+    def highlights
+      list = (DeckJourney.data[:moments] + DeckJourney.team).select { |one| one[:at].to_i >= kept[:at] && RANK.include?(one[:kind]) }
+      list = list.each_with_index.sort_by { |one, i| [RANK.index(one[:kind]), i] }.map(&:first)
+      plus = list.count { |one| one[:kind] == :plus }
+      if plus > 1   # Together on one line
+        list.reject! { |one| one[:kind] == :plus }
+        extra = [[_INTL("Earned {1} achievements", plus), :text]]
+      end
+      return (list.map { |one| [words(one), [:champion, :badge, :legend, :shiny].include?(one[:kind]) ? :accent : :text] } + (extra || [])).reject { |line| line[0].to_s.empty? }.uniq
+    end
+
+    def words(one)
+      case one[:kind]
+      when :champion then return _INTL("Entered the Hall of Fame!")
+      when :badge then return _INTL("Won the {1}!", DeckJourney.words(one))
+      when :legend then return _INTL("Caught {1}!", one[:pokemon].speciesName)
+      when :shiny then return _INTL("Found a shiny {1}!", one[:pokemon].speciesName)
+      when :evolve
+        from = GameData::Species.get(one[:from]).name
+        to = GameData::Species.get(one[:to]).name
+        return one[:name] == from ? _INTL("{1} evolved into {2}", from, to) : _INTL("{1} became {2}", one[:name], to)
+      when :area
+        place = DeckJourney.place(one)
+        return _INTL("{1}: {2}", place, one[:what] == :all ? "all done" : one[:what] == :trainers ? "all perfected" : "all caught")
+      when :plus then return _INTL("Earned {1}", DeckJourney.words(one))
+      end
+      return DeckJourney.words(one)
+    end
+
+    def goodbye
+      you = $Trainer.name
+      lead = $Trainer.first_able_pokemon || $Trainer.party[0]
+      hour = Time.now.hour
+      return _INTL("Sleep well, {1}!", you) if hour >= 21 || hour < 5
+      return _INTL("{1} can't wait to go again!", lead.name) if lead && !lead.egg?
+      return _INTL("See you soon, {1}!", you)
+    end
+
+    # Only once there's a day to look back on
+    def show
+      check
+      return if !DeckStyle.on? || !kept || counts.empty?
+      DeckTodayScreen.new.main(true)
+    rescue StandardError => e
+      DeckUI.note_error("Today", e)
+    end
+  end
+end
+
+class DeckTodayScreen
+  include DeckSheet
+
+  WIDE = 82 unless const_defined?(:WIDE, false)
+
+  def main(leaving = false)
+    @leaving = leaving
+    DeckToday.check
+    open_sheet([[8, 40], [52, 128], [184, 140], [328, 48]])
+    DeckUI.during(:today) do
+      loop do
+        Graphics.update
+        Input.update
+        pbUpdateSpriteHash(@sprites)
+        break if Input.trigger?(Input::BACK) || Input.trigger?(Input::USE)
+      end
+    end
+    @leaving ? pbPlayDecisionSE : pbPlayCloseMenuSE
+    close_sheet
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 300, _INTL("Today's Adventure"), :accent)
+    minutes = [(Graphics.frame_count - DeckToday.kept[:frames]) / Graphics.frame_rate / 60, 0].max
+    DeckStyle.write(bmp, 320, 12, 174, minutes >= 60 ? "#{minutes / 60}h #{minutes % 60}m" : "#{minutes}m", :text, 2)
+    draw_team(bmp)
+    draw_day(bmp)
+    DeckStyle.write(bmp, 14, 336, 484, @leaving ? DeckToday.goodbye : Time.now.strftime("%A, %B %-d"), @leaving ? :text : :soft, 1)
+  end
+
+  # Everyone in a row, hopping, with their level and how many they gained
+  def draw_team(bmp)
+    party = $Trainer.party.first(6)
+    left = (512 - party.length * WIDE) / 4 * 2
+    party.each_with_index do |pokemon, i|
+      x = left + i * WIDE
+      DeckStyle.box(bmp, x + 2, 58, WIDE - 4, 116, DeckTheme[:slot], DeckTheme[:slot])
+      icon = @sprites["who#{i}"] = PokemonIconSprite.new(pokemon, @viewport)
+      icon.setOffset(PictureOrigin::Center)
+      icon.selected = !pokemon.fainted? && !pokemon.egg?
+      icon.x = x + WIDE / 2
+      icon.y = 100
+      icon.z = 3
+      next if pokemon.egg?
+      DeckStyle.write(bmp, x + 2, 122, WIDE - 4, "Lv. #{pokemon.level}", :text, 1)
+      before = DeckToday.kept[:levels][pokemon.personalID]
+      if !before then DeckStyle.write(bmp, x + 2, 144, WIDE - 4, _INTL("New!"), :accent, 1)
+      elsif pokemon.level > before then DeckStyle.write(bmp, x + 2, 144, WIDE - 4, "+#{pokemon.level - before}", :good, 1)
+      end
+    end
+  end
+
+  ROWS = 5 unless const_defined?(:ROWS, false)
+
+  def draw_day(bmp)
+    counts = DeckToday.counts
+    best = DeckToday.highlights
+    return DeckStyle.write(bmp, 14, 238, 484, _INTL("The day has only just begun."), :soft, 1) if counts.empty? && best.empty?
+    if best.length > 2 && counts.length > 4   # A big day: the best of it needs the room more
+      least = [_INTL("Evolved"), _INTL("Items Found")]
+      least.each { |name| counts = counts.reject { |one| one[0] == name } if counts.length > 4 }
+    end
+    rows = (counts.length + 1) / 2
+    counts.each_with_index do |(name, count), i|
+      x = 18 + i % 2 * 246
+      wide = i % 2 == 0 ? 220 : 230
+      DeckStyle.write(bmp, x, 186 + i / 2 * 26, wide, name, :soft)
+      DeckStyle.write(bmp, x, 186 + i / 2 * 26, wide, count.to_s_formatted, :text, 2)
+    end
+    return if best.empty?
+    y = 186 + rows * 26
+    bmp.fill_rect(16, y + 4, 480, 2, DeckTheme[:line]) if rows > 0
+    room = ROWS - rows
+    shown = best.length > room ? best.first(room - 1) : best
+    shown += [[_INTL("and {1} more", best.length - shown.length), :soft]] if shown.length < best.length
+    shown.each_with_index { |(words, color), i| DeckStyle.write(bmp, 18, y + 6 + i * 25, 476, words, color) }
+  end
+end
+DeckUI::HINTS[:today] = [[:A, "Done"]]
+
+class PokemonSaveScreen
+  alias_method :deck_save_screen_before_today, :pbSaveScreen if !method_defined?(:deck_save_screen_before_today)
+  def pbSaveScreen(*args)
+    result = deck_save_screen_before_today(*args)
+    DeckToday.show if result == 1 || result == 2   # Saved, and on the way out
+    return result
+  end
+end
+
+module Game
+  class << self
+    alias_method :deck_load_before_today, :load if !method_defined?(:deck_load_before_today)
+    def load(*args)
+      result = deck_load_before_today(*args)
+      DeckToday.reset_clock
+      DeckToday.check
+      return result
+    end
+  end
+end
+
+class Scene_Map
+  deck_update_today = instance_method(:update)
+  define_method(:update) do
+    deck_update_today.bind(self).call
+    begin
+      @deck_beat = (@deck_beat || 0) + 1
+      DeckToday.tick if @deck_beat % 40 == 0
+    rescue StandardError => e
+      DeckUI.note_error("Today", e)
+    end
   end
 end

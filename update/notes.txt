@@ -1,3 +1,7 @@
+Version 1.2.94
+- Today's Adventure: saving and quitting ends on a card of your day, with your team and the levels they gained, what you did, and the best of it. See it any time in Records, under Today
+- Waking the Deck up after a long sleep counts as coming back, so your Pokémon is glad to see you then too
+
 Version 1.2.93
 - Your Pokémon remembers. Talk to the one walking with you, and it may think of the day you met, how long you've been together, a hurt friend or your Badges
 - It's glad when you've been away for half a day or more: a hop and a heart once you're back
