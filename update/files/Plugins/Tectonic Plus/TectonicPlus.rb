@@ -11004,7 +11004,7 @@ class PokemonPokedex_Scene
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 12, 200, @searchResults ? _INTL("Search results") : _INTL("MasterDex"), :accent)
     region = pbGetPokedexRegion
-    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Owned #{$Trainer.pokedex.owned_count(region)}"
+    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Caught #{$Trainer.pokedex.owned_count(region)}"
     words = "#{@dexlist.length} found" if @searchResults
     DeckStyle.write(bmp, 220, 12, 274, words, :text, 2)
     @portrait_in = nil
@@ -12732,7 +12732,10 @@ class MoveDex_Scene
     bmp.clear
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 12, 220, @searchResults ? _INTL("Search results") : _INTL("MoveDex"), :accent)
-    DeckStyle.write(bmp, 260, 12, 234, @searchResults ? "#{@moveList.length} found" : "#{@moveList.length} moves", :text, 2)
+    gold = @moveList[@scroll.clamp(0, [@moveList.length - 1, 0].max)]
+    if gold && gold[:data].is_signature? then DeckStyle.write(bmp, 260, 12, 234, _INTL("Signature move"), :accent, 2)   # Why it's gold
+    else DeckStyle.write(bmp, 260, 12, 234, @searchResults ? "#{@moveList.length} found" : "#{@moveList.length} moves", :text, 2)
+    end
     @selected_move = nil
     return DeckStyle.write(bmp, 206, 196, 294, _INTL("None"), :soft, 1) if @moveList.empty?
     here = @scroll.clamp(0, @moveList.length - 1)
@@ -20238,7 +20241,7 @@ end
 
 class PokemonSaveScreen
   deck_save_menu = instance_method(:pbSaveScreen)
-  define_method(:pbSaveScreen) { |quitting = false, _deleting = false| deck_save_menu.bind(self).call(quitting, false) }
+  define_method(:pbSaveScreen) { |quitting = false, _deleting = false| DeckStyle.on? ? deck_save_screen(quitting) : deck_save_menu.bind(self).call(quitting, false) }
 end
 
 class PokemonLoad_Scene
@@ -20928,7 +20931,7 @@ class DeckBattleGuide
 
   # What's different with these menus from what the guide says
   FIXES = { "The 5th and 6th pages of a MasterDex entry show that" => "The Stats page of a MasterDex entry shows that",
-            "Access the full MasterDex from your pause menu." => "The full MasterDex is in your menu, under Documents. In battle, it's [Y] on a Pokémon in Info." }.freeze unless const_defined?(:FIXES, false)
+            "Access the full MasterDex from your pause menu." => "The full MasterDex is in your menu, under Guides. In battle, it's [Y] on a Pokémon in Info." }.freeze unless const_defined?(:FIXES, false)
 
   # Those that are too long for the list
   NAMES = { "How common are Critical Hits?" => "Critical Hit Chance", "What are Status Conditions?" => "Status Conditions", "What are Volatile Statuses?" => "Volatile Statuses",
@@ -24233,9 +24236,9 @@ module DeckUI
     return pokemon.level >= GameData::GrowthRate.max_level || (LEVEL_CAPS_USED && pokemon.level >= getLevelCap)
   end
 
-  # "Lv. 34/40", in gold once it's at the cap
+  # "Lv. 34", and "Lv. 40/40" in gold once it's at the cap
   def level_words(pokemon)
-    return "Lv. #{pokemon.level}" if !LEVEL_CAPS_USED || getLevelCap.to_i <= 0 || pokemon.egg? || pokemon.level > getLevelCap
+    return "Lv. #{pokemon.level}" if !LEVEL_CAPS_USED || getLevelCap.to_i <= 0 || pokemon.egg? || pokemon.level != getLevelCap
     return "Lv. #{pokemon.level}/#{getLevelCap}"
   end
 
@@ -25129,7 +25132,7 @@ class DeckTagManager
       bmp.fill_rect(502, 58 + (262 - size) * @above / (rows.length - ROWS) / 2 * 2, 2, size, DeckTheme[:soft])
     end
     if DeckTags.list.empty?
-      return DeckEmpty.draw(bmp, 20, 104, 472, 262, "No tags yet", "Make one, like Keep or Training, then give it to a Pokémon under Modify. The PC can find everyone who has it.")
+      return DeckEmpty.draw(bmp, 20, 104, 472, 262, "No tags yet", "Make one, like Keep or Training, then give it to a Pokémon under Edit. The PC can find everyone who has it.")
     end
     DeckStyle.write_marked(bmp, 18, 326, 476, 44, "Press #{DeckUI::ICONS[:A]} on a tag to change or delete it.", true)
   end
@@ -25477,7 +25480,7 @@ class TilingCardsPokemonMenu_Scene
     estate = inPokestate?
     switch = @cardButtons.delete(:SWITCH)
     @cardButtons[:LEVEL] = {
-      :label => "Level", :active_proc => proc { teamEditingAllowed? && !@pkmn.egg? },
+      :label => "Level Up", :active_proc => proc { teamEditingAllowed? && !@pkmn.egg? },
       :press_proc => proc { |_scene|
         next true if DeckLevel.level_up(@pkmn, @partyScene)
       }
@@ -32040,7 +32043,7 @@ class TilingCardsStorageInteractionMenu_Scene
     @cardButtons.delete(:MASTERDEX)   # X on the Summary
     if !@pkmn.egg?
       @cardButtons[:LEVEL] = {
-        :label => "Level", :active_proc => proc { teamEditingAllowed? },
+        :label => "Level Up", :active_proc => proc { teamEditingAllowed? },
         :press_proc => proc { |_scene|
           hideTileMenu
           DeckLevel.level_up(@pkmn, nil)
@@ -32794,7 +32797,7 @@ end
 # The words that name X and Y, where they traded places
 module DeckTips
   words = WORDS.merge(:party => "New: Level in a Pokémon's menu uses stored EXP and EXP Candies to reach the level you pick. Y moves Pokémon around.",
-                      :pc => "New: R2 shows a Pokémon's details, gifts, tags, moves, evolutions or origin. Tags are in Modify, and Search > Tag finds them in every box.")
+                      :pc => "New: R2 shows a Pokémon's details, gifts, tags, moves, evolutions or origin. Tags are in Edit, and Search > Tag finds them in every box.")
   remove_const(:WORDS)
   WORDS = words.freeze
 end
@@ -32826,7 +32829,7 @@ class PokemonPokedex_Scene
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 12, 200, @searchResults ? _INTL("Search results") : _INTL("MasterDex"), :accent)
     region = pbGetPokedexRegion
-    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Owned #{$Trainer.pokedex.owned_count(region)}"
+    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Caught #{$Trainer.pokedex.owned_count(region)}"
     words = "#{@dexlist.length} found" if @searchResults
     DeckStyle.write(bmp, 220, 12, 274, words, :text, 2)
     @portrait_in = nil
@@ -32943,13 +32946,13 @@ end
 # A long one-word name, like Manyneedle, breaks onto two lines instead of tiny letters.
 #===============================================================================
 class DeckStorageScene
-  MODE_TAGS = { :Default => "SELECT", :QuickSwap => "QUICK SWAP", :MultiSelect => "PICK SEVERAL", :Donate => "DONATE" }.freeze
+  MODE_TAGS = { :Default => "", :QuickSwap => "QUICK SWAP", :MultiSelect => "PICK SEVERAL", :Donate => "DONATE" }.freeze
 
   def deck_mode_tag
     return "MOVING #{@carried.length}" if @carried
     return "#{picked.length} PICKED" if @cursormode == :MultiSelect && gathering?
     return "DONATING #{picked.length}" if donating? && gathering?
-    return MODE_TAGS[@cursormode] || "SELECT"
+    return MODE_TAGS[@cursormode] || ""   # Nothing for the usual one: "Select" read like something to do
   end
 
   def draw_title
@@ -33371,7 +33374,7 @@ end
 # your team, with what you can do in buttons underneath, like the PC's menus
 #===============================================================================
 module DeckSaveCard
-  HEADS = { "Just Save" => "SAVE", "Save current save file" => "SAVE TO", "Delete One Save" => "DELETE" }.freeze
+  HEADS = { "Save" => "SAVE", "Just Save" => "SAVE", "New File" => "SAVE TO ANOTHER FILE", "Save current save file" => "SAVE TO WHICH FILE?", "Delete One Save" => "DELETE" }.freeze
 
   module_function
 
@@ -33381,7 +33384,7 @@ module DeckSaveCard
 
   def head(commands)
     key = HEADS.keys.find { |one| commands.include?(_INTL(one)) }
-    return key == "Save current save file" ? "SAVE TO WHICH FILE?" : HEADS[key] || "SAVE"
+    return HEADS[key] || "SAVE"
   end
 
   def choose(commands, cancel)
@@ -39709,12 +39712,13 @@ class PokemonTrainerCard_Scene
     bmp.fill_rect(16, 246, 146, 2, DeckTheme[:line])
     $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
     dex = $Trainer.pokedex
-    rows = [[IDCARD, format("%05d", $Trainer.public_ID)], [CLOCK, getSaveDurationLabel], [COIN, "$#{$Trainer.money.to_s_formatted}"],
-            [BALL, "#{dex.owned_count}/#{dex.seen_count}"], [DAYS, $PokemonGlobal.startTime.strftime("%b %Y")]]
-    rows.each_with_index do |(art, value), i|
+    rows = [["ID No.", format("%05d", $Trainer.public_ID)], ["Time", getSaveDurationLabel], ["", "$#{$Trainer.money.to_s_formatted}"],
+            ["Caught", dex.owned_count.to_s], ["Since", $PokemonGlobal.startTime.strftime("%b '%y")]]
+    rows.each_with_index do |(name, value), i|
       y = 248 + i * 24
-      DeckUI.paint(bmp, art, 16, y + 8, 2, DeckTheme[:soft], nil)
-      DeckStyle.write(bmp, 36, y, 126, value, :text, 2)
+      # Money can fill the whole line, and its sign says what it is
+      DeckStyle.write(bmp, 14, y, 90, _INTL(name), :soft) if name != "" && bmp.text_size(name).width + bmp.text_size(value).width <= 148
+      DeckStyle.write(bmp, 14, y, 148, value, :text, 2)
     end
   end
 end
@@ -46026,8 +46030,13 @@ class DeckAchievements
   def hints
     hints = [[:DPAD, "Choose"]]
     entry = @pane == 1 ? shown_list[@right] : nil
-    hints.push([:A, DeckPin.pinned && entry && DeckPin.key(entry) == DeckPin.pinned ? "Unpin" : "Pin"]) if entry
-    hints.push([:X, DeckPin.hide? ? "Show earned" : "Hide earned"], [:Y, "Sort"], [:B, "Back"])
+    hints.push([:A, "Open"]) if @pane == 0
+    hints.push([:A, "Show on Card"]) if entry && entry[:title] && entry[:done]
+    hints.push([:X, DeckPin.hide? ? "Show Earned" : "Hide Earned"])
+    mine = entry && DeckPin.key(entry) == DeckPin.pinned
+    hints.push([:Y, "Sort"]) if @pane == 0
+    hints.push([:Y, mine ? "Unpin" : "Pin"]) if entry && (mine || !DeckPin.finished?(entry))
+    hints.push([:B, "Back"])
     DeckUI::HINTS[:achievements2] = hints
   end
 
@@ -46067,6 +46076,8 @@ class DeckAchievements
           DeckPin.store(:@deck_ach_hide, !DeckPin.hide?)
           @right = @right_top = 0
           pbPlayDecisionSE
+        elsif Input.trigger?(Input::SPECIAL) && @pane == 1
+          pin(list[@right])
         elsif Input.trigger?(Input::SPECIAL)
           DeckPin.store(:@deck_ach_sort, (DeckPin.sort + 1) % DeckPin::SORTS.length)
           @right = @right_top = 0
@@ -46109,31 +46120,30 @@ class DeckAchievements
     @view.dispose if @view
   end
 
+  # A shows a title on your card, Y pins, like everywhere else
   def choose(entry)
-    return pbPlayBuzzerSE if !entry
-    key = DeckPin.key(entry)
-    pinned = DeckPin.pinned == key
-    options = []
-    options.push(pinned ? _INTL("Unpin") : _INTL("Pin")) if !DeckPin.finished?(entry) || pinned
-    options.push(_INTL("Show on Card")) if entry[:title] && entry[:done]
-    return pbPlayBuzzerSE if options.empty?
-    pick = options.length == 1 ? options[0] : nil
-    if !pick
-      at = pbMessage(_INTL("{1}?", entry[:data].name), options + [_INTL("Cancel")], options.length + 1)
-      pick = options[at]
-    end
-    case pick
-    when _INTL("Pin")
-      DeckPin.pin(key)
-      pbPlayDecisionSE
-    when _INTL("Unpin")
+    return pbPlayBuzzerSE if !entry || !entry[:title] || !entry[:done]
+    $PokemonGlobal.instance_variable_set(:@deck_title, entry[:title])
+    DeckCharm.seen_titles rescue nil
+    pbPlayDecisionSE
+    again
+  end
+
+  def pin(entry)
+    key = entry && DeckPin.key(entry)
+    if key && DeckPin.pinned == key
       DeckPin.pin(false)
       pbPlayCancelSE
-    when _INTL("Show on Card")
-      $PokemonGlobal.instance_variable_set(:@deck_title, entry[:title])
-      DeckCharm.seen_titles rescue nil
+    elsif !entry || DeckPin.finished?(entry)
+      return pbPlayBuzzerSE
+    else
+      DeckPin.pin(key)
       pbPlayDecisionSE
     end
+    again
+  end
+
+  def again
     keep = [@left, @right]
     build
     @left, @right = keep
@@ -46192,7 +46202,7 @@ class DeckAchievements
     # Right: what's on the page
     DeckStyle.box(bmp, 198, 48, 310, 244, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     if list.empty?
-      words = cat[0] == :pinned ? _INTL("Pin one with A") : DeckPin.hide? ? _INTL("All earned") : _INTL("None yet")
+      words = cat[0] == :pinned ? _INTL("Pin one with Y") : DeckPin.hide? ? _INTL("All earned") : _INTL("None yet")
       DeckStyle.write(bmp, 198, 154, 310, words, :faint, 1)
     else
       @right_top = @right - SHOWN + 1 if @right - @right_top >= SHOWN
@@ -46221,10 +46231,11 @@ class DeckAchievements
     # Below: the one you're on, its name and one line that scrolls
     entry = @pane == 1 ? list[@right] : nil
     if !entry
-      sorted = _INTL("Sort: {1}", DeckPin::SORTS[DeckPin.sort])
-      sorted += DeckPin.hide? ? _INTL(", earned hidden") : ""
-      pinned = DeckPin.words
-      return DeckFoot.draw(bmp, sorted, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), :soft, pinned ? :text : :faint)
+      sorted = _INTL("Sorted by: {1}", DeckPin::SORTS[DeckPin.sort]) + (DeckPin.hide? ? _INTL(", earned hidden") : "")
+      about = { :pinned => _INTL("The one you're keeping an eye on."), :progress => _INTL("The ones you've started.") }[cat[0]] || _INTL("Pin one with Y to keep an eye on it.")
+      lines = [sorted]
+      lines.push(_INTL("Pinned: {1}", DeckPin.words)) if DeckPin.words
+      return DeckFoot.draw(bmp, about, lines, :text, :soft)
     end
     words = secret?(entry) ? _INTL("Keep playing to find out.") : entry[:data].description.to_s
     DeckFoot.draw(bmp, secret?(entry) ? "???" : entry[:data].name, words, entry[:done] ? :accent : :text, :soft)
@@ -46315,6 +46326,10 @@ class DeckCollectionsTwo
   CATS = [[:next, "Next Up"], [:areas, "Areas"], [:trainers, "Trainers"], [:pokemon, "Pokémon"], [:legends, "Legendaries"],
           [:shiny, "Shiny Record"], [:quests, "Quests"], [:achievements, "Achievements"]].freeze unless const_defined?(:CATS, false)
   LISTS = [:next, :areas, :trainers].freeze unless const_defined?(:LISTS, false)
+  ABOUT = { :next => "What you're closest to finishing.", :areas => "Earn up to three stars in every area.",
+            :trainers => "Beat every trainer without a faint.", :pokemon => "Catch every kind of Pokémon.",
+            :legends => "Catch every Legendary Pokémon.", :shiny => "The shiny Pokémon you've found.",
+            :quests => "Quests you're on, and ones you've done.", :achievements => "Goals to reach, big and small." }.freeze unless const_defined?(:ABOUT, false)
 
   class << self; attr_accessor :last; end
 
@@ -46379,8 +46394,8 @@ class DeckCollectionsTwo
     if @pane == 1
       item = shown_list[@right]
       hints.push([:A, "Open"]) if item && item[:open]
-      hints.push([:Y, "Town Map"]) if item && item[:map]
-      hints.push([:X, DeckPin.pinned == item[:key] ? "Unpin" : "Pin"]) if item && item[:key] && (!finished?(item) || DeckPin.pinned == item[:key])
+      hints.push([:X, "Town Map"]) if item && item[:map]
+      hints.push([:Y, DeckPin.pinned == item[:key] ? "Unpin" : "Pin"]) if item && item[:key] && (!finished?(item) || DeckPin.pinned == item[:key])
     else hints.push([:A, "Open"])
     end
     hints.push([:X, DeckPin.collection_hide? ? "Show Finished" : "Hide Finished"], [:Y, "Sort"]) if sorts?
@@ -46427,11 +46442,11 @@ class DeckCollectionsTwo
         if @pane == 1 then open_item(item)
         else pick
         end
-      elsif Input.trigger?(Input::SPECIAL)
-        if item && item[:map]
-          pbPlayDecisionSE
-          item[:map].call
-        elsif sorts?
+      elsif Input.trigger?(Input::ACTION) && item && item[:map]
+        pbPlayDecisionSE
+        item[:map].call
+      elsif Input.trigger?(Input::SPECIAL) && !(item && item[:key])
+        if sorts?
           DeckPin.store(:@deck_col_sort, (DeckPin.collection_sort + 1) % DeckPin::COLLECTION_SORTS.length)
           @right = @right_top = 0
           pbPlayDecisionSE
@@ -46445,7 +46460,7 @@ class DeckCollectionsTwo
         DeckPin.store(:@deck_col_hide, !DeckPin.collection_hide?)
         @right = @right_top = 0
         pbPlayDecisionSE
-      elsif Input.trigger?(Input::ACTION) && item && item[:key]
+      elsif Input.trigger?(Input::SPECIAL) && item && item[:key]
         if DeckPin.pinned == item[:key]
           DeckPin.pin(false)
           pbPlayCancelSE
@@ -46588,9 +46603,10 @@ class DeckCollectionsTwo
     # Below: the one you're on, or the pin
     item = @pane == 1 ? list[@right] : nil
     return DeckFoot.draw(bmp, item[:name], item[:about].compact.join(", "), :text, :soft) if item
-    sorted = cat == :next ? _INTL("What you're closest to finishing") : list? ? _INTL("Sort: {1}", DeckPin::COLLECTION_SORTS[DeckPin.collection_sort]) + (DeckPin.collection_hide? ? _INTL(", finished hidden") : "") : CATS[@left][1]
-    pinned = DeckPin.words
-    DeckFoot.draw(bmp, sorted, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), :soft, pinned ? :text : :faint)
+    lines = []
+    lines.push(_INTL("Sorted by: {1}", DeckPin::COLLECTION_SORTS[DeckPin.collection_sort]) + (DeckPin.collection_hide? ? _INTL(", finished hidden") : "")) if sorts?
+    lines.push(_INTL("Pinned: {1}", DeckPin.words)) if DeckPin.words
+    DeckFoot.draw(bmp, _INTL(ABOUT[cat].to_s), lines, :text, :soft)
   end
 end
 
@@ -46974,7 +46990,7 @@ end
 # a Pokémon's item menu just says Item, like the main series
 #===============================================================================
 module DeckRename
-  EXACT = { "Item Bag" => "Bag", "Game State" => "Records", "Do what with an item?" => "Item" }.freeze unless const_defined?(:EXACT, false)
+  EXACT = { "Item Bag" => "Bag", "Game State" => "Records", "Do what with an item?" => "Item", "Documents" => "Guides", "Modify" => "Edit" }.freeze unless const_defined?(:EXACT, false)
 end
 
 alias deck_intl_before_shorter _INTL if !defined?(deck_intl_before_shorter)
@@ -49988,7 +50004,7 @@ module DeckSaveCard
 
     # Your team is glad it's all safe
     def cheer(choice)
-      return if !@cheers || ![_INTL("Save current save file"), _INTL("New Save File")].include?(choice)   # The ones that save right away
+      return if !@cheers || !DeckSaveCard.saves.include?(choice)   # The ones that save right away
       DeckTeamRow.cheer
     rescue StandardError => e
       DeckUI.note_error("Save card", e)
@@ -50764,13 +50780,88 @@ module DeckFoot
   def draw(bmp, title, words, title_color, words_color)
     DeckStyle.box(bmp, 4, 296, 504, 80, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
-    lines = DeckStyle.wrap(bmp, words.to_s, 476)
+    lines = words.is_a?(Array) ? words : DeckStyle.wrap(bmp, words.to_s, 476)
+    words = lines[0].to_s if words.is_a?(Array)
+    return DeckStyle.roll_text(bmp, 18, 320, 476, title, title_color) if lines.empty?
     if lines.length == 2
       DeckStyle.roll_text(bmp, 18, 296, 476, title, title_color)
-      lines.each_with_index { |line, i| DeckStyle.write(bmp, 18, 320 + i * 24, 476, line, words_color) }
+      lines.each_with_index { |line, i| DeckStyle.roll_text(bmp, 18, 320 + i * 24, 476, line, words_color) }
     else
       DeckStyle.roll_text(bmp, 18, 304, 476, title, title_color)
       DeckStyle.roll_text(bmp, 18, 332, 476, words, words_color)
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.8: SAVING IN ONE STEP. Save goes to the file you're playing, right away. Another file
+# is a choice of its own, and leaving without saving says so, and asks
+#===============================================================================
+module DeckSaveCard
+  # The ones that save as soon as they're picked
+  def self.saves
+    return [_INTL("Save"), _INTL("Save & Quit to Menu"), _INTL("Save & Quit to Desktop"), _INTL("New File")]
+  end
+end
+
+class PokemonSaveScreen
+  # 1 to quit to the title, 2 to the desktop, 3 without saving, false to go on playing
+  def deck_save_screen(quitting)
+    return showSaveBlockMessage if !savingAllowed?
+    FileSave.rename
+    options = [[:save, _INTL("Save")]]
+    options.push([:other, _INTL("Save to Another File")]) if FileSave.count > 0 && $current_save_file_name
+    options.push([:menu, _INTL("Save & Quit to Menu")], [:desktop, _INTL("Save & Quit to Desktop")], [:leave, _INTL("Quit Without Saving")]) if quitting
+    picked = DeckSaveCard.choose(options.map(&:last), 0)
+    return false if picked < 0
+    case options[picked][0]
+    when :save then deck_save_here
+    when :other then deck_save_elsewhere
+    when :menu then return 1 if deck_save_here
+    when :desktop then return 2 if deck_save_here
+    when :leave
+      return 3 if pbMessage(_INTL("Quit without saving? Everything since your last save will be lost."), [_INTL("Quit"), _INTL("Keep Playing")], 2, nil, 1) == 0
+    end
+    return false
+  end
+
+  # The file you're playing. A game that has none yet gets a new one, never someone else's
+  def deck_save_here
+    return $current_save_file_name ? deck_write($current_save_file_name) : deck_save_new
+  end
+
+  def deck_save_new
+    number = 1
+    number += 1 while File.file?(FileSave.name(number, false))   # The first that's free
+    return deck_write(FileSave.name(number, false))
+  end
+
+  def deck_save_elsewhere
+    picked = DeckSaveCard.choose([_INTL("New File"), _INTL("Replace a File")], 0)
+    return deck_save_new if picked == 0
+    return false if picked != 1
+    done = false
+    pbFadeOutIn do
+      file = ScreenChooseFileSave.new(FileSave.count)
+      file.movePanel
+      file.endScene
+      done = file.staymenu
+    end
+    PokeBattle_BattleRecorder.createDir
+    return done
+  end
+
+  def deck_write(path)
+    SaveData.changeFILEPATH(path)
+    saved = Game.save
+    if saved
+      $current_save_file_name = path
+      pbMessage(_INTL("\\se[]{1} saved the game.\\me[GUI save game]\\wtnp[30]", $Trainer.name))
+    else
+      pbMessage(_INTL("\\se[]Save failed.\\wtnp[30]"))
+    end
+    SaveData.changeFILEPATH($current_save_file_name || FileSave.name)
+    PokeBattle_BattleRecorder.createDir if saved
+    return saved ? true : false
   end
 end

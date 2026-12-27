@@ -1,3 +1,16 @@
+Version 1.3.8
+- Saving takes one step: Save goes to the file you're playing. Save to Another File is its own choice.
+- Quit to Menu is now Quit Without Saving, and it asks first.
+- Y pins everywhere: Settings, Collections and Achievements. In Collections, X opens the Town Map.
+- In Achievements, A shows a title you've earned on your Trainer Card.
+- Collections and Achievements say what each page is for.
+- Clearer names: Documents is Guides, Modify is Edit, and Level is Level Up.
+- Levels show the cap only once you've reached it.
+- The MasterDex says Caught instead of Owned.
+- The Trainer Card has words for its numbers instead of little pictures.
+- MoveDex: moves in gold say they're signature moves.
+- The PC's title bar no longer says Select.
+
 Version 1.3.7
 - Every menu that turns pages slides now: the Bag's pockets, PC boxes and the PC's info pages, the
   Photo Album, the donation pages and the naming keyboard too. Your party and the pockets stay put.
