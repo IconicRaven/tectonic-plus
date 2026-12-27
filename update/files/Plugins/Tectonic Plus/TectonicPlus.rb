@@ -12536,7 +12536,7 @@ class PokemonMart_Scene
   def draw_sheet
     bmp = blank_sheet
     DeckStyle.write(bmp, 18, 12, 200, _INTL("Shop"), :accent)
-    DeckLively.count(bmp, [220, 12, 274, 32], @adapter.getMoney) { |money| DeckStyle.write(bmp, 220, 12, 274, @adapter.getMoneyDisplay(money), :text, 2) }
+    DeckStyle.write(bmp, 220, 12, 274, @adapter.getMoneyDisplay, :text, 2)
     return DeckStyle.write(bmp, 12, 196, 284, _INTL("Sold out"), :soft, 1) if @stock.empty?
     @stock[@above, DECK_SHOWN].each_with_index do |item, i|
       y = 58 + i * 52
@@ -12599,7 +12599,7 @@ class PokemonMart_Scene
         most = price <= 0 ? Settings::BAG_MAX_PER_SLOT : [@adapter.getMoney / price, Settings::BAG_MAX_PER_SLOT].min
         DeckStyle.pair(bmp, 326, 304, 164, "Can buy", most.to_s)
       end
-      DeckStyle.pair(bmp, 326, 334, 164, "In Bag", deck_in_bag(item).to_s)
+      DeckStyle.pair(bmp, 326, 334, 164, "In Bag", @adapter.getQuantity(item).to_s)
     end
     pbSetSystemFont(bmp)
   end
@@ -50074,8 +50074,8 @@ end
 #===============================================================================
 # Tectonic+ 1.3.4: LIVELIER MENUS. Bars fill up when a page opens, pages slide a little as you turn
 # them, a shine goes across the top of anything that's finished, a Pokémon you pick up in the PC
-# wiggles and lands with a bounce, the shop's money counts down while what you bought flies into
-# your Bag, and the Pokémon of a MasterDex page or a Summary hops with its cry. All of it stays still with Motion on Reduced
+# wiggles and lands with a bounce, and the
+# Pokémon of a MasterDex page or a Summary hops with its cry. All of it stays still with Motion on Reduced
 #===============================================================================
 module DeckLively
   FILL = 16 unless const_defined?(:FILL, false)
@@ -50363,63 +50363,6 @@ module DeckLively
       one[:view].dispose
     end
 
-    #--- A number that counts to what it is now. The block writes it
-
-    def count(bmp, area, number, &write)
-      @counts ||= []
-      @counts.delete_if { |one| one[:bmp].disposed? }
-      now = @counts.find { |one| one[:bmp].equal?(bmp) }
-      @counts.push(now = { :bmp => bmp, :from => number, :to => number, :shown => number, :step => 0 }) if !now
-      if now[:to] != number
-        now[:from], now[:to], now[:step] = now[:shown], number, 0
-      end
-      now[:shown] = number if !on?
-      now[:area], now[:write] = area, write
-      write.call(now[:shown])
-    end
-
-    def counting
-      return if !@counts || @counts.empty?
-      @counts.each do |one|
-        next if one[:shown] == one[:to] || one[:bmp].disposed?
-        one[:step] += 1
-        part = [one[:step] / 24.0, 1.0].min
-        one[:shown] = part >= 1 ? one[:to] : (one[:from] + (one[:to] - one[:from]) * (1 - (1 - part)**2)).round
-        one[:bmp].clear_rect(*one[:area])
-        pbSetSystemFont(one[:bmp])
-        one[:write].call(one[:shown])
-      end
-    end
-
-    #--- An item on its way somewhere, in an arc
-
-    def fly(viewport, item, from, to, &there)
-      sprite = Sprite.new(viewport)
-      sprite.z = 4
-      sprite.bitmap = Bitmap.new(48, 48)
-      DeckFavorites.draw_item(sprite.bitmap, item, 24, 24)
-      sprite.ox = sprite.oy = 24
-      sprite.x, sprite.y = from
-      (@flights ||= []).push({ :sprite => sprite, :from => from, :to => to, :step => 0, :there => there })
-    end
-
-    def flying
-      return if !@flights || @flights.empty?
-      @flights.delete_if do |one|
-        next true if one[:sprite].disposed?
-        one[:step] += 1
-        part = one[:step] / 22.0
-        one[:sprite].x = one[:from][0] + ((one[:to][0] - one[:from][0]) * part / 2).round * 2
-        one[:sprite].y = one[:from][1] + (((one[:to][1] - one[:from][1]) * part - 60 * 4 * part * (1 - part)) / 2).round * 2
-        one[:sprite].opacity = 255 - [one[:step] - 18, 0].max * 60
-        next false if part < 1
-        one[:sprite].bitmap.dispose
-        one[:sprite].dispose
-        one[:there].call if one[:there]
-        true
-      end
-    end
-
     def update
       drawing_last
       start_slide
@@ -50429,12 +50372,10 @@ module DeckLively
       drawing
       moving
       filling
-      counting
-      flying
       shining
       @frame = frame + 1
     rescue StandardError => e
-      @arrows = @hops = @drawn = @moves = @fills = @counts = @flights = @lasts = @slide = @shine = @shine_next = nil
+      @arrows = @hops = @drawn = @moves = @fills = @lasts = @slide = @shine = @shine_next = nil
       @frame = frame + 1
       DeckUI.note_error("Lively menus", e)
     end
@@ -50494,27 +50435,6 @@ class DeckStorageScene
       @deck_landed = false
       DeckLively.move(@sprites["picked"], LAND)
     end
-  end
-end
-
-#--- The shop: what you bought flies into your Bag, and is counted there when it lands
-
-class PokemonMart_Scene
-  def deck_in_bag(item)
-    now = @adapter.getQuantity(item)
-    @deck_had ||= {}
-    before = @deck_had[item]
-    return before if @deck_flying == item && before
-    @deck_had[item] = now
-    return now if !before || now <= before || !DeckLively.on? || @deck_flying
-    @deck_had[item] = before
-    @deck_flying = item
-    DeckLively.fly(@viewport, item, [40, 83 + (@here - @above) * 52], [470, 350]) do
-      @deck_had[item] = now
-      @deck_flying = nil
-      draw_sheet if @sprites && @sprites["overlay"] && !@sprites["overlay"].disposed?
-    end
-    return before
   end
 end
 
@@ -53882,8 +53802,13 @@ module DeckSpots
       return if !DeckMoment.on? || !$scene.is_a?(Scene_Map)
       all = Array.new(4) { DeckCozy.sprite(ring, 940) }
       all.each { |one| one.blend_type = 1 }
-      $game_screen.start_flash(Color.new(214, 244, 255, 190), 22) if !leaving
+      if !@white || @white.disposed?   # Over everything: up as you go, away once you're there
+        @white = Viewport.new(0, 0, Graphics.width, Graphics.height)
+        @white.z = 99_990
+      end
       RINGS.times do |frame|
+        part = leaving ? (frame - RINGS + 11) / 10.0 : 1 - frame / 16.0
+        @white.color = Color.new(222, 244, 255, (255 * part).to_i.clamp(0, 255))
         Graphics.update
         Input.update
         pbUpdateSceneMap
@@ -53897,12 +53822,26 @@ module DeckSpots
           one.opacity = 255 * [part * 4, (1 - part) * 3, 1].min
         end
         add(:spark, [170, 236, 255], x + rand(49) - 24, y - rand(16), 941, :go => [0, leaving ? -1.8 : -0.6], :life => 22) if frame % 3 == 0
-        $game_screen.start_flash(Color.new(214, 244, 255, 210), 14) if leaving && frame == RINGS - 8
       end
     rescue StandardError => e
       DeckUI.note_error("Totem", e)
     ensure
       all.each { |one| DeckCozy.gone(one) } if all
+      white_off if !leaving
+    end
+
+    def white_off
+      @white.dispose if @white && !@white.disposed?
+      @white = nil
+    end
+
+    # The light goes up before the game freezes the picture for the trip
+    def depart
+      return if @totem != true
+      @totem = :gone
+      waiting, $game_temp.player_transferring = $game_temp.player_transferring, false
+      rings(true)
+      $game_temp.player_transferring = waiting
     end
 
     #--- A dragon's flame, lit or taken
@@ -53974,6 +53913,7 @@ if deck_totem_home
       return deck_warp_before_rings(*args)
     ensure
       DeckSpots.totem = false
+      DeckSpots.white_off
     end
   end
 end
@@ -53981,15 +53921,23 @@ end
 class Scene_Map
   alias_method :deck_transfer_before_rings, :transfer_player if !method_defined?(:deck_transfer_before_rings)
   def transfer_player(*args)
-    return deck_transfer_before_rings(*args) if !DeckSpots.totem
+    return deck_transfer_before_rings(*args) if !DeckSpots.totem || !DeckMoment.on?
+    DeckSpots.depart
     DeckSpots.totem = false
-    waiting, $game_temp.player_transferring = $game_temp.player_transferring, false   # Not before the light has gone up
-    DeckSpots.rings(true)
-    $game_temp.player_transferring = waiting
+    if $game_temp.transition_processing   # The white takes the place of the game's own fade
+      $game_temp.transition_processing = false
+      Graphics.transition(0)
+    end
     result = deck_transfer_before_rings(*args)
     DeckSpots.rings(false)
     return result
   end
+end
+
+alias deck_player_before_rings transferPlayer if !defined?(deck_player_before_rings)
+def transferPlayer(*args)
+  DeckSpots.depart if DeckSpots.totem == true && DeckMoment.on? && $scene.is_a?(Scene_Map)
+  return deck_player_before_rings(*args)
 end
 
 { :giveDragonFlame => :lit, :takeDragonFlame => :taken }.each do |name, what|
@@ -54023,16 +53971,6 @@ def pbReceiveItem(item, quantity = 1)
   event, DeckSpots.machine = DeckSpots.machine, nil   # The first of a batch
   DeckSpots.drop(item, event) if event
   return deck_receive_before_rattle(item, quantity)
-end
-
-alias deck_vending_before_drop vendingMachine if !defined?(deck_vending_before_drop)
-def vendingMachine
-  drinks = %i[FRESHWATER SODAPOP LEMONADE MOOMOOMILK]
-  before = drinks.map { |one| $PokemonBag.pbQuantity(one) }
-  result = deck_vending_before_drop
-  bought = drinks.each_with_index.find { |one, i| $PokemonBag.pbQuantity(one) > before[i] }
-  DeckSpots.drop(bought[0], (get_self rescue nil)) if bought
-  return result
 end
 
 #--- A trainer sees you, and your Pokémon sees the trainer

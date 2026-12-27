@@ -1,3 +1,7 @@
+Version 1.3.16
+- Shops: buying no longer plays an animation. Your money and what's in your Bag change right away.
+- Fixed: traveling by Avatar Totem stood still for a moment and went dark. The rings of light rise around you now, and the screen goes to white and back.
+
 Version 1.3.15
 - Riding the bike kicks up dust when you start, stop or turn, with lines behind you at full speed.
 - Boulders raise dust as you push them, and land in their holes with a thud.
