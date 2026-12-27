@@ -3609,7 +3609,7 @@ module DeckUI
     sprite.bitmap = bmp
     sprite.x = SIDE + Graphics.width - width - 8
     sprite.y = -tall - 2
-    @banner = { :view => view, :sprite => sprite, :age => 0, :hide => -tall - 2, :stay => lines.empty? ? 210 : 270 + lines.length * 30 }
+    @banner = { :view => view, :sprite => sprite, :age => 0, :hide => -tall - 2, :stay => lines.empty? ? 170 : 200 + lines.length * 26 }
     pbSEPlay("Pkmn exp full", 80) if kind != :battery
   end
 
@@ -47633,6 +47633,7 @@ class DeckTodayScreen
       icon.selected = !pokemon.fainted? && !pokemon.egg?
       icon.x = x + WIDE / 2
       icon.y = 100
+      icon.define_singleton_method(:counterLimit) { (super() * 1.7).round }   # It is the end of the day: they take it easy
       icon.z = 3
       next if pokemon.egg?
       DeckStyle.write(bmp, x + 2, 122, WIDE - 4, "Lv. #{pokemon.level}", :text, 1)
@@ -50863,5 +50864,1145 @@ class PokemonSaveScreen
     SaveData.changeFILEPATH($current_save_file_name || FileSave.name)
     PokeBattle_BattleRecorder.createDir if saved
     return saved ? true : false
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.9: COZY. Puddles in the rain, light and a rainbow after it, cloud shadows, sunbeams
+# and falling stars, smoke from the chimneys, light in warm rooms, breath in the cold, a Pokémon
+# that rests, shakes itself dry and chases butterflies, and healing that glows
+#===============================================================================
+module DeckCozy
+  class << self
+    def still?; return DeckUI.setting(:motion) == 1; end
+
+    def outdoor?(map = $game_map)
+      data = GameData::MapMetadata.try_get(map.map_id)
+      return data ? data.outdoor_map : false
+    end
+
+    def rain?; return (GameData::Weather.get(DeckCharm.weather).category == :Rain rescue false); end
+    def snowing?; return DeckCharm.weather.to_s =~ /Snow|Blizzard/ ? true : false; end
+    def kind(map = $game_map); return DeckStrip.kind(map.map_id, map.name.to_s); end
+
+    # In a shade of white, two to a dot, kept for next time
+    def picture(key, wide, tall)
+      @pictures ||= {}
+      kept = @pictures[key]
+      return kept if kept && !kept.disposed?
+      bmp = Bitmap.new(wide, tall)
+      yield bmp
+      return @pictures[key] = bmp
+    end
+
+    # A round of dots, for each of which the block gives a color by how far out it is, from 0 to 1
+    def round(bmp, x, y, across, down)
+      (-down..down).each do |row|
+        (-across..across).each do |column|
+          away = Math.sqrt((column / (across + 0.5))**2 + (row / (down + 0.5))**2)
+          next if away > 1
+          color = yield(away, column, row)
+          bmp.fill_rect(x + column * 2, y + row * 2, 2, 2, color) if color
+        end
+      end
+    end
+
+    def sprite(bitmap, z, view = nil)
+      one = Sprite.new(view || Spriteset_Map.viewport)
+      one.bitmap = bitmap
+      one.z = z
+      one.opacity = 0
+      return one
+    end
+
+    def gone(one); one.dispose if one && !one.disposed?; end
+
+    #--- How wet the ground is, from 0 to 1. It dries slowly
+
+    attr_reader :wet
+
+    def weather_tick
+      raining = rain?
+      if @wet.nil? || @loaded   # It has been raining for a while already
+        @wet = raining ? 1.0 : 0.0
+        @loaded = false
+      elsif raining then @wet = [@wet + 1 / 1000.0, 1.0].min
+      else @wet = [@wet - 1 / 5200.0, 0.0].max
+      end
+      DeckAfterRain.start if @raining && !raining && @wet > 0.3 && outdoor?
+      DeckAfterRain.stop if raining
+      @raining = raining
+    end
+
+    def loaded; @loaded = true; @raining = nil; DeckAfterRain.stop; end
+
+    #--- The camera, for what hangs over the screen: how far it went since the last frame
+
+    def went
+      left, top = DeckLife.camera
+      map = $game_map.map_id
+      far = @cam && @cam[2] == map ? [left - @cam[0], top - @cam[1]] : [0, 0]
+      far = [0, 0] if far.any? { |one| one.abs > 64 }
+      @cam = [left, top, map]
+      return far
+    end
+
+    PARTS = %i[DeckAfterRain DeckCloudShade DeckSunbeams DeckFallingStar DeckBreath DeckPal DeckHealGlow].freeze unless const_defined?(:PARTS, false)
+
+    def update
+      return clear if !DeckStyle.on?
+      weather_tick
+      far = went
+      PARTS.each do |name|
+        next if @broken && @broken[name]
+        part = Object.const_get(name)
+        begin
+          still? ? part.clear : part.update(*far)
+        rescue StandardError => e
+          (@broken ||= {})[name] = true   # The rest go on without it
+          part.clear rescue nil
+          DeckUI.note_error("Cozy: #{name}", e)
+        end
+      end
+    end
+
+    def clear; PARTS.each { |name| Object.const_get(name).clear rescue nil }; end
+  end
+end
+
+#--- Puddles, while it rains and for a while after
+
+class DeckPuddles
+  PATHS = [2609, 2841, 2401, 8001, 7945, 3910, 2761, 2473, 3673, 2273, 2809, 3905, 2169, 2297, 3857, 2377, 2569, 2572, 3881, 2326, 2225, 7913].freeze unless const_defined?(:PATHS, false)
+  GRASS = [2513, 2197, 2089, 2095, 2199, 2152, 2196, 2507, 2198, 2508, 2515, 2516].freeze unless const_defined?(:GRASS, false)
+  SIZES = [[[4, 2], [6, 2], [8, 3]], [[8, 2], [11, 3], [14, 4]]].freeze unless const_defined?(:SIZES, false)
+
+  class << self
+    # One round over another, with the sky in it and a darker edge where the ground is higher
+    def picture(wide, size)
+      across, down = SIZES[wide ? 1 : 0][size]
+      return DeckCozy.picture([:puddle, wide, size], 64, 32) do |bmp|
+        spots = [[32, 16, across - across / 4, down], [32 - across / 2, 18, across * 5 / 8, down - 1], [32 + across / 2, 14, across * 5 / 8, down - 1]]
+        [[Color.new(62, 82, 112, 200), 0, 0], [Color.new(116, 152, 196, 210), 0, 1]].each do |color, inward, lower|
+          spots.each { |x, y, a, d| DeckCozy.round(bmp, x, y / 2 * 2 + lower * 2, a - lower - inward, [d - lower, 1].max) { color } }
+        end
+        light = Color.new(206, 228, 246, 220)
+        bmp.fill_rect(32 - across, 16, across / 2 * 2, 2, light)
+        bmp.fill_rect(32 - across + 4, 18, across / 4 * 2, 2, light)
+        bmp.fill_rect(34 + across / 4 * 2, 14, across / 4 * 2, 2, light) if size > 0
+      end
+    end
+
+    def ring(step)
+      across = [2, 4, 6, 8][step]
+      return DeckCozy.picture([:ring, step], 40, 20) do |bmp|
+        inside = 1 - 1.4 / across
+        DeckCozy.round(bmp, 18, 10, across, [across / 3, 1].max) { |away| away > inside ? Color.new(236, 246, 255, [255, 210, 150, 80][step]) : nil }
+      end
+    end
+
+    # The top tile of a place
+    def ground(map, x, y)
+      return 0 if !map.valid?(x, y)
+      tile = [2, 1, 0].map { |layer| map.data[x, y, layer].to_i }.find { |one| one > 0 }
+      return PATHS.include?(tile) ? :path : GRASS.include?(tile) ? :grass : nil
+    end
+  end
+
+  def initialize(map, view)
+    @map, @view = map, view
+    @spots = []
+    @shown = {}
+    return if !map.tileset_name.to_s.start_with?("Outside") || !DeckCozy.outdoor?(map) || [:snow, :snow_town, :desert, :beach].include?(DeckCozy.kind(map))
+    map.height.times do |y|
+      map.width.times do |x|
+        lot = ((x * 73_856_093) ^ (y * 19_349_663) ^ (map.map_id * 83_492_791)) & 0xffff   # Always the same places
+        next if lot % 7 != 0
+        kind = DeckPuddles.ground(map, x, y)
+        next if !kind || (kind == :grass && lot % 21 != 0)
+        wide = lot % 2 == 0 && DeckPuddles.ground(map, x + 1, y) == kind
+        @spots.push([x, y, wide, (lot / 7 % 10) / 10.0])
+      end
+    end
+  end
+
+  def update
+    wet = DeckStyle.on? ? DeckCozy.wet.to_f : 0
+    return clear if wet <= 0 || @spots.empty?
+    left = (@map.display_x / Game_Map::X_SUBPIXELS.to_f).round
+    top = (@map.display_y / Game_Map::Y_SUBPIXELS.to_f).round
+    rain = DeckCozy.rain? && !DeckCozy.still?
+    @spots.each_with_index do |(tile_x, tile_y, wide, late), i|
+      x = tile_x * 32 - left + (wide ? 0 : -16)
+      y = tile_y * 32 - top
+      much = wet * 3.9 - late   # Some come first, and stay the longest
+      one = @shown[i]
+      if much <= 0 || x < -70 || y < -40 || x > Graphics.width + 6 || y > Graphics.height + 6
+        @shown.delete(i).each { |sprite| DeckCozy.gone(sprite) if sprite.is_a?(Sprite) } if one
+        next
+      end
+      if !one
+        one = @shown[i] = [DeckCozy.sprite(nil, 1, @view), DeckCozy.sprite(nil, 2, @view), 0, 0, rand(40)]
+      end
+      pool, ring = one
+      size = [much.to_i, 2].min
+      pool.bitmap = DeckPuddles.picture(wide, size)
+      pool.x, pool.y = x, y
+      pool.opacity = 235 * [much, 1.0].min
+      pbDayNightTint(pool)
+      # Drops land in it, and so do feet
+      stepped = @map.equal?($game_map) && [$game_player, (DeckCharm.follower || [])[0]].compact.any? { |who| who.y == tile_y && (who.x == tile_x || (wide && who.x == tile_x + 1)) && who.moving? }
+      one[4] -= 1
+      if one[4] <= 0 && (rain || stepped)
+        one[4] = stepped ? 22 : 26 + rand(50)
+        half = DeckPuddles::SIZES[wide ? 1 : 0][size][0]
+        one[2] = stepped ? 0 : (rand(half) - half / 2) * 2
+        one[3] = 1
+      end
+      step = one[3] > 0 ? (one[3] - 1) / 5 : 4
+      one[3] += 1 if one[3] > 0
+      ring.opacity = step < 4 && !DeckCozy.still? ? 230 : 0
+      next if step >= 4
+      ring.bitmap = DeckPuddles.ring(step)
+      ring.x, ring.y = x + 14 + one[2], y + 6
+      pbDayNightTint(ring)
+    end
+  end
+
+  def clear
+    return if @shown.empty?
+    @shown.each_value { |list| list.each { |sprite| DeckCozy.gone(sprite) if sprite.is_a?(Sprite) } }
+    @shown.clear
+  end
+end
+
+#--- Smoke from the chimneys, mornings and evenings, and all day where it snows
+
+class DeckSmoke
+  # The middle of each flue, in its tile, read from the outdoor tileset
+  FLUES = { 4346 => [31, 24], 4386 => [33, 24], 4390 => [35, 24], 4512 => [29, 2], 4520 => [29, 16], 4659 => [29, 2], 4705 => [22, 6], 4706 => [42, 6], 5598 => [33, 24],
+            5632 => [29, 30], 5648 => [29, 16], 5970 => [29, 8], 6350 => [32, 27], 6465 => [23, 8], 6787 => [29, 28], 6964 => [13, 26], 7009 => [17, 9], 8271 => [4, 21],
+            8349 => [29, 3], 8398 => [19, 25] }.freeze unless const_defined?(:FLUES, false)
+  LIFE = 170 unless const_defined?(:LIFE, false)
+  PUFFS = 8 unless const_defined?(:PUFFS, false)
+
+  # Darker over the snow, so it shows
+  def self.puff(size, snowy = false)
+    across = [2, 3, 4, 5, 6][size]
+    dark, light = snowy ? [Color.new(134, 142, 164), Color.new(176, 182, 202)] : [Color.new(188, 194, 208), Color.new(238, 240, 246)]
+    return DeckCozy.picture([:puff, size, snowy], 28, 28) do |bmp|
+      DeckCozy.round(bmp, 12, 12, across, across - (size > 1 ? 1 : 0)) do |away, column, row|
+        next nil if away > 0.92 && (column + row).odd?
+        row + column > across / 2 ? dark : light
+      end
+    end
+  end
+
+  def initialize(map, view)
+    @map, @view = map, view
+    @flues = []
+    @puffs = {}
+    return if !map.tileset_name.to_s.start_with?("Outside") || !DeckCozy.outdoor?(map)
+    @snowy = [:snow, :snow_town].include?(DeckCozy.kind(map))
+    map.height.times do |y|
+      map.width.times do |x|
+        3.times do |layer|
+          spot = FLUES[map.data[x, y, layer].to_i - 384]
+          @flues.push([x * 32 + spot[0], y * 32 + spot[1], (x * 37 + y * 53) % LIFE]) if spot && (@snowy || (x * 7 + y * 13) % 4 != 0)   # Not everyone's home
+        end
+      end
+    end
+  end
+
+  def burning?
+    return false if !DeckStyle.on? || DeckCozy.still?
+    return true if @snowy
+    hour = pbGetTimeNow.hour
+    return hour.between?(5, 9) || hour.between?(17, 22)
+  end
+
+  def update
+    return if @flues.empty?
+    return clear if !burning?
+    left = (@map.display_x / Game_Map::X_SUBPIXELS.to_f).round
+    top = (@map.display_y / Game_Map::Y_SUBPIXELS.to_f).round
+    now = Graphics.frame_count
+    @flues.each_with_index do |(world_x, world_y, late), i|
+      x = world_x - left
+      y = world_y - top
+      list = @puffs[i]
+      if x < -50 || x > Graphics.width + 40 || y < -10 || y > Graphics.height + 90
+        @puffs.delete(i).each { |puff| DeckCozy.gone(puff) } if list
+        next
+      end
+      list = @puffs[i] = Array.new(PUFFS) { DeckCozy.sprite(nil, 790, @view) } if !list
+      list.each_with_index do |puff, n|
+        age = (now + late + n * LIFE / PUFFS) % LIFE
+        part = age / LIFE.to_f
+        puff.bitmap = DeckSmoke.puff((part * 4.6).to_i.clamp(0, 4), @snowy)
+        puff.x = (x - 13 + 20 * part**1.6 + Math.sin(age / 24.0 + n * 1.7) * 5 * part).round / 2 * 2
+        puff.y = (y - 12 - 68 * part).round / 2 * 2
+        puff.opacity = 220 * [part * 9, 1].min * (1 - part)
+        pbDayNightTint(puff)
+      end
+    end
+  end
+
+  def clear
+    return if @puffs.empty?
+    @puffs.each_value { |list| list.each { |puff| DeckCozy.gone(puff) } }
+    @puffs.clear
+  end
+end
+
+#--- Rooms: daylight through the windows, and candles in the evening
+
+class DeckRoomLight
+  # tile => the middle and the sill, in the tile, and how wide the glass is
+  WINDOWS = { 1657 => [16, 46, 40], 1660 => [16, 44, 32], 1673 => [16, 46, 40], 1676 => [16, 44, 32], 1687 => [0, 44, 32], 1703 => [0, 50, 40], 1708 => [16, 50, 40], 3062 => [16, 50, 22], 3163 => [0, 42, 36] }.freeze unless const_defined?(:WINDOWS, false)
+  FLAMES = { 1887 => [16, 8], 1860 => [16, 7], 1862 => [16, 12], 1863 => [16, 6], 1870 => [16, 8] }.freeze unless const_defined?(:FLAMES, false)
+  LONG = 104 unless const_defined?(:LONG, false)
+  SUN = { :dawn => [255, 214, 160, 1], :day => [255, 240, 200, 1], :dusk => [255, 164, 84, -1] }.freeze unless const_defined?(:SUN, false)   # And which way it falls
+
+  class << self
+    # Two panes of light, slanting over the floor and fading out
+    def beam(wide, part)
+      red, green, blue, way = SUN[part]
+      return DeckCozy.picture([:beam, wide, part], wide + LONG, LONG) do |bmp|
+        pane = wide / 4 * 2 - 2
+        (LONG / 2).times do |row|
+          light = (100 * (1 - row * 2 / LONG.to_f)**1.2).to_i / 4 * 4
+          light = light * (row + 1) / 5 if row < 4
+          slant = row / 2 * 2
+          x = way > 0 ? slant : LONG - slant - 2
+          [0, pane + 4].each { |more| bmp.fill_rect(x + more, row * 2, pane, 2, Color.new(red, green, blue, light)) }
+        end
+      end
+    end
+
+    def flame
+      return DeckCozy.picture(:flame, 112, 112) do |bmp|
+        DeckCozy.round(bmp, 54, 54, 19, 19) { |away| Color.new(255, 186, 96, away < 0.12 ? 220 : ((1 - away)**1.8 * 130).to_i / 8 * 8) }
+      end
+    end
+  end
+
+  def initialize(map, view)
+    @map, @view = map, view
+    @windows = []
+    @flames = []
+    @sprites = {}
+    return if map.tileset_name.to_s != "Inside" || DeckCozy.outdoor?(map)
+    map.height.times do |y|
+      map.width.times do |x|
+        3.times do |layer|
+          tile = map.data[x, y, layer].to_i - 384
+          next if tile < 0
+          if (spot = WINDOWS[tile])
+            here = [x * 32 + spot[0], y * 32 + spot[1], spot[2]]
+            @windows.push(here) if @windows.none? { |one| one[1] == here[1] && (one[0] - here[0]).abs < 48 }   # A long one is many of them
+          elsif (spot = FLAMES[tile]) then @flames.push([x * 32 + spot[0], y * 32 + spot[1]])
+          end
+        end
+      end
+    end
+  end
+
+  def update
+    return if @windows.empty? && @flames.empty?
+    part = DeckSky.part
+    clear if part != @part || !DeckStyle.on?
+    @part = part
+    return if !DeckStyle.on?
+    @left = (@map.display_x / Game_Map::X_SUBPIXELS.to_f).round
+    @top = (@map.display_y / Game_Map::Y_SUBPIXELS.to_f).round
+    now = Graphics.frame_count
+    if part == :day || part == :dawn || part == :dusk
+      dim = DeckCharm.weather.to_s =~ /Rain|Storm|storm|Snow|Blizzard|Fog|Overcast/ ? 0.35 : 1
+      @windows.each_with_index { |one, i| sunlight(one, i, now, dim) }
+    end
+    return if part == :day
+    @flames.each_with_index do |(x, y), i|
+      glow = place([:flame, i], DeckRoomLight.flame, x - 56, y - 56, 700) or next
+      waver = DeckCozy.still? ? 0 : Math.sin(now / 7.0 + i * 2) * 8 + Math.sin(now / 3.1 + i) * 6
+      glow.opacity = (part == :night ? 175 : 120) + waver
+    end
+  end
+
+  def sunlight(one, i, now, dim)
+    x, y, wide = one
+    way = SUN[@part][3]
+    beam = place([:beam, i], DeckRoomLight.beam(wide, @part), way > 0 ? x - wide / 2 : x - wide / 2 - LONG, y, 1) or return
+    beam.opacity = 235 * dim
+    return if DeckCozy.still? || dim < 1
+    # Dust, floating in it
+    3.times do |n|
+      age = (now + i * 131 + n * 97) % 260
+      down = 22 + n * 24 + 16 * Math.sin(age / 41.0 + n)
+      across = Math.sin(age / 57.0 + n * 2) * (wide / 2 - 6)
+      dot = place([:dust, i, n], DeckCozy.picture(:dust, 2, 2) { |bmp| bmp.fill_rect(0, 0, 2, 2, Color.new(255, 246, 220)) }, ((x + way * down + across) / 2).round * 2, ((y + down) / 2).round * 2, 2) or next
+      dot.opacity = 190 * Math.sin(age * Math::PI / 260)
+    end
+  end
+
+  # Where it goes on the screen, or nil if it's off it
+  def place(key, bitmap, world_x, world_y, z)
+    x = world_x - @left
+    y = world_y - @top
+    one = @sprites[key]
+    if x + bitmap.width < 0 || y + bitmap.height < 0 || x > Graphics.width || y > Graphics.height
+      DeckCozy.gone(@sprites.delete(key)) if one
+      return nil
+    end
+    if !one
+      one = @sprites[key] = DeckCozy.sprite(bitmap, z, @view)
+      one.blend_type = 1
+    end
+    one.x, one.y = x, y
+    return one
+  end
+
+  def clear
+    @sprites.each_value { |one| DeckCozy.gone(one) }
+    @sprites.clear
+  end
+end
+
+class Spriteset_Map
+  DECK_COZY = [DeckPuddles, DeckSmoke, DeckRoomLight].freeze unless const_defined?(:DECK_COZY, false)
+
+  alias_method :deck_update_before_cozy, :update if !method_defined?(:deck_update_before_cozy)
+  def update
+    deck_update_before_cozy
+    @deck_cozy ||= DECK_COZY.map { |one| one.new(@map, Spriteset_Map.viewport) }
+    @deck_cozy.each do |one|
+      begin
+        one.update
+      rescue StandardError => e
+        one.clear
+        @deck_cozy -= [one]
+        DeckUI.note_error("Cozy: #{one.class}", e)
+      end
+    end
+  end
+
+  alias_method :deck_dispose_before_cozy, :dispose if !method_defined?(:deck_dispose_before_cozy)
+  def dispose
+    (@deck_cozy || []).each(&:clear)
+    @deck_cozy = nil
+    deck_dispose_before_cozy
+  end
+end
+
+#--- After the rain: warmer light, drips from the trees, and sometimes a rainbow
+
+module DeckAfterRain
+  LASTS = 40 * 75 unless const_defined?(:LASTS, false)
+  LEAFY = [395..425, 429..429, 441..534, 548..650, 666..699, 732..783, 808..821, 849..893, 907..967, 1050..1069, 1193..1194].freeze unless const_defined?(:LEAFY, false)
+  COLORS = [[255, 96, 96], [255, 170, 84], [255, 236, 120], [120, 226, 130], [104, 178, 255], [176, 132, 250]].freeze unless const_defined?(:COLORS, false)
+
+  class << self
+    def start(bow = nil)
+      @age = 0
+      @bow_on = bow.nil? ? rand(100) < 45 : bow
+    end
+
+    def stop; @age = nil; clear; end
+
+    def clear
+      ([@warm, @bow] + (@drops || []).map { |one| one[:sprite] }).each { |one| DeckCozy.gone(one) }
+      @warm = @bow = @drops = nil
+    end
+
+    def rainbow
+      return DeckCozy.picture(:rainbow, 512, 200) do |bmp|
+        256.times do |column|
+          across = (column - 128) * 2
+          COLORS.each_with_index do |color, i|
+            far = 330 - i * 8
+            next if across.abs >= far
+            y = far_down(far, across)
+            side = 1 - (across.abs / 262.0)**2   # Weaker toward its feet
+            next if side <= 0 || y > 198
+            bmp.fill_rect(column * 2, y, 2, 8, Color.new(*color, (150 * side).to_i / 6 * 6))
+          end
+        end
+      end
+    end
+
+    def far_down(far, across); return ((340 - Math.sqrt(far * far - across * across)) / 2).round * 2; end
+
+    def leafy?(x, y)
+      return false if !$game_map.valid?(x, y)
+      return [2, 1].any? { |layer| tile = $game_map.data[x, y, layer].to_i; LEAFY.any? { |row| row.cover?(tile) } }
+    end
+
+    def update(far_x, far_y)
+      return if !@age
+      @age += 1
+      return stop if @age > LASTS
+      return clear if !DeckCozy.outdoor? || DeckSky.part == :night
+      part = [@age / 160.0, (LASTS - @age) / 500.0, 1].min
+      if !@warm
+        @warm = DeckCozy.sprite(DeckCozy.picture(:warm, 8, 8) { |bmp| bmp.fill_rect(0, 0, 8, 8, Color.new(255, 188, 104)) }, 0, DeckNight.view)
+        @warm.zoom_x = Graphics.width / 8.0
+        @warm.zoom_y = Graphics.height / 8.0
+        @warm.blend_type = 1
+      end
+      @warm.opacity = 26 * part
+      bow if @bow_on
+      drip(far_x, far_y)
+    end
+
+    def bow
+      seen = @age - 300
+      return if seen < 0 || seen > 1100
+      if !@bow
+        @bow = DeckCozy.sprite(rainbow, 1, DeckNight.view)
+        @bow.blend_type = 1
+        @bow.y = 6
+      end
+      @bow.opacity = 96 * [seen / 160.0, (1100 - seen) / 260.0, 1].min
+    end
+
+    # Off the leaves, and a little ring where it lands
+    def drip(far_x, far_y)
+      @drops ||= Array.new(5) { |i| { :sprite => DeckCozy.sprite(nil, 800), :wait => 20 + i * 14 } }
+      @drops.each do |one|
+        sprite = one[:sprite]
+        if one[:wait] > 0
+          one[:wait] -= 1
+          next if one[:wait] > 0
+          left, top = DeckLife.camera
+          x, y = nil
+          6.times do
+            x = left + rand(Graphics.width)
+            y = top + rand(Graphics.height - 40)
+            break if leafy?((x / 32).floor, (y / 32).floor)
+            x = nil
+          end
+          next one[:wait] = 10 if !x
+          one[:x], one[:y], one[:age] = x - left, y - top, 0
+          next
+        end
+        one[:x] -= far_x
+        one[:y] -= far_y
+        one[:age] += 1
+        if one[:age] <= 14
+          one[:y] += 0.5 + one[:age] * 0.28
+          sprite.bitmap = DeckCozy.picture(:drop, 2, 6) { |bmp| bmp.fill_rect(0, 0, 2, 2, Color.new(150, 190, 230)); bmp.fill_rect(0, 2, 2, 4, Color.new(226, 242, 255)) }
+          sprite.x = one[:x].round / 2 * 2
+          sprite.y = one[:y].round / 2 * 2
+          sprite.opacity = 230
+        else
+          step = (one[:age] - 15) / 4
+          sprite.opacity = 0
+          next one[:wait] = 16 + rand(50) if step > 2
+          sprite.bitmap = DeckPuddles.ring(step)
+          sprite.x = one[:x].round / 2 * 2 - 18
+          sprite.y = one[:y].round / 2 * 2 - 6
+          sprite.opacity = 170
+        end
+      end
+    end
+  end
+end
+
+#--- The shadows of big clouds, going over on a fair day
+
+module DeckCloudShade
+  ROOM = 380 unless const_defined?(:ROOM, false)
+
+  class << self
+    def picture(which)
+      return DeckCozy.picture([:shade, which], 360, 176) do |bmp|
+        lumps = which == 0 ? [[90, 100, 86, 50], [180, 76, 96, 66], [262, 106, 88, 48], [150, 120, 100, 44]] : [[110, 84, 96, 60], [214, 104, 110, 54], [290, 88, 60, 36]]
+        88.times do |row|
+          180.times do |column|
+            deep = lumps.map { |x, y, a, d| 1 - Math.sqrt(((column * 2 - x) / a.to_f)**2 + ((row * 2 - y) / d.to_f)**2) }.max
+            next if deep <= 0
+            light = [(deep * 26).to_i + 1, 9].min * 28   # Soft, in small steps
+            bmp.fill_rect(column * 2, row * 2, 2, 2, Color.new(16, 24, 52, light))
+          end
+        end
+      end
+    end
+
+    def clear
+      (@all || []).each { |one| DeckCozy.gone(one[0]) }
+      @all = nil
+    end
+
+    def fair?
+      return DeckCozy.outdoor? && DeckLife.fair? && ![:Fog, :Overcast, :Dusty, :Stillness].include?(DeckCharm.weather) && DeckSky.part != :night && DeckCozy.kind
+    end
+
+    def update(far_x, far_y)
+      @strong = ((@strong || 0) + (fair? ? 0.0125 : -0.0125)).clamp(0, 1)
+      return clear if @strong <= 0
+      @all ||= Array.new(2) { |i| [DeckCozy.sprite(picture(i), 845), rand(200) + i * 440 - 100.0, rand(120) + i * 190 - 60.0] }
+      @all.each_with_index do |one, i|
+        one[1] += 0.55 + i * 0.08 - far_x
+        one[2] += 0.1 - far_y
+        one[1] -= Graphics.width + ROOM * 1.6 if one[1] > Graphics.width + ROOM * 0.4
+        one[1] += Graphics.width + ROOM * 1.6 if one[1] < -ROOM * 1.2
+        one[2] -= Graphics.height + 260 if one[2] > Graphics.height + 40
+        one[2] += Graphics.height + 260 if one[2] < -220
+        one[0].x = one[1].round / 2 * 2
+        one[0].y = one[2].round / 2 * 2
+        one[0].opacity = 40 * @strong
+      end
+    end
+  end
+end
+
+#--- Low sun through the trees
+
+module DeckSunbeams
+  class << self
+    def beam(wide, part)
+      color = part == :dusk ? [255, 172, 84] : [255, 224, 158]
+      return DeckCozy.picture([:sunbeam, wide, part], wide + 230, 384) do |bmp|
+        192.times do |row|
+          light = 118 * (1 - row / 200.0)
+          x = 230 - row * 1.2
+          (wide / 2).times do |column|
+            side = [column + 1, wide / 2 - column].min / 6.0   # Soft along its edges
+            bmp.fill_rect(x.round / 2 * 2 + column * 2, row * 2, 2, 2, Color.new(*color, (light * [side, 1].min).to_i / 6 * 6))
+          end
+        end
+      end
+    end
+
+    def clear
+      (@all || []).each { |one| DeckCozy.gone(one[0]) }
+      @all = nil
+    end
+
+    def update(far_x, _far_y)
+      part = DeckSky.part
+      right = [:dawn, :dusk].include?(part) && DeckCozy.outdoor? && DeckLife.fair? && DeckCozy.kind == :forest
+      clear if part != @part
+      @part = part
+      @strong = ((@strong || 0) + (right ? 0.01 : -0.02)).clamp(0, 1)
+      return clear if @strong <= 0 || ![:dawn, :dusk].include?(part)
+      @all ||= [44, 24, 64, 32].each_with_index.map do |wide, i|
+        sprite = DeckCozy.sprite(beam(wide, part), 2, DeckNight.view)
+        sprite.blend_type = 1
+        [sprite, i * 190 - 160.0]
+      end
+      now = Graphics.frame_count
+      @all.each_with_index do |one, i|
+        one[1] -= far_x * 0.7
+        one[1] += 760 if one[1] < -300
+        one[1] -= 760 if one[1] > 460
+        side = [(one[1] + 300) / 90.0, (460 - one[1]) / 90.0, 1].min   # In and out at the sides
+        one[0].x = one[1].round / 2 * 2
+        one[0].opacity = @strong * [side, 0].max * (92 + 34 * Math.sin(now / 70.0 + i * 1.9))
+      end
+    end
+  end
+end
+
+#--- A falling star, in the water
+
+module DeckFallingStar
+  class << self
+    def picture
+      return DeckCozy.picture(:falling, 64, 34) do |bmp|
+        30.times { |i| bmp.fill_rect(i * 2, i / 2 * 2, 2, 2, Color.new(214, 232, 255, i * 250 / 30)) }
+        12.times { |i| bmp.fill_rect(36 + i * 2, (18 + i) / 2 * 2 + 2, 2, 2, Color.new(170, 206, 255, i * 14)) }
+        [[58, 26, 2, 6], [56, 28, 6, 2]].each { |x, y, wide, tall| bmp.fill_rect(x, y, wide, tall, Color.new(255, 255, 255)) }
+      end
+    end
+
+    def water?(x, y)
+      left, top = DeckLife.camera
+      tile = [((x + left) / 32).floor, ((y + top) / 32).floor]
+      return $game_map.valid?(*tile) && $game_map.terrain_tag(*tile).can_surf && ([2, 1, 0].map { |layer| $game_map.data[tile[0], tile[1], layer].to_i }.find { |one| one > 0 } || 999) < 384   # Water itself, not the rocks in it
+    end
+
+    def clear
+      DeckCozy.gone(@star)
+      @star = @step = nil
+    end
+
+    def soon; @wait = 2; end   # For trying it out
+
+    def update(far_x, far_y)
+      return clear if DeckSky.part != :night || !DeckCozy.outdoor? || !DeckLife.fair? || !DeckLife.water?
+      if !@step
+        @wait = (@wait || 40 * (15 + rand(30))) - 1
+        return if @wait > 0
+        12.times do
+          x = rand(Graphics.width - 180)
+          y = 20 + rand(Graphics.height - 130)
+          next if !(1..7).all? { |i| water?(x + 24 + i * 20, y + 12 + i * 10) }
+          @x, @y, @step = x, y, 0
+          break
+        end
+        return @wait = 60 if !@step
+        @wait = nil
+        @star = DeckCozy.sprite(picture, 1)
+        @star.blend_type = 1
+      end
+      @step += 1
+      return clear if @step > 26
+      @x += 5 - far_x
+      @y += 2.5 - far_y
+      @star.x = @x.round / 2 * 2
+      @star.y = @y.round / 2 * 2
+      @star.opacity = 230 * [@step / 5.0, (26 - @step) / 12.0, 1].min
+    end
+  end
+end
+
+#--- Breath you can see, where it's cold
+
+module DeckBreath
+  class << self
+    def puff(size)
+      across = [2, 3, 4][size]
+      return DeckCozy.picture([:breath, size], 20, 16) do |bmp|
+        DeckCozy.round(bmp, 8, 6, across, across - 1) { |away, column, row| away > 0.86 && (column + row).odd? ? nil : Color.new(255, 255, 255, away > 0.6 ? 170 : 230) }
+      end
+    end
+
+    def clear
+      (@all || {}).each_value { |one| DeckCozy.gone(one[:sprite]) }
+      @all = nil
+    end
+
+    def cold?
+      return true if [:snow, :snow_town, :ice_cave].include?(DeckCozy.kind)
+      return DeckCozy.outdoor? && DeckCozy.snowing?
+    end
+
+    def update(far_x, far_y)
+      return clear if !cold?
+      @all ||= { :you => { :wait => 50 }, :pal => { :wait => 105 } }
+      @all.each do |who, one|
+        if one[:wait] > 0
+          one[:wait] -= 1
+          next if one[:wait] > 0
+          out(who, one)
+        end
+        next if one[:wait] > 0
+        one[:age] += 1
+        one[:x] += one[:way] * 0.45 - far_x
+        one[:y] -= 0.3 + far_y
+        if one[:age] > 34
+          one[:sprite].opacity = 0
+          one[:wait] = 70 + rand(60)
+          next
+        end
+        one[:sprite].bitmap = puff([one[:age] / 9, 2].min)
+        one[:sprite].x = one[:x].round / 2 * 2 - 10
+        one[:sprite].y = one[:y].round / 2 * 2 - 8
+        one[:sprite].opacity = 200 * [one[:age] / 4.0, (34 - one[:age]) / 18.0, 1].min
+      end
+    end
+
+    def out(who, one)
+      event = who == :you ? $game_player : (DeckCharm.follower || [])[0]
+      if !event || event.direction == 8 || event.transparent || event.opacity < 255 || $PokemonGlobal.surfing
+        one[:wait] = 40   # Facing away, or not there
+        return
+      end
+      one[:sprite] ||= DeckCozy.sprite(nil, 780)
+      one[:way] = { 4 => -1, 6 => 1 }[event.direction] || (who == :you ? 0.5 : -0.5)
+      one[:x] = event.screen_x + { 4 => -14, 6 => 14 }.fetch(event.direction, 4)
+      one[:y] = event.screen_y - (who == :you ? 22 : 18)
+      one[:age] = 0
+    end
+  end
+end
+
+#--- Your Pokémon: rests when you do, shakes itself dry, and goes after butterflies
+
+module DeckPal
+  SITS = 22 unless const_defined?(:SITS, false)     # Seconds of standing still
+  SLEEPS = 32 unless const_defined?(:SLEEPS, false)
+  LIFT = [0, 6, 10, 12, 12, 10, 6, 0].freeze unless const_defined?(:LIFT, false)
+  ZED = [%w[##### ...#. ..#.. .#... #####], %w[####### .....#. ....#.. ...#... ..#.... .#..... #######]].freeze unless const_defined?(:ZED, false)
+
+  class << self
+    attr_reader :low, :mode
+
+    def event; return @event; end
+    def busy?; return @low.to_i > 0 || @hop || @shake || @chase; end
+
+    # On its sprite, after the game has placed it
+    def pose(sprite)
+      across, up = 0, 0
+      if @hop then up = LIFT[@hop / 2] || 0
+      elsif @chase then across, up = @chase[:at] || [0, 0]
+      elsif @shake then across = @shake % 4 < 2 ? -2 : 2
+      end
+      if @low.to_i > 0   # Its feet tucked in
+        tall = sprite.src_rect.height
+        sprite.src_rect.x = 0
+        sprite.src_rect.height = tall - @low
+        sprite.oy -= @low
+      elsif @chase then sprite.src_rect.x = sprite.src_rect.width * (@chase[:step] / 5 % 4)
+      end
+      sprite.x += across
+      sprite.y += (@chase ? @chase[:down] : 0) - up
+    end
+
+    def clear
+      ((@zeds || []) + (@drops || []).map { |one| one[:sprite] }).each { |one| DeckCozy.gone(one) }
+      @zeds = @drops = @mode = @hop = @shake = @chase = nil
+      @low = 0
+      @quiet = 0
+    end
+
+    def update(far_x, far_y)
+      found = DeckCharm.follower
+      @event = found && found[0]
+      return clear if !@event || @event.transparent || @event.opacity < 255 || $game_player.transparent
+      calm = DeckUI.context == :map && !$game_player.moving? && !$game_temp.in_menu && !pbMapInterpreterRunning? && !$game_temp.message_window_showing && !@event.moving? && !@event.jumping?
+      calm = false if @facing != $game_player.direction   # Even a turn of yours wakes it
+      @facing = $game_player.direction
+      @quiet = calm ? (@quiet || 0) + 1 : 0
+      hop
+      rest(calm)
+      dry(calm, far_x, far_y)
+      chase(calm)
+      DeckCharm.instance_variable_set(:@look, 200) if @mode || @chase   # It has better things to do than look around
+    end
+
+    def hop
+      return if !@hop
+      @hop += 1
+      @hop = nil if @hop / 2 >= LIFT.length
+    end
+
+    def rest(calm)
+      rate = Graphics.frame_rate
+      if !calm || (DeckCozy.outdoor? && DeckCozy.rain?)
+        @hop = 0 if @mode && @low.to_i > 0   # Up again!
+        @mode = nil
+        @low = 0
+        return zeds_off
+      end
+      return if @chase || @shake
+      if !@mode && @quiet >= rate * SITS
+        @mode = :sit
+        @since = 0
+        follower_move_route([PBMoveRoute::TurnDown])
+      end
+      return if !@mode
+      @since += 1
+      @mode = :doze if @quiet >= rate * SLEEPS
+      slow = @mode == :doze ? 96 : 64
+      @low = @since < 6 ? 2 : (@since % slow < slow / 2 ? 4 : 6)   # Breathing
+      DeckCharm.instance_variable_set(:@still, 0)
+      zeds if @mode == :doze
+    end
+
+    def zeds
+      @zeds ||= Array.new(2) do |i|
+        DeckCozy.sprite(DeckCozy.picture([:zed, i % 2], 18, 18) do |bmp|
+          rows = ZED[i % 2]
+          [[0, 2], [2, 0], [4, 2], [2, 4]].each { |x, y| DeckUI.paint(bmp, rows, x, y, 2, Color.new(40, 48, 78), nil) }
+          DeckUI.paint(bmp, rows, 2, 2, 2, Color.new(250, 252, 255), nil)
+        end, 900)
+      end
+      now = Graphics.frame_count
+      @zeds.each_with_index do |zed, i|
+        age = (now + i * 84) % 168
+        part = age / 168.0
+        zed.x = (@event.screen_x + 6 + 20 * part + Math.sin(age / 13.0) * 4).round / 2 * 2
+        zed.y = (@event.screen_y - 42 - 46 * part).round / 2 * 2
+        fresh = @quiet - Graphics.frame_rate * SLEEPS
+        zed.opacity = fresh < age ? 0 : 255 * [part * 6, (1 - part) * 2.5, 1].min
+      end
+    end
+
+    def zeds_off
+      return if !@zeds
+      @zeds.each { |zed| DeckCozy.gone(zed) }
+      @zeds = nil
+    end
+
+    #--- Out of the rain or the water
+
+    def dry(calm, far_x, far_y)
+      wet_now = (DeckCozy.outdoor? && DeckCozy.rain?) || $PokemonGlobal.surfing
+      if wet_now then @soaked = (@soaked || 0) + 1
+      elsif @soaked.to_i > 160 && calm && @quiet > 14 && !@mode
+        @soaked = 0
+        @shake = 0
+        @drops = Array.new(10) do |i|
+          { :sprite => DeckCozy.sprite(DeckCozy.picture(:splash, 4, 4) { |bmp| bmp.fill_rect(0, 0, 4, 4, Color.new(150, 196, 240)); bmp.fill_rect(0, 0, 2, 2, Color.new(240, 250, 255)) }, 900),
+            :x => @event.screen_x + (i - 4.5) * 3, :y => @event.screen_y - 24 - i % 3 * 5, :across => (i - 4.5) * 0.5, :down => -2.2 - rand * 1.2, :wait => i % 4 * 7 }
+        end
+      elsif !wet_now && @soaked.to_i <= 160 then @soaked = 0
+      end
+      return if !@shake
+      @shake += 1
+      @drops.each do |one|
+        next one[:wait] -= 1 if one[:wait] > 0
+        one[:x] += one[:across] - far_x
+        one[:y] += one[:down] - far_y
+        one[:down] += 0.24
+        one[:age] = (one[:age] || 0) + 1
+        one[:sprite].x = one[:x].round / 2 * 2
+        one[:sprite].y = one[:y].round / 2 * 2
+        one[:sprite].opacity = 240 * [(24 - one[:age]) / 8.0, 0, 1].sort[1]
+      end
+      return if @shake < 48
+      @drops.each { |one| DeckCozy.gone(one[:sprite]) }
+      @drops = @shake = nil
+    end
+
+    #--- After a butterfly or a leaf, and back
+
+    def chase(calm)
+      return go(calm) if @chase
+      @later = (@later || 40 * 25) - 1
+      return if @later > 0 || !calm || @mode || @shake || @hop || @quiet < 40 * 3
+      @later = 40   # Looked, and nothing there
+      toy = (DeckLife.instance_variable_get(:@all) || []).select { |one| [:butterfly, :leaf].include?(one[:kind]) }.map do |one|
+        [one, one[:sprite].x - @event.screen_x, one[:sprite].y - @event.screen_y + 16]
+      end
+      toy = toy.select { |_one, x, y| x.abs.between?(20, 110) || y.abs.between?(20, 110) }.select { |_one, x, y| x.abs < 110 && y.abs < 110 }.min_by { |_one, x, y| x.abs + y.abs }
+      return if !toy
+      one, x, y = toy
+      way = x.abs > y.abs ? (x > 0 ? 6 : 4) : (y > 0 ? 2 : 8)
+      tile = [@event.x + { 4 => -1, 6 => 1 }[way].to_i, @event.y + { 8 => -1, 2 => 1 }[way].to_i]
+      return if !$game_map.valid?(*tile) || !@event.passable?(@event.x, @event.y, way) || [$game_player.x, $game_player.y] == tile
+      return if $game_map.events.values.any? { |other| [other.x, other.y] == tile }
+      return if $game_map.terrain_tag(*tile).can_surf || $game_map.terrain_tag(*tile).ledge
+      @chase = { :way => way, :step => 0, :toy => one, :at => [0, 0], :down => 0 }
+      one[:go] = Math.atan2(y, x) if one[:go]
+      face(way)
+    end
+
+    def face(way)
+      follower_move_route([{ 2 => PBMoveRoute::TurnDown, 4 => PBMoveRoute::TurnLeft, 6 => PBMoveRoute::TurnRight, 8 => PBMoveRoute::TurnUp }[way]])
+    end
+
+    OUT = 36 unless const_defined?(:OUT, false)
+    WAITS = 26 unless const_defined?(:WAITS, false)
+
+    def go(calm)
+      one = @chase
+      one[:step] += 1
+      step = one[:step]
+      step = one[:step] = OUT + WAITS + (OUT * (1 - step / OUT.to_f)).to_i if !calm && step < OUT       # You're off: back at once
+      step = one[:step] = OUT + WAITS if !calm && step.between?(OUT, OUT + WAITS)
+      if step <= OUT
+        part = step / OUT.to_f
+        up = Math.sin(step % 12 * Math::PI / 12) * 8
+        toy = one[:toy]
+        if toy[:x]   # Not so fast!
+          toy[:x] += Math.cos(toy[:go]) * 1.4
+          toy[:y] += Math.sin(toy[:go]) * 1.4
+        end
+      elsif step <= OUT + WAITS   # One more jump for it
+        part = 1.0
+        up = step - OUT < 16 ? Math.sin((step - OUT) * Math::PI / 16) * 14 : 0
+      else
+        face({ 2 => 8, 8 => 2, 4 => 6, 6 => 4 }[one[:way]]) if step == OUT + WAITS + 1
+        part = 1 - (step - OUT - WAITS) / OUT.to_f
+        up = Math.sin(step % 12 * Math::PI / 12) * 4
+      end
+      if part <= 0
+        @chase = nil
+        @later = 40 * (60 + rand(90))
+        pbTurnTowardEvent(@event, $game_player)
+        return
+      end
+      far = 28 * part
+      one[:at] = [({ 4 => -1, 6 => 1 }[one[:way]].to_i * far).round / 2 * 2, up.round / 2 * 2]
+      one[:down] = ({ 8 => -1, 2 => 1 }[one[:way]].to_i * far).round / 2 * 2
+    end
+
+    def soon; @later = 0; end   # For trying it out
+  end
+end
+
+class Sprite_Character
+  alias_method :deck_character_update_before_pal, :character_update if !method_defined?(:deck_character_update_before_pal)
+  def character_update(*args)
+    deck_character_update_before_pal(*args)
+    DeckPal.pose(self) if DeckPal.busy? && DeckPal.event.equal?(@character)
+  end
+end
+
+#--- At the Pokémon Center each Ball lights up as it's set down, and warmth goes over them all
+
+module DeckHealGlow
+  class << self
+    attr_accessor :machine
+
+    def light
+      return DeckCozy.picture(:healing, 44, 44) do |bmp|
+        DeckCozy.round(bmp, 20, 20, 10, 10) { |away| Color.new(255, 232, 170, ((1 - away)**1.5 * 230).to_i / 10 * 10) }
+      end
+    end
+
+    def clear
+      ((@lights || []).map { |one| one[0] } + [@warm]).each { |one| DeckCozy.gone(one) }
+      @lights = @warm = nil
+      @balls = 0
+    end
+
+    def update(_far_x, _far_y)
+      event = @machine && $game_map.events[@machine]
+      return clear if !event
+      balls = [$game_variables[6].to_i, 6].min
+      @lights ||= []
+      while @lights.length < balls
+        glow = DeckCozy.sprite(light, 5, DeckNight.view)
+        glow.blend_type = 1
+        @lights.push([glow, 0])
+        @full = 0
+      end
+      if balls == 0
+        return if @lights.empty?
+        @lights.each { |one| one[0].opacity -= 12 }
+        @warm.opacity -= 10 if @warm
+        return @lights.all? { |one| one[0].opacity <= 0 } && (!@warm || @warm.opacity <= 0) ? clear : nil
+      end
+      @full = @full.to_i + 1
+      sweep = @full - 18   # After the last one
+      @lights.each_with_index do |one, i|
+        one[1] += 1
+        new = [1 - one[1] / 20.0, 0].max
+        pass = sweep > 0 ? [1 - (sweep % 64 - i * 7 - 6).abs / 9.0, 0].max : 0
+        one[0].x = event.screen_x + 10 + i % 2 * 12 - 22
+        one[0].y = event.screen_y - 26 + i / 2 * 9 / 2 * 2 - 22
+        one[0].opacity = 80 + 175 * [new, pass].max
+      end
+      return if sweep <= 0
+      if !@warm
+        @warm = DeckCozy.sprite(DeckLights.glow, 4, DeckNight.view)
+        @warm.blend_type = 1
+      end
+      @warm.x = event.screen_x + 16 - 88
+      @warm.y = event.screen_y - 18 - 88
+      @warm.opacity = [sweep * 5, 120 + 40 * Math.sin(sweep / 10.0)].min
+    end
+  end
+end
+
+alias deck_center_before_glow pokeCenterHealing if !defined?(deck_center_before_glow)
+def pokeCenterHealing(*args, **more)
+  DeckHealGlow.machine = args[0].is_a?(Integer) ? args[0] : nil
+  return deck_center_before_glow(*args, **more)
+ensure
+  DeckHealGlow.machine = nil
+end
+
+class Scene_Map
+  [:update, :miniupdate].each do |name|
+    game_way = instance_method(name)
+    define_method(name) do |*args|
+      game_way.bind(self).call(*args)
+      begin
+        next if !$scene.equal?(self) || !$game_map || $game_temp.player_transferring
+        DeckCozy.update
+      rescue StandardError => e
+        DeckCozy.clear
+        DeckUI.note_error("Cozy", e)
+      end
+    end
+  end
+
+  deck_dispose_cozy = instance_method(:disposeSpritesets)
+  define_method(:disposeSpritesets) do |*args|
+    DeckCozy.clear
+    deck_dispose_cozy.bind(self).call(*args)
+  end
+end
+
+module Game
+  class << self
+    alias_method :deck_load_before_cozy, :load if !method_defined?(:deck_load_before_cozy)
+    def load(*args)
+      result = deck_load_before_cozy(*args)
+      DeckCozy.loaded
+      return result
+    end
+  end
+end
+
+#--- Something of the place on its sign, as it comes in
+
+class DeckAreaTitle
+  FLAKE = %w[..#.. #.#.# .###. #.#.# ..#..].freeze unless const_defined?(:FLAKE, false)
+  BUBBLE = %w[.###. #...# #.#.# #...# .###.].freeze unless const_defined?(:BUBBLE, false)
+  # What there is, its color, and how it goes: across and down for each frame, and how much it sways
+  TOUCH = { :forest => [:leaf, [148, 172, 74]], :field => [:leaf, [148, 172, 74]], :hills => [:leaf, [214, 150, 62]], :ruins => [:leaf, [186, 96, 52]], :town => [:petal, [250, 176, 196]],
+            :snow => [:flake, [240, 248, 255]], :snow_town => [:flake, [240, 248, 255]], :ice_cave => [:flake, [200, 232, 255]], :beach => [:bubble, [190, 228, 250]], :lake => [:bubble, [190, 228, 250]],
+            :sewer => [:bubble, [150, 210, 190]], :fire_cave => [:ember, [255, 160, 70]], :desert => [:mote, [250, 224, 140]], :sand_cave => [:mote, [250, 224, 140]],
+            :cave => [:glint, [160, 226, 232]], :crypt => [:glint, [190, 170, 255]], :space => [:glint, [255, 255, 255]] }.freeze unless const_defined?(:TOUCH, false)
+  GOES = { :leaf => [-1.5, 0.8, 5], :petal => [-1.2, 0.7, 5], :flake => [-0.3, 0.7, 4], :bubble => [0.2, -0.8, 3], :ember => [0.3, -1.0, 3], :mote => [1.6, 0.1, 3], :glint => [0, 0, 0] }.freeze unless const_defined?(:GOES, false)
+
+  alias_method :deck_init_before_touch, :initialize if !private_method_defined?(:deck_init_before_touch)
+  def initialize(*args)
+    deck_init_before_touch(*args)
+    return if !DeckStyle.on? || DeckCozy.still?
+    @touch, color = TOUCH[DeckCozy.kind]
+    return if !@touch
+    frames = case @touch
+             when :flake, :bubble then [DeckCozy.picture([@touch, color], 10, 10) { |bmp| DeckUI.paint(bmp, @touch == :flake ? FLAKE : BUBBLE, 0, 0, 2, Color.new(*color), nil) }]
+             when :petal then DeckLife.pictures(:leaf, color)
+             when :mote then [DeckCozy.picture([:grain, color], 2, 2) { |bmp| bmp.fill_rect(0, 0, 2, 2, Color.new(*color)) }]
+             else DeckLife.pictures(@touch, color)
+             end
+    wide = @title.bitmap.width
+    tall = @title.bitmap.height
+    pbSetSystemFont(@title.bitmap)
+    @words = tall > 70 ? wide : 22 + @title.bitmap.text_size(toUnformattedText(args[0].to_s).strip).width   # Never over the name
+    @under = tall - 30
+    @bits = Array.new(@touch == :mote ? 7 : 3) do |i|
+      sprite = Sprite.new(@view)
+      sprite.z = 2
+      sprite.opacity = 0
+      sprite.bitmap = frames[0]
+      going = GOES[@touch]
+      x = going[0] < -1 ? wide - 24 - i * 34 : @touch == :mote ? 6 + i * 23 % (wide / 2) : wide * (i * 2 + 3) / 9
+      y = @touch == :glint ? 8 + i * 17 % (tall - 26) : going[1] > 0.3 ? 2 : going[1] < 0 ? tall - 14 : 6 + i * 11 % (tall - 20)
+      { :sprite => sprite, :frames => frames, :x => x, :y => y, :late => i * (@touch == :mote ? 4 : 13), :low => tall }
+    end
+  rescue StandardError => e
+    @bits = nil
+    DeckUI.note_error("Place signs", e)
+  end
+
+  alias_method :deck_place_before_touch, :place if !method_defined?(:deck_place_before_touch)
+  def place
+    deck_place_before_touch
+    going = GOES[@touch]
+    (@bits || []).each_with_index do |one, i|
+      sprite = one[:sprite]
+      age = @age - 6 - one[:late]
+      next sprite.opacity = 0 if age < 0
+      x = one[:x] + going[0] * age + Math.sin(age / 9.0 + i) * going[2]
+      y = one[:y] + going[1] * age
+      sprite.x = @title.x + x.round / 2 * 2
+      sprite.y = @title.y + y.round / 2 * 2
+      if @touch == :glint
+        step = age / 5
+        sprite.bitmap = one[:frames][[step, 4].min]
+        shown = step < 5 && (y >= @under || x > @words) ? 1 : 0
+      else
+        sprite.bitmap = one[:frames][age / 9 % one[:frames].length]
+        inside = [x - 2, @title.bitmap.width - 14 - x, one[:low] - 12 - y, y + 2, y < @under ? [x - @words, y - @under + 10].max : 99].min   # Gone before it leaves the sign
+        shown = [age / 8.0, inside / 10.0, 1].min
+      end
+      sprite.opacity = @title.opacity * [shown, 0].max
+    end
+  end
+
+  alias_method :deck_dispose_before_touch, :dispose if !method_defined?(:deck_dispose_before_touch)
+  def dispose
+    (@bits || []).each { |one| DeckCozy.gone(one[:sprite]) } if !disposed?
+    @bits = nil
+    deck_dispose_before_touch
   end
 end

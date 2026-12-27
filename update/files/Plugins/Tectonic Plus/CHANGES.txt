@@ -1,3 +1,20 @@
+Version 1.3.9
+- Rain leaves puddles that ripple as drops land and when you step in them. They dry up slowly.
+- After the rain the light is warm, the trees drip, and now and then there's a rainbow.
+- The shadows of big clouds go over on fair days, and low sun comes through the forest mornings
+  and evenings.
+- At night, look for falling stars in the water.
+- Smoke rises from chimneys in the morning and evening, and all day in snowy towns.
+- Daylight falls through windows onto the floor, and candles glow in the evening.
+- You and your Pokémon can see your breath where it's cold.
+- Stand still for a while and your Pokémon sits down, then falls asleep. It hops up when you go.
+- Your Pokémon shakes itself dry after rain or surfing, and goes after butterflies and leaves.
+- At the Pokémon Center each Poké Ball lights up, and a warm glow passes over your team.
+- Signs with a place's name have a touch of the place: leaves, snowflakes, bubbles and more.
+- Today's Adventure: your team hops more slowly.
+- The achievement banner leaves a little sooner.
+- With Motion on Reduced, only the puddles and the light in rooms stay.
+
 Version 1.3.8
 - Saving takes one step: Save goes to the file you're playing. Save to Another File is its own choice.
 - Quit to Menu is now Quit Without Saving, and it asks first.
