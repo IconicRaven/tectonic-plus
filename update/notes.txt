@@ -1,3 +1,6 @@
+Version 1.3.10
+- Losing to a trainer: the cursor starts on Give Up.
+
 Version 1.3.9
 - Rain leaves puddles that ripple as drops land and when you step in them. They dry up slowly.
 - After the rain the light is warm, the trees drip, and now and then there's a rainbow.

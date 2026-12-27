@@ -35065,7 +35065,7 @@ module DeckRetry
       was = $game_temp.in_battle
       $game_temp.in_battle = false   # The battle is over: so the choice is in the gold tiles
       choice = pbMessage(_INTL("You lost... but you can try this battle again, with your team as it was."),
-                         [_INTL("Try Again"), _INTL("Give Up")], 2)
+                         [_INTL("Try Again"), _INTL("Give Up")], 2, nil, 1)   # It starts on Give Up
       return choice == 0
     ensure
       $game_temp.in_battle = was if $game_temp
