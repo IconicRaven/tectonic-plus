@@ -15811,10 +15811,7 @@ module DeckAreas
   def counts
     people = DeckTrainers.here
     place = [$game_map.map_id, $PokemonGlobal.encounter_version]
-    if !@wild || @wild[0] != place
-      found = GameData::Encounter.get(*place) ? getDexNavEncounterDataForMap : nil
-      @wild = [place, (found || []).map { |_type, data| data.species }.uniq]
-    end
+    @wild = [place, DeckMastery.wild_in(DeckItems.area_name)]
     return [DeckTrainers.perfect(people), people.length, @wild[1].count { |species| $Trainer.owned?(species) }, @wild[1].length] + DeckMastery.items_of(DeckItems.area_name)
   end
 
@@ -15829,16 +15826,7 @@ module DeckAreas
     return if !before || before == now
     news = [0, 2, 4].select { |i| now[i + 1] > 0 && now[i] == now[i + 1] && before[i] < before[i + 1] }
     return if news.empty?
-    @outside = nil
-    if DeckItems.inside?   # In a building, the trainers and the items are the whole area's
-      if news == [2]
-        now = [0, 0] + now[2, 2] + [0, 0]
-      else
-        news -= [2]
-        @outside = DeckItems.area_name
-        now = now[0, 2] + DeckMastery.wild_of(@outside) + now[4, 2]
-      end
-    end
+    @outside = DeckItems.inside? ? DeckItems.area_name : nil   # In a building, it's all the area's
     DeckJourney.note(:area, :what => [0, 2, 4].all? { |i| now[i] == now[i + 1] } ? :all : { 0 => :trainers, 4 => :items }[news[0]] || :caught)
     DeckMastery.recount
     celebrate(now, news) if DeckUI.setting(:area_card) == 0
@@ -27924,6 +27912,30 @@ module DeckItems
   def here(map_id = $game_map.map_id); return all_here(map_id).map(&:first); end
 end
 
+# Tectonic+ 1.3.0: Pokémon that aren't in the grass: gifts, trades and one-time encounters, by map.
+# With a / between them it's one or the other, and either will do. The Starters Stores, the fossil
+# and Hisuian makers and the dragon hatcher sell as many as you like, so they're shops and aren't here
+module DeckGifts
+  LIST = <<-ROWS.freeze unless const_defined?(:LIST, false)
+    3:NUMEL 4:AGEODUDE 13:SKITTY 16:MBUNEARY 19:MILCERY 29:GMEOWTH 30:EEVEE,PIDOVE 32:MVULPIX 35:BOUNSWEET/NUMEL/KRABBY,SKWOVET/ZIGZAGOON/PATRAT 38:SENTRET,YUNGOOS
+    39:APPLIN 47:HEATMOR 49:ARON 57:WYNAUT 64:MMUNNA 66:ABSOL 71:EEVEE 82:MTREECKO/MTORCHIC/MMUDKIP 85:FRILLISH 86:GZIGZAGOON 89:EEVEE 90:SEEL 95:ARATTATA 96:SEWADDLE
+    103:SINISTEA 122:VOLTORB 123:COMBEE 129:LICKITUNG 137:CORSOLA 155:ROTOM,GCORSOLA 158:GFARFETCHD 159:ORICORIO 186:DURANT 187:RELICANTH 202:ORICORIO 203:EEVEE
+    211:BOUNSWEET 216:KRABBY 228:TYPENULL 230:CRYOGONAL 232:GOLDEEN 234:KECLEON 239:WINGULL 299:COTTONEE 319:HAPPINY,LILLIPUP 321:MCARNIVINE 323:WIMPOD 331:CASTFORM
+    346:SOLROCK/LUNATONE,SHEDINJA 384:SPHEAL 392:FINNEON 396:MINCCINO 400:ZANGOOSE/SEVIPER 430:CRABRAWLER 438:SHUCKLE
+  ROWS
+
+  module_function
+
+  def all
+    return @all ||= LIST.split.to_h { |row| map, list = row.split(":"); [map.to_i, list.split(",").map { |one| one.split("/").map(&:to_sym) }] }
+  end
+
+  # The species' data for each; with a choice, the one you have
+  def on_map(map_id)
+    return (all[map_id] || []).map { |choice| GameData::Species.get(choice.find { |one| $Trainer.owned?(GameData::Species.get(one).species) } || choice[0]) }
+  end
+end
+
 module DeckFieldReport
   module_function
 
@@ -31610,7 +31622,7 @@ end
 #===============================================================================
 module DeckAreas
   def self.card(now, news)
-    whole = !@outside && [0, 2, 4].all? { |i| now[i] == now[i + 1] }
+    whole = [0, 2, 4].all? { |i| now[i] == now[i + 1] }
     @line = []
     groups = []
     groups.push([trainer_pictures, 46, 54, 10]) if now[1] > 0 && (whole || news.include?(0))
@@ -36746,18 +36758,10 @@ end
 module DeckCollections
   class << self
     def areas
-      groups = {}
-      visited = $PokemonGlobal.visitedMaps || {}
-      ids = visited.is_a?(Hash) ? visited.select { |_id, seen| seen }.keys : visited.each_index.select { |id| visited[id] }
-      ids.each do |id|
-        next if !GameData::Encounter.get(id, $PokemonGlobal.encounter_version)
-        name = (DeckTrainers.name_of(id) rescue nil) || pbGetMapNameFromId(id)
-        (groups[name] ||= []).push(id)
-      end
-      return groups.map do |name, maps|
-        wild = maps.flat_map { |id| (getDexNavEncounterDataForMap(id) || []).map { |_kind, data| data.species } }.uniq
-        next if wild.empty?
-        [name, 0, 0, wild.count { |species| owned?(species) }, wild.length]   # No trainers counted here
+      visited = pbLoadMapInfos.keys.select { |id| $PokemonGlobal.visitedMaps[id] }.map { |id| DeckItems.area_name(id) }.uniq
+      return visited.map do |name|
+        caught, wild = DeckMastery.wild_of(name)
+        [name, 0, 0, caught, wild] if wild > 0   # No trainers counted here
       end.compact
     rescue StandardError => e
       DeckUI.note_error("Collections", e)
@@ -39342,7 +39346,7 @@ class DeckDexNav
     name, caught, count, list, more = @rows[row]
     pbSetSystemFont(bmp)
     if !more || row == @top   # Once for each kind of place: its second row has no heading of its own
-      DeckStyle.write(bmp, 16, y - 4, 300, name.to_s.split(/(\s+)/).map(&:capitalize).join, :accent)
+      DeckStyle.write(bmp, 16, y - 4, 300, @rows[row][5] ? name : name.to_s.split(/(\s+)/).map(&:capitalize).join, :accent)
       DeckStyle.write(bmp, 330, y - 4, 166, caught == count ? "All caught" : "#{caught}/#{count}", caught == count ? :good : :soft, 2)
     end
     step = 488 / @across / 2 * 2
@@ -44089,14 +44093,7 @@ end
 # Areas open like Trainers do: A lists the area's wild Pokémon, caught or not yet
 module DeckCollections
   class << self
-    def area_species(name)
-      visited = $PokemonGlobal.visitedMaps || {}
-      ids = visited.is_a?(Hash) ? visited.select { |_id, seen| seen }.keys : visited.each_index.select { |id| visited[id] }
-      ids = ids.select { |id| GameData::Encounter.get(id, $PokemonGlobal.encounter_version) && ((DeckTrainers.name_of(id) rescue nil) || pbGetMapNameFromId(id)) == name }
-      return ids.flat_map { |id| (getDexNavEncounterDataForMap(id) || []).map { |_kind, data| data.species } }.uniq
-    rescue StandardError
-      return []
-    end
+    def area_species(name); return DeckMastery.wild_in(name); end
 
     def wild_of(bmp, name)
       @given = area_species(name).map do |species|
@@ -48089,14 +48086,20 @@ module DeckMastery
       return [0, 0]
     end
 
+    # The maps of an area with Pokémon of their own: its outdoors first, then its buildings
+    def wild_maps(name)
+      @wild_maps ||= pbLoadMapInfos.keys.select { |id| GameData::Encounter.get(id, $PokemonGlobal.encounter_version) || DeckGifts.all[id] }.group_by { |id| DeckItems.area_name(id) }
+      return (@wild_maps[name] || []).select { |id| $PokemonGlobal.visitedMaps[id] }.sort_by { |id| [DeckTrainers.name_of(id) == name ? 0 : 1, DeckTrainers.name_of(id), id] }
+    end
+
     # Who lives there, in the parts you've been to
+    def wild_in(name)
+      @lives ||= {}
+      return wild_maps(name).flat_map { |id| @lives[id] ||= (getDexNavEncounterDataForMap(id) || []).map { |_kind, data| data.species } }.uniq | wild_maps(name).flat_map { |id| DeckGifts.on_map(id).map(&:species) }
+    end
+
     def wild_of(name)
-      @wild_maps ||= {}
-      @wild_maps[name] ||= begin
-        ids = pbLoadMapInfos.keys.select { |id| GameData::Encounter.get(id, $PokemonGlobal.encounter_version) && DeckTrainers.name_of(id) == name }
-        ids.map { |id| [id, (getDexNavEncounterDataForMap(id) || []).map { |_kind, data| data.species }] }
-      end
-      list = @wild_maps[name].select { |id, _wild| $PokemonGlobal.visitedMaps[id] }.flat_map { |_id, wild| wild }.uniq
+      list = wild_in(name)
       return [list.count { |species| $Trainer.owned?(species) }, list.length]
     rescue StandardError => e
       DeckUI.note_error("Area stars", e)
@@ -48129,11 +48132,29 @@ module DeckMastery
     # { :stars => { area => what it has stars for }, :places => { building => { kind => how many } } }
     def kept
       book = $PokemonGlobal.instance_variable_get(:@deck_stars_kept)
-      return book if book.is_a?(Hash)
-      book = { :stars => {}, :places => {} }
-      $PokemonGlobal.instance_variable_set(:@deck_stars_kept, book)
-      earned_before(book)
+      return book if book.is_a?(Hash) && book[:wild]
+      if !book.is_a?(Hash)
+        book = { :stars => {}, :places => {} }
+        $PokemonGlobal.instance_variable_set(:@deck_stars_kept, book)
+        earned_before(book)
+      end
+      book[:wild] = true
+      caught_before(book)
       return book
+    end
+
+    # And the ones from before a building's Pokémon counted with its area
+    def caught_before(book)
+      maps = pbLoadMapInfos.keys.select { |id| $PokemonGlobal.visitedMaps[id] && GameData::Encounter.get(id, $PokemonGlobal.encounter_version) }
+      maps.group_by { |id| DeckTrainers.name_of(id) }.each do |name, ids|
+        wild = ids.flat_map { |id| (getDexNavEncounterDataForMap(id) || []).map { |_kind, data| data.species } }.uniq
+        next if wild.empty? || !wild.all? { |species| $Trainer.owned?(species) }
+        if DeckItems.area_of(name) == name then book[:stars][name] = (book[:stars][name] || []) | [:wild]
+        else (book[:places][name] ||= {})[:wild] = wild.length
+        end
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Area stars", e)
     end
 
     # The stars from before gifts and buildings counted: every item on the ground picked up, or
@@ -48290,7 +48311,8 @@ module DeckUI
   HINTS[:dexnav_items] = [[:L1, ""], [:R1, "Page"], [:DPAD, "Look"], [:X, "All Areas"], [:B, "Back"]]
   HINTS[:dexnav_away_area] = [[:L1, ""], [:R1, "Page"], [:A, "Open"], [:B, "All Areas"]]
   HINTS[:dexnav_away] = [[:L1, ""], [:R1, "Page"], [:DPAD, "Look"], [:B, "All Areas"]]
-  HINTS[:dexnav_away_tiles] = [[:L1, ""], [:R1, "Page"], [:A, "MasterDex"], [:B, "All Areas"]]
+  HINTS[:dexnav_away_tiles] = [[:L1, ""], [:R1, "Page"], [:A, "MasterDex"], [:Y, "Shiny"], [:B, "All Areas"]]
+  HINTS[:dexnav_far_tiles] = [[:L1, ""], [:R1, "Page"], [:A, "MasterDex"], [:Y, "Shiny"], [:B, "Back"]]
 
   class << self
     alias_method :deck_swap_before_areas, :swap_xy? if !method_defined?(:deck_swap_before_areas)
@@ -48319,7 +48341,7 @@ class DeckDexNav
     @portraits = {}
     @figures = {}
     settle(@home)
-    @view = @rows.empty? ? :area : :pokemon
+    @view = @near ? :pokemon : :area
     map, *spot = DeckDexNav.spot
     if map == $game_map.map_id
       @row, @column, @who, view = spot
@@ -48343,25 +48365,44 @@ class DeckDexNav
     @row = @column = @top = @who = @left = @part = 0
     @finds = @stops = @wild = nil
     @item_here = @item_top = 0
-    maps = home? ? [$game_map.map_id] : pbLoadMapInfos.keys.select { |id| $PokemonGlobal.visitedMaps[id] && DeckTrainers.name_of(id) == place }.sort
-    found = maps.flat_map { |id| GameData::Encounter.get(id, $PokemonGlobal.encounter_version) ? getDexNavEncounterDataForMap(id) || [] : [] }.uniq { |type, data| [type, data.id] }
-    fill_rows(found)
+    all = DeckMastery.wild_maps(place)
+    maps = home? ? [$game_map.map_id] : all.select { |id| DeckTrainers.name_of(id) == place }
+    out, inside = all.partition { |id| DeckTrainers.name_of(id) == place }
+    more = []
+    more.push([_INTL("Elsewhere"), wild_at(out - maps).map(&:last)]) if !(out - maps).empty?
+    more.push([_INTL("Gifts and Trades"), out.flat_map { |id| DeckGifts.on_map(id) }])
+    inside.group_by { |id| DeckTrainers.name_of(id) }.each { |name, ids| more.push([name, (wild_at(ids - maps).map(&:last) + ids.flat_map { |id| DeckGifts.on_map(id) })]) }
+    fill_rows(wild_at(maps), more)
     @people = home? ? DeckTrainers.here : DeckTrainers.in_area(place)
     @locals = @people
   end
 
-  def fill_rows(found)
+  def wild_at(maps)
+    return maps.flat_map { |id| GameData::Encounter.get(id, $PokemonGlobal.encounter_version) ? getDexNavEncounterDataForMap(id) || [] : [] }.uniq { |type, data| [type, data.id] }
+  end
+
+  # Who lives right here, and then who's in the rest of the area, under each building's name
+  def fill_rows(found, elsewhere)
     @rows = []
-    @across = 4
-    found.group_by(&:first).each do |type, list|
-      species = list.map(&:last)
-      caught = species.count { |data| $Trainer.pokedex.owned?(data.species) }
-      @across = ACROSS if species.length > 4
-      species.each_slice(ACROSS).with_index { |some, part| @rows.push([getNameForEncounterType(type), caught, species.length, some, part > 0]) }
+    groups = found.group_by(&:first).map { |type, list| [getNameForEncounterType(type), list.map(&:last), false] }
+    @near = !groups.empty?
+    here = found.map { |_type, data| data.species }
+    elsewhere.each do |name, list|
+      list = list.uniq(&:species).reject { |data| here.include?(data.species) }   # Each one once
+      here += list.map(&:species)
+      groups.push([name, list, true]) if !list.empty?
     end
-    everything = found.map { |_type, data| data.species }.uniq
+    @across = groups.any? { |_name, list, _far| list.length > 4 } ? ACROSS : 4
+    groups.each do |name, species, far|
+      caught = species.count { |data| $Trainer.pokedex.owned?(data.species) }
+      species.each_slice(@across).with_index { |some, part| @rows.push([name, caught, species.length, some, part > 0, far]) }
+    end
+    everything = groups.flat_map { |_name, list, _far| list.map(&:species) }.uniq
     @total = [everything.count { |species| $Trainer.pokedex.owned?(species) }, everything.length]
   end
+
+  # In another building or another area, where there's nobody to search for
+  def far?; return !home? || (@rows[@row] && @rows[@row][5]) ? true : false; end
 
   #-----------------------------------------------------------------------------
   # The tabs, and the page behind them
@@ -48393,7 +48434,7 @@ class DeckDexNav
   end
 
   def draw_place(back)
-    name = @view == :pokemon && home? ? DeckTrainers.name_of($game_map.map_id) : @place
+    name = @place
     done, count, word = case @view
                         when :pokemon then [*@total, "caught"]
                         when :trainers then [DeckTrainers.perfect(@people), @people.length, "perfected"]
@@ -48451,10 +48492,7 @@ class DeckDexNav
   end
 
   def left_to_catch(bmp, _left)
-    @wild ||= begin
-      ids = pbLoadMapInfos.keys.select { |id| $PokemonGlobal.visitedMaps[id] && DeckTrainers.name_of(id) == @place && GameData::Encounter.get(id, $PokemonGlobal.encounter_version) }
-      ids.flat_map { |id| getDexNavEncounterDataForMap(id) || [] }.map(&:last).uniq(&:species).reject { |data| $Trainer.owned?(data.species) }
-    end
+    @wild ||= DeckMastery.wild_in(@place).reject { |species| $Trainer.owned?(species) }.map { |species| GameData::Species.get(species) }
     room = @wild.length > 7 ? 6 : 7
     shown = @wild.first(room)
     wide = shown.length * 66 + (@wild.length > room ? 60 : 0)
@@ -48665,11 +48703,11 @@ class DeckDexNav
     return false
   end
 
-  # Somewhere else, there's nobody to search for: A goes straight to the MasterDex
-  alias_method :deck_run_pokemon_before_away, :run_pokemon if !method_defined?(:deck_run_pokemon_before_away)
+  # For someone who's not right here, A goes straight to the MasterDex
   def run_pokemon(view)
-    return deck_run_pokemon_before_away(view) if home?
+    far = far?
     while @view == view
+      return false if far? != far   # The button bar changes along
       Graphics.update
       Input.update
       update
@@ -48680,11 +48718,19 @@ class DeckDexNav
       elsif @rows.empty?
         next
       elsif Input.trigger?(Input::USE)
+        next (return true if ask) if !far
         data = picked
         next pbPlayBuzzerSE if !seen?(data)
         pbPlayDecisionSE
         $Trainer.pokedex.set_last_form_seen(data.species, 0, data.form)
         openSingleDexScreen(data.species)
+        draw
+      elsif Input.trigger?(Input::ACTION) && !far
+        DeckChain.register(picked)
+        draw
+      elsif Input.trigger?(Input::SPECIAL)
+        DeckDexNav.shiny = !DeckDexNav.shiny
+        DeckDexNav.shiny ? pbSEPlay("Anim/PRSFX- Shiny") : pbPlayCancelSE
         draw
       elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
         move_row(Input.repeat?(Input::UP) ? -1 : 1)
@@ -48750,6 +48796,7 @@ class DeckDexNav
   # What's on the Deck's button bar, for each page
   def page_context
     return :dexnav_places if @view == :places
+    return :dexnav_far_tiles if @view == :pokemon && home? && far?
     return { :area => :dexnav_area, :pokemon => :dexnav_tiles, :trainers => :dexnav_people, :items => :dexnav_items }[@view] if home?
     return { :area => :dexnav_away_area, :pokemon => :dexnav_away_tiles }[@view] || :dexnav_away
   end

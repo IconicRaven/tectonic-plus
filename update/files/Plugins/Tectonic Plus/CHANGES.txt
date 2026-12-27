@@ -1,3 +1,12 @@
+Version 1.3.0
+- Pokémon you get inside buildings count with their area: gifts, trades and one-time encounters,
+  and the ones people outdoors give you too. The DexNav never listed these before.
+- The DexNav's Pokémon page shows who lives right where you are first, then Gifts and Trades, and
+  then who's in each building you've been in, under its name. A on one opens its MasterDex page.
+- When you can only pick one of several, any of them will do. Places that sell as many as you
+  like, such as the Starters Stores and the fossil lab, are shops, so they aren't counted.
+- Every star you've earned stays.
+
 Version 1.2.99
 - Stars you've earned are yours for good. If an update ever finds more to do in an area, your star
   stays lit. Every star from before gifts and buildings counted is back.
