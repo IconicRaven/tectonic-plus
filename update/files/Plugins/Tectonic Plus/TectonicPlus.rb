@@ -9283,10 +9283,12 @@ class PokemonSummary_Scene
     place = pbGetMapNameFromId(@pokemon.obtain_map)
     place = @pokemon.obtain_text if @pokemon.obtain_text && !@pokemon.obtain_text.empty?
     place = _INTL("a faraway place") if nil_or_empty?(place)
-    DeckStyle.write(bmp, 218, 188, 276, _INTL("Obtained at level {1} in", @pokemon.obtain_level), :soft)
-    DeckStyle.write(bmp, 218, 216, 276, place, :accent)
-    bmp.fill_rect(216, 254, 280, 2, DeckTheme[:line])
-    draw_fact(bmp, 260, _INTL("Exp. Points"), @pokemon.exp.to_s_formatted)
+    met = DeckStyle.on? && !rental ? DeckCharm.met_when(@pokemon) : nil
+    DeckStyle.write(bmp, 218, met ? 184 : 188, 276, _INTL("Obtained at level {1} in", @pokemon.obtain_level), :soft)
+    DeckStyle.write(bmp, 218, met ? 206 : 216, 276, place, :accent)
+    DeckStyle.write(bmp, 218, 228, 276, met, :soft) if met
+    bmp.fill_rect(216, 258, 280, 2, DeckTheme[:line])
+    draw_fact(bmp, 262, _INTL("Exp. Points"), @pokemon.exp.to_s_formatted)
     return if @pokemon.level >= GameData::GrowthRate.max_level
     needed = @pokemon.growth_rate.minimum_exp_for_level(@pokemon.level + 1) - @pokemon.exp
     draw_fact(bmp, 290, _INTL("To Next Lv."), needed.to_s_formatted)
@@ -17465,7 +17467,7 @@ class PokemonLoad_Scene
     player = data[:player]
     map = data[:map_factory] ? data[:map_factory].map.map_id : 0
     minutes = data[:frame_count].to_i / Graphics.frame_rate / 60
-    return { :name => player.name, :place => pbGetMapNameFromId(map), :time => format("%d:%02d", minutes / 60, minutes % 60), :party => player.party, :badges => player.badges }
+    return { :name => player.name, :place => pbGetMapNameFromId(map), :time => "#{minutes / 60}h #{minutes % 60}m", :party => player.party, :badges => player.badges }
   rescue StandardError => e
     DeckUI.note_error("Main menu", e)
     return nil
@@ -17486,7 +17488,10 @@ class PokemonLoad_Scene
       break if part >= 1
     end
   end
-  def deck_pbUpdate;      pbUpdateSpriteHash(@sprites);             end
+  def deck_pbUpdate
+    pbUpdateSpriteHash(@sprites)
+    DeckTeamRow.step if !@in_more   # The More list can lie over them
+  end
 
   def deck_pbEndScene
     DeckPlates.now.fade_out if DeckPlates.now
@@ -17497,6 +17502,7 @@ class PokemonLoad_Scene
   end
 
   def deck_pbCloseScene
+    DeckTeamRow.clear
     @sprites.each_value { |sprite| sprite.bitmap.dispose if sprite.bitmap && !sprite.disposed? }
     pbDisposeSpriteHash(@sprites)
     @viewport.dispose
@@ -33153,6 +33159,7 @@ module DeckSaveCard
       loop do
         Graphics.update
         Input.update
+        DeckTeamRow.step
         was = here
         if Input.trigger?(Input::USE)
           pbPlayDecisionSE
@@ -33170,6 +33177,7 @@ module DeckSaveCard
       end
     end
   ensure
+    DeckTeamRow.clear
     [card, dim].each { |one| one.bitmap.dispose if one && one.bitmap; one.dispose if one }
     view.dispose if view
   end
@@ -33200,12 +33208,7 @@ module DeckSaveCard
       facts.push("DEX #{$Trainer.pokedex.owned_count}/#{$Trainer.pokedex.seen_count}") if $Trainer.has_pokedex
       DeckUI.tiny_text(bmp, 40, top + 86, facts.join("  "), DeckTheme[:soft])
     end
-    $Trainer.party.first(6).each_with_index do |pkmn, i|
-      icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pkmn))
-      size = icon.height
-      bmp.stretch_blt(Rect.new(184 + i * 46, top + 20, 64, 64), icon, Rect.new(0, 0, size, size))
-      icon.dispose
-    end
+    DeckTeamRow.stand(bmp, top + 20, $Trainer.party)
     y0 = top + tall + 10
     return draw_commands(bmp, commands, here, y0) if DeckStyle.on?
     deck_save_old_rest(bmp, commands, here, top)
@@ -46942,12 +46945,7 @@ class PokemonLoad_Scene
     DeckStyle.write(bmp, 40, top + 8, 140, _INTL("Continue"), here ? :accent : :soft)
     DeckStyle.write(bmp, 40, top + 34, 140, @save[:place], :text)
     DeckStyle.write(bmp, 40, top + 60, 140, @save[:name], :soft)
-    @save[:party].first(6).each_with_index do |pkmn, i|
-      icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pkmn))
-      size = icon.height
-      bmp.stretch_blt(Rect.new(184 + i * 46, top + 18, 64, 64), icon, Rect.new(0, 0, size, size))
-      icon.dispose
-    end
+    DeckTeamRow.stand(bmp, top + 18, @save[:party])
     bmp.fill_rect(40, top + 96, 432, 2, DeckTheme[:line])
     sheet = Bitmap.new("Graphics/Pictures/Trainer Card/icon_badges")
     8.times do |i|
@@ -47000,5 +46998,238 @@ class DeckPartyCard
       @name_label.dispose
     end
     before_end.bind(self).call
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.93: CHARM. Your Pokémon remembers: where you met, how long it's been, who's hurt
+# and what you've done together. It's glad when you've been away, the Summary says what kind of
+# day you met on, and your team moves on the Save and Continue cards
+#===============================================================================
+module DeckTeamRow
+  class << self
+    # Up to six in a row. What's behind them is kept, so they can move without drawing the rest again
+    def stand(bmp, y, party)
+      clear
+      @under = Bitmap.new(294, 64)
+      @under.blt(0, 0, bmp, Rect.new(184, y, 294, 64))
+      @bmp, @y, @count = bmp, y, 0
+      @team = party.first(6).map do |pokemon|
+        rate = pokemon.egg? || pokemon.fainted? ? 0 : pokemon.hp <= pokemon.totalhp / 4 ? 4 : pokemon.hp <= pokemon.totalhp / 2 ? 2 : 1
+        [Bitmap.new(GameData::Species.icon_filename_from_pokemon(pokemon)), rate]   # The weaker, the slower, as in the party
+      end
+      paint
+    end
+
+    def frame(i)
+      icon, rate = @team[i]
+      return 0 if rate == 0 || icon.width < icon.height * 2
+      return @count / (Graphics.frame_rate / 5 * rate) % (icon.width / icon.height)
+    end
+
+    def paint
+      @shown = @team.each_index.map { |i| frame(i) }
+      @bmp.clear_rect(184, @y, 294, 64)
+      @bmp.blt(184, @y, @under, @under.rect)
+      @team.each_with_index do |(icon, _rate), i|
+        size = icon.height
+        @bmp.stretch_blt(Rect.new(184 + i * 46, @y, 64, 64), icon, Rect.new(@shown[i] * size, 0, size, size))
+      end
+    end
+
+    def step
+      return if !@team
+      return clear if @bmp.disposed?
+      @count += 1
+      paint if @team.each_index.any? { |i| frame(i) != @shown[i] }
+    end
+
+    def clear
+      (@team || []).each { |icon, _rate| icon.dispose if !icon.disposed? }
+      @under.dispose if @under && !@under.disposed?
+      @team = @under = @bmp = nil
+    end
+  end
+end
+
+# The weather outside when a Pokémon joined you
+class Pokemon
+  attr_reader :deck_weather
+
+  alias_method :deck_init_before_weather, :initialize if !private_method_defined?(:deck_init_before_weather)
+  def initialize(*args, &block)
+    deck_init_before_weather(*args, &block)
+    @deck_weather = DeckCharm.weather_word if $game_screen && $game_map
+  end
+end
+
+module DeckCharm
+  AWAY = 12 * 60 * 60 unless const_defined?(:AWAY, false)   # Long enough to be missed
+
+  class << self
+    attr_accessor :away
+
+    def weather_word
+      case weather.to_s
+      when /Storm\z|Thunder/ then return weather.to_s =~ /Sand/ ? "windy" : "stormy"
+      when /Rain/ then return "rainy"
+      when /Snow|Blizzard|Hail/ then return "snowy"
+      when /Sun/ then return "sunny"
+      end
+      return nil
+    rescue StandardError
+      return nil
+    end
+
+    # "on a rainy night", or "in the afternoon" when nobody knows what the weather was
+    def met_when(pokemon)
+      at = pokemon.timeReceived.to_i
+      return nil if at <= 0 || pokemon.egg?
+      hour = Time.at(at).hour
+      part = hour < 5 || hour >= 20 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"
+      word = pokemon.deck_weather
+      word = nil if word == "sunny" && part == "night"
+      return "on a #{word} #{part}" if word
+      return part == "night" ? "at night" : "in the #{part}"
+    rescue StandardError
+      return nil
+    end
+
+    def days_with(pokemon)
+      at = pokemon.timeReceived.to_i
+      return at > 0 ? (Time.now.to_date_number - Time.at(at).to_date_number) : 0
+    end
+
+    # Said once each time you play
+    def once(key)
+      @told ||= {}
+      return false if @told[key]
+      return @told[key] = true
+    end
+
+    # What your Pokémon has on its mind, as [emote, words]. Nil leaves it to the game's own words
+    def memory(pokemon)
+      me = pokemon.name
+      you = $Trainer.name
+      who = pokemon.personalID
+      mine = !pokemon.foreign?($Trainer)
+      days = days_with(pokemon)
+      met = Time.at(pokemon.timeReceived.to_i)
+      now = Time.now
+      others = $Trainer.party.reject { |one| one.equal?(pokemon) || one.egg? }
+      if @away
+        gone = @away / 86_400
+        @away = nil
+        return [FollowerSettings::Emo_Love, gone >= 2 ? _INTL("{1} is overjoyed to see {2} again! It's been {3} days.", me, you, gone) : _INTL("{1} is so happy to see {2} again!", me, you)]
+      end
+      hurt = others.find { |one| one.fainted? }
+      return [FollowerSettings::Emo_Sad, _INTL("{1} looks worried about {2}.", me, hurt.name)] if hurt && once([:hurt, hurt.personalID, $game_map.map_id])
+      years = now.year - met.year
+      if years > 0 && now.month == met.month && now.day == met.day && once([:year, who])
+        return [FollowerSettings::Emo_Love, years == 1 ? _INTL("{1} and {2} have been together for one year today!", me, you) : _INTL("{1} and {2} have been together for {3} years today!", me, you, years)]
+      end
+      if mine && days > 0 && pokemon.obtain_map == $game_map.map_id && once([:place, who])
+        return [FollowerSettings::Emo_Happy, _INTL("{1} remembers this place. It's where it met {2}!", me, you)]
+      end
+      people = (DeckTrainers.on_map($game_map.map_id) rescue [])
+      if people.length > 1 && DeckTrainers.perfect(people) == people.length && once([:perfect, $game_map.map_id])
+        return [FollowerSettings::Emo_Sing, _INTL("Every Trainer here has been beaten, and {1} looks very proud of it.", me)]
+      end
+      return nil if rand(3) > 0
+      list = []
+      list.push([9, _INTL("{1} has been with {2} for {3} days, and counting.", me, you, days)]) if days >= 7
+      place = pbGetMapNameFromId(pokemon.obtain_map).to_s
+      list.push([13, _INTL("{1} is thinking about the day it met {2} in {3}.", me, you, place)]) if mine && days > 0 && !place.empty? && pokemon.obtain_map != $game_map.map_id
+      badges = $Trainer.badge_count
+      list.push([10, badges == 1 ? _INTL("{1} is admiring {2}'s first Badge.", me, you) : _INTL("{1} is admiring {2}'s {3} Badges.", me, you, badges)]) if badges > 0
+      friend = others.reject { |one| one.fainted? }.sample
+      list.push([11, _INTL("{1} and {2} look like good friends.", me, friend.name)]) if friend
+      bright = others.find { |one| one.shiny? }
+      list.push([13, _INTL("{1} can't stop looking at how {2} sparkles.", me, bright.name)]) if bright && !pokemon.shiny?
+      list.push([13, _INTL("{1} is trying its best to stay awake.", me)]) if now.hour >= 22 || now.hour < 5
+      list.push([10, _INTL("{1} is in a holiday mood!", me)]) if now.month == 12 && now.day.between?(20, 31)
+      list.reject! { |one| one[1] == @said }
+      picked = list.sample
+      @said = picked[1] if picked
+      return picked
+    end
+
+    # Glad you're back: a hop and a heart, the first time you both stand still
+    alias_method :deck_update_before_away, :update if !method_defined?(:deck_update_before_away)
+    def update
+      if @away && !@hello && follower && DeckStyle.on? && DeckUI.context == :map && !$game_temp.in_menu && !$game_player.moving? &&
+         !pbMapInterpreterRunning? && !$game_temp.message_window_showing && !$game_temp.player_transferring
+        @hello_wait = (@hello_wait || 0) + 1
+        if @hello_wait > Graphics.frame_rate
+          @hello = true
+          follower_move_route([PBMoveRoute::Jump, 0, 0])
+          react(FollowerSettings::Emo_Love)
+        end
+      end
+      deck_update_before_away
+    end
+
+    def came_back(seconds)
+      @told = {}
+      @said = @hello = @hello_wait = nil
+      @away = seconds >= AWAY ? seconds : nil
+    end
+
+    def holiday(now = Time.now)
+      return _INTL("Happy New Year!") if now.month == 1 && now.day == 1
+      return _INTL("Happy Holidays!") if now.month == 12 && now.day.between?(24, 25)
+      return nil
+    end
+
+    alias_method :deck_mart_before_holidays, :mart_hello if !method_defined?(:deck_mart_before_holidays)
+    def mart_hello(now = Time.now)
+      return holiday(now) ? holiday(now) + " " + _INTL("How may I serve you?") : deck_mart_before_holidays(now)
+    end
+
+    alias_method :deck_center_before_holidays, :center_word if !method_defined?(:deck_center_before_holidays)
+    def center_word(mode, respawn)
+      word = deck_center_before_holidays(mode, respawn)
+      return word if word || respawn || mode != :NURSE || !holiday
+      return holiday + " " + _INTL("Let's get your Pokémon feeling their best.")
+    end
+  end
+end
+
+# After how it's feeling and what it's holding, before the game's own words
+Events.OnTalkToFollower.instance_variable_get(:@callbacks).insert(2, proc { |pokemon, event, _roll|
+  found = DeckStyle.on? ? (DeckCharm.memory(pokemon) rescue nil) : nil
+  next nil if !found
+  $scene.spriteset.addUserAnimation(found[0], event.x, event.y)
+  pbWait(72)
+  pbMessage(found[1])
+  next true
+})
+
+module Game
+  class << self
+    alias_method :deck_save_before_seen, :save if !method_defined?(:deck_save_before_seen)
+    def save(*args, **more)
+      $PokemonGlobal.instance_variable_set(:@deck_last_seen, Time.now.to_i) if $PokemonGlobal
+      return deck_save_before_seen(*args, **more)
+    end
+
+    alias_method :deck_load_before_seen, :load if !method_defined?(:deck_load_before_seen)
+    def load(*args)
+      result = deck_load_before_seen(*args)
+      seen = $PokemonGlobal.instance_variable_get(:@deck_last_seen).to_i
+      DeckCharm.came_back(seen > 0 ? Time.now.to_i - seen : 0)
+      return result
+    end
+  end
+end
+
+# Your last Pokémon that can still battle
+class PokeBattle_Battle
+  alias_method :deck_replace_before_last, :pbMessagesOnReplace if !method_defined?(:deck_replace_before_last)
+  def pbMessagesOnReplace(idxBattler, idxParty)
+    party = pbParty(idxBattler)
+    last = DeckStyle.on? && pbOwnedByPlayer?(idxBattler) && party.length > 1 && pbAbleCount(idxBattler) == 1 && ![:ILLUSION, :INCOGNITO].include?(party[idxParty].ability_id)
+    return deck_replace_before_last(idxBattler, idxParty) if !last
+    pbDisplayBrief(_INTL("It's all up to you, {1}!", party[idxParty].name))
   end
 end
