@@ -1,3 +1,16 @@
+Version 1.2.98
+- The DexNav's items page now counts everything there is to get in an area, not just what's lying
+  on the ground: gifts from people, what Avatars leave behind, berry trees, one-time sales, and
+  the special items some trainers drop for a perfect win.
+- What's inside an area's houses, gyms, gatehouses and small caves counts with that area. Look at
+  the DexNav inside a building and it shows the whole area's list.
+- Each item you haven't found says where to look: on the ground, from someone, from an Avatar, on
+  a berry tree, or which building it's in. What it is stays a mystery.
+- Everything you picked up or were given before this update already counts.
+- The candies trainers drop for perfect wins aren't counted, and neither is anything that comes
+  back, or a gift whose chance has gone by.
+- Area stars, the Field Report, Next Up, pins and the Area Complete card use the same count.
+
 Version 1.2.97
 - Area stars: up to three for every area. Catch everyone, perfect every trainer and find every item. See them in Collections, under Areas
 - Next Up: the first page of Collections shows the three things you're closest to finishing, and opens them
