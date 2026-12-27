@@ -1,5 +1,6 @@
 Version 1.3.16
 - Shops: buying no longer plays an animation. Your money and what's in your Bag change right away.
+- Fireflies stay out of the big cities. Look for them in forests, fields and small towns.
 - Fixed: traveling by Avatar Totem stood still for a moment and went dark. The rings of light rise around you now, and the screen goes to white and back.
 
 Version 1.3.15

@@ -49617,6 +49617,8 @@ module DeckLife
       @all = []
       return if !kind
       who = (WHO[kind] || [{}, {}])[dark ? 1 : 0]
+      ground = GameData::MapMetadata.try_get($game_map.map_id)&.battle_environment
+      who = who.reject { |shape, _many| shape == :firefly } if kind == :town && !ground   # Paved cities have none
       left, top = camera
       who.each do |shape, many|
         next if !fair? && DeckStrip.indoors?(kind) == false
