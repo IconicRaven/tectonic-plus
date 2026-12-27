@@ -7877,7 +7877,7 @@ module DeckStyle
     return if hp <= 0
     color = hp <= total / 4 ? :low : hp <= total / 2 ? :half : :good
     return if wide < 8 || total.to_f <= 0   # No room for a bar, or nothing to measure against
-    bmp.fill_rect(x + 2, y + 2, [((wide - 4) * hp / total.to_f / 2).round * 2, 2].max.clamp(2, wide - 4), 4, DeckStyle[color])
+    DeckLively.fill(bmp, x + 2, y + 2, [((wide - 4) * hp / total.to_f / 2).round * 2, 2].max.clamp(2, wide - 4), 4, DeckStyle[color])
   end
 
   OUTLINES = [["White", 248, 248, 248], ["Silver", 176, 184, 200], ["Black", 8, 8, 14], ["Gold", 240, 190, 70], ["Red", 235, 80, 85], ["Orange", 245, 140, 60],
@@ -9238,14 +9238,16 @@ class PokemonSummary_Scene
 
   def draw_basics(bmp)
     prime = DeckPrime.of(@pokemon)
-    if @portrait_of != @pokemon
+    new_here = @portrait_of != @pokemon
+    if new_here
       @portrait.dispose if @portrait
       @portrait = DeckStyle.portrait(@pokemon, 180, prime ? 126 : 148)   # Below the label
       @portrait_of = @pokemon
     end
     if @portrait   # In the middle of its space, below the ball and badges if it would touch them
       x = (102 - @portrait.width / 2) / 2 * 2
-      bmp.blt(x, DeckStyle.middle_y(@portrait, x, 56, 210, [[8, 56, 36, 34], [44, 58, 30, 26], [146, 58, 44, 26]]), @portrait, @portrait.rect)
+      DeckLively.last(bmp, x, DeckStyle.middle_y(@portrait, x, 56, 210, [[8, 56, 36, 34], [44, 58, 30, 26], [146, 58, 44, 26]]), @portrait, new_here && !@pokemon.fainted? ? (@deck_met ? 0 : 12) : nil)
+      @deck_met = true
     end
     file = "Graphics/Pictures/Summary/icon_ball_#{@pokemon.poke_ball}"
     if pbResolveBitmap(file)
@@ -9321,7 +9323,7 @@ class PokemonSummary_Scene
     needed = @pokemon.growth_rate.minimum_exp_for_level(@pokemon.level + 1) - @pokemon.exp
     draw_fact(bmp, 290, _INTL("To Next Lv."), needed.to_s_formatted)
     bmp.fill_rect(218, 336, 276, 10, DeckTheme[:slot])
-    bmp.fill_rect(218, 336, (@pokemon.exp_fraction * 138).round * 2, 10, DeckTheme[:edge])
+    DeckLively.fill(bmp, 218, 336, (@pokemon.exp_fraction * 138).round * 2, 10, DeckTheme[:edge])
   end
 
   def draw_personality(bmp)
@@ -9362,11 +9364,11 @@ class PokemonSummary_Scene
       if DeckStyle.on?   # "Defense" in regular letters needs the room before its number
         DeckStyle.write(bmp, 312, y, 42, value, :text, 2)
         bmp.fill_rect(360, y + 12, 94, 8, DeckTheme[:slot])
-        bmp.fill_rect(360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
+        DeckLively.fill(bmp, 360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
       else
         DeckStyle.write(bmp, 284, y, 42, value, :text, 2)
         bmp.fill_rect(334, y + 12, 120, 8, DeckTheme[:slot])
-        bmp.fill_rect(334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
+        DeckLively.fill(bmp, 334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
       end
       DeckStyle.write(bmp, 460, y, 34, @pokemon.ev[id], :accent, 2) if @pokemon.ev[id] != 0
     end
@@ -11272,7 +11274,7 @@ class PokemonPokedexInfo_Scene
   def draw_side(bmp)
     if @figure   # In the middle of its space, below the caught ball if it would touch it
       x = (89 - @figure.width / 2) / 2 * 2
-      bmp.blt(x, DeckStyle.middle_y(@figure, x, 56, 200, [[10, 58, 22, 22]]), @figure, @figure.rect)
+      DeckLively.last(bmp, x, DeckStyle.middle_y(@figure, x, 56, 200, [[10, 58, 22, 22]]), @figure, @deck_hop)
     end
     line(bmp, 206, 16, 146)
     DeckStyle.write(bmp, 14, 208, 150, @data.real_name, :text, 1)
@@ -11366,7 +11368,7 @@ class PokemonPokedexInfo_Scene
       left = DeckStyle.on? ? 284 : 262   # "Defense" in regular letters needs the room
       DeckStyle.write(bmp, left, y, 38, value, :text, 2)
       bmp.fill_rect(left + 48, y + 12, 496 - left - 48, 8, DeckTheme[:slot])
-      bmp.fill_rect(left + 48, y + 12, (value.clamp(0, 180) * (496 - left - 48) / 360.0).round * 2, 8, DeckTheme[:edge])
+      DeckLively.fill(bmp, left + 48, y + 12, (value.clamp(0, 180) * (496 - left - 48) / 360.0).round * 2, 8, DeckTheme[:edge])
     end
     line(bmp, 196)
     (DeckStyle.on? ? [[190, 102, _INTL("Total"), @data.base_stats.values.sum], [298, 100, "Catch", catchDifficultyFromRareness(@data.catch_rate)], [406, 90, "EXP", @data.base_exp]] : [[190, 94, _INTL("Total"), @data.base_stats.values.sum], [300, 82, "Catch", catchDifficultyFromRareness(@data.catch_rate)], [400, 96, "EXP", @data.base_exp]]).each do |x, wide, name, value|
@@ -12528,7 +12530,7 @@ class PokemonMart_Scene
   def draw_sheet
     bmp = blank_sheet
     DeckStyle.write(bmp, 18, 12, 200, _INTL("Shop"), :accent)
-    DeckStyle.write(bmp, 220, 12, 274, @adapter.getMoneyDisplay, :text, 2)
+    DeckLively.count(bmp, [220, 12, 274, 32], @adapter.getMoney) { |money| DeckStyle.write(bmp, 220, 12, 274, @adapter.getMoneyDisplay(money), :text, 2) }
     return DeckStyle.write(bmp, 12, 196, 284, _INTL("Sold out"), :soft, 1) if @stock.empty?
     @stock[@above, DECK_SHOWN].each_with_index do |item, i|
       y = 58 + i * 52
@@ -12591,7 +12593,7 @@ class PokemonMart_Scene
         most = price <= 0 ? Settings::BAG_MAX_PER_SLOT : [@adapter.getMoney / price, Settings::BAG_MAX_PER_SLOT].min
         DeckStyle.pair(bmp, 326, 304, 164, "Can buy", most.to_s)
       end
-      DeckStyle.pair(bmp, 326, 334, 164, "In Bag", @adapter.getQuantity(item).to_s)
+      DeckStyle.pair(bmp, 326, 334, 164, "In Bag", deck_in_bag(item).to_s)
     end
     pbSetSystemFont(bmp)
   end
@@ -14123,7 +14125,7 @@ class CollectionRewardsListScene
     DeckStyle.write(bmp, 80, y + 25, 410, count > 1 ? "#{count} #{item.name_plural}" : item.name, entry[:done] ? :soft : :accent)
     part = entry[:done] ? 1.0 : (one[:amount] / [one[:threshold], 1].max.to_f).clamp(0, 1)
     bmp.fill_rect(80, y + 54, 408, 6, DeckTheme[chosen ? :box : :line])
-    bmp.fill_rect(80, y + 54, (204 * part).floor * 2, 6, DeckTheme[entry[:done] ? :good : :edge])
+    DeckLively.fill(bmp, 80, y + 54, (204 * part).floor * 2, 6, DeckTheme[entry[:done] ? :good : :edge])
   end
 end
 
@@ -31454,11 +31456,11 @@ class PokemonSummary_Scene
       if DeckStyle.on?   # "Defense" in regular letters needs the room before its number
         DeckStyle.write(bmp, 312, y, 42, value, :text, 2)
         bmp.fill_rect(360, y + 12, 94, 8, DeckTheme[:slot])
-        bmp.fill_rect(360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
+        DeckLively.fill(bmp, 360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
       else
         DeckStyle.write(bmp, 284, y, 42, value, :text, 2)
         bmp.fill_rect(334, y + 12, 120, 8, DeckTheme[:slot])
-        bmp.fill_rect(334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
+        DeckLively.fill(bmp, 334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
       end
       DeckStyle.write(bmp, 460, y, 34, @pokemon.ev[id], :accent, 2) if @pokemon.ev[id] != 0
     end
@@ -31828,14 +31830,16 @@ end
 class PokemonSummary_Scene
   def draw_basics(bmp)
     prime = DeckPrime.of(@pokemon)
-    if @portrait_of != @pokemon
+    new_here = @portrait_of != @pokemon
+    if new_here
       @portrait.dispose if @portrait
       @portrait = DeckStyle.portrait(@pokemon, 180, prime ? 126 : 148)   # Below the label
       @portrait_of = @pokemon
     end
     if @portrait   # In the middle of its space, below the ball and badges if it would touch them
       x = (102 - @portrait.width / 2) / 2 * 2
-      bmp.blt(x, DeckStyle.middle_y(@portrait, x, 56, 210, [[8, 56, 36, 34], [44, 58, 30, 26], [146, 58, 44, 26]]), @portrait, @portrait.rect)
+      DeckLively.last(bmp, x, DeckStyle.middle_y(@portrait, x, 56, 210, [[8, 56, 36, 34], [44, 58, 30, 26], [146, 58, 44, 26]]), @portrait, new_here && !@pokemon.fainted? ? (@deck_met ? 0 : 12) : nil)
+      @deck_met = true
     end
     file = "Graphics/Pictures/Summary/icon_ball_#{@pokemon.poke_ball}"
     if pbResolveBitmap(file)
@@ -33145,7 +33149,7 @@ class DeckStorageScene
     bmp.fill_rect(254, 338, 172, 8, DeckTheme[:hollow])
     bmp.fill_rect(256, 340, 168, 4, DeckStyle[:line])
     part = [pokemon.level / need.to_f, 1.0].min
-    bmp.fill_rect(256, 340, [(168 * part / 2).round * 2, 2].max, 4, DeckStyle[left > 0 ? :good : :gold]) if pokemon.level > 0
+    DeckLively.fill(bmp, 256, 340, [(168 * part / 2).round * 2, 2].max, 4, DeckStyle[left > 0 ? :good : :gold]) if pokemon.level > 0
     below = left > 0 ? "#{left} to go" : "Ready!"
     together = extra.empty? ? below : "#{below}, #{extra}"
     if bmp.text_size(together).width <= 172 then below = together
@@ -36986,6 +36990,7 @@ module DeckRegionGrid
     caught = list.count { |species| $Trainer.owned?(species) }
     count_words = "#{caught}/#{list.length}"
     DeckStyle.write(bmp, 380, 12, 114, count_words, caught == list.length ? :accent : :text, 2)
+    DeckLively.shine(bmp, [kind, name], caught == list.length)
     item, _n = reward_for(kind, list)   # The page's reward, lit once it's earned
     art = DeckArt.item(item.to_s)
     if art
@@ -37582,7 +37587,7 @@ class DeckDonateLog
     from, long = 18, 476
     bmp.fill_rect(from, 84, long, 8, DeckTheme[:slot])
     part = goal > before ? (count - before) / (goal - before).to_f : 1.0
-    bmp.fill_rect(from, 84, ([part, 1.0].min * long / 2).floor * 2, 8, DeckTheme[:good])
+    DeckLively.fill(bmp, from, 84, ([part, 1.0].min * long / 2).floor * 2, 8, DeckTheme[:good])
     @steps[@above, rows].each_with_index { |step, i| draw_step(bmp, step, @above + i == @here, 108 + i * 44) }
     scroll_bar(bmp, 108, 264, @steps.length, rows)
   end
@@ -43448,6 +43453,7 @@ module DeckShinyGrid
     DeckStyle.write(bmp, px, 13, pill, name, :dark, 1)
     got = list.count { |species| caught[species] }
     DeckStyle.write(bmp, 380, 12, 114, "#{got}/#{list.length}", got == list.length ? :accent : :text, 2)
+    DeckLively.shine(bmp, name, got == list.length)
     DeckStyle.box(bmp, 4, 52, 504, 288, DeckTheme[:edge], DeckTheme[:box])
     G::ROWS.times do |r|
       G::COLS.times do |c|
@@ -47075,7 +47081,8 @@ class DeckCollectionsTwo
       bmp.fill_rect(PAGE_X, 86, PAGE_WIDE, 8, DeckTheme[:slot])
       full = PAGE_WIDE * data[:now] / data[:of] / 2 * 2
       full = 2 if full < 2 && data[:now] > 0
-      bmp.fill_rect(PAGE_X, 86, full, 8, DeckTheme[data[:now] >= data[:of] ? :good : :edge]) if full > 0
+      DeckLively.fill(bmp, PAGE_X, 86, full, 8, DeckTheme[data[:now] >= data[:of] ? :good : :edge]) if full > 0
+      DeckLively.shine(bmp, cat, data[:now] >= data[:of], [PAGE_X, 54, PAGE_WIDE, 28])
       y = 96
     end
     if data[:more]
@@ -48290,7 +48297,7 @@ module DeckNext
         DeckStyle.write(bmp, 238, y + 28, 254, item[:line], :soft)
         bmp.fill_rect(238, y + 64, 254, 8, DeckTheme[chosen ? :box : :line])
         full = [254 * item[:done] / item[:of] / 2 * 2, 2].max
-        bmp.fill_rect(238, y + 64, full, 8, DeckTheme[:edge])
+        DeckLively.fill(bmp, 238, y + 64, full, 8, DeckTheme[:edge])
       end
     end
   end
@@ -48488,7 +48495,7 @@ class DeckDexNav
       DeckUI.paint(bmp, DeckMastery::STAR, 28 + (bmp.text_size(name).width + 12) / 2 * 2, y + 10, 2, DeckTheme[:accent], nil) if DeckMastery.star?(@place, [kind, done, of])   # Its star is earned
       DeckStyle.write(bmp, 250, y + 4, 234, "#{done}/#{of} #{DeckMastery::WORDS[kind]}", done >= of ? :good : :text, 2)
       bmp.fill_rect(28, y + 40, 456, 8, DeckTheme[here ? :box : :line])
-      bmp.fill_rect(28, y + 40, 456 * done / of / 2 * 2, 8, DeckTheme[done >= of ? :good : :edge])
+      DeckLively.fill(bmp, 28, y + 40, 456 * done / of / 2 * 2, 8, DeckTheme[done >= of ? :good : :edge])
     end
     kind, done, of = list[@part]
     return DeckStyle.write(bmp, 20, 314, 472, { :wild => _INTL("Everyone's caught!"), :trainers => _INTL("Everyone's perfected!"), :items => _INTL("Everything's found!") }[kind], :good, 1) if done >= of
@@ -49858,10 +49865,10 @@ module DeckLively
     #--- Pictures drawn into a menu
 
     # Draws it, and lets it hop after a wait. What goes over it is drawn by the block, each time
-    def draw(bmp, x, y, picture, wait = nil, &over)
+    def draw(bmp, x, y, picture, wait = nil, room = 6, &over)
       (@drawn ||= []).delete_if { |one| let_go(one) if one[:bmp].equal?(bmp) && one[:x] == x && one[:y] == y; one[:gone] }
       if wait && on?
-        high = [y, 6].min
+        high = [y, room].min
         left, top = x / 2 * 2, (y - high) / 2 * 2   # Even places and sizes, or the last pixels are lost
         under = Bitmap.new((x - left + picture.width + 1) / 2 * 2, (y - top + picture.height + 1) / 2 * 2)
         under.blt(0, 0, bmp, Rect.new(left, top, under.width, under.height))
@@ -50015,5 +50022,611 @@ class DeckDexGrid
   def draw_tile(place)
     deck_tile_before_hop(place)
     DeckLively.hop(@icon, @commands[place] && @commands[place][:species]) if place == @index
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.4: LIVELIER MENUS. Bars fill up when a page opens, pages slide a little as you turn
+# them, a shine goes across the top of anything that's finished, a Pokémon you pick up in the PC
+# wiggles and lands with a bounce, the shop's money counts down while what you bought flies into
+# your Bag, the Pokémon of a MasterDex page or a Summary hops with its cry, and your partner
+# stands by the menu. All of it stays still with Motion on Reduced
+#===============================================================================
+module DeckLively
+  FILL = 16 unless const_defined?(:FILL, false)
+  WAIT = 10 unless const_defined?(:WAIT, false)   # While a page fades in
+  SLIDE = [10, 8, 6, 4, 2, 0].freeze unless const_defined?(:SLIDE, false)
+  LEFT = { :summary => 200, :dexentry => 176 }.freeze unless const_defined?(:LEFT, false)   # The side that's the same on every page
+  BIG = [4, 8, 10, 10, 8, 4, 0, 0, 2, 4, 4, 2, 0].freeze unless const_defined?(:BIG, false)
+
+  class << self
+    def frame; return @frame ||= 0; end
+
+    #--- Bars
+
+    # A bar from the left, already empty underneath. It fills up on a page that's just been opened
+    def fill(bmp, x, y, wide, tall, color, fresh = nil)
+      return if wide <= 0
+      now = @fills && @fills.find { |one| one[:bmp].equal?(bmp) && one[:x] == x && one[:y] == y }
+      if now   # Drawn again on the way: it goes on from there
+        now[:wide], now[:tall], now[:color], now[:gone] = wide, tall, color, false
+        return paint_fill(now)
+      end
+      waits = fresh.nil? && @turned != frame
+      fresh = new_page?(bmp, x, wide) if fresh.nil?
+      return bmp.fill_rect(x, y, wide, tall, color) if !fresh || !on? || wide <= 2
+      (@fills ||= []).push({ :bmp => bmp, :x => x, :y => y, :wide => wide, :tall => tall, :color => color, :step => waits ? -WAIT : 0 })
+    end
+
+    # Its first picture, or a page that's just been turned to. The side that stays doesn't fill again
+    def new_page?(bmp, x, wide)
+      first = bmp.instance_variable_get(:@deck_first)
+      bmp.instance_variable_set(:@deck_first, first = frame) if !first
+      return true if first == frame
+      return @turned == frame && x >= (LEFT[DeckUI.context] || 0)
+    end
+
+    def paint_fill(one)
+      part = 1.0 - [one[:step], 0].max / FILL.to_f
+      wide = one[:step] <= 0 ? 0 : (one[:wide] * (1 - part**3) / 2).round * 2
+      one[:bmp].fill_rect(one[:x], one[:y], wide, one[:tall], one[:color]) if wide > 0
+    end
+
+    def filling
+      return if !@fills || @fills.empty?
+      @fills.delete_if do |one|
+        next true if one[:gone] || one[:bmp].disposed?
+        one[:step] += 1
+        paint_fill(one)
+        one[:step] >= FILL
+      end
+    end
+
+    #--- What was drawn is gone when a picture is emptied
+
+    def cleared(bmp, area = nil)
+      if @fills && !@fills.empty?
+        @fills.each { |one| one[:gone] = true if one[:bmp].equal?(bmp) && (!area || meets?(area, one)) }
+      end
+      return if area
+      drop(bmp) if @drawn && !@drawn.empty?
+      @lasts.delete_if { |one| one[:bmp].equal?(bmp) && one[:picture].dispose.nil? } if @lasts && !@lasts.empty?
+      @wiped, @wiped_at = bmp, frame
+    end
+
+    def meets?(area, one)
+      return area.x < one[:x] + one[:wide] && area.x + area.width > one[:x] && area.y < one[:y] + one[:tall] && area.y + area.height > one[:y]
+    end
+
+    #--- A big picture that hops. It's drawn once everything around it is, so nothing goes missing
+
+    def last(bmp, x, y, picture, wait)
+      return bmp.blt(x, y, picture, picture.rect) if !wait || !on?
+      (@lasts ||= []).push({ :bmp => bmp, :x => x, :y => y, :picture => picture.clone, :wait => wait })
+    end
+
+    def drawing_last
+      return if !@lasts || @lasts.empty?
+      list, @lasts = @lasts, []
+      list.each do |one|
+        draw(one[:bmp], one[:x], one[:y], one[:picture], one[:wait], (one[:y] - 54).clamp(0, 10)) if !one[:bmp].disposed?   # Its box starts just above
+        now = @drawn && @drawn[-1]
+        now[:path] = BIG if now && now[:bmp].equal?(one[:bmp])
+        one[:picture].dispose
+      end
+    end
+
+    # Never higher than the space over it: the title bar's shading is just above
+    def drawing
+      return if !@drawn || @drawn.empty?
+      @drawn.delete_if do |one|
+        path = one[:path] || HOP
+        if one[:bmp].disposed? || one[:step] >= path.length
+          let_go(one)
+          next true
+        end
+        one[:step] += 1
+        next false if one[:step] <= 0
+        up = [path[one[:step] - 1], one[:high]].min
+        one[:bmp].deck_clear_rect_before_lively(one[:left], one[:top], one[:under].width, one[:under].height)
+        one[:bmp].blt(one[:left], one[:top], one[:under], one[:under].rect)
+        one[:bmp].blt(one[:x], one[:y] - up, one[:picture], one[:picture].rect)
+        one[:over].call if one[:over]
+        false
+      end
+    end
+
+    #--- Turning pages
+
+    def turn
+      @turned = frame
+      @way = [Input::JUMPDOWN, Input::RIGHT].any? { |button| Input.trigger?(button) || Input.repeat?(button) } ? 1 :
+             [Input::JUMPUP, Input::LEFT].any? { |button| Input.trigger?(button) || Input.repeat?(button) } ? -1 : 0
+    end
+
+    # Another page in the same picture, with nothing turned
+    def fresh(bmp)
+      bmp.instance_variable_set(:@deck_first, nil)
+      @turned = frame
+      @way = 0
+    end
+
+    def sprite_of(bmp)
+      return @slide[:sprite] if @slide && @slide[:bmp].equal?(bmp) && !@slide[:sprite].disposed?   # Not one of its copies
+      return ObjectSpace.each_object(Sprite).find { |one| !one.disposed? && one.visible && one.bitmap.equal?(bmp) }
+    end
+
+    def start_slide
+      return if @turned != frame || @way == 0 || @wiped_at != frame || !@wiped || @wiped.disposed? || !on?
+      bmp = @wiped
+      return if bmp.width != Graphics.width || bmp.height != Graphics.height
+      stop_slide
+      sprite = sprite_of(bmp)
+      return if !sprite || !sprite.viewport || sprite.x != 0 || sprite.y != 0
+      whole = bmp.get_pixel(255, 50).alpha >= 255   # The page and its boxes are in the same picture: only the inside moves
+      left = whole ? 8 : LEFT[DeckUI.context] || 0
+      top = whole ? 56 : 50
+      right = 504
+      low = whole ? 336 : Graphics.height   # The box in the middle
+      twins = [[left, top, right - left, low - top]]
+      twins.push([0, top, left, low - top]) if !whole && left > 0
+      twins = twins.map do |x, y, wide, tall|
+        twin = Sprite.new(sprite.viewport)
+        twin.bitmap = bmp
+        twin.z = sprite.z
+        twin.x, twin.y = x, y
+        twin.src_rect.set(x, y, wide, tall)
+        twin
+      end
+      sprite.src_rect.set(0, 0, bmp.width, top) if !whole
+      if whole   # What the inside leaves behind it, plain
+        strip = Sprite.new(sprite.viewport)
+        strip.bitmap = @plain ||= Bitmap.new(SLIDE[0], Graphics.height)
+        @plain.fill_rect(@plain.rect, DeckTheme[:box])
+        strip.z = sprite.z
+        strip.x, strip.y = @way > 0 ? left : right - SLIDE[0], top
+        strip.src_rect.set(0, 0, SLIDE[0], low - top)
+        twins.push(strip)
+        twins[0].z = sprite.z + 1
+      end
+      small = whole ? [] : ObjectSpace.each_object(Sprite).select do |one|
+        !one.disposed? && one.visible && one.viewport.equal?(sprite.viewport) && one.bitmap && !one.bitmap.disposed? && one.bitmap.width != bmp.width && one.x >= left && one.y >= top
+      end
+      small.each { |one| move(one, SLIDE.map { |far| [-far * @way, 0] }) }
+      @slide = { :sprite => sprite, :bmp => bmp, :twins => twins, :left => left, :right => right, :top => top, :low => low, :way => @way, :step => 0 }
+    end
+
+    def sliding
+      one = @slide
+      return if !one
+      sprite = one[:sprite]
+      return stop_slide if sprite.disposed? || one[:bmp].disposed? || !sprite.bitmap.equal?(one[:bmp]) || one[:step] >= SLIDE.length
+      far = SLIDE[one[:step]] * one[:way]
+      one[:step] += 1
+      mover = one[:twins][0]
+      if far > 0   # Cut off where the page ends
+        mover.x = one[:left] + far
+        mover.src_rect.set(one[:left], one[:top], one[:right] - one[:left] - far, one[:low] - one[:top])
+      else
+        mover.x = one[:left]
+        mover.src_rect.set(one[:left] - far, one[:top], one[:right] - one[:left] + far, one[:low] - one[:top])
+      end
+      one[:twins].each do |twin|
+        twin.visible = sprite.visible
+        twin.opacity = sprite.opacity
+        twin.color = sprite.color
+        twin.tone = sprite.tone
+      end
+    end
+
+    def stop_slide
+      one, @slide = @slide, nil
+      return if !one
+      one[:twins].each do |twin|
+        next if twin.disposed?
+        twin.bitmap = nil
+        twin.dispose
+      end
+      sprite = one[:sprite]
+      sprite.src_rect.set(0, 0, one[:bmp].width, one[:bmp].height) if !sprite.disposed? && !one[:bmp].disposed? && sprite.bitmap.equal?(one[:bmp])
+    end
+
+    #--- Pictures of their own that move along a path, from where they are: [across, up]
+
+    def move(sprite, path)
+      return if !sprite || sprite.disposed? || !on?
+      @moves ||= []
+      now = @moves.find { |one| one[:sprite].equal?(sprite) }
+      if now
+        now[:path], now[:step] = path, 0
+      else
+        @moves.push({ :sprite => sprite, :path => path, :step => 0, :at => [0, 0] })
+      end
+    end
+
+    def moving
+      return if !@moves || @moves.empty?
+      @moves.delete_if do |one|
+        sprite = one[:sprite]
+        next true if sprite.disposed?
+        to = one[:path][one[:step]] || [0, 0]
+        sprite.ox += to[0] - one[:at][0]
+        sprite.oy += to[1] - one[:at][1]
+        one[:at] = to
+        one[:step] += 1
+        one[:step] > one[:path].length
+      end
+    end
+
+    #--- A shine across what's finished, once each time you come to it
+
+    def shine(bmp, key, done, area = [6, 10, 500, 28])   # A title bar's, above its shading
+      if !done
+        bmp.instance_variable_set(:@deck_shone, nil)
+        return
+      end
+      return if bmp.instance_variable_get(:@deck_shone) == key
+      bmp.instance_variable_set(:@deck_shone, key)
+      @shine_next = [bmp, area] if on?
+    end
+
+    def shining
+      if @shine_next
+        bmp, area = @shine_next
+        @shine_next = nil
+        stop_shine
+        sprite = bmp.disposed? ? nil : sprite_of(bmp)
+        if sprite && sprite.viewport
+          view = Viewport.new(*area)
+          view.z = sprite.viewport.z + 1
+          light = Sprite.new(view)
+          light.bitmap = Bitmap.new(40 + area[3], area[3])
+          tint = DeckTheme.light? ? DeckTheme[:edge] : Color.new(255, 255, 255)
+          (0...area[3]).step(2) do |y|   # Slanted, a dot to the side for each row
+            [[0, 4, 40], [6, 20, 90], [28, 6, 40]].each { |x, wide, strong| light.bitmap.fill_rect(area[3] - 2 - y + x, y, wide, 2, Color.new(tint.red, tint.green, tint.blue, strong)) }
+          end
+          light.x = -light.bitmap.width
+          @shine = { :view => view, :light => light, :of => bmp, :sprite => sprite, :wait => 14, :pace => [area[2] / 26, 8].max / 2 * 2, :end => area[2] }
+        end
+      end
+      one = @shine
+      return if !one
+      return stop_shine if one[:of].disposed? || one[:sprite].disposed? || !one[:sprite].visible || one[:light].x > one[:end]
+      return one[:wait] -= 1 if one[:wait] > 0
+      one[:light].x += one[:pace]
+    end
+
+    def stop_shine
+      one, @shine = @shine, nil
+      return if !one
+      one[:light].bitmap.dispose
+      one[:light].dispose
+      one[:view].dispose
+    end
+
+    #--- A number that counts to what it is now. The block writes it
+
+    def count(bmp, area, number, &write)
+      @counts ||= []
+      @counts.delete_if { |one| one[:bmp].disposed? }
+      now = @counts.find { |one| one[:bmp].equal?(bmp) }
+      @counts.push(now = { :bmp => bmp, :from => number, :to => number, :shown => number, :step => 0 }) if !now
+      if now[:to] != number
+        now[:from], now[:to], now[:step] = now[:shown], number, 0
+      end
+      now[:shown] = number if !on?
+      now[:area], now[:write] = area, write
+      write.call(now[:shown])
+    end
+
+    def counting
+      return if !@counts || @counts.empty?
+      @counts.each do |one|
+        next if one[:shown] == one[:to] || one[:bmp].disposed?
+        one[:step] += 1
+        part = [one[:step] / 24.0, 1.0].min
+        one[:shown] = part >= 1 ? one[:to] : (one[:from] + (one[:to] - one[:from]) * (1 - (1 - part)**2)).round
+        one[:bmp].clear_rect(*one[:area])
+        pbSetSystemFont(one[:bmp])
+        one[:write].call(one[:shown])
+      end
+    end
+
+    #--- An item on its way somewhere, in an arc
+
+    def fly(viewport, item, from, to, &there)
+      sprite = Sprite.new(viewport)
+      sprite.z = 4
+      sprite.bitmap = Bitmap.new(48, 48)
+      DeckFavorites.draw_item(sprite.bitmap, item, 24, 24)
+      sprite.ox = sprite.oy = 24
+      sprite.x, sprite.y = from
+      (@flights ||= []).push({ :sprite => sprite, :from => from, :to => to, :step => 0, :there => there })
+    end
+
+    def flying
+      return if !@flights || @flights.empty?
+      @flights.delete_if do |one|
+        next true if one[:sprite].disposed?
+        one[:step] += 1
+        part = one[:step] / 22.0
+        one[:sprite].x = one[:from][0] + ((one[:to][0] - one[:from][0]) * part / 2).round * 2
+        one[:sprite].y = one[:from][1] + (((one[:to][1] - one[:from][1]) * part - 60 * 4 * part * (1 - part)) / 2).round * 2
+        one[:sprite].opacity = 255 - [one[:step] - 18, 0].max * 60
+        next false if part < 1
+        one[:sprite].bitmap.dispose
+        one[:sprite].dispose
+        one[:there].call if one[:there]
+        true
+      end
+    end
+
+    def update
+      drawing_last
+      start_slide
+      sliding
+      nudge
+      hopping
+      drawing
+      moving
+      filling
+      counting
+      flying
+      shining
+      DeckPartner.update
+      @frame = frame + 1
+    rescue StandardError => e
+      @arrows = @hops = @drawn = @moves = @fills = @counts = @flights = @lasts = @slide = @shine = @shine_next = nil
+      @frame = frame + 1
+      DeckUI.note_error("Lively menus", e)
+    end
+  end
+end
+
+class Bitmap
+  alias_method :deck_clear_before_lively, :clear if !method_defined?(:deck_clear_before_lively)
+  def clear(*args)
+    DeckLively.cleared(self)
+    deck_clear_before_lively(*args)
+  end
+
+  alias_method :deck_clear_rect_before_lively, :clear_rect if !method_defined?(:deck_clear_rect_before_lively)
+  def clear_rect(*args)
+    fills = DeckLively.instance_variable_get(:@fills)
+    DeckLively.cleared(self, args.length == 1 ? args[0] : Rect.new(*args)) if fills && !fills.empty?
+    deck_clear_rect_before_lively(*args)
+  end
+end
+
+alias deck_se_before_turn pbSEPlay if !defined?(deck_se_before_turn)
+def pbSEPlay(sound, *args)
+  DeckLively.turn if sound == "GUI summary change page"
+  return deck_se_before_turn(sound, *args)
+end
+
+#--- The PC: a wiggle when it's picked up, a bounce when it's put down
+
+class DeckStorageScene
+  WIGGLE = [[0, 2], [2, 4], [2, 4], [-2, 4], [-2, 4], [2, 2], [2, 2], [-2, 2], [-2, 2], [0, 0]].freeze unless const_defined?(:WIGGLE, false)
+  LAND = [[0, 14], [0, 10], [0, 4], [0, 0], [0, 2], [0, 4], [0, 4], [0, 2], [0, 0]].freeze unless const_defined?(:LAND, false)
+
+  %w[pbHold pbSwap].each do |name|
+    alias_method "deck_#{name}_before_wiggle", name if !method_defined?("deck_#{name}_before_wiggle")
+    define_method(name) do |*args|
+      @deck_lifted = true
+      send("deck_#{name}_before_wiggle", *args)
+    end
+  end
+
+  %w[pbPlace pbWithdraw].each do |name|
+    alias_method "deck_#{name}_before_land", name if !method_defined?("deck_#{name}_before_land")
+    define_method(name) do |*args|
+      @deck_landed = true
+      send("deck_#{name}_before_land", *args)
+    end
+  end
+
+  alias_method :deck_place_before_wiggle, :place_picked if !method_defined?(:deck_place_before_wiggle)
+  def place_picked(pokemon, *rest)
+    deck_place_before_wiggle(pokemon, *rest)
+    if @deck_lifted && @screen.pbHeldPokemon
+      @deck_lifted = false
+      DeckLively.move(@sprites["held"], WIGGLE)
+    elsif @deck_landed && !@screen.pbHeldPokemon && pokemon
+      @deck_landed = false
+      DeckLively.move(@sprites["picked"], LAND)
+    end
+  end
+end
+
+#--- The shop: what you bought flies into your Bag, and is counted there when it lands
+
+class PokemonMart_Scene
+  def deck_in_bag(item)
+    now = @adapter.getQuantity(item)
+    @deck_had ||= {}
+    before = @deck_had[item]
+    return before if @deck_flying == item && before
+    @deck_had[item] = now
+    return now if !before || now <= before || !DeckLively.on? || @deck_flying
+    @deck_had[item] = before
+    @deck_flying = item
+    DeckLively.fly(@viewport, item, [40, 83 + (@here - @above) * 52], [470, 350]) do
+      @deck_had[item] = now
+      @deck_flying = nil
+      draw_sheet if @sprites && @sprites["overlay"] && !@sprites["overlay"].disposed?
+    end
+    return before
+  end
+end
+
+#--- The MasterDex: it hops with its cry
+
+class PokemonPokedexInfo_Scene
+  def deck_hop
+    @deck_hop = 0
+    yield
+  ensure
+    @deck_hop = nil
+  end
+
+  alias_method :deck_scene_before_hop, :deck_pbScene if !method_defined?(:deck_scene_before_hop)
+  def deck_pbScene(*args)
+    deck_hop { draw_page } if DeckLively.on?
+    return deck_scene_before_hop(*args)
+  end
+
+  alias_method :deck_next_before_hop, :next_species if !method_defined?(:deck_next_before_hop)
+  def next_species(step)
+    deck_hop { deck_next_before_hop(step) }
+  end
+
+  alias_method :deck_look_before_hop, :look_up if !method_defined?(:deck_look_before_hop)
+  def look_up
+    cries = %i[draw_entry draw_entry_pages].include?(kind)
+    found = deck_look_before_hop
+    deck_hop { draw_page } if cries && !found && DeckLively.on?
+    return found
+  end
+end
+
+#--- The DexNav: a shine when a page is finished
+
+class DeckDexNav
+  alias_method :deck_draw_before_shine, :draw if !method_defined?(:deck_draw_before_shine)
+  def draw(*args)
+    result = deck_draw_before_shine(*args)
+    done = case @view
+           when :area then !parts.empty? && parts.all? { |_kind, had, of| had >= of }
+           when :pokemon then @total && @total[1] > 0 && @total[0] >= @total[1]
+           when :trainers then !@people.empty? && DeckTrainers.perfect(@people) == @people.length
+           when :items then !finds.empty? && finds.all? { |found, _find| found }
+           end
+    DeckLively.shine(@sprites["overlay"].bitmap, [@view, @place], done)
+    return result
+  end
+end
+
+#===============================================================================
+# Your partner by the menu: the first in your party that's well. It steps in with the menu, steps
+# aside for a list that needs its place, and falls asleep when nothing's been pressed for a while
+#===============================================================================
+module DeckPartner
+  Z = %w[##### ...#. ..#.. .#... #####].freeze unless const_defined?(:Z, false)
+  SMALL_Z = %w[#### ..#. .#.. ####].freeze unless const_defined?(:SMALL_Z, false)
+  SPOTS = [[SMALL_Z, 2, 28], [Z, 12, 16], [Z, 26, 2]].freeze unless const_defined?(:SPOTS, false)
+  KEYS = %i[UP DOWN LEFT RIGHT USE BACK ACTION SPECIAL JUMPUP JUMPDOWN].map { |name| Input.const_get(name) }.freeze unless const_defined?(:KEYS, false)
+
+  class << self
+    attr_reader :sprite
+
+    def drowsy; return Graphics.frame_rate * 12; end
+
+    def stand(viewport, right, floor)
+      @sprite = @zs = nil
+      return [] if !DeckLively.on? || !$Trainer
+      pokemon = $Trainer.party.find { |one| !one.egg? && !one.fainted? }
+      return [] if !pokemon
+      picture = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pokemon))
+      @size = picture.height
+      @poses = [picture.width / @size, 1].max
+      across, down = [], []
+      (0...@size).step(2) { |y| (0...@size).step(2) { |x| (across.push(x); down.push(y)) if picture.get_pixel(x, y).alpha > 0 } }
+      return (picture.dispose; []) if across.empty?
+      @sprite = Sprite.new(viewport)
+      @sprite.bitmap = picture
+      @sprite.src_rect.set(0, 0, @size, @size)
+      @sprite.x = (right - across.max - 2) / 2 * 2
+      @sprite.y = (floor - down.max - 2) / 2 * 2
+      @zs = Sprite.new(viewport)
+      @zs.bitmap = Bitmap.new(40, 40)
+      @zs.x = [@sprite.x + across.max - 12, right - 36].min / 2 * 2
+      @zs.y = @sprite.y + down.min - 34
+      @top = @sprite.y + down.min
+      @count = @idle = 0
+      DeckLively.move(@sprite, [[0, 0]] * 6 + DeckLively::HOP.map { |up| [0, up] })
+      return [["partner", @sprite], ["partner_z", @zs]]
+    rescue StandardError => e
+      DeckUI.note_error("Menu partner", e)
+      return []
+    end
+
+    # Out of the way of a list that opens over it
+    def aside(low); hide if @sprite && !@sprite.disposed? && low > @top - 4; end
+    def hide; [@sprite, @zs].each { |one| one.visible = false if one && !one.disposed? }; end
+
+    def back
+      return if !@sprite || @sprite.disposed? || @sprite.visible
+      [@sprite, @zs].each { |one| one.visible = true }
+      wake(false)
+    end
+
+    def wake(hop)
+      @idle = 0
+      @zs.bitmap.clear
+      DeckLively.move(@sprite, DeckLively::HOP.map { |up| [0, up] }) if hop
+    end
+
+    def update
+      return if !@sprite
+      return @sprite = @zs = nil if @sprite.disposed?
+      return if !@sprite.visible
+      if KEYS.any? { |key| Input.trigger?(key) || Input.press?(key) }
+        wake(@idle > drowsy) if @idle > 0
+      end
+      @idle += 1
+      @count += 1
+      asleep = @idle > drowsy
+      pace = Graphics.frame_rate / (asleep ? 1 : 5)
+      @sprite.src_rect.x = @count / pace % @poses * @size
+      draw_zs((@idle - drowsy) / (Graphics.frame_rate / 2)) if asleep && (@idle - drowsy) % (Graphics.frame_rate / 2) == 1
+    end
+
+    def draw_zs(beat)
+      bmp = @zs.bitmap
+      bmp.clear
+      SPOTS.first(beat % 4).each do |dots, x, y|
+        [[-2, 0], [2, 0], [0, -2], [0, 2]].each { |across, down| DeckUI.paint(bmp, dots, x + across, y + down, 2, Color.new(24, 28, 40), nil) }   # A line around it, so it shows on anything
+        DeckUI.paint(bmp, dots, x, y, 2, Color.new(255, 255, 255), nil)
+      end
+    end
+  end
+end
+
+class TilingCardsPauseMenu_Scene
+  alias_method :deck_start_before_partner, :deck_pbStartScene if !method_defined?(:deck_start_before_partner)
+  def deck_pbStartScene(*args)
+    result = deck_start_before_partner(*args)
+    DeckPartner.stand(@viewport, @left - 6, @top + @tall).each { |name, sprite| @sprites[name] = sprite } if !@flat
+    return result
+  end
+
+  alias_method :deck_beside_before_partner, :beside if !method_defined?(:deck_beside_before_partner)
+  def beside(wide, tall)
+    spot = deck_beside_before_partner(wide, tall)
+    DeckPartner.aside(spot[1] + tall)
+    return spot
+  end
+
+  alias_method :deck_hide_before_partner, :deck_pbHideMenu if !method_defined?(:deck_hide_before_partner)
+  def deck_pbHideMenu
+    deck_hide_before_partner
+    DeckPartner.hide
+  end
+
+  alias_method :deck_press_before_partner, :pressButton if !method_defined?(:deck_press_before_partner)
+  def pressButton(*args)
+    result = deck_press_before_partner(*args)
+    DeckPartner.back if !@closed
+    return result
+  end
+end
+
+class DeckCollectionsTwo
+  alias_method :deck_draw_before_fill, :draw if !method_defined?(:deck_draw_before_fill)
+  def draw(*args)
+    DeckLively.fresh(@sprite.bitmap) if @deck_was && @deck_was != cat
+    @deck_was = cat
+    return deck_draw_before_fill(*args)
   end
 end

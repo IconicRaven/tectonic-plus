@@ -1,3 +1,13 @@
+Version 1.3.4
+- Your partner stands by the menu. Leave the menu open for a while and it falls asleep.
+- HP, EXP and progress bars fill up when a page opens.
+- Pages slide a little when you turn them with L1 or R1.
+- Finish an area, a page of the collections or a list, and a shine goes across it.
+- In the PC, a Pokémon you pick up wiggles, and lands with a bounce.
+- In shops, your money counts down and what you bought flies into your Bag.
+- Pokémon hop with their cry in the MasterDex and the Summary.
+- With Motion on Reduced, all of this stays still.
+
 Version 1.3.3
 - The arrow in every menu gives a little nudge, so you always see where you are.
 - Pick a Pokémon in your party, the PC, the DexNav or the MasterDex and it hops. Items in the Bag
