@@ -1,3 +1,13 @@
+Version 1.3.5
+- Pokémon breathe in battle: slowly when they're asleep, and fast when they're nearly out of HP.
+- Hits knock them back, harder when they're critical or super effective.
+- They react to stat changes, healing, gaining a level and breaking out of a Poké Ball.
+- It gets dark around a Poké Ball while it shakes, and your Pokémon hops when you catch one.
+- Your HP bar pulses when it's low.
+- Heavy Pokémon land with a thud that everyone feels.
+- There's a new line for the last Pokémon you have left.
+- With Motion on Reduced, your Pokémon stay still in battle.
+
 Version 1.3.4
 - Your partner stands by the menu. Leave the menu open for a while and it falls asleep.
 - HP, EXP and progress bars fill up when a page opens.

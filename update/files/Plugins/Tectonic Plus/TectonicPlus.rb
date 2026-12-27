@@ -50630,3 +50630,193 @@ class DeckCollectionsTwo
     return deck_draw_before_fill(*args)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.3.5: LIVELY BATTLES. Pokémon breathe, slowly when they're asleep and fast when
+# they're nearly out of HP. A hit knocks them back, harder when it's critical or super effective,
+# and they react to what happens to them. It gets dark around a Poké Ball while it shakes, a low HP
+# bar pulses, and heavy Pokémon land with a thud. None of it takes any time of its own, and with
+# Motion on Reduced they stay still
+#===============================================================================
+module DeckBattleLife
+  # Each step is a frame: across, up, and how far it's pressed down
+  JOY = ([2, 6, 10, 12, 12, 10, 6, 2, 0, 0] * 2).map { |up| [0, up, 0] }.freeze unless const_defined?(:JOY, false)
+  PERK = [2, 4, 6, 6, 4, 2].map { |up| [0, up, 0] }.freeze unless const_defined?(:PERK, false)
+  SLUMP = [2, 4, 6, 8, 8, 8, 8, 8, 6, 4, 2].map { |down| [0, 0, down] }.freeze unless const_defined?(:SLUMP, false)
+  ANGRY = [-4, -4, 4, 4, -4, -4, 4, 4, -2, -2, 2, 2].map { |across| [across, 0, 0] }.freeze unless const_defined?(:ANGRY, false)
+  THUD = [12, 12, 10, 8, 6, 4, 2].map { |down| [0, 0, down] }.freeze unless const_defined?(:THUD, false)
+  JOLT = [4, 6, 6, 4, 2].map { |up| [0, up, 0] }.freeze unless const_defined?(:JOLT, false)
+  HEAVY = 1500 unless const_defined?(:HEAVY, false)   # 150 kg
+
+  module_function
+
+  def on?; return DeckStyle.on? && DeckUI.setting(:motion) != 1; end
+
+  def knock(index, far)
+    way = index.even? ? -1 : 1   # Away from the other side
+    return [far, far, far, far * 2 / 3, far * 2 / 3, far / 3, far / 3].map { |across| [across / 2 * 2 * way, 0, 0] }
+  end
+
+  # How long a breath takes, and how deep it is
+  def breath(pokemon)
+    return [112, 4] if pokemon.status == :SLEEP
+    return [28, 4] if pokemon.hp <= pokemon.totalhp / 4
+    return [68, 2]
+  end
+end
+
+class PokemonBattlerSprite
+  def deck_act(path); @deck_path = path.dup if DeckBattleLife.on?; end
+
+  alias_method :deck_update_before_life, :update if !method_defined?(:deck_update_before_life)
+  def update(*args)
+    deck_update_before_life(*args)
+    deck_live
+  end
+
+  def deck_live
+    return if !@_iconBitmap || !@pkmn
+    live = DeckBattleLife.on?
+    return if !live && !@deck_moved
+    across, up, press = live && @deck_path && @deck_path.shift || [0, 0, 0]
+    if live && @selected != 1 && press == 0 && up == 0 && @pkmn.hp > 0
+      long, deep = DeckBattleLife.breath(@pkmn)
+      @deck_breath = (@deck_breath || @index * 17) + 1
+      press = deep if @deck_breath % long >= long / 2
+    end
+    @spriteXExtra = across
+    @spriteYExtra -= up
+    self.x = @spriteX
+    self.y = @spriteY
+    # An animation that changes its size has it to itself
+    if (zoom_x - 1).abs < 0.01 && (zoom_y - 1).abs < 0.15
+      tall = press == 0 ? 1.0 : 1 - press / [height, 40].max.to_f
+      self.zoom_y = tall if (zoom_y - tall).abs > 0.0001
+    end
+    @deck_moved = live
+  rescue StandardError => e
+    @deck_path = nil
+    DeckUI.note_error("Lively battles", e)
+  end
+end
+
+class PokeBattle_Scene
+  def deck_act(index, path)
+    sprite = @sprites["pokemon_#{index}"]
+    sprite.deck_act(path) if sprite.respond_to?(:deck_act) && !sprite.disposed?
+  end
+
+  def deck_own_act(path)
+    @battle.battlers.each_with_index { |one, i| deck_act(i, path) if one && i.even? && !one.fainted? }
+  end
+
+  alias_method :deck_hit_before_life, :pbHitAndHPLossAnimation if !method_defined?(:deck_hit_before_life)
+  def pbHitAndHPLossAnimation(targets, *rest)
+    targets.each do |battler, _hp, effect|
+      hard = (effect || 1) >= 2 || (battler.damageState.critical rescue false)
+      deck_act(battler.index, DeckBattleLife.knock(battler.index, hard ? 18 : (effect || 1) < 1 ? 4 : 10))
+    end
+    deck_hit_before_life(targets, *rest)
+  end
+
+  alias_method :deck_common_before_life, :pbCommonAnimation if !method_defined?(:deck_common_before_life)
+  def pbCommonAnimation(name, user = nil, target = nil)
+    result = deck_common_before_life(name, user, target)
+    path = { "StatUp" => DeckBattleLife::PERK, "HealthUp" => DeckBattleLife::PERK, "StatDown" => DeckBattleLife::SLUMP }[name]
+    deck_act(user.index, path) if path && user.respond_to?(:index)
+    return result
+  end
+
+  # Glad about a new level
+  alias_method :deck_exp_before_life, :pbEXPBar if !method_defined?(:deck_exp_before_life)
+  def pbEXPBar(battler, start, finish, from, to)
+    result = deck_exp_before_life(battler, start, finish, from, to)
+    deck_act(battler.index, DeckBattleLife::JOY) if battler && finish > start && to >= finish
+    return result
+  end
+
+  # A heavy one lands with a thud, and everyone else feels it
+  alias_method :deck_send_before_life, :pbSendOutBattlers if !method_defined?(:deck_send_before_life)
+  def pbSendOutBattlers(sent, *rest)
+    result = deck_send_before_life(sent, *rest)
+    heavy = !DeckBattleLife.on? ? [] : sent.map(&:first).select { |i| (one = @battle.battlers[i]) && one.pokemon && one.pokemon.species_data.weight >= DeckBattleLife::HEAVY }
+    if !heavy.empty?
+      pbSEPlay("Battle ball drop", 100, 55)
+      @battle.battlers.each_with_index { |one, i| deck_act(i, heavy.include?(i) ? DeckBattleLife::THUD : DeckBattleLife::JOLT) if one && !one.fainted? }
+    end
+    return result
+  rescue StandardError => e
+    DeckUI.note_error("Lively battles", e)
+    return result
+  end
+
+  #--- Catching: it gets dark around the Ball, and light again once it's decided
+
+  alias_method :deck_throw_before_life, :pbThrow if !method_defined?(:deck_throw_before_life)
+  def pbThrow(ball, shakes, critical, target, *rest)
+    @deck_catching = target if DeckBattleLife.on?
+    result = deck_throw_before_life(ball, shakes, critical, target, *rest)
+    if shakes >= 4 then deck_own_act(DeckBattleLife::JOY)
+    else deck_act(target, DeckBattleLife::ANGRY)
+    end
+    return result
+  ensure
+    @deck_catching = nil
+  end
+
+  alias_method :deck_frame_before_life, :pbFrameUpdate if !method_defined?(:deck_frame_before_life)
+  def pbFrameUpdate(*args)
+    deck_frame_before_life(*args)
+    deck_darken
+  end
+
+  def deck_darken
+    dark = @sprites && @sprites["deck_dark"]
+    foe = @deck_catching && @sprites["pokemon_#{@deck_catching}"]
+    if foe && !foe.visible
+      if !dark
+        dark = @sprites["deck_dark"] = Sprite.new(@viewport)
+        dark.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+        dark.bitmap.fill_rect(dark.bitmap.rect, Color.new(0, 0, 0))
+        dark.z = 44   # Behind everyone, over the place
+        dark.opacity = 0
+      end
+      dark.visible = true
+      dark.opacity += 3 if dark.opacity < 130
+    elsif dark && !dark.disposed? && dark.visible
+      dark.opacity -= 12
+      dark.visible = false if dark.opacity <= 0
+    end
+  rescue StandardError => e
+    @deck_catching = nil
+    DeckUI.note_error("Catching", e)
+  end
+end
+
+# The last one you have left
+class PokeBattle_Battle
+  alias_method :deck_replace_before_last, :pbMessagesOnReplace if !method_defined?(:deck_replace_before_last)
+  def pbMessagesOnReplace(idxBattler, idxParty)
+    party = pbParty(idxBattler)
+    if DeckStyle.on? && pbOwnedByPlayer?(idxBattler) && party.count { |one| one && !one.egg? } > 1 && party.count { |one| one && one.able? } == 1
+      return pbDisplayBrief(_INTL("It's all up to you, {1}!", party[idxParty].name))
+    end
+    return deck_replace_before_last(idxBattler, idxParty)
+  end
+end
+
+# Yours pulses when there's a quarter left or less
+class DeckDataBox
+  alias_method :deck_update_before_pulse, :update if !method_defined?(:deck_update_before_pulse)
+  def update(*args)
+    deck_update_before_pulse(*args)
+    return if !@own || @animatingHP || @numHPBars != 1 || !visible || !@battler.pokemon || !DeckBattleLife.on?
+    now = hp
+    return if now <= 0 || now > @battler.totalhp / 4.0
+    @deck_pulse = (@deck_pulse || 0) + 1
+    return if @deck_pulse % 14 != 0
+    color = DeckTheme[:low]
+    color = DeckDither.mix(color, Color.new(255, 255, 255), DeckTheme.light? ? 0.35 : 0.5) if @deck_pulse / 14 % 2 == 1
+    bitmap.fill_rect(14, @plan[:bar] + 2, length_of(now, @battler.totalhp.to_f), (@side == 1 ? 10 : 8) - 4, color)
+  end
+end
