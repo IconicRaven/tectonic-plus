@@ -1,3 +1,6 @@
+Version 1.3.12
+- Menus have Tectonic's own sounds again.
+
 Version 1.3.11
 - Winning a Badge: it turns, catches the light and drops into its place beside the others.
 - A new kind of Pokémon is stamped onto its page, and your caught count goes up.

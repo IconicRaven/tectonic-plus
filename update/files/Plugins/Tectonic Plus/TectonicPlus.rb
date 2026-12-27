@@ -53158,31 +53158,3 @@ module DeckCozy
     PARTS = more.uniq.freeze
   end
 end
-
-#--- The same soft sounds in every menu: one for moving, one for choosing, one for going back
-
-module DeckSounds
-  OURS = { "GUI sel cursor" => "Deck move", "GUI sel decision" => "Deck pick", "GUI sel cancel" => "Deck back" }.freeze unless const_defined?(:OURS, false)
-
-  def self.swap(sound)
-    return sound if !DeckStyle.on?
-    name = sound.is_a?(String) ? sound : sound.respond_to?(:name) ? sound.name : nil
-    ours = OURS[name]
-    return sound if !ours || !there?(ours)
-    return ours if sound.is_a?(String)
-    other = sound.clone
-    other.name = ours
-    return other
-  end
-
-  def self.there?(name)
-    @there ||= {}
-    return @there[name] if @there.key?(name)
-    return @there[name] = File.file?("Audio/SE/#{name}.ogg")
-  end
-end
-
-alias deck_sound_before_ours pbSEPlay if !defined?(deck_sound_before_ours)
-def pbSEPlay(sound, volume = nil, pitch = nil)
-  return deck_sound_before_ours(DeckSounds.swap(sound), volume, pitch)
-end
