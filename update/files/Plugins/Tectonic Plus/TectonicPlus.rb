@@ -4117,7 +4117,7 @@ module DeckOptions
       return choice(key, "Smooth Motion", "Whether to draw extra pictures in between, so walking around looks smooth.", %w[On Off])
     when :appearance
       return nil if !$scene.is_a?(Scene_Map) || !$Trainer
-      return DeckPageOption.new("Appearance", "Press #{DeckUI::ICONS[:A]} to choose your character and colors.", proc { $Trainer ? GameData::TrainerType.get(GameData::Metadata.get_player($Trainer.character_ID)[0]).name : "" }) { selectPlayerAppearance }
+      return DeckPageOption.new("Appearance", "Press #{DeckUI::ICONS[:A]} to choose your character and colors.", proc { (GameData::TrainerType.get((GameData::Metadata.get_player($Trainer.character_ID) || [$Trainer.trainer_type])[0]).name rescue "") }) { selectPlayerAppearance }
     when :language
       return DeckPageOption.new("Language", "Press #{DeckUI::ICONS[:A]} to choose a language.",
                                 proc { Settings::LANGUAGES[$Options.language][0] }) { change_language }
@@ -7400,6 +7400,7 @@ class TilingCardsMenu_Scene
       pbSetSystemFont(measure)
       longest = @cardButtons.values.map { |info| measure.text_size(DeckUI.menu_label(info[:label])).width }.max
       wide = [[longest + 34, 150].max, 206].min / 2 * 2
+      wide = [wide, [(measure.text_size(@pkmn.name).width + 9) / 2 * 2, 206].min].max if @pkmn   # Its name on top fits too
       tall = 32
       box_w = wide + 20
       box_h = count * tall + 20 + 28
@@ -7969,6 +7970,8 @@ module DeckStyle
   # 120 wide, and 142 with the symbol.
   def write_name(bmp, x, y, wide, pokemon, color = :text, star = true)
     extra = (pokemon.male? || pokemon.female?) && !pokemon.egg? ? 22 : 4   # Only the room the symbol needs
+    full = bmp.text_size(pokemon.name).width
+    extra = 18 if extra == 22 && full > wide - 22 && full <= wide - 18   # A few pixels closer, before it has to scroll
     write(bmp, x, y, wide - extra, pokemon.name, color)
     x += [bmp.text_size(pokemon.name).width, wide - extra].min + 4
     return x if pokemon.egg?
@@ -8246,7 +8249,7 @@ class DeckPartyCard < DeckPartyRow
     if items.length > 1
       items.each_with_index { |item, i| DeckUI.tiny_text(bitmap, 12, y + 5 + i * 13, getItemName(item), DeckTheme[:soft]) }
     else
-      DeckStyle.write(bitmap, 12, y, 224, items.empty? ? "No item" : getItemName(items[0]), items.empty? ? :faint : :soft)
+      DeckStyle.write(bitmap, 12, y, 224, items.empty? ? "No item" : getItemName(items[0]), items.empty? ? (@selected ? :soft : :faint) : @selected ? :text : :soft)
     end
     pbSetSystemFont(bitmap)
   end
@@ -11327,7 +11330,7 @@ class PokemonPokedexInfo_Scene
     pbSetSmallFont(bmp)
     DeckStyle.column(bmp, stats.map { |stat| _INTL(stat[0]) }, 70)
     stats.each_with_index do |(name, id), i|
-      y = 80 + i * 21
+      y = 54 + i * 23 / 2 * 2
       value = @data.base_stats[id]
       DeckUI.tiny_text(bmp, 190, y + 12, _INTL(name).upcase, DeckTheme[:soft])
       left = DeckStyle.on? ? 284 : 262   # "Defense" in regular letters needs the room
@@ -11335,23 +11338,23 @@ class PokemonPokedexInfo_Scene
       bmp.fill_rect(left + 48, y + 12, 496 - left - 48, 8, DeckTheme[:slot])
       bmp.fill_rect(left + 48, y + 12, (value.clamp(0, 180) * (496 - left - 48) / 360.0).round * 2, 8, DeckTheme[:edge])
     end
-    line(bmp, 212)
+    line(bmp, 196)
     (DeckStyle.on? ? [[190, 102, _INTL("Total"), @data.base_stats.values.sum], [298, 100, "Catch", catchDifficultyFromRareness(@data.catch_rate)], [406, 90, "EXP", @data.base_exp]] : [[190, 94, _INTL("Total"), @data.base_stats.values.sum], [300, 82, "Catch", catchDifficultyFromRareness(@data.catch_rate)], [400, 96, "EXP", @data.base_exp]]).each do |x, wide, name, value|
-      DeckStyle.pair(bmp, x, 213, wide, name, value)
+      DeckStyle.pair(bmp, x, 196, wide, name, value)
     end
-    line(bmp, 238)
-    label(bmp, 243, "DONATION")
-    DeckUI.tiny_text(bmp, 496 - DeckUI.tiny_width("DONATED"), 243, "DONATED", DeckTheme[:good]) if DeckDonate.given?(@data.species)
+    line(bmp, 226)
+    label(bmp, 238, "DONATION")
+    DeckUI.tiny_text(bmp, 496 - DeckUI.tiny_width("DONATED"), 238, "DONATED", DeckTheme[:good]) if DeckDonate.given?(@data.species)
     pbSetSmallFont(bmp)
     DeckDonate.lines(@data).each_with_index do |(name, words), i|
-      DeckStyle.write(bmp, 190, 255 + i * 21, 230, name, words.empty? ? :faint : :text)
-      DeckStyle.write(bmp, 426, 255 + i * 21, 70, words, :accent, 2)
+      DeckStyle.write(bmp, 190, 248 + i * 22, 230, name, words.empty? ? :faint : :text)
+      DeckStyle.write(bmp, 426, 248 + i * 22, 70, words, :accent, 2)
     end
-    line(bmp, 324)
+    line(bmp, 318)
     label(bmp, 330, "WILD ITEMS")
     items = @data.wildHeldItemsWithRarities.map { |item, chance| "#{GameData::Item.get(item).name} #{chance}%" }
     words = items.empty? ? _INTL("None") : items.join(", ")
-    return DeckStyle.write(bmp, 190, 339, 306, words) if bmp.text_size(words).width <= 306
+    return DeckStyle.write(bmp, 190, 342, 306, words) if bmp.text_size(words).width <= 306
     items.each_with_index { |item, i| DeckUI.tiny_text(bmp, 190 + i % 2 * 156, 348 + i / 2 * 14, item.tr("é", "e"), DeckTheme[:text]) }   # Three of them, in two lines
   end
 
@@ -11487,12 +11490,19 @@ class PokemonPokedexInfo_Scene
     @above = @above.clamp(@scroll - 3, @scroll).clamp(0, [list.length - 4, 0].max)
     list[@above, 4].each_with_index do |(species, title, words), i|
       y = 58 + i * 78
+      words = words.to_s.sub(/\ALv (\d)/, 'Lv. \1')
       chosen = @above + i == @scroll
       DeckStyle.box(bmp, 184, y, 314, 76, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
       data = GameData::Species.get_species_form(species, @form) || GameData::Species.get(species)
       icon = Bitmap.new(GameData::Species.icon_filename(data.species, data.form))
       bmp.blt(188, y + 4, icon, Rect.new(0, 0, icon.height, icon.height))
       icon.dispose
+      if DeckStyle.on? && DeckStyle.count_lines(bmp, words, 236) < 2   # Room for all three lines, evenly
+        DeckUI.tiny_text(bmp, 258, y + 12, title, DeckTheme[:accent])
+        DeckStyle.write(bmp, 258, y + 22, 230, data.name)
+        DeckStyle.write_marked(bmp, 258, y + 44, 238, 24, words)
+        next
+      end
       DeckUI.tiny_text(bmp, 258, y + 6, title, DeckTheme[:accent])
       DeckStyle.write(bmp, 258, y + 13, 230, data.name)
       next DeckStyle.write_marked(bmp, 258, y + 36, 238, 36, words) if DeckStyle.count_lines(bmp, words, 236) < 3
@@ -12295,9 +12305,14 @@ class QuestList_Scene
     end
     pbSetSmallFont(bmp)
     place = known($quest_data.getStageLocation(quest.id, quest.stage)).to_s
+    step = $quest_data.getStageDescription(quest.id, quest.stage).to_s
     room = [bmp.text_size(place).width + 4, 220].min
-    DeckStyle.write(bmp, 28, y + 28, 460 - room - 12, $quest_data.getStageDescription(quest.id, quest.stage), :soft)
-    DeckStyle.write(bmp, 488 - room, y + 28, room, place, :accent, 2)
+    if DeckStyle.on? && bmp.text_size(step).width > 460 - room - 12   # Both don't fit: what to do has the row, and where is with the rest below
+      DeckStyle.write(bmp, 28, y + 28, 460, step, :soft)
+    else
+      DeckStyle.write(bmp, 28, y + 28, 460 - room - 12, step, :soft)
+      DeckStyle.write(bmp, 488 - room, y + 28, room, place, :accent, 2)
+    end
     pbSetSystemFont(bmp)
   end
 
@@ -12340,7 +12355,7 @@ end
 # The team across the top and the tribes down the side
 class TribalBonusScene
   include DeckSheet
-  DECK_SHOWN = 6 unless const_defined?(:DECK_SHOWN, false)
+  DECK_SHOWN = 5 unless const_defined?(:DECK_SHOWN, false)
 
   %w[pbStartScene pbScene pbEndScene].each do |name|
     game_way = instance_method(name)
@@ -12356,7 +12371,7 @@ class TribalBonusScene
     @bonus.updateTribeCount
     @counts = @bonus.tribeCounts.sort_by { |id, count| [-count, getTribeName(id)] }
     @belongs = $Trainer.party.map { |pokemon| pokemon.egg? ? [] : pokemon.tribes }
-    open_sheet([[8, 256], [268, 108]])
+    open_sheet([[8, 226], [238, 138]])
   end
 
   def deck_pbEndScene; close_sheet; end
@@ -12381,7 +12396,7 @@ class TribalBonusScene
         bmp.fill_rect(200 + n * 50, y + 9, 16, 12, DeckTheme[!tribes.include?(id) ? :slot : on ? :good : :edge])
       end
     end
-    scroll_bar(bmp, 74, 182, @counts.length, DECK_SHOWN)
+    scroll_bar(bmp, 74, 152, @counts.length, DECK_SHOWN)
     draw_bonus(bmp, *@counts[@here])
   end
 
@@ -12389,14 +12404,14 @@ class TribalBonusScene
     tribe = GameData::Tribe.get(id)
     needed = tribe.threshold
     on = @bonus.hasTribeBonus?(id)
-    DeckStyle.write(bmp, 18, 270, 260, getTribeName(id), :accent)
-    DeckStyle.write(bmp, 290, 270, 204, on ? "Active" : "#{count}/#{needed}", on ? :good : :text, 2)
+    DeckStyle.write(bmp, 18, 240, 260, getTribeName(id), :accent)
+    DeckStyle.write(bmp, 290, 240, 204, on ? "Active" : "#{count}/#{needed}", on ? :good : :text, 2)
     wide = 476 / needed / 2 * 2
-    needed.times { |i| bmp.fill_rect(18 + i * wide, 304, wide - 2, 8, DeckTheme[i >= count ? :slot : on ? :good : :edge]) }
+    needed.times { |i| bmp.fill_rect(18 + i * wide, 274, wide - 2, 8, DeckTheme[i >= count ? :slot : on ? :good : :edge]) }
     level = getLevelCap
     words = tribe.description.gsub("{b}", @bonus.getSingleStatBonusSmall(level).to_s)
     words = words.gsub("{b1}", @bonus.getSingleStatBonusMedium(level).to_s).gsub("{b2}", @bonus.getSingleStatBonusLarge(level).to_s)
-    DeckStyle.write_marked(bmp, 18, 311, 478, 64, words, true)
+    DeckStyle.write_marked(bmp, 18, 284, 478, 88, words, true)
   end
 
   def deck_pbScene
@@ -13149,7 +13164,7 @@ class DeckDataBox < PokemonDataBox
     pbSetSmallFont(bmp)
     level = "Lv. #{@battler.level}"
     wide = bmp.text_size(level).width + 2
-    DeckStyle.write(bmp, WIDE - 12 - wide, @plan[:name] + (@side < 3 ? 3 : 0), wide, level, :soft, 2)
+    DeckStyle.write(bmp, WIDE - 12 - wide, @plan[:name] + (@side < 3 && !DeckStyle.on? ? 3 : 0), wide, level, :soft, 2)
     room = WIDE - 24 - wide
     gender = @battler.displayGender
     room -= 16 if [0, 1].include?(gender)
@@ -21789,7 +21804,12 @@ class DeckJourneyScreen
     date = "" if DeckUI.chicago?   # A name never has to shrink for it: the day is under When
     wide = date.empty? ? 0 : DeckUI.tiny_width(date) + 8
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 42, y + 2, 232 - wide, DeckJourney.words(one), here ? :text : one[:kind] == :photo ? :soft : :text)
+    words = DeckJourney.words(one)
+    if one[:kind] == :joined && bmp.text_size(words).width > 232 - wide   # A long name keeps still
+      words = words.sub(/ you\z/, "")
+      words = words.sub(/ joined\z/, "") if bmp.text_size(words).width > 232 - wide
+    end
+    DeckStyle.write(bmp, 42, y + 2, 232 - wide, words, here ? :text : one[:kind] == :photo ? :soft : :text)
     DeckUI.tiny_text(bmp, 274 - wide + 8, y + 12, date, DeckTheme[here ? :text : :soft]) if !date.empty?
     pbSetSystemFont(bmp)
   end
@@ -21821,7 +21841,7 @@ class DeckJourneyScreen
       next 12 + lines.length * 22 if !DeckStyle.on?
       26 + lines.length * 22
     end
-    top = 376 - used.sum
+    top = 372 - used.sum
     DeckStyle.write_block(bmp, 306, y, 192, top - 6 - y, about) if about
     blocks.each do |name, lines|
       if DeckStyle.on?   # Its label, then what it says under it, like a summary's memo
@@ -22148,8 +22168,8 @@ class DeckTeamsPage
     return if i >= lines
     return DeckStyle.write(bmp, 20, y + 4, 440, "Save your party here", here ? :text : :faint) if !one
     using = DeckTeams.current?(one)
-    DeckStyle.write(bmp, 20, y + (using ? -1 : 4), 130, one[:name], here || using ? :text : :soft)
-    DeckUI.tiny_text(bmp, 20, y + 28, "IN YOUR PARTY", DeckTheme[:good]) if using
+    bmp.fill_rect(12, y + 6, 4, 29, DeckTheme[:good]) if using   # The one you have now, and the box below says so
+    DeckStyle.write(bmp, 24, y + 4, 128, one[:name], using ? :good : here ? :text : :soft)
     one[:members].first(6).each_with_index do |member, n|
       pokemon = @found[member[:id]]
       icon = icon_of(pokemon ? pokemon[0] : member[:species])
@@ -22197,7 +22217,8 @@ class DeckTeamsPage
 
   def held_words
     items = team[:members].flat_map { |one| one[:items] }.map { |item| GameData::Item.get(item).name }
-    return items.empty? ? "Nobody in it holds anything." : "Holding #{items.join(", ")}"
+    words = items.empty? ? "Nobody in it holds anything." : "Holding #{items.join(", ")}"
+    return DeckTeams.current?(team) ? "In your party now. #{words}" : words
   end
 end
 
@@ -28727,6 +28748,7 @@ module DeckStyle
   # A label and its value on one row: the label in tiny capitals, the value in Chicago on the right.
   # That's the rule for every label and value in the game, so Chicago always has room.
   def self.pair(bmp, x, y, wide, label, value, color = :text, label_color = :soft)
+    y = y / 2 * 2 if DeckStyle.on?   # On an odd row the two rounded different ways, and the label sat lower
     left = DeckUI.tiny_width(label.to_s.upcase) + (DeckStyle.on? ? 4 : 8)   # Chicago's letters carry their own room
     before = [bmp.font.name, bmp.font.size]
     pbSetSystemFont(bmp)
@@ -30467,9 +30489,23 @@ class QuestList_Scene
     facts = [["FROM", known($quest_data.getQuestGiver(quest.id))], ["IN", known(quest.location)],
              [when_words, quest.time.respond_to?(:strftime) ? quest.time.strftime("%b %-d, %Y") : "???"],
              ["REWARD", known($quest_data.getQuestReward(quest.id))]]
+    if DeckStyle.on? && quest.time.respond_to?(:strftime) && quest.time.year == Time.now.year
+      facts[2][1] = quest.time.strftime("%b %-d")   # This year goes without saying, so its label fits too
+    end
+    place = known($quest_data.getStageLocation(quest.id, quest.stage)).to_s
+    pbSetSmallFont(bmp)
+    room = [bmp.text_size(place).width + 4, 220].min
+    if bmp.text_size($quest_data.getStageDescription(quest.id, quest.stage).to_s).width > 460 - room - 12   # It had no room on the card
+      lines = bmp.text_size(place).width > 216 - DeckUI.tiny_width("GO TO") - 8 ? DeckStyle.wrap(bmp, place, 216) : nil
+      facts.delete_at(2) if lines && lines.length > 1   # Two rows for where to go, in place of the day it began
+      facts = (lines ? lines.map { |line| [nil, line] } : [["GO TO", place]]) + facts
+      going = lines ? lines.length : 1
+    end
+    step = facts.length > 4 ? 22 : 28
     facts.each_with_index do |(label, words), i|
-      pbSetSmallFont(bmp)
-      DeckStyle.pair(bmp, 282, 257 + i * 27, 216, label, words)
+      y = 256 + i * step
+      next DeckStyle.write(bmp, 282, y, 216, words, :accent) if !label
+      DeckStyle.pair(bmp, 282, y, 216, label, words, i < going.to_i ? :accent : :text)
     end
     pbSetSystemFont(bmp)
   end
@@ -30803,7 +30839,7 @@ class PokemonPokedexInfo_Scene
   remove_const(:DECK_KINDS) if const_defined?(:DECK_KINDS, false)
   DECK_PAGES = [["INFO", []], ["STATS", []], ["TYPES", []], ["MOVES", []], ["EVOLVES", []], ["AREA", []]].freeze   # Short, so the tabs have room between them
   DECK_KINDS = [[:draw_entry_pages], [:draw_base], [:draw_matchups], [:draw_moves] * 4, [:draw_evolves], [:draw_area]].freeze
-  MOVE_KINDS = ["LEVEL UP", "PHYSICAL", "SPECIAL", "STATUS"].freeze unless const_defined?(:MOVE_KINDS, false)
+  MOVE_KINDS = ["Level-Up", "PHYSICAL", "SPECIAL", "STATUS"].freeze unless const_defined?(:MOVE_KINDS, false)
 
   def shiny_shown?; return @showShinyForms && kind == :draw_entry_pages; end
 
@@ -30841,7 +30877,7 @@ class PokemonPokedexInfo_Scene
   alias_method :deck_moves_before_filter, :draw_moves if !method_defined?(:deck_moves_before_filter)
   def draw_moves(bmp)
     label(bmp, 62, "#{MOVE_KINDS[@part]} MOVES")
-    words = "#{@part + 1} OF 4"
+    words = "#{@part + 1}/4"
     DeckUI.tiny_text(bmp, 496 - DeckUI.tiny_width(words), 62, words, DeckTheme[:soft])
     deck_moves_before_filter(bmp)
   end
@@ -31169,12 +31205,12 @@ class PokemonSummary_Scene
     prime = DeckPrime.of(@pokemon)
     step = 24
     if prime && DeckStyle.on?   # Whose stats: that one's own little picture, as there can be more than one to pick
-      DeckUI.tiny_text(bmp, 218, 60, "STATS", DeckTheme[:accent])
-      DeckPrime.mini_icon(bmp, 218 + DeckUI.tiny_width("STATS") + 4, 46, prime, @pokemon)
+      DeckUI.tiny_text(bmp, 218, 64, "STATS", DeckTheme[:accent])
+      DeckPrime.mini_icon(bmp, 218 + DeckUI.tiny_width("STATS") + 4, 50, prime, @pokemon)
     else
-      DeckUI.tiny_text(bmp, 218, 60, prime ? "STATS FROM #{DeckPrime.name(prime)}" : "STATS", DeckTheme[:accent])
+      DeckUI.tiny_text(bmp, 218, 64, prime ? "STATS FROM #{DeckPrime.name(prime)}" : "STATS", DeckTheme[:accent])
     end
-    DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width("STYLE"), 60, "STYLE", DeckTheme[:accent])
+    DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width("STYLE"), 64, "STYLE", DeckTheme[:accent])
     pbSetSmallFont(bmp)
     DeckStyle.column(bmp, stats.map { |stat| _INTL(stat[0]) }, 76)
     stats.each_with_index do |(label, value, id), i|
@@ -31502,7 +31538,10 @@ class DeckPartyCard
     @icon.selected = @selected ? true : false
     up = @short ? 4 : 0
     # Across the top of the card, over the picture's corner, so every name fits in full-size letters
-    DeckStyle.write_name(bitmap, 12, 4 - up / 2, 224, @pokemon, :text, false)
+    label = name_label
+    label.bitmap.clear
+    pbSetSystemFont(label.bitmap)
+    DeckStyle.write_name(label.bitmap, 12, 4 - up / 2, 224, @pokemon, :text, false)
     if !@pokemon.egg?
       hp = (@currentHP || @pokemon.hp).to_i
       right = write_signs(236, 36 - up)
@@ -31510,14 +31549,15 @@ class DeckPartyCard
       pbSetSmallFont(bitmap)
       level = "Lv. #{@pokemon.level}"
       room = bitmap.text_size(level).width + 4   # Room for the level and 3-digit HP side by side, with nothing scrolling
-      DeckStyle.write(bitmap, 78, 51 - up, 76, level, DeckUI.level_color(@pokemon))
+      DeckStyle.write(bitmap, 78, 48 - up, 76, level, DeckUI.level_color(@pokemon))
       pbSetSystemFont(bitmap)
       DeckStyle.write(bitmap, 78 + room, 48 - up, 162 - room, "#{hp}/#{@pokemon.totalhp}", :text, 2)
     end
     line = tall - 34
     bitmap.fill_rect(10, line, 225, 2, DeckStyle[:line])
     if @text && !@text.empty?
-      return DeckStyle.write(bitmap, 12, line + 2, 222, @text, @text == _INTL("ABLE") ? :good : :soft)
+      words = @text == _INTL("ABLE") ? _INTL("Able") : @text == _INTL("NOT ABLE") ? _INTL("Not able") : @text
+      return DeckStyle.write(bitmap, 12, line + 2, 222, words, @text == _INTL("ABLE") ? :good : :soft)
     end
     write_items(line + 2) if !@pokemon.egg?
   end
@@ -31538,7 +31578,7 @@ class DeckPartyCard
     if items.length > 1
       items.each_with_index { |item, i| DeckUI.tiny_text(bitmap, 12, y + 5 + i * 13, getItemName(item), DeckTheme[:soft]) }
     else
-      DeckStyle.write(bitmap, 12, y, 228, items.empty? ? "No item" : getItemName(items[0]), items.empty? ? :faint : :soft)
+      DeckStyle.write(bitmap, 12, y, 228, items.empty? ? "No item" : getItemName(items[0]), items.empty? ? (@selected ? :soft : :faint) : @selected ? :text : :soft)
     end
     pbSetSystemFont(bitmap)
   end
@@ -32287,7 +32327,7 @@ module DeckOptions
     def ours(key)
       return nil if GONE.include?(key)
       if key == :fast
-        return DeckStepOption.new("Fast-Forward", "How fast walking, battles and their messages go. Menus stay at normal speed. A ⏩ by the clock shows it's on.",
+        return DeckStepOption.new("Fast-Forward", "Speeds up walking, battles and messages, but not menus.",
                                   DeckUI::SPEEDS.map { |rate| rate == 0 ? "Off" : "#{DeckUI.speed_name(rate)}x" },
                                   proc { DeckUI.fast_choice }, proc { |value| DeckUI.set(key, value) })
       end
@@ -33145,7 +33185,7 @@ module DeckSaveCard
     minutes = Graphics.frame_count / Graphics.frame_rate / 60
     if DeckStyle.on?   # The player, badges, Pokédex and time in one row under the party, in regular letters
       bmp.fill_rect(36, top + 86, 440, 2, DeckTheme[:line])
-      facts = [["Player", $Trainer.name], ["Time", format("%d:%02d", minutes / 60, minutes % 60)], ["Badges", $Trainer.badge_count.to_s]]
+      facts = [["Player", $Trainer.name], ["Time", "#{minutes / 60}h #{minutes % 60}m"], ["Badges", $Trainer.badge_count.to_s]]
       facts.push(["MasterDex", $Trainer.pokedex.owned_count.to_s]) if $Trainer.has_pokedex
       facts.each_with_index do |(label, value), i|   # Two columns, each label with its value at the column's right
         x = 40 + (i % 2) * 226
@@ -35700,13 +35740,13 @@ class PokemonTrainerCard_Scene
     DeckTrainerLevel.check(level) if DeckTrainerLevel.respond_to?(:check)
     bmp.fill_rect(bmp.rect, DeckTheme[:page])
     # Header: the title, and the card's color
-    DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 18, 9, 260, "Trainer Level", :accent)
+    DeckStyle.write(bmp, 18, 12, 260, "Trainer Level", :accent)
     card = "#{DeckTrainerLevel.rank(level)[1]} Card"
     pill = bmp.text_size(card).width + 24
-    DeckStyle.box(bmp, 494 - pill, 8, pill, 30, tint, tint)
-    DeckStyle.write(bmp, 494 - pill, 8, pill, card, :dark, 1)
+    DeckStyle.box(bmp, 494 - pill, 12, pill, 26, tint, tint)
+    DeckStyle.write(bmp, 494 - pill, 10, pill, card, :dark, 1)
     # The level, and the way to the next one
     DeckStyle.box(bmp, 4, 48, 504, 78, DeckTheme[:edge], DeckTheme[:box])
     DeckStyle.write(bmp, 18, 80, 150, "Lv. #{level}", :accent)   # The level, and what's left to the next one: the total is below
@@ -39411,17 +39451,17 @@ class PokemonTrainerCard_Scene
     tint = DeckTrainerLevel.rank_color(level)
     pbSetSystemFont(bmp)
     bmp.font.color = tint
-    bmp.draw_text(8, 4, 162, 30, "#{DeckTrainerLevel.rank(level)[1]}  Lv. #{level}", 1)
-    bmp.fill_rect(20, 34, 138, 6, DeckTheme[:slot])
-    bmp.fill_rect(20, 34, (138 * DeckTrainerLevel.part(score)).round / 2 * 2, 6, tint)
+    bmp.draw_text(8, 8, 162, 30, "#{DeckTrainerLevel.rank(level)[1]}  Lv. #{level}", 1)
+    bmp.fill_rect(20, 38, 138, 6, DeckTheme[:slot])
+    bmp.fill_rect(20, 38, (138 * DeckTrainerLevel.part(score)).round / 2 * 2, 6, tint)
     # The whole trainer, as tall as the picture is
     file = GameData::TrainerType.player_front_sprite_filename($Trainer.trainer_type)
-    picture = file && DeckStyle.trim(AnimatedBitmap.new(file), 132, 156)
+    picture = file && DeckStyle.trim(AnimatedBitmap.new(file), 132, 146)
     bmp.blt((80 - picture.width / 2) / 2 * 2, 192 - picture.height, picture, picture.rect) if picture
     picture.dispose if picture
     gold = Color.new(240, 196, 72)
     DeckCharm.stars.each_with_index do |(_name, earned), i|
-      DeckUI.paint(bmp, STAR, 148, 48 + i * 28, 2, earned ? gold : DeckTheme[:slot], nil)
+      DeckUI.paint(bmp, STAR, 148, 52 + i * 27, 2, earned ? gold : DeckTheme[:slot], nil)
     end
     DeckStyle.write(bmp, 8, 188, 162, DeckCharm.title, :text, 1)
     bmp.font.color = DeckStyle[:accent]   # Ten of the widest letters still fit, pressed a touch closer, in full size
@@ -39432,7 +39472,7 @@ class PokemonTrainerCard_Scene
     rows = [[IDCARD, format("%05d", $Trainer.public_ID)], [CLOCK, getSaveDurationLabel], [COIN, "$#{$Trainer.money.to_s_formatted}"],
             [BALL, "#{dex.owned_count}/#{dex.seen_count}"], [DAYS, $PokemonGlobal.startTime.strftime("%b %Y")]]
     rows.each_with_index do |(art, value), i|
-      y = 248 + i * 25
+      y = 248 + i * 24
       DeckUI.paint(bmp, art, 16, y + 8, 2, DeckTheme[:soft], nil)
       DeckStyle.write(bmp, 36, y, 126, value, :text, 2)
     end
@@ -39834,10 +39874,10 @@ class PokemonSummary_Scene
       size = [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max
       if move.equal?(@new_move)   # A gold name, and a chip that fades between its type and "New" (drawn as it changes, in pbUpdate)
         @deck_chip = full ? [216, tag_y, move.type, size] : [214, tag_y, move.type]
-        DeckStyle.write(bmp, 216, y - 6, 276, name, chosen && !moving ? ink : :gold)
+        DeckStyle.write(bmp, 216, y - 4, 276, name, chosen && !moving ? ink : :gold)
       else
         full ? DeckStyle.type_tag(bmp, 216, tag_y, move.type, size) : DeckStyle.short_type(bmp, 214, tag_y, move.type)
-        DeckStyle.write(bmp, 216, y - 6, 276, name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)
+        DeckStyle.write(bmp, 216, y - 4, 276, name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)
       end
       next if move.total_pp <= 0
       pp = "PP #{move.pp}/#{move.total_pp}"
@@ -45411,7 +45451,7 @@ class DeckAchievementHub
     bmp.clear
     bmp.fill_rect(bmp.rect, DeckTheme[:page])
     all = @lines.select { |line| line[0] == :head }.flat_map { |line| line[2] }
-    DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 9, 300, _INTL("Achievements"), :accent)
     DeckStyle.write(bmp, 330, 9, 164, "#{all.count { |e| e[:done] }}/#{all.length}", :text, 2)
@@ -45870,7 +45910,7 @@ class DeckAchievements
     list = shown_list
     pbSetSystemFont(bmp)
     # Header: the page, and how many are earned in it
-    DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     DeckStyle.write(bmp, 18, 9, 200, _INTL("Achievements"), :accent)
     entries = cat[2]
     done = entries.count { |entry| entry[:done] }
@@ -46240,17 +46280,18 @@ class DeckCollectionsTwo
     pbSetSystemFont(bmp)
     list = shown_list
     # Header
-    DeckStyle.box(bmp, 4, 4, 504, 40, DeckTheme[:edge], DeckTheme[:box])
-    DeckStyle.write(bmp, 18, 9, 200, _INTL("Collections"), :accent)
+    DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 18, 12, 200, _INTL("Collections"), :accent)
     level = (DeckTrainerLevel.level(DeckTrainerLevel.points) rescue nil)
     right = list? ? _INTL("{1}/{2} finished", items(cat).count { |item| finished?(item) }, items(cat).length) : level ? _INTL("Trainer Level {1}", level) : ""
-    DeckStyle.write(bmp, 220, 9, 274, right, :text, 2)
+    DeckStyle.write(bmp, 220, 12, 274, right, :text, 2)
     # Left: what you collect, and the View rows
     DeckStyle.box(bmp, 4, 48, 214, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     CATS.each_with_index do |(kind, name), i|
       y = 56 + i * ROW
+      y -= 8 if [:sort, :hide].include?(kind)   # Closer to their line, and clear of the edge
       if kind == :head
-        bmp.fill_rect(14, y + 12, 194, 2, DeckTheme[:line])
+        bmp.fill_rect(14, y + 8, 194, 2, DeckTheme[:line])
         next
       end
       chosen = i == @left
@@ -46919,5 +46960,45 @@ class PokemonLoad_Scene
     DeckStyle.write(bmp, 352, top + 102, 120, @save[:time], :text, 2)
   rescue StandardError => e
     DeckUI.note_error("Main menu", e)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.92: NAMES IN FRONT. In the party a tall picture used to cover its Pokémon's name.
+# The name is on top of the picture now, as in the official games
+#===============================================================================
+class DeckPartyCard
+  def name_label
+    return @name_label if @name_label && !@name_label.disposed?
+    @name_label = Sprite.new(viewport)
+    @name_label.bitmap = Bitmap.new(bitmap.width, 36)
+    follow_name
+    return @name_label
+  end
+
+  def follow_name
+    return if !@name_label || @name_label.disposed?
+    @name_label.x, @name_label.y = self.x, self.y
+    @name_label.z = 4
+    @name_label.visible = visible
+    @name_label.color = color
+    @name_label.opacity = opacity
+  end
+
+  [:x=, :y=, :visible=, :color=, :opacity=].each do |name|
+    before = instance_method(name)
+    define_method(name) do |value|
+      before.bind(self).call(value)
+      follow_name
+    end
+  end
+
+  before_end = instance_method(:dispose)
+  define_method(:dispose) do
+    if @name_label && !@name_label.disposed?
+      @name_label.bitmap.dispose if @name_label.bitmap && !@name_label.bitmap.disposed?
+      @name_label.dispose
+    end
+    before_end.bind(self).call
   end
 end

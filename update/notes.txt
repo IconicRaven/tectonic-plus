@@ -1,3 +1,17 @@
+Version 1.2.92
+- Labels sit level with what's beside them on every screen: Lv. in battles and the party, and Total and Catch in the MasterDex
+- Party: names show in front of the pictures, and the item is easier to read on the Pokémon you're on
+- A Pokémon's menu is as wide as its name, so long names aren't cut off
+- Quest Log: what to do and where to go no longer slide over each other. When both don't fit, where to go is in the box below
+- My Teams: the team you have now has a green name and bar, and its pictures no longer cover the words
+- MasterDex: the Stats and Evolves pages are evenly spaced
+- Tribes: twice as much of what a tribe does shows at once
+- Trainer Card, Collections and Trainer Level: nothing touches the edges, and their title bars line up with every other screen
+- Your Journey: long names that joined you stay still
+- Settings: Fast-Forward's words fit, without the empty box
+- Saving shows your time like the Trainer Card: 27h 8m. Evolutions say Lv. 16, and items say Able or Not able
+- Settings, Game can't stop the game if a save has no character
+
 Version 1.2.91
 - Tabs: the filled-in tab at the top of a screen stops above the bar's dots instead of covering them, on every screen with tabs
 
