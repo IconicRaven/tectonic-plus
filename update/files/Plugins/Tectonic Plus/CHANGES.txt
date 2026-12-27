@@ -1,3 +1,12 @@
+Version 1.3.13
+- Moving between areas is faster, and walking is smoother: the map's pictures stay loaded instead of being loaded again at every door.
+- Lights at night fade out with the screen when you enter a house, instead of flickering.
+- Type tags on moves are whole again in battle.
+- The Focus Search tag fades away in areas where that Pokémon doesn't live.
+- The money symbol shows correctly in the Big Spender achievement.
+- People notice a shiny Pokémon only now and then.
+- Grass no longer bends as you walk.
+
 Version 1.3.12
 - Menus have Tectonic's own sounds again.
 

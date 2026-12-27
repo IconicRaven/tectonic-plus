@@ -7903,7 +7903,12 @@ module DeckStyle
     data = GameData::Type.get(type)
     tint = data.color || DeckTheme[:slot]
     outline(bmp, x, y, wide, tall, tint)
-    box(bmp, x, y, wide, tall, tint, tint)
+    begin
+      bar, @deck_bar = @deck_bar, nil   # Never cut short like a tab in a title bar
+      box(bmp, x, y, wide, tall, tint, tint)
+    ensure
+      @deck_bar = bar
+    end
     name = data.name.upcase
     light = tint.red * 0.299 + tint.green * 0.587 + tint.blue * 0.114 > 140
     ink = light ? Color.new(24, 24, 34) : Color.new(255, 255, 255)
@@ -37244,9 +37249,21 @@ module DeckFocusTag
     if !want || !$scene.is_a?(Scene_Map) || $game_temp.in_menu || $game_temp.message_window_showing || $game_temp.in_battle
       return hide
     end
-    @ground = DeckChain.ground if Graphics.frame_count % 4 == 0 || !defined?(@ground)
-    state = @ground || :away
+    if Graphics.frame_count % 4 == 0 || !defined?(@ground)
+      @ground = DeckChain.ground
+      place = [want, $game_map.map_id]
+      if @lives_for != place || Graphics.frame_count % 80 == 0
+        @lives = DeckChain.focus_here?
+        @lives_for = place
+      end
+    end
     tag = sprite
+    if !@lives   # It doesn't live in this area: the tag fades away
+      tag.opacity -= tag.visible ? 12 : 255
+      tag.visible = false if tag.opacity <= 0
+      return
+    end
+    state = @ground || :away
     tag.visible = true
     count = DeckChain.species == want[0] ? DeckChain.count : 0
     now = [want, state, count, DeckTheme[:box].to_s]
@@ -38888,7 +38905,13 @@ module DeckCharm
   def follower
     return nil if !$PokemonGlobal || !$PokemonGlobal.follower_toggled || !defined?(pbGetFollowerDependentEvent)
     event = pbGetFollowerDependentEvent rescue nil
-    pokemon = $Trainer.first_able_pokemon
+    # Who leads the team is looked up a few times a second, not many times a frame
+    now = Graphics.frame_count
+    if !@lead_at || now < @lead_at || now - @lead_at >= 10 || !$Trainer.party.include?(@lead)
+      @lead = $Trainer.first_able_pokemon
+      @lead_at = now
+    end
+    pokemon = @lead
     return event && pokemon ? [event, pokemon] : nil
   end
 
@@ -40974,10 +40997,10 @@ module DeckPrime
 end
 
 class Pokemon
-  deck_ability_id = instance_method(:ability_id)
-  define_method(:ability_id) do
+  alias_method :deck_ability_before_prime, :ability_id if !method_defined?(:deck_ability_before_prime)
+  def ability_id
     found = DeckPrime.ability_from(self) rescue nil
-    next found || deck_ability_id.bind(self).call
+    return found || deck_ability_before_prime
   end
 end
 
@@ -45134,7 +45157,7 @@ module DeckPlus
         [2, _INTL("Comeback"), earned[:comeback] ? true : false, _INTL("Win a trainer battle after five of your Pokémon faint."), nil, false],
         [2, _INTL("Super Effective"), count(:super) >= 500, _INTL("Land 500 super-effective hits."), far.call(count(:super), 500), false],
         [3, _INTL("Angler"), count(:fished) >= 50, _INTL("Catch 50 Pokémon by fishing."), far.call(count(:fished), 50), false],
-        [3, _INTL("Big Spender"), count(:spent) >= 100_000, _INTL("Spend ₽100,000 in shops."), far.call(count(:spent), 100_000), false],
+        [3, _INTL("Big Spender"), count(:spent) >= 100_000, _INTL("Spend $100,000 in shops."), far.call(count(:spent), 100_000), false],
         [3, _INTL("Treasure Hunter"), count(:found) >= 100, _INTL("Find 100 items."), far.call(count(:found), 100), false],
         [3, _INTL("Fully Stocked"), fully_stocked?, _INTL("Carry 99 of one item."), nil, false],
         [3, _INTL("Well Rested"), count(:heals) >= 100, _INTL("Heal at Pokémon Centers 100 times."), far.call(count(:heals), 100), false]
@@ -45291,7 +45314,7 @@ module DeckPlus
         [3, _INTL("Tourist"), seen_set(:centers).length, [3, 6, 10], _INTL("Heal at {1} different Pokémon Centers.")],
         [3, _INTL("Well Rested"), count(:heals), [25, 100, 250], _INTL("Heal at Pokémon Centers {1} times.")],
         [3, _INTL("Treasure Hunter"), count(:found), [25, 100, 250], _INTL("Find {1} items.")],
-        [3, _INTL("Big Spender"), count(:spent), [10_000, 100_000, 1_000_000], _INTL("Spend ₽{1} in shops.")],
+        [3, _INTL("Big Spender"), count(:spent), [10_000, 100_000, 1_000_000], _INTL("Spend ${1} in shops.")],
         [3, _INTL("Fast Learner"), count(:learned), [10, 50, 150], _INTL("Teach your Pokémon {1} moves.")],
         [3, _INTL("Photo Tour"), photo_places, [3, 10, 25], _INTL("Take photos in {1} different places.")],
         [3, _INTL("Interior Designer"), seen_set(:themes).length, [3, 8, DeckTheme::THEMES.length], _INTL("Try {1} menu themes.")]
@@ -49331,6 +49354,7 @@ module DeckNight
     if !@view
       @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
       @view.z = Spriteset_Map.viewport.z + 1
+      follow
     end
     return @view
   end
@@ -49340,6 +49364,11 @@ module DeckNight
     return if !@view || @view.disposed?
     @view.ox = Spriteset_Map.viewport.ox
     @view.oy = Spriteset_Map.viewport.oy
+    # A fade only darkens the map, so lights would glow on over the black: they go with it
+    tone = $game_screen.tone
+    dark = -[tone.red, tone.green, tone.blue].max
+    @view.color = Color.new(0, 0, 0, ((dark - 60) * 255 / 180).clamp(0, 255)) if dark > 60 || @dark
+    @dark = dark > 60
   end
 
   def self.close
@@ -51417,12 +51446,21 @@ module DeckCloudShade
     def picture(which)
       return DeckCozy.picture([:shade, which], 360, 176) do |bmp|
         lumps = which == 0 ? [[90, 100, 86, 50], [180, 76, 96, 66], [262, 106, 88, 48], [150, 120, 100, 44]] : [[110, 84, 96, 60], [214, 104, 110, 54], [290, 88, 60, 36]]
-        88.times do |row|
-          180.times do |column|
-            deep = lumps.map { |x, y, a, d| 1 - Math.sqrt(((column * 2 - x) / a.to_f)**2 + ((row * 2 - y) / d.to_f)**2) }.max
-            next if deep <= 0
-            light = [(deep * 26).to_i + 1, 9].min * 28   # Soft, in small steps
-            bmp.fill_rect(column * 2, row * 2, 2, 2, Color.new(16, 24, 52, light))
+        # Each step of it is every lump a little smaller, laid over the last
+        9.times do |step|
+          far = 1 - step / 26.0
+          color = Color.new(16, 24, 52, (step + 1) * 28)
+          88.times do |row|
+            runs = lumps.map do |x, y, a, d|
+              part = far * far - ((row * 2 - y) / d.to_f)**2
+              next nil if part <= 0
+              half = a * Math.sqrt(part)
+              [((x - half) / 2).ceil, ((x + half) / 2).floor]
+            end.compact.sort
+            while (run = runs.shift)
+              run[1] = [run[1], runs.shift[1]].max while runs[0] && runs[0][0] <= run[1] + 1
+              bmp.fill_rect(run[0] * 2, row * 2, (run[1] - run[0] + 1) * 2, 2, color) if run[1] >= run[0]
+            end
           end
         end
       end
@@ -51466,9 +51504,8 @@ module DeckSunbeams
         192.times do |row|
           light = 118 * (1 - row / 200.0)
           x = 230 - row * 1.2
-          (wide / 2).times do |column|
-            side = [column + 1, wide / 2 - column].min / 6.0   # Soft along its edges
-            bmp.fill_rect(x.round / 2 * 2 + column * 2, row * 2, 2, 2, Color.new(*color, (light * [side, 1].min).to_i / 6 * 6))
+          6.times do |edge|   # Soft along its edges
+            bmp.fill_rect(x.round / 2 * 2 + edge * 2, row * 2, wide - edge * 4, 2, Color.new(*color, (light * (edge + 1) / 6.0).to_i / 6 * 6)) if wide > edge * 4
           end
         end
       end
@@ -52009,8 +52046,8 @@ end
 
 #===============================================================================
 # Tectonic+ 1.3.11: BIG MOMENTS. Badges, new catches, evolving and new moves get a moment of their
-# own, Gym Leaders and Avatars make an entrance, and the world answers: grass bends, doors let
-# their light out, items rise from where they lay, and people look up as you go by
+# own, Gym Leaders and Avatars make an entrance, and the world answers: doors let their light
+# out, items rise from where they lay, and people look up as you go by
 #===============================================================================
 module DeckMoment
   module_function
@@ -52853,95 +52890,6 @@ class PokemonBattlerSprite
   end
 end
 
-#--- Grass that gives way, and springs back
-
-module DeckGrass
-  SWING = [2, 4, 4, 4, 2, 0, -2, -2, 0, 2, 0].freeze unless const_defined?(:SWING, false)
-  TAGS = %i[Grass TallGrass SootGrass SparseGrass FloweryGrass FloweryGrass2 TintedGrass].freeze unless const_defined?(:TAGS, false)
-
-  class << self
-    def clear
-      (@all || []).each { |one| one[:sprites].each { |sprite| DeckCozy.gone(sprite) } }
-      @all = []
-      (@pictures || {}).each_value { |list| list.each_value { |bmp| bmp.dispose if !bmp.disposed? } }
-      @pictures = {}
-      @helper.tileset.dispose if @helper && @helper.tileset && !@helper.tileset.disposed?
-      @helper = nil
-      @was = {}
-    end
-
-    def update(far_x, far_y)
-      @all ||= []
-      @pictures ||= {}
-      @was ||= {}
-      clear if @map && @map != $game_map.map_id
-      @map = $game_map.map_id
-      [$game_player, (DeckCharm.follower || [])[0]].compact.each do |who|
-        now = [who.x, who.y]
-        before = @was[who]
-        @was[who] = now
-        bend(now, who.direction) if before && before != now && !who.jumping?
-      end
-      left, top = DeckLife.camera
-      @all.each do |one|
-        one[:age] += 1
-        step = SWING[one[:age] / 3]
-        next one[:sprites].each { |sprite| DeckCozy.gone(sprite) } if !step
-        top_sprite = one[:sprites][-1]
-        top_sprite.bitmap = one[:pictures][step * one[:way]]
-        top_sprite.ox = 8
-        one[:sprites].each do |sprite|
-          sprite.x = one[:at][0] * 32 - left.round
-          sprite.y = one[:at][1] * 32 - top.round
-          pbDayNightTint(sprite)
-        end
-      end
-      @all.reject! { |one| one[:sprites][-1].disposed? }
-    end
-
-    def bend(at, direction)
-      return if @all.any? { |one| one[:at] == at && one[:age] < 12 } || !$game_map.valid?(*at)
-      return if !TAGS.include?($game_map.terrain_tag(*at).id)
-      tiles = [0, 1, 2].map { |layer| $game_map.data[at[0], at[1], layer].to_i }
-      layer = [2, 1, 0].find { |i| tiles[i] > 0 }
-      return if !layer || $game_map.priorities[tiles[layer]].to_i > 0
-      pictures = bent(tiles[layer]) or return
-      sprites = []
-      under = tiles[0...layer].select { |tile| tile > 0 }
-      if !under.empty? && tiles[layer] >= 384   # What's under a single tuft, so there's only one of it
-        sprites.push(DeckCozy.sprite(ground(under), 1))
-      end
-      sprites.push(DeckCozy.sprite(nil, 1))
-      sprites.each { |sprite| sprite.opacity = 255 }
-      @all.push({ :at => at, :age => -1, :way => direction == 4 ? -1 : direction == 6 ? 1 : [1, -1].sample, :sprites => sprites, :pictures => pictures })
-    end
-
-    def helper
-      return @helper ||= TileDrawingHelper.fromTileset($data_tilesets[$game_map.instance_variable_get(:@map).tileset_id])
-    end
-
-    def ground(tiles)
-      list = @pictures[[:under, tiles]] ||= {}
-      return list[0] ||= Bitmap.new(32, 32).tap { |bmp| tiles.each { |tile| helper.bltTile(bmp, 0, 0, tile) } }
-    end
-
-    # The tile leaning each way: its foot stays, its top goes furthest
-    def bent(tile)
-      return @pictures[tile] if @pictures[tile]
-      flat = Bitmap.new(32, 32)
-      helper.bltTile(flat, 0, 0, tile)
-      list = {}
-      SWING.flat_map { |one| [one, -one] }.uniq.each do |far|
-        bmp = Bitmap.new(48, 32)
-        16.times { |row| bmp.blt(8 + (far * (15 - row) / 15.0).round / 2 * 2, row * 2, flat, Rect.new(0, row * 2, 32, 2)) }
-        list[far] = bmp
-      end
-      flat.dispose
-      return @pictures[tile] = list
-    end
-  end
-end
-
 #--- Landing after a jump, and people looking up as you pass
 
 module DeckPose
@@ -52986,10 +52934,10 @@ module DeckPose
         next if across.abs + down.abs > 2 || across.abs + down.abs == 0 || !person?(event)
         last = @looks[event]
         next if last && last[:age] < 40 * 14
-        next if rand(100) >= (shiny ? 95 : 65)
+        next if rand(100) >= 55
         way = across.abs > down.abs ? (across > 0 ? 6 : 4) : (down > 0 ? 2 : 8)
         @looks[event] = { :age => -4 - rand(6), :way => way }
-        next if !shiny || (@waved && Graphics.frame_count - @waved < 40 * 10)
+        next if !shiny || rand(6) != 0 || (@waved && Graphics.frame_count - @waved < 40 * 180)   # A treat now and then, not everyone
         @waved = Graphics.frame_count
         $scene.spriteset.addUserAnimation([FollowerSettings::Emo_Love, FollowerSettings::Emo_Happy].sample, event.x, event.y) if $scene.spriteset
       end
@@ -53067,7 +53015,7 @@ module DeckDoorLight
       end
       @light.x, @light.y = @event.screen_x - 64, @event.screen_y - 4
       @glow.x, @glow.y = @event.screen_x - 56, @event.screen_y - 16 - 56
-      @light.opacity = 255 * part * @level
+      @light.opacity = 190 * part * @level
       @glow.opacity = 150 * part * @level
     end
   end
@@ -53153,8 +53101,155 @@ end
 
 module DeckCozy
   class << self
-    more = PARTS + %i[DeckGrass DeckPose DeckDoorLight DeckRise]
+    more = PARTS + %i[DeckPose DeckDoorLight DeckRise]
     remove_const(:PARTS)
     PARTS = more.uniq.freeze
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.13: SMOOTHER BETWEEN AREAS. The big pictures that maps are built from stay in memory
+# from one map to the next: going through a door or into the next area doesn't load and cut them again
+#===============================================================================
+module DeckTiles
+  KEEP = { :sets => 3, :autos => 40 }.freeze unless const_defined?(:KEEP, false)
+
+  class << self
+    def shelf(kind); return ((@shelves ||= {})[kind] ||= {}); end
+
+    # Gives back one that was put away, or nil
+    def take(kind, name)
+      kept = shelf(kind).delete(name)
+      return kept && !kept[0].disposed? ? kept : nil
+    end
+
+    # The ones put away longest ago go first
+    def put(kind, name, kept)
+      return if !kept[0] || kept[0].disposed?
+      old = shelf(kind).delete(name)
+      old[0].dispose if old && !old[0].disposed? && !old[0].equal?(kept[0])
+      shelf(kind)[name] = kept
+      while shelf(kind).length > KEEP[kind]
+        gone = shelf(kind).shift[1][0]
+        gone.dispose if !gone.disposed?
+      end
+    end
+  end
+end
+
+class TilemapRenderer
+  class TilesetBitmaps
+    def deck_kind; return is_a?(AutotileBitmaps) ? :autos : :sets; end
+
+    def deck_put_away(filename)
+      DeckTiles.put(deck_kind, filename, [@bitmaps[filename], @bitmap_wraps[filename], (@frame_durations ||= {})[filename]])
+      [@bitmaps, @bitmap_wraps, @load_counts, @frame_counts, @current_frames, @frame_durations].each { |list| list.delete(filename) if list }
+    end
+
+    def deck_put_all_away; @bitmaps.keys.each { |filename| deck_put_away(filename) }; end
+
+    def deck_take_out(filename)
+      return false if nil_or_empty?(filename) || @bitmaps[filename]
+      kept = DeckTiles.take(deck_kind, filename)
+      return false if !kept
+      @frame_durations[filename] = kept[2] if kept[2]
+      self[filename] = kept[0]
+      @bitmap_wraps[filename] = kept[1]
+      if deck_kind == :autos
+        frame_count(filename, true)
+        set_current_frame(filename)
+      end
+      @load_counts[filename] = 1
+      return true
+    end
+
+    alias_method :deck_add_before_shelf, :add if !method_defined?(:deck_add_before_shelf)
+    def add(filename); deck_add_before_shelf(filename) if !deck_take_out(filename); end
+
+    alias_method :deck_remove_before_shelf, :remove if !method_defined?(:deck_remove_before_shelf)
+    def remove(filename)
+      return deck_put_away(filename) if !nil_or_empty?(filename) && @bitmaps[filename] && @load_counts[filename].to_i <= 1
+      deck_remove_before_shelf(filename)
+    end
+  end
+
+  class AutotileBitmaps
+    alias_method :deck_add_auto_before_shelf, :add if !method_defined?(:deck_add_auto_before_shelf)
+    def add(filename); deck_add_auto_before_shelf(filename) if !deck_take_out(filename); end
+  end
+
+  alias_method :deck_dispose_before_shelf, :dispose if !method_defined?(:deck_dispose_before_shelf)
+  def dispose
+    [@tilesets, @autotiles].each { |list| list.deck_put_all_away } if !disposed?
+    deck_dispose_before_shelf
+  end
+end
+
+# A person or thing drawn from the map's own tiles (a door, a rock) is cut from the big picture that's
+# already loaded. Each one used to load all of it again
+module DeckTiles
+  class << self
+    def cut(name, tile_id, wide, tall)
+      list = $scene.is_a?(Scene_Map) && $scene.map_renderer && !$scene.map_renderer.disposed? && $scene.map_renderer.tilesets
+      whole = (list && list[name]) || (shelf(:sets)[name] || [])[0]
+      return nil if !whole || whole.disposed? || tile_id < 384
+      across = (tile_id - 384) % 8 * 32
+      top = ((tile_id - 384) / 8 - tall + 1) * 32
+      return nil if top < 0 || across + wide * 32 > 256
+      if whole.width > 256   # Kept as columns side by side
+        column = top / whole.height
+        return nil if (top + tall * 32 - 1) / whole.height != column
+        across += column * 256
+        top -= column * whole.height
+      end
+      picture = BitmapWrapper.new(wide * 32, tall * 32)
+      picture.blt(0, 0, whole, Rect.new(across, top, wide * 32, tall * 32))
+      return picture
+    rescue StandardError
+      return nil
+    end
+  end
+end
+
+module RPG
+  module Cache
+    class << self
+      alias_method :deck_tile_before_cut, :tileEx if !method_defined?(:deck_tile_before_cut)
+      def tileEx(filename, tile_id, hue, width = 1, height = 1, &load)
+        key = [filename, tile_id, hue, width, height]
+        if !fromCache(key) && (small = DeckTiles.cut(filename, tile_id, width, height))
+          small.hue_change(hue) if hue != 0
+          setKey(key, small)
+          return small
+        end
+        return deck_tile_before_cut(filename, tile_id, hue, width, height, &load)
+      end
+    end
+  end
+end
+
+# The cloud shadows' picture stays loaded too, through the clearing out at every door
+module RPG
+  module Cache
+    class << self
+      alias_method :deck_clear_before_fogs, :clear if !method_defined?(:deck_clear_before_fogs)
+      def clear
+        fogs = (@cache || {}).select { |key, one| key.is_a?(String) && key.start_with?("Graphics/Fogs/") && one && !one.disposed? && one.never_dispose }
+        fogs.to_a[0...-2].each { |key, one| one.never_dispose = false; fogs.delete(key) } if fogs.length > 2
+        deck_clear_before_fogs
+        @cache = {} if !@cache
+        fogs.each { |key, one| @cache[key] = one }
+      end
+    end
+  end
+end
+
+class Spriteset_Map
+  alias_method :deck_update_before_fog_kept, :update if !method_defined?(:deck_update_before_fog_kept)
+  def update(*args)
+    deck_update_before_fog_kept(*args)
+    return if @fog_name == @deck_fog_kept || !@fog_name || @fog_name == ""
+    @deck_fog_kept = @fog_name
+    RPG::Cache.retain("Graphics/Fogs/", @fog_name, 0) rescue nil
   end
 end
