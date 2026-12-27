@@ -49286,3 +49286,463 @@ class DeckAreaTitle
     return deck_draw_before_strip(name)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.3.2: A LIVING WORLD. Street lamps and windows light up when it gets dark, water
+# glitters, and there's life around you: leaves in the forest, butterflies by day, fireflies at
+# night, birds passing over, and dust, frost or embers in the caves
+#===============================================================================
+module DeckNight
+  # How dark it is on this map, from 0 to 1, as the game itself tints it
+  def self.level(map)
+    data = GameData::MapMetadata.try_get(map.map_id)
+    return 0.0 if !data || !data.outdoor_map
+    tone = PBDayNight.getTone
+    return ((-(tone.red + tone.green + tone.blue) / 3.0 - 12) / 26).clamp(0, 1)
+  end
+
+  # Over the map, where the night's own tint doesn't reach, so light keeps its color
+  def self.view
+    @view = nil if @view && @view.disposed?
+    if !@view
+      @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      @view.z = Spriteset_Map.viewport.z + 1
+    end
+    return @view
+  end
+
+  # It shakes along with the ground
+  def self.follow
+    return if !@view || @view.disposed?
+    @view.ox = Spriteset_Map.viewport.ox
+    @view.oy = Spriteset_Map.viewport.oy
+  end
+
+  def self.close
+    @view.dispose if @view && !@view.disposed?
+    @view = nil
+  end
+end
+
+# The lit windows and lamps of one map. Which tiles have them, and where, was read from the outdoor tileset
+class DeckLights
+  # tile:left,top,wide,tall in the game's own pixels, two to a dot
+  WINDOWS = <<-ROWS.freeze unless const_defined?(:WINDOWS, false)
+    4265:0,15,7,4 4266:4,15,8,4 4267:9,15,7,4 4273:0,13,7,4 4274:4,13,8,4 4275:9,13,7,4 4278:3,15,3,3/10,15,3,3 4286:3,4,3,3/10,4,3,3/3,9,3,3/10,9,3,3
+    4313:3,15,3,3/10,15,3,3 4315:2,15,3,3/9,15,3,3 4319:6,15,3,3/12,15,3,3 4321:3,4,3,3/10,4,3,3/3,9,3,3/10,9,3,3 4323:2,4,3,3/9,4,3,3/2,9,3,3/9,9,3,3
+    4327:6,4,3,3/12,4,3,3/6,9,3,3/12,9,3,3 4378:1,2,11,5 4382:2,2,11,5 4418:2,2,11,5 4422:3,2,11,5 4449:1,3,14,10 4490:3,3,9,4 4494:3,3,9,4 4497:1,3,9,4 4498:4,3,9,4
+    4537:3,6,10,3 4539:3,6,10,3 4547:3,4,10,4 4586:2,3,9,4 4642:4,4,7,4 4643:4,4,7,4 4644:4,4,7,4 4681:3,5,10,3 4683:3,5,10,3 4691:3,3,10,4 4736:13,3,10,4 4739:9,3,10,4
+    4741:13,3,3,4 4836:1,3,6,3/9,3,6,3 5038:1,1,10,4 5039:3,1,10,4 5046:1,2,10,4 5047:3,2,10,4 5102:5,1,10,4 5110:5,2,10,4 5125:4,14,4,3 5126:3,14,4,3/9,14,4,3
+    5127:8,14,4,3 5152:13,3,10,9 5154:2,3,10,9 5155:7,3,10,9 5160:13,3,10,9 5162:2,3,10,9 5163:7,3,10,9 5200:13,14,4,3 5201:3,14,4,3 5203:7,14,4,3/13,14,4,3
+    5309:2,10,10,3 5427:3,11,15,3 5428:14,11,15,3 5441:4,11,6,6 5442:8,11,6,6 5446:2,11,6,6 5447:6,12,6,6 5545:6,11,4,4 5546:2,11,4,4/15,11,4,4 5549:7,11,4,4
+    5550:3,11,4,4 5551:0,11,4,4 5553:6,11,4,4 5554:2,11,4,4/15,11,4,4 5557:7,11,4,4 5558:3,11,4,4 5559:0,11,4,4 5562:15,11,3,4 5565:7,11,3,4 5567:0,11,4,4 5586:1,3,14,3
+    5590:1,3,14,3 5626:3,3,9,4 5630:3,3,9,4 5665:3,6,10,3 5667:3,6,10,3 5675:3,4,10,4 5679:3,3,9,4 5721:3,2,10,8 5722:1,3,14,3 5723:4,2,10,8 5760:13,0,10,4 5762:3,0,10,4
+    5763:9,0,10,4 5819:12,3,12,13 5873:0,2,12,13 5874:4,2,12,13 6168:6,9,3,3/8,9,5,4 6172:3,9,3,3/5,9,5,4 6593:13,8,3,4/13,14,3,3 6594:2,8,3,4/2,14,3,3
+    6595:0,8,7,4/9,8,8,4 6596:11,8,3,4/11,14,3,3 6597:0,8,3,4/0,14,3,3 6601:13,15,3,4 6602:2,15,3,4 6604:11,15,3,4 6605:0,15,3,4 6609:13,5,3,3 6610:2,5,3,3 6612:11,5,3,3
+    6613:0,5,3,3 6614:13,5,3,4/13,11,3,3 6615:2,5,3,4/2,11,3,3 6622:13,15,3,4 6623:2,15,3,4 6630:13,5,3,3 6631:2,5,3,3 6688:9,5,3,4/14,5,3,4/9,11,3,3/14,11,3,3
+    6696:9,15,3,4/14,15,3,4 6704:9,5,3,3/14,5,3,3 6746:13,12,7,5 6753:2,4,12,11 6754:13,4,7,5 6757:2,4,12,11 6758:9,4,11,9 6769:6,1,4,5 6770:5,5,4,4/11,5,4,4
+    6771:4,5,4,4/10,5,4,4 6775:4,1,3,10/8,1,3,7/12,1,3,4 6813:6,1,8,5 6817:4,3,8,3 6818:11,0,7,3/11,4,7,3 6819:7,0,7,3/7,4,7,3 6821:10,1,9,13
+    6837:0,8,4,3/6,8,3,3/2,12,7,3 6839:7,8,4,3/12,8,4,3/7,12,9,3 6845:0,0,6,3/15,2,8,13/3,4,6,3/0,8,9,3 6846:9,2,3,3/9,2,8,13/2,10,5,5/14,12,3,3
+    6847:7,0,9,3/7,4,9,3/7,8,5,3/12,8,4,3 6856:13,15,7,3 6857:6,15,3,3/11,15,3,3/15,15,8,3 6858:9,15,4,3/14,15,7,3 6859:7,15,4,3/12,15,7,3
+    6864:13,3,3,3/13,7,9,3/13,11,5,3/15,15,10,3 6865:2,3,7,3/13,3,10,3/11,7,10,3/3,11,6,3/11,11,6,3/13,15,10,3 6866:9,3,12,3/9,7,12,3/2,11,5,3/9,11,9,3/9,15,5,3/14,15,7,3
+    6867:7,3,12,3/7,7,12,3/2,11,3,3/7,11,9,3/7,15,5,3/12,15,7,3 6868:0,11,3,3 6872:13,12,7,3 6873:6,12,3,3/11,12,3,3/15,12,8,3 6874:9,12,4,3/14,12,7,3
+    6875:7,12,4,3/12,12,7,3 6877:14,15,4,3 6878:3,15,7,3 6880:13,0,3,3/13,4,9,3/13,8,5,3/15,12,10,3 6881:2,0,7,3/13,0,10,3/11,4,10,3/3,8,6,3/11,8,6,3/13,12,10,3
+    6882:9,0,12,3/9,4,12,3/2,8,5,3/9,8,9,3/9,12,5,3/14,12,7,3 6883:7,0,12,3/7,4,12,3/2,8,3,3/7,8,9,3/7,12,5,3/12,12,7,3 6884:0,8,3,3
+    6885:14,3,12,3/14,7,12,3/14,11,9,3/0,15,3,3/14,15,5,3 6886:7,11,3,3/3,15,7,3 6888:13,9,7,3/13,13,3,3 6889:6,9,3,3/11,9,3,3/15,9,8,3/2,13,7,3/13,13,10,3
+    6890:9,9,4,3/14,9,7,3/9,13,12,3 6891:7,9,4,3/12,9,7,3/7,13,12,3 6893:0,3,3,3/0,7,3,3/0,11,3,3/14,12,4,3/0,15,3,3 6894:3,12,7,3 6896:13,1,9,3/13,5,5,3/15,9,10,3
+    6897:11,1,10,3/3,5,6,3/11,5,6,3/13,9,10,3 6898:9,1,12,3/2,5,5,3/9,5,9,3/9,9,5,3/14,9,7,3 6899:7,1,12,3/2,5,3,3/7,5,9,3/7,9,5,3/12,9,7,3 6900:0,5,3,3
+    6901:14,0,12,3/14,4,12,3/14,8,9,3/0,12,3,3/14,12,5,3 6902:7,8,3,3/3,12,7,3 6909:0,0,3,3/0,4,3,3/0,8,3,3/14,9,4,3/0,12,3,3/14,13,12,3 6910:3,9,7,3
+    6917:14,1,12,3/14,5,9,3/0,9,3,3/14,9,5,3/0,13,3,3 6918:7,5,3,3/3,9,7,3 6925:0,1,3,3/0,5,3,3/0,9,3,3 6936:13,1,7,3/13,5,3,3/13,9,9,3/13,13,5,3
+    6937:6,1,3,3/11,1,3,3/15,1,8,3/2,5,7,3/13,5,10,3/11,9,10,3/3,13,6,3/11,13,6,3 6938:9,1,4,3/14,1,7,3/9,5,12,3/9,9,12,3/2,13,5,3/9,13,9,3
+    6939:7,1,4,3/12,1,7,3/7,5,12,3/7,9,12,3/2,13,3,3/7,13,9,3 6940:0,13,3,3 6944:15,1,10,3 6945:13,1,10,3 6946:9,1,5,3/14,1,7,3 6947:7,1,5,3/12,1,7,3 6987:8,15,7,3
+    6988:2,15,7,3 6994:4,2,8,3 6995:8,3,7,3 6996:2,3,7,3 7040:10,1,5,5 7041:1,1,5,5 7042:2,1,5,5 7043:10,0,5,10 7044:12,1,6,5 7046:0,1,6,5
+    7152:13,1,4,3/13,6,4,4/13,12,4,4 7153:2,1,4,3/13,1,4,3/2,6,4,4/13,6,4,4/2,12,4,4/13,12,4,4 7154:2,1,4,3/2,6,4,4/2,12,4,4 7160:13,2,4,4 7161:2,2,4,4/13,2,4,4
+    7162:2,2,4,4 7163:13,5,4,4/13,11,4,4 7164:2,5,4,4/2,11,4,4 7169:5,5,4,4/10,5,4,4/5,11,4,4/10,11,4,4 7171:13,1,4,4/13,7,4,4 7172:2,1,4,4/2,7,4,4
+    7177:5,1,4,4/10,1,4,4/5,7,4,4/10,7,4,4 7300:10,1,4,3/15,1,4,3/10,6,4,4/15,6,4,4/10,12,4,4/15,12,4,4 7301:10,1,4,3/15,1,4,3/10,6,4,4/15,6,4,4/10,12,4,4/15,12,4,4
+    7306:10,5,4,4/15,5,4,4/10,11,4,4/15,11,4,4 7308:10,2,4,4/15,2,4,4 7309:10,2,4,4/15,2,4,4 7314:10,1,4,4/15,1,4,4/10,7,4,4/15,7,4,4
+    7317:2,5,4,4/7,5,4,4/2,11,4,4/7,11,4,4 7325:2,1,4,4/7,1,4,4/2,7,4,4/7,7,4,4 8284:7,10,6,3 8297:3,2,10,8 8298:1,3,14,3 8299:4,2,10,8 8426:2,3,18,7 8600:7,9,7,7
+    8601:2,9,12,4 8602:2,9,12,7 8603:2,9,12,7 8604:2,9,7,7 8608:7,3,7,8 8610:2,3,12,8 8611:2,3,12,8 8612:2,3,7,8 8688:13,0,10,4 8690:3,0,10,4 8691:9,0,10,4
+  ROWS
+  LAMPS = { 361 * 8 + 6 => [16, 20], 363 * 8 + 1 => [16, 26], 467 * 8 + 2 => [32, 14] }.freeze unless const_defined?(:LAMPS, false)   # The middle of the light
+
+  class << self
+    def windows
+      return @windows ||= WINDOWS.split.to_h { |row| tile, list = row.split(":"); [tile.to_i, list.split("/").map { |one| one.split(",").map(&:to_i) }] }
+    end
+
+    # Someone's home. It's under the night's tint, which takes most of the red and green, so there's more of them here
+    def pane(list)
+      return kept([:pane, list]) do |bmp|
+        list.each do |x, y, wide, tall|
+          bmp.fill_rect(16 + x * 2, 16 + y * 2, wide * 2, tall * 2, Color.new(255, 222, 10))
+          bmp.fill_rect(16 + x * 2, 16 + (y + tall - 1) * 2, wide * 2, 2, Color.new(255, 180, 0))
+        end
+      end
+    end
+
+    # And its shine, on the glass and on the wall around it
+    def shine(list)
+      return kept([:shine, list]) do |bmp|
+        [[4, 16], [3, 18], [2, 20], [1, 24], [0, 40]].each { |more, light| list.each { |x, y, wide, tall| bmp.fill_rect(16 + (x - more) * 2, 16 + (y - more) * 2, (wide + more * 2) * 2, (tall + more * 2) * 2, Color.new(255, 170, 60, light)) } }
+      end
+    end
+
+    def kept(key)
+      @kept ||= {}
+      bmp = @kept[key]
+      return bmp if bmp && !bmp.disposed?
+      bmp = Bitmap.new(80, 80)
+      yield bmp
+      return @kept[key] = bmp
+    end
+
+    # Rings of light, each a little weaker
+    def glow
+      return @glow if @glow && !@glow.disposed?
+      bmp = Bitmap.new(176, 176)
+      88.times do |row|
+        88.times do |column|
+          away = Math.sqrt((column - 43.5)**2 + (row - 43.5)**2)
+          light = away < 4 ? 230 : ((1 - [away / 43.5, 1].min)**1.7 * 150).to_i / 8 * 8
+          bmp.fill_rect(column * 2, row * 2, 2, 2, Color.new(255, 206, 124, light)) if light > 0
+        end
+      end
+      return @glow = bmp
+    end
+  end
+
+  def initialize(map, view)
+    @map, @view = map, view
+    @lights = []
+    return if !map.tileset_name.to_s.start_with?("Outside")
+    data = map.data
+    map.height.times do |y|
+      map.width.times do |x|
+        3.times do |layer|
+          tile = data[x, y, layer].to_i - 384
+          next if tile < 0
+          if LAMPS[tile] then @lights.push([x, y, :lamp, LAMPS[tile], 0])
+          elsif (panes = DeckLights.windows[tile]) then @lights.push([x, y, :window, panes, map.priorities[tile + 384].to_i])
+          end
+        end
+      end
+    end
+    @sprites = {}
+  end
+
+  def update
+    return if @lights.empty?
+    level = DeckStyle.on? ? DeckNight.level(@map) : 0
+    return clear if level <= 0
+    left = (@map.display_x / Game_Map::X_SUBPIXELS.to_f).round
+    top = (@map.display_y / Game_Map::Y_SUBPIXELS.to_f).round
+    @lights.each_with_index do |(tile_x, tile_y, kind, spot, priority), i|
+      x = tile_x * 32 - left
+      y = tile_y * 32 - top
+      pair = @sprites[i]
+      if x < -110 || y < -110 || x > Graphics.width + 80 || y > Graphics.height + 80
+        @sprites.delete(i).each(&:dispose) if pair
+        next
+      end
+      if !pair
+        shine = Sprite.new(DeckNight.view)
+        shine.blend_type = 1
+        shine.bitmap = kind == :lamp ? DeckLights.glow : DeckLights.shine(spot)
+        pair = @sprites[i] = [shine]
+        if kind == :window
+          pane = Sprite.new(@view)
+          pane.bitmap = DeckLights.pane(spot)
+          pair.push(pane)
+        end
+      end
+      shine, pane = pair
+      shine.x = kind == :lamp ? x + spot[0] - 88 : x - 16
+      shine.y = kind == :lamp ? y + spot[1] - 88 : y - 16
+      shine.opacity = (kind == :lamp ? 190 : 255) * level
+      next if !pane
+      pane.x = shine.x
+      pane.y = shine.y
+      pane.z = priority == 0 ? 1 : y + priority * 32 + 33
+      pane.opacity = 255 * level
+    end
+  end
+
+  def clear
+    return if !@sprites || @sprites.empty?
+    @sprites.each_value { |pair| pair.each { |sprite| sprite.dispose if !sprite.disposed? } }
+    @sprites.clear
+  end
+end
+
+class Spriteset_Map
+  alias_method :deck_update_before_lights, :update if !method_defined?(:deck_update_before_lights)
+  def update
+    deck_update_before_lights
+    @deck_lights ||= DeckLights.new(@map, Spriteset_Map.viewport)
+    @deck_lights.update
+  rescue StandardError => e
+    DeckUI.note_error("Lights", e) if !@deck_dark
+    @deck_dark = true
+    @deck_lights.clear if @deck_lights
+  end
+
+  alias_method :deck_dispose_before_lights, :dispose if !method_defined?(:deck_dispose_before_lights)
+  def dispose
+    @deck_lights.clear if @deck_lights
+    @deck_lights = nil
+    deck_dispose_before_lights
+  end
+end
+
+#--- What lives around you
+
+module DeckLife
+  # In the game's own pixels, one picture after another
+  SHAPES = {
+    :leaf => [%w[...## .#### ####. #....], %w[..... ##### .###. .....], %w[##... ####. .#### ....#], %w[..#.. .##.. .###. ..#..]],
+    :butterfly => [%w[##...## ###.### .#####. .##.##.], %w[..#.#.. ..###.. ..###.. ..#.#..]],
+    :firefly => [%w[.#. ### .#.]], :halo => [%w[..###.. .#####. ####### ####### ####### .#####. ..###..]], :mote => [%w[#]], :ember => [%w[#. ##]],
+    :glint => [%w[..... ..#.. .....], %w[..#.. .###. ..#..], %w[..#.. ##### ..#..], %w[..#.. .###. ..#..], %w[..... ..#.. .....]],
+    :bird => [%w[.........##.......##.......... ..........###...###........... ...........#######............ .............###.............. .............###.............. ..............#............... .............................. .............................. ##.......##................... .###...###.................... ..#######..................... ....###............##.......## ....###.............###...###. .....#...............#######.. .......................###.... .......................###.... ........................#.....],
+              %w[.............................. .............................. ...........#######............ .........####.#.####.......... .............###.............. ..............#............... .............................. .............................. .............................. .............................. ..#######..................... ####.#.####................... ....###....................... .....#...............#######.. ...................####.#.#### .......................###.... ........................#.....]]   # Three of them, wings up and wings down
+  }.freeze unless const_defined?(:SHAPES, false)
+  LEAVES = [[214, 150, 62], [186, 96, 52], [148, 172, 74]].freeze unless const_defined?(:LEAVES, false)
+  WINGS = [[250, 236, 130], [252, 252, 252], [246, 166, 96], [150, 190, 250]].freeze unless const_defined?(:WINGS, false)
+  # What there is by day and in the dark, and how many
+  WHO = { :forest => [{ :leaf => 6, :butterfly => 1, :bird => 1 }, { :firefly => 14, :leaf => 3 }], :field => [{ :butterfly => 3, :leaf => 1, :bird => 1 }, { :firefly => 10 }],
+          :town => [{ :butterfly => 2, :leaf => 2, :bird => 1 }, { :firefly => 5 }], :hills => [{ :leaf => 2, :bird => 1 }, {}], :beach => [{ :bird => 1 }, {}], :lake => [{ :bird => 1 }, { :firefly => 4 }],
+          :desert => [{ :mote => 6 }, {}], :snow => [{ :glint => 4 }, { :glint => 3 }], :snow_town => [{ :glint => 3 }, { :glint => 2 }], :ruins => [{ :leaf => 3 }, { :firefly => 5 }],
+          :cave => [{ :mote => 6 }] * 2, :sand_cave => [{ :mote => 8 }] * 2, :crypt => [{ :mote => 5 }] * 2, :ice_cave => [{ :glint => 5 }] * 2, :fire_cave => [{ :ember => 9 }] * 2,
+          :sewer => [{}] * 2, :space => [{ :glint => 6 }] * 2 }.freeze unless const_defined?(:WHO, false)
+
+  class << self
+    def pictures(shape, color)
+      @pictures ||= {}
+      kept = @pictures[[shape, color]]
+      return kept if kept && kept.none?(&:disposed?)
+      return @pictures[[shape, color]] = SHAPES[shape].map do |rows|
+        bmp = Bitmap.new(rows[0].length * 2, rows.length * 2)
+        DeckUI.paint(bmp, rows, 0, 0, 2, Color.new(*color), nil)
+        bmp
+      end
+    end
+
+    def camera; return [$game_map.display_x / Game_Map::X_SUBPIXELS.to_f, $game_map.display_y / Game_Map::Y_SUBPIXELS.to_f]; end
+
+    def clear
+      (@all || []).each { |one| [one[:sprite], one[:halo]].compact.each { |sprite| sprite.dispose if !sprite.disposed? } }
+      @all = nil
+      @here = nil
+    end
+
+    # The weather keeps most of them away
+    def fair?; return DeckCharm.weather.to_s !~ /Rain|Storm|storm|Snow|Blizzard|Toxic|Lightning|Strong/; end
+
+    def update
+      return clear if !DeckStyle.on? || DeckUI.setting(:motion) == 1
+      dark = DeckNight.level($game_map) > 0.6
+      here = [$game_map.map_id, dark, fair?]
+      @age = (@age || 0) + 1
+      left, top = camera
+      settle(here, dark) if here != @here
+      @seen = [left, top]
+      return if @all.empty?
+      @all.each { |one| send(one[:kind], one, left, top) }
+    end
+
+    # Who's here. Walking from one map onto the next, everyone stays where they are on the screen
+    def settle(here, dark)
+      kind = DeckStrip.kind($game_map.map_id, $game_map.name.to_s)
+      if @all && @seen && kind == @kind && here[1, 2] == @here[1, 2]
+        left, top = camera
+        @all.each { |one| one[:x] += left - @seen[0]; one[:y] += top - @seen[1] }
+        return @here = here
+      end
+      clear
+      @here = here
+      @kind = kind
+      @all = []
+      return if !kind
+      who = (WHO[kind] || [{}, {}])[dark ? 1 : 0]
+      left, top = camera
+      who.each do |shape, many|
+        next if !fair? && DeckStrip.indoors?(kind) == false
+        many.times { |i| add(shape, i, left, top) }
+      end
+      5.times { |i| add(:shine, i, left, top) } if fair? && water?
+    end
+
+    # Only looked for once for each map
+    def water?
+      @wet ||= {}
+      return @wet[$game_map.map_id] if @wet.key?($game_map.map_id)
+      found = 0
+      0.step($game_map.width - 1, 2) { |x| 0.step($game_map.height - 1, 2) { |y| found += 1 if $game_map.terrain_tag(x, y).can_surf } }
+      return @wet[$game_map.map_id] = found > 3
+    end
+
+    def add(kind, i, left, top)
+      color = case kind
+              when :leaf then LEAVES[i % 3]
+              when :butterfly then WINGS[(i + $game_map.map_id) % 4]
+              when :firefly then [222, 246, 120]
+              when :ember then i.even? ? [255, 170, 70] : [255, 110, 50]
+              when :bird then [20, 26, 40]
+              when :mote then [236, 220, 190]
+              else [255, 255, 255]
+              end
+      sprite = Sprite.new([:firefly, :ember].include?(kind) ? DeckNight.view : Spriteset_Map.viewport)
+      frames = pictures(kind == :shine ? :glint : kind, color)
+      sprite.bitmap = frames[0]
+      sprite.z = kind == :bird ? 850 : kind == :shine ? 1 : 800
+      sprite.blend_type = 1 if [:firefly, :ember, :glint, :shine].include?(kind)
+      sprite.opacity = 0
+      one = { :kind => kind, :sprite => sprite, :frames => frames, :x => left + rand(Graphics.width), :y => top + rand(Graphics.height), :seed => rand(1000), :go => rand * 6.28, :wait => rand(80), :born => @age || 0 }
+      one[:wait] = 200 + rand(500) if kind == :bird
+      if kind == :firefly   # And its own little light
+        one[:halo] = Sprite.new(DeckNight.view)
+        one[:halo].bitmap = pictures(:halo, color)[0]
+        one[:halo].blend_type = 1
+        one[:halo].opacity = 0
+      end
+      @all.push(one)
+    end
+
+    def show(one, left, top, picture, opacity)
+      sprite = one[:sprite]
+      opacity = opacity * [@age - one[:born], 40].min / 40   # They come in slowly
+      sprite.bitmap = one[:frames][picture] if !sprite.bitmap.equal?(one[:frames][picture])
+      sprite.x = (one[:x] - left).round / 2 * 2
+      sprite.y = (one[:y] - top).round / 2 * 2
+      sprite.opacity = opacity
+      return if !one[:halo]
+      one[:halo].x = sprite.x - 4
+      one[:halo].y = sprite.y - 4
+      one[:halo].opacity = opacity / 4
+    end
+
+    # Off one side of the screen, and back in at the other
+    def around(one, left, top, room = 24)
+      one[:x] += Graphics.width + room * 2 if one[:x] < left - room
+      one[:x] -= Graphics.width + room * 2 if one[:x] > left + Graphics.width + room
+      one[:y] += Graphics.height + room * 2 if one[:y] < top - room
+      one[:y] -= Graphics.height + room * 2 if one[:y] > top + Graphics.height + room
+    end
+
+    def leaf(one, left, top)
+      time = @age + one[:seed]
+      one[:x] -= 0.9 + 0.7 * Math.sin(time / 38.0)
+      one[:y] += 0.75 + 0.35 * Math.sin(time / 27.0)
+      around(one, left, top)
+      show(one, left, top, time / 11 % 4, 225)
+    end
+
+    # They wander, and hurry off when you walk up to them
+    def butterfly(one, left, top)
+      time = @age + one[:seed]
+      away_x = one[:x] - left - $game_player.screen_x
+      away_y = one[:y] - top - $game_player.screen_y + 16
+      near = away_x.abs < 40 && away_y.abs < 40
+      one[:go] = Math.atan2(away_y, away_x) if near
+      one[:go] += (rand - 0.5) * 0.5 if !near
+      fast = near ? 2.6 : 0.7
+      one[:x] += Math.cos(one[:go]) * fast
+      one[:y] += Math.sin(one[:go]) * fast + Math.sin(time / 6.0) * 0.8
+      around(one, left, top)
+      show(one, left, top, time / (near ? 3 : 7) % 2, 255)
+    end
+
+    def firefly(one, left, top)
+      time = @age + one[:seed]
+      one[:go] += (rand - 0.5) * 0.3
+      one[:x] += Math.cos(one[:go]) * 0.45
+      one[:y] += Math.sin(one[:go]) * 0.35
+      around(one, left, top)
+      show(one, left, top, 0, [255 * Math.sin(time / 34.0 + one[:seed]), 0].max)
+    end
+
+    def mote(one, left, top)
+      time = @age + one[:seed]
+      one[:x] += 0.25 + 0.2 * Math.sin(time / 50.0)
+      one[:y] += 0.15 * Math.sin(time / 33.0) - 0.08
+      around(one, left, top)
+      show(one, left, top, 0, 70 + 60 * Math.sin(time / 45.0))
+    end
+
+    def ember(one, left, top)
+      time = @age + one[:seed]
+      one[:x] += Math.sin(time / 22.0) * 0.6
+      one[:y] -= 0.9 + one[:seed] % 5 * 0.12
+      around(one, left, top)
+      show(one, left, top, 0, 150 + 90 * Math.sin(time / 9.0))
+    end
+
+    # A twinkle, a wait, and then one somewhere else
+    def glint(one, left, top); twinkle(one, left, top) { true }; end
+
+    def shine(one, left, top)
+      twinkle(one, left, top) do
+        tile = [(one[:x] / 32).floor, (one[:y] / 32).floor]
+        $game_map.valid?(*tile) && $game_map.terrain_tag(*tile).can_surf && $game_map.terrain_tag(tile[0], ((one[:y] + 6) / 32).floor).can_surf
+      end
+    end
+
+    def twinkle(one, left, top)
+      one[:wait] -= 1
+      if one[:wait] <= 0
+        one[:wait] = 60 + rand(70)
+        one[:good] = 6.times.any? do   # A few tries at finding a place
+          one[:x] = left + rand(Graphics.width)
+          one[:y] = top + rand(Graphics.height)
+          yield
+        end
+        one[:from] = one[:wait]
+      end
+      step = one[:from] ? (one[:from] - one[:wait]) / 6 : 99
+      show(one, left, top, [step, 4].min, one[:good] && step < 5 ? 210 : 0)
+    end
+
+    # Just its shadow, crossing the ground every now and then
+    def bird(one, left, top)
+      if one[:wait] > 0
+        one[:wait] -= 1
+        return one[:sprite].opacity = 0 if one[:wait] > 0
+        one[:way] = rand(2) == 0 ? 1 : -1
+        one[:x] = one[:way] == 1 ? left - 64 : left + Graphics.width + 4
+        one[:y] = top + 60 + rand(Graphics.height - 100)
+        one[:rise] = (rand - 0.5) * 1.4
+        one[:sprite].zoom_x = one[:sprite].zoom_y = 1
+      end
+      one[:x] += 3.0 * one[:way]
+      one[:y] += one[:rise]
+      gone = one[:x] - left
+      one[:wait] = 600 + rand(900) if gone < -70 || gone > Graphics.width + 10
+      show(one, left, top, @age / 10 % 6 < 2 ? 1 : 0, 115)
+    end
+  end
+end
+
+class Scene_Map
+  # While someone's talking, too
+  [:update, :miniupdate].each do |name|
+    game_way = instance_method(name)
+    define_method(name) do |*args|
+      game_way.bind(self).call(*args)
+      begin
+        next if !$scene.equal?(self) || !$game_map || $game_temp.player_transferring
+        DeckNight.follow
+        DeckLife.update
+      rescue StandardError => e
+        DeckLife.clear
+        DeckUI.note_error("Wildlife", e)
+      end
+    end
+  end
+
+  deck_dispose_life = instance_method(:disposeSpritesets)
+  define_method(:disposeSpritesets) do |*args|
+    DeckLife.clear
+    deck_dispose_life.bind(self).call(*args)
+    DeckNight.close
+  end
+end

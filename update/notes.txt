@@ -1,3 +1,12 @@
+Version 1.3.2
+- Street lamps glow and windows light up when it gets dark.
+- There's life around you: leaves drift through the forest, butterflies flutter by day and hurry
+  off when you walk up to them, and fireflies come out at night.
+- A flock of birds passes overhead now and then, and you see their shadows cross the ground.
+- Water glitters, snow sparkles, and caves have drifting dust, glints of frost or rising embers.
+- Rain, snow and storms keep the leaves, butterflies and birds away. With Motion on Reduced only
+  the lights stay.
+
 Version 1.3.1
 - The title screen follows the time of day: warm at dawn, golden in the evening, and dark at night
   with the lava glowing through.
