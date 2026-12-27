@@ -1,3 +1,14 @@
+Version 1.3.6
+- Fixed: Solo Act and Sweep unlocked after any win, however many Pokémon you used. They're taken
+  back once, so you can earn them for real.
+- Fixed: Old Friend only counted time you spent standing still. It counts all the time you play.
+- With a partner in battle, only your own Pokémon count for Clutch, Comeback and Clean Sweep.
+- MasterDex: L2 and R2 play the next Pokémon's cry on every page, and it hops with it, big ones too.
+- Collections: X hides or shows what's finished and Y sorts, like in Achievements. R1 claims your
+  Trainer Level reward.
+- Fixed: a scrolling name could wipe the tops of the letters below it.
+- The start menu no longer has your Pokémon beside it.
+
 Version 1.3.5
 - Pokémon breathe in battle: slowly when they're asleep, and fast when they're nearly out of HP.
 - Hits knock them back, harder when they're critical or super effective.

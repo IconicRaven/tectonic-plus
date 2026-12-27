@@ -11697,7 +11697,7 @@ class PokemonPokedexInfo_Scene
     @scroll = @above = 0
     show_species
     pbSEStop
-    kind == :draw_entry ? GameData::Species.play_cry_from_species(@species, @form) : pbPlayCursorSE
+    GameData::Species.play_cry_from_species(@species, @form)
     draw_page
   end
 
@@ -36023,7 +36023,7 @@ class PokemonTrainerCard_Scene
     # The next reward
     DeckStyle.box(bmp, 4, 344, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     if DeckTrainerLevel.reward_ready?
-      DeckStyle.write(bmp, 18, 346, 476, "Reward ready! Claim it with Y in Collections", :good)
+      DeckStyle.write(bmp, 18, 346, 476, "Reward ready! Claim it with R1 in Collections", :good)
     elsif (at = DeckTrainerLevel.next_reward)
       tag = "Next reward at Lv. #{at}:"
       DeckStyle.write(bmp, 18, 346, 476, tag, :soft)
@@ -41618,7 +41618,7 @@ module DeckMarquee
       @starts[place] = started || now
       @last_bmp = bmp
       forget(bmp, x, y, wide)
-      tall = 34
+      tall = [ink_height(bmp), 34].min   # No taller than its letters, or it wipes the top of the row below
       back = Bitmap.new(wide, tall)
       back.blt(0, 0, bmp, Rect.new(x, y, wide, tall))
       size = bmp.text_size(text).width + 8
@@ -41632,6 +41632,20 @@ module DeckMarquee
     end
 
     def now; return Process.clock_gettime(Process::CLOCK_MONOTONIC); end
+
+    # How far down the letters of a typeface go, tails included
+    def ink_height(bmp)
+      @inks ||= {}
+      return @inks[[bmp.font.name.to_s, bmp.font.size]] ||= begin
+        test = Bitmap.new(120, 40)
+        test.font.name, test.font.size, test.font.bold = bmp.font.name, bmp.font.size, bmp.font.bold
+        test.font.color = Color.new(255, 255, 255)
+        test.draw_text(0, 0, 120, 32, "gjpqy,Q")
+        low = 39.downto(0).find { |y| (0...120).any? { |x| test.get_pixel(x, y).alpha > 0 } } || 31
+        test.dispose
+        (low + 2) / 2 * 2
+      end
+    end
 
     # Something else is drawn here now
     def forget(bmp, x = nil, y = nil, wide = nil)
@@ -44872,7 +44886,11 @@ module DeckPlus
     themes = seen_set(:themes)
     now = DeckUI.setting(:theme)
     themes.push(now) if now && !themes.include?(now)
-    party.each { |one| one.instance_variable_set(:@deck_party_secs, one.instance_variable_get(:@deck_party_secs).to_i + 2) }
+    played = Graphics.frame_count / Graphics.frame_rate   # The time you've played, wherever it went: this only runs while you stand still
+    last = @played_for.equal?($PokemonGlobal) ? @played.to_i : played
+    more = (played - last).clamp(0, 3 * 3600)
+    @played, @played_for = played, $PokemonGlobal
+    party.each { |one| one.instance_variable_set(:@deck_party_secs, one.instance_variable_get(:@deck_party_secs).to_i + more) } if more > 0
     title = $PokemonGlobal.instance_variable_get(:@deck_title)
     $PokemonGlobal.instance_variable_set(:@deck_title, RENAMED[title]) if RENAMED[title]
     got = medals.select { |row| row[2] }.map { |row| row[1] }
@@ -44981,12 +44999,12 @@ class PokeBattle_Battle
   def pbEndOfBattle(*args)
     begin
       if @decision == 1 && $PokemonGlobal
-        team = pbParty(0).compact.reject(&:egg?)
+        team = deck_own_team
         standing = team.reject(&:fainted?)
         DeckPlus.mark(:clutch) if team.length >= 2 && standing.length == 1 && standing[0].hp * 10 < standing[0].totalhp
         if @opponent
           leader = @opponent.any? { |one| one.trainer_type.to_s.start_with?("LEADER") }
-          DeckPlus.mark(:solo) if leader && @usedInBattle[0].count(true) == 1
+          DeckPlus.mark(:solo) if leader && deck_used == 1
           DeckPlus.mark(:lightning) if @turnCount == 0
         end
       end
@@ -45170,8 +45188,8 @@ class PokeBattle_Battle
     begin
       if $PokemonGlobal
         if @decision == 1 && @opponent
-          team = pbParty(0).compact.reject(&:egg?)
-          DeckPlus.mark(:sweep) if @usedInBattle[0].count(true) == 1 && pbParty(1).compact.length >= 3
+          team = deck_own_team
+          DeckPlus.mark(:sweep) if deck_used == 1 && pbParty(1).compact.length >= 3
           DeckPlus.mark(:comeback) if team.count(&:fainted?) >= 5
         end
         fishing = $PokemonTemp && $PokemonTemp.encounterType.to_s.include?("Rod")
@@ -45429,7 +45447,7 @@ class PokeBattle_Battle
             weathers.push(kind) if DeckPlus::WEATHERS.include?(kind) && !weathers.include?(kind)
           end
           if @opponent && @opponent.any? { |one| one.trainer_type.to_s.start_with?("LEADER") }
-            DeckPlus.mark(:clean) if pbParty(0).compact.none?(&:fainted?)
+            DeckPlus.mark(:clean) if deck_own_team.none?(&:fainted?)
           end
         end
         if @decision == 4
@@ -46287,19 +46305,18 @@ class DeckAchievements
 end
 
 class DeckCollectionsTwo
-  LEFT_ROW = 24 unless const_defined?(:LEFT_ROW, false)
+  LEFT_ROW = 28 unless const_defined?(:LEFT_ROW, false)
   ROW = 26 unless const_defined?(:ROW, false)
   SHOWN = 10 unless const_defined?(:SHOWN, false)
   CATS = [[:next, "Next Up"], [:areas, "Areas"], [:trainers, "Trainers"], [:pokemon, "Pokémon"], [:legends, "Legendaries"],
-          [:shiny, "Shiny Record"], [:quests, "Quests"], [:achievements, "Achievements"],
-          [:head, "View"], [:sort, "Sort"], [:hide, "Finished"]].freeze unless const_defined?(:CATS, false)
+          [:shiny, "Shiny Record"], [:quests, "Quests"], [:achievements, "Achievements"]].freeze unless const_defined?(:CATS, false)
   LISTS = [:next, :areas, :trainers].freeze unless const_defined?(:LISTS, false)
 
   class << self; attr_accessor :last; end
 
   def initialize
     @pane = 0
-    @left = DeckCollectionsTwo.last || 0   # Back where you were
+    @left = (DeckCollectionsTwo.last || 0).clamp(0, CATS.length - 1)   # Back where you were
     @right = 0
     @right_top = 0
     @lists = {}
@@ -46348,7 +46365,10 @@ class DeckCollectionsTwo
     return list
   end
 
-  def pickable; return CATS.each_index.reject { |i| CATS[i][0] == :head }; end
+  def pickable; return CATS.each_index.to_a; end
+
+  # Whether X and Y change what's listed. On the right they belong to the one you're on
+  def sorts?; return @pane == 0 && [:areas, :trainers].include?(cat); end
 
   def hints
     hints = [[:DPAD, "Choose"]]
@@ -46357,10 +46377,10 @@ class DeckCollectionsTwo
       hints.push([:A, "Open"]) if item && item[:open]
       hints.push([:Y, "Town Map"]) if item && item[:map]
       hints.push([:X, DeckPin.pinned == item[:key] ? "Unpin" : "Pin"]) if item && item[:key] && (!finished?(item) || DeckPin.pinned == item[:key])
-    elsif [:sort, :hide].include?(cat) then hints.push([:A, "Change"])
     else hints.push([:A, "Open"])
     end
-    hints.push([:Y, "Claim"]) if @pane == 0 && (DeckTrainerLevel.reward_ready? rescue false)
+    hints.push([:X, DeckPin.collection_hide? ? "Show Finished" : "Hide Finished"], [:Y, "Sort"]) if sorts?
+    hints.push([:R1, "Claim"]) if @pane == 0 && (DeckTrainerLevel.reward_ready? rescue false)
     hints.push([:B, "Back"])
     DeckUI::HINTS[:collections2] = hints
   end
@@ -46407,12 +46427,20 @@ class DeckCollectionsTwo
         if item && item[:map]
           pbPlayDecisionSE
           item[:map].call
-        elsif @pane == 0 && (DeckTrainerLevel.reward_ready? rescue false)
-          DeckTrainerLevel.claim
-          refresh
+        elsif sorts?
+          DeckPin.store(:@deck_col_sort, (DeckPin.collection_sort + 1) % DeckPin::COLLECTION_SORTS.length)
+          @right = @right_top = 0
+          pbPlayDecisionSE
         else
           next
         end
+      elsif Input.trigger?(Input::JUMPDOWN) && @pane == 0 && (DeckTrainerLevel.reward_ready? rescue false)
+        DeckTrainerLevel.claim
+        refresh
+      elsif Input.trigger?(Input::ACTION) && sorts?
+        DeckPin.store(:@deck_col_hide, !DeckPin.collection_hide?)
+        @right = @right_top = 0
+        pbPlayDecisionSE
       elsif Input.trigger?(Input::ACTION) && item && item[:key]
         if DeckPin.pinned == item[:key]
           DeckPin.pin(false)
@@ -46462,15 +46490,9 @@ class DeckCollectionsTwo
     DeckCollections.instance_variable_set(:@sums, nil)
   end
 
-  # A on the left: a list goes to the right side, a page opens, and the View rows change
+  # A on the left: a list goes to the right side, or a page opens
   def pick
     case cat
-    when :sort
-      DeckPin.store(:@deck_col_sort, (DeckPin.collection_sort + 1) % DeckPin::COLLECTION_SORTS.length)
-      pbPlayCursorSE
-    when :hide
-      DeckPin.store(:@deck_col_hide, !DeckPin.collection_hide?)
-      pbPlayCursorSE
     when :next, :areas, :trainers
       return pbPlayBuzzerSE if shown_list.empty?
       @pane = 1
@@ -46521,25 +46543,13 @@ class DeckCollectionsTwo
     level = (DeckTrainerLevel.level(DeckTrainerLevel.points) rescue nil)
     right = cat == :areas ? _INTL("{1}/{2} stars", *DeckMastery.total(items(:areas))) : list? && cat != :next ? _INTL("{1}/{2} finished", items(cat).count { |item| finished?(item) }, items(cat).length) : level ? _INTL("Trainer Level {1}", level) : ""
     DeckStyle.write(bmp, 220, 12, 274, right, :text, 2)
-    # Left: what you collect, and the View rows
+    # Left: what you collect
     DeckStyle.box(bmp, 4, 48, 214, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
-    CATS.each_with_index do |(kind, name), i|
-      y = 56 + i * LEFT_ROW
-      y -= 8 if [:sort, :hide].include?(kind)   # Closer to their line, and clear of the edge
-      if kind == :head
-        bmp.fill_rect(14, y + 8, 194, 2, DeckTheme[:line])
-        next
-      end
+    CATS.each_with_index do |(_kind, name), i|
+      y = 60 + i * LEFT_ROW
       chosen = i == @left
       DeckPoint.at(bmp, 12, y - 4, @pane == 0 ? :accent : :soft) if chosen
-      value = kind == :sort ? DeckPin::COLLECTION_SORTS[DeckPin.collection_sort] : kind == :hide ? (DeckPin.collection_hide? ? _INTL("Hidden") : _INTL("Shown")) : nil
-      if value
-        wide = bmp.text_size(value).width
-        DeckStyle.write(bmp, 28, y - 4, 180 - wide - 8, name, chosen ? :text : :soft)
-        DeckStyle.write(bmp, 208 - wide, y - 4, wide, value, :accent, 2)
-      else
-        DeckStyle.write(bmp, 28, y - 4, 180, name, chosen ? :text : :soft)
-      end
+      DeckStyle.write(bmp, 28, y - 4, 180, name, chosen ? :text : :soft)
     end
     # Right
     DeckStyle.box(bmp, 222, 48, 286, 266, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
@@ -46568,14 +46578,6 @@ class DeckCollectionsTwo
           bmp.draw_text(498 - wide, y - 4, wide, 32, tag, 2)
         end
       end
-    elsif [:sort, :hide].include?(cat)
-      options = cat == :sort ? DeckPin::COLLECTION_SORTS : [_INTL("Shown"), _INTL("Hidden")]
-      now = cat == :sort ? DeckPin.collection_sort : (DeckPin.collection_hide? ? 1 : 0)
-      options.each_with_index do |name, i|
-        y = 56 + i * ROW
-        DeckPoint.at(bmp, 230, y - 4, :accent) if i == now
-        DeckStyle.write(bmp, 246, y - 4, 252, name, i == now ? :text : :soft)
-      end
     else
       draw_page(bmp)
     end
@@ -46585,10 +46587,6 @@ class DeckCollectionsTwo
     if item
       DeckStyle.roll_text(bmp, 18, 320, 476, item[:name], :text)
       DeckStyle.roll_text(bmp, 18, 344, 476, item[:about].compact.join(", "), :soft)
-    elsif cat == :sort || cat == :hide
-      DeckStyle.write(bmp, 18, 320, 476, CATS[@left][1], :accent)
-      words = cat == :sort ? _INTL("How Areas and Trainers are listed. A changes it.") : _INTL("Show or hide what's finished in Areas and Trainers. A changes it.")
-      DeckStyle.roll_text(bmp, 18, 344, 476, words, :soft)
     else
       sorted = cat == :next ? _INTL("What you're closest to finishing") : list? ? _INTL("Sort: {1}", DeckPin::COLLECTION_SORTS[DeckPin.collection_sort]) + (DeckPin.collection_hide? ? _INTL(", finished hidden") : "") : CATS[@left][1]
       DeckStyle.roll_text(bmp, 18, 320, 476, sorted, :soft)
@@ -49900,7 +49898,10 @@ module DeckLively
         up = [HOP[one[:step] - 1], one[:high]].min
         one[:bmp].clear_rect(one[:left], one[:top], one[:under].width, one[:under].height)
         one[:bmp].blt(one[:left], one[:top], one[:under], one[:under].rect)
-        one[:bmp].blt(one[:x], one[:y] - up, one[:picture], one[:picture].rect)
+        size = one[:picture].rect
+        if down > 0 then one[:bmp].stretch_blt(Rect.new(one[:x], one[:y] + down, size.width, size.height - down), one[:picture], size)
+        else one[:bmp].blt(one[:x], one[:y] - up, one[:picture], size)
+        end
         one[:over].call if one[:over]
         false
       end
@@ -50029,15 +50030,14 @@ end
 # Tectonic+ 1.3.4: LIVELIER MENUS. Bars fill up when a page opens, pages slide a little as you turn
 # them, a shine goes across the top of anything that's finished, a Pokémon you pick up in the PC
 # wiggles and lands with a bounce, the shop's money counts down while what you bought flies into
-# your Bag, the Pokémon of a MasterDex page or a Summary hops with its cry, and your partner
-# stands by the menu. All of it stays still with Motion on Reduced
+# your Bag, and the Pokémon of a MasterDex page or a Summary hops with its cry. All of it stays still with Motion on Reduced
 #===============================================================================
 module DeckLively
   FILL = 16 unless const_defined?(:FILL, false)
   WAIT = 10 unless const_defined?(:WAIT, false)   # While a page fades in
   SLIDE = [10, 8, 6, 4, 2, 0].freeze unless const_defined?(:SLIDE, false)
   LEFT = { :summary => 200, :dexentry => 176 }.freeze unless const_defined?(:LEFT, false)   # The side that's the same on every page
-  BIG = [4, 8, 10, 10, 8, 4, 0, 0, 2, 4, 4, 2, 0].freeze unless const_defined?(:BIG, false)
+  BIG = [-4, -8, -10, -8, -4, 4, 8, 10, 10, 8, 4, 0, -4, -6, -4, -2, 0].freeze unless const_defined?(:BIG, false)   # Crouches (below 0), hops and lands, so tall ones with no room over them move too
 
   class << self
     def frame; return @frame ||= 0; end
@@ -50127,10 +50127,15 @@ module DeckLively
         end
         one[:step] += 1
         next false if one[:step] <= 0
-        up = [path[one[:step] - 1], one[:high]].min
+        now = path[one[:step] - 1]
+        up = now.clamp(0, one[:high])
+        down = now < 0 ? -now : 0
         one[:bmp].deck_clear_rect_before_lively(one[:left], one[:top], one[:under].width, one[:under].height)
         one[:bmp].blt(one[:left], one[:top], one[:under], one[:under].rect)
-        one[:bmp].blt(one[:x], one[:y] - up, one[:picture], one[:picture].rect)
+        size = one[:picture].rect
+        if down > 0 then one[:bmp].stretch_blt(Rect.new(one[:x], one[:y] + down, size.width, size.height - down), one[:picture], size)
+        else one[:bmp].blt(one[:x], one[:y] - up, one[:picture], size)
+        end
         one[:over].call if one[:over]
         false
       end
@@ -50373,7 +50378,6 @@ module DeckLively
       counting
       flying
       shining
-      DeckPartner.update
       @frame = frame + 1
     rescue StandardError => e
       @arrows = @hops = @drawn = @moves = @fills = @counts = @flights = @lasts = @slide = @shine = @shine_next = nil
@@ -50503,121 +50507,6 @@ class DeckDexNav
            when :items then !finds.empty? && finds.all? { |found, _find| found }
            end
     DeckLively.shine(@sprites["overlay"].bitmap, [@view, @place], done)
-    return result
-  end
-end
-
-#===============================================================================
-# Your partner by the menu: the first in your party that's well. It steps in with the menu, steps
-# aside for a list that needs its place, and falls asleep when nothing's been pressed for a while
-#===============================================================================
-module DeckPartner
-  Z = %w[##### ...#. ..#.. .#... #####].freeze unless const_defined?(:Z, false)
-  SMALL_Z = %w[#### ..#. .#.. ####].freeze unless const_defined?(:SMALL_Z, false)
-  SPOTS = [[SMALL_Z, 2, 28], [Z, 12, 16], [Z, 26, 2]].freeze unless const_defined?(:SPOTS, false)
-  KEYS = %i[UP DOWN LEFT RIGHT USE BACK ACTION SPECIAL JUMPUP JUMPDOWN].map { |name| Input.const_get(name) }.freeze unless const_defined?(:KEYS, false)
-
-  class << self
-    attr_reader :sprite
-
-    def drowsy; return Graphics.frame_rate * 12; end
-
-    def stand(viewport, right, floor)
-      @sprite = @zs = nil
-      return [] if !DeckLively.on? || !$Trainer
-      pokemon = $Trainer.party.find { |one| !one.egg? && !one.fainted? }
-      return [] if !pokemon
-      picture = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pokemon))
-      @size = picture.height
-      @poses = [picture.width / @size, 1].max
-      across, down = [], []
-      (0...@size).step(2) { |y| (0...@size).step(2) { |x| (across.push(x); down.push(y)) if picture.get_pixel(x, y).alpha > 0 } }
-      return (picture.dispose; []) if across.empty?
-      @sprite = Sprite.new(viewport)
-      @sprite.bitmap = picture
-      @sprite.src_rect.set(0, 0, @size, @size)
-      @sprite.x = (right - across.max - 2) / 2 * 2
-      @sprite.y = (floor - down.max - 2) / 2 * 2
-      @zs = Sprite.new(viewport)
-      @zs.bitmap = Bitmap.new(40, 40)
-      @zs.x = [@sprite.x + across.max - 12, right - 36].min / 2 * 2
-      @zs.y = @sprite.y + down.min - 34
-      @top = @sprite.y + down.min
-      @count = @idle = 0
-      DeckLively.move(@sprite, [[0, 0]] * 6 + DeckLively::HOP.map { |up| [0, up] })
-      return [["partner", @sprite], ["partner_z", @zs]]
-    rescue StandardError => e
-      DeckUI.note_error("Menu partner", e)
-      return []
-    end
-
-    # Out of the way of a list that opens over it
-    def aside(low); hide if @sprite && !@sprite.disposed? && low > @top - 4; end
-    def hide; [@sprite, @zs].each { |one| one.visible = false if one && !one.disposed? }; end
-
-    def back
-      return if !@sprite || @sprite.disposed? || @sprite.visible
-      [@sprite, @zs].each { |one| one.visible = true }
-      wake(false)
-    end
-
-    def wake(hop)
-      @idle = 0
-      @zs.bitmap.clear
-      DeckLively.move(@sprite, DeckLively::HOP.map { |up| [0, up] }) if hop
-    end
-
-    def update
-      return if !@sprite
-      return @sprite = @zs = nil if @sprite.disposed?
-      return if !@sprite.visible
-      if KEYS.any? { |key| Input.trigger?(key) || Input.press?(key) }
-        wake(@idle > drowsy) if @idle > 0
-      end
-      @idle += 1
-      @count += 1
-      asleep = @idle > drowsy
-      pace = Graphics.frame_rate / (asleep ? 1 : 5)
-      @sprite.src_rect.x = @count / pace % @poses * @size
-      draw_zs((@idle - drowsy) / (Graphics.frame_rate / 2)) if asleep && (@idle - drowsy) % (Graphics.frame_rate / 2) == 1
-    end
-
-    def draw_zs(beat)
-      bmp = @zs.bitmap
-      bmp.clear
-      SPOTS.first(beat % 4).each do |dots, x, y|
-        [[-2, 0], [2, 0], [0, -2], [0, 2]].each { |across, down| DeckUI.paint(bmp, dots, x + across, y + down, 2, Color.new(24, 28, 40), nil) }   # A line around it, so it shows on anything
-        DeckUI.paint(bmp, dots, x, y, 2, Color.new(255, 255, 255), nil)
-      end
-    end
-  end
-end
-
-class TilingCardsPauseMenu_Scene
-  alias_method :deck_start_before_partner, :deck_pbStartScene if !method_defined?(:deck_start_before_partner)
-  def deck_pbStartScene(*args)
-    result = deck_start_before_partner(*args)
-    DeckPartner.stand(@viewport, @left - 6, @top + @tall).each { |name, sprite| @sprites[name] = sprite } if !@flat
-    return result
-  end
-
-  alias_method :deck_beside_before_partner, :beside if !method_defined?(:deck_beside_before_partner)
-  def beside(wide, tall)
-    spot = deck_beside_before_partner(wide, tall)
-    DeckPartner.aside(spot[1] + tall)
-    return spot
-  end
-
-  alias_method :deck_hide_before_partner, :deck_pbHideMenu if !method_defined?(:deck_hide_before_partner)
-  def deck_pbHideMenu
-    deck_hide_before_partner
-    DeckPartner.hide
-  end
-
-  alias_method :deck_press_before_partner, :pressButton if !method_defined?(:deck_press_before_partner)
-  def pressButton(*args)
-    result = deck_press_before_partner(*args)
-    DeckPartner.back if !@closed
     return result
   end
 end
@@ -50793,18 +50682,6 @@ class PokeBattle_Scene
   end
 end
 
-# The last one you have left
-class PokeBattle_Battle
-  alias_method :deck_replace_before_last, :pbMessagesOnReplace if !method_defined?(:deck_replace_before_last)
-  def pbMessagesOnReplace(idxBattler, idxParty)
-    party = pbParty(idxBattler)
-    if DeckStyle.on? && pbOwnedByPlayer?(idxBattler) && party.count { |one| one && !one.egg? } > 1 && party.count { |one| one && one.able? } == 1
-      return pbDisplayBrief(_INTL("It's all up to you, {1}!", party[idxParty].name))
-    end
-    return deck_replace_before_last(idxBattler, idxParty)
-  end
-end
-
 # Yours pulses when there's a quarter left or less
 class DeckDataBox
   alias_method :deck_update_before_pulse, :update if !method_defined?(:deck_update_before_pulse)
@@ -50818,5 +50695,53 @@ class DeckDataBox
     color = DeckTheme[:low]
     color = DeckDither.mix(color, Color.new(255, 255, 255), DeckTheme.light? ? 0.35 : 0.5) if @deck_pulse / 14 % 2 == 1
     bitmap.fill_rect(14, @plan[:bar] + 2, length_of(now, @battler.totalhp.to_f), (@side == 1 ? 10 : 8) - 4, color)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.6: ACHIEVEMENTS THAT MEAN IT. The game's own list of who was used in a battle goes by
+# place on the field, not by Pokémon, so in a single battle it's always one. Solo Act and Sweep went
+# by it, and came from any win. Now they go by who was really sent out
+#===============================================================================
+class PokeBattle_Battle
+  alias_method :deck_send_before_used, :pbSendOut if !method_defined?(:deck_send_before_used)
+  def pbSendOut(sent, *rest)
+    sent.each { |index, pokemon| @deck_sent = (@deck_sent || []) | [pokemon.object_id] if index.even? && pokemon }
+    return deck_send_before_used(sent, *rest)
+  end
+
+  # How many on your side have been in this battle, a partner's too
+  def deck_used; return (@deck_sent || []).length; end
+
+  # Yours, without a partner's
+  def deck_own_team
+    return pbParty(0).each_with_index.select { |one, i| one && !one.egg? && pbGetOwnerIndexFromPartyIndex(0, i) == 0 }.map(&:first)
+  end
+end
+
+# The two that unlocked by mistake are taken back, once, to be earned for real. They're noted, so
+# nothing is lost for good
+module DeckPlus
+  MISTAKEN = { :solo => "Solo Act", :sweep => "Sweep" }.freeze unless const_defined?(:MISTAKEN, false)
+
+  class << self
+    def take_back
+      return if !$PokemonGlobal || counts[:taken_back]
+      counts[:taken_back] = MISTAKEN.select { |key, name| earned[key] || earned[name] }.values
+      MISTAKEN.each do |key, name|
+        earned.delete(key)
+        earned.delete(name)
+        known.delete(name)
+      end
+      DeckJourney.data[:moments].reject! { |one| one[:kind] == :plus && MISTAKEN.values.include?(one[:name].to_s) }
+    rescue StandardError => e
+      DeckUI.note_error("Tectonic+ achievements", e)
+    end
+
+    alias_method :deck_medals_before_taken, :medals if !method_defined?(:deck_medals_before_taken)
+    def medals
+      take_back
+      return deck_medals_before_taken
+    end
   end
 end
