@@ -1,3 +1,15 @@
+Version 1.3.1
+- The title screen follows the time of day: warm at dawn, golden in the evening, and dark at night
+  with the lava glowing through.
+- Press Continue and your team hops, one after another, with a cry from the one in front.
+- Your Pokémon comes out of its Ball beside you when you load your game, and hops for joy.
+- Place signs show where you are: houses in a town, pines in a forest, palms on a beach, crystals in
+  a cave. The sky matches the time of day, and at night there are lights in the windows.
+- The sign also shows when you load your game, so you know where you left off.
+- Long place names take two lines on the sign, so none lose their last letters.
+- Fixed: the save list cut off the first digit of your play time, and the title's Continue card
+  went dark before the rest of the screen.
+
 Version 1.3.0
 - Pokémon you get inside buildings count with their area: gifts, trades and one-time encounters,
   and the ones people outdoors give you too. The DexNav never listed these before.

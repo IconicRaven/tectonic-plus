@@ -18740,8 +18740,9 @@ class DeckSaves
     return DeckStyle.write(bmp, 58, y + 34, 400, "This save can't be read", :soft) if !save[:name]
     DeckStyle.write(bmp, 58, y + 18, 168, save[:place])
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 58, y + 42, 110, save[:name], :soft)
-    DeckStyle.write(bmp, 168, y + 42, 56, save[:time], :soft, 2)
+    taken = bmp.text_size(save[:time]).width + 4   # The time in full, and the name has the rest
+    DeckStyle.write(bmp, 58, y + 42, 162 - taken, save[:name], :soft)
+    DeckStyle.write(bmp, 226 - taken, y + 42, taken, save[:time], :soft, 2)
     pbSetSystemFont(bmp)
     8.times { |i| DeckUI.paint(bmp, BADGE, 60 + i * 20, y + 76, 2, DeckTheme[i < save[:badges] ? :edge : :line], nil) }
     if save[:version] != Settings::GAME_VERSION.to_s && save[:version] != ""
@@ -48809,5 +48810,479 @@ class DeckDexNav
     end
   ensure
     DeckDexNav.open_now = nil
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.1: FIRST IMPRESSIONS. The title's light follows the time of day, your team hops when
+# you press Continue, your Pokémon comes out of its Ball beside you, and a place's sign has a strip
+# of what it's like there
+#===============================================================================
+module DeckSky
+  # The sky, top and bottom, and how much of the light is left, for each part of the day
+  LOOKS = { :dawn => [[122, 150, 206], [250, 196, 158], 0.94], :day => [[104, 172, 232], [176, 220, 246], 1.0],
+            :dusk => [[118, 96, 164], [246, 154, 98], 0.84], :night => [[20, 26, 62], [44, 58, 108], 0.52] }.freeze unless const_defined?(:LOOKS, false)
+  # What the title's ground takes from it: red, green, blue
+  LIGHT = { :dawn => [20, 2, -8], :day => [0, 0, 0], :dusk => [22, -14, -30], :night => [-62, -52, -14] }.freeze unless const_defined?(:LIGHT, false)
+
+  module_function
+
+  # By the game's own clock, so it matches the map
+  def part(hour = (pbGetTimeNow.hour rescue Time.now.hour))
+    return :night if hour >= 20 || hour < 5
+    return :dawn if hour < 8
+    return hour >= 17 ? :dusk : :day
+  end
+end
+
+class DeckPlates
+  alias_method :deck_init_before_sky, :initialize if !private_method_defined?(:deck_init_before_sky)
+  def initialize(at_menu)
+    deck_init_before_sky(at_menu)
+    @part = DeckSky.part
+    light = DeckSky::LIGHT[@part]
+    return if light.all? { |one| one == 0 }
+    @plates.each { |plate| plate.tone = Tone.new(*light) }   # The ground, while the lava keeps its own light
+  end
+
+  alias_method :deck_update_before_sky, :update if !method_defined?(:deck_update_before_sky)
+  def update
+    deck_update_before_sky
+    @glow.opacity += 46 if @part == :night && !still?   # And it shows more in the dark
+  end
+
+  def darkness; return @veil.opacity; end
+end
+
+#--- Your team is ready to go
+
+module DeckTeamRow
+  HOP = [0, 4, 8, 10, 10, 8, 4, 0].freeze unless const_defined?(:HOP, false)
+  ROOM = 12 unless const_defined?(:ROOM, false)   # Over their heads
+
+  class << self
+    alias_method :deck_stand_before_hop, :stand if !method_defined?(:deck_stand_before_hop)
+    def stand(bmp, y, party)
+      @lift = nil
+      deck_stand_before_hop(bmp, y, party)
+      @up = party.first(6).map { |pokemon| !pokemon.egg? && !pokemon.fainted? }
+    end
+
+    # One after another, once. The fainted and the Eggs stay put
+    def cheer
+      return if !@team || @team.empty? || @bmp.disposed?
+      paint
+      over = Bitmap.new(294, ROOM)   # What's over them, which the row doesn't keep
+      over.blt(0, 0, @bmp, Rect.new(184, @y - ROOM, 294, ROOM))
+      each = [Graphics.frame_rate / 30, 1].max
+      ((@team.length - 1) * 2 + HOP.length).times do |step|
+        @lift = @team.each_index.map { |i| @up[i] ? HOP[[step - i * 2, 0].max] || 0 : 0 }
+        @bmp.clear_rect(184, @y - ROOM, 294, ROOM + 64)
+        @bmp.blt(184, @y - ROOM, over, over.rect)
+        @bmp.blt(184, @y, @under, @under.rect)
+        @team.each_with_index do |(icon, _rate), i|
+          size = icon.height
+          @bmp.stretch_blt(Rect.new(184 + i * 46, @y - @lift[i], 64, 64), icon, Rect.new(@shown[i] * size, 0, size, size))
+        end
+        each.times do
+          Graphics.update
+          Input.update
+          yield if block_given?
+        end
+      end
+      over.dispose
+    end
+  end
+end
+
+class PokemonLoad_Scene
+  alias_method :deck_choose_before_cheer, :deck_pbChoose if !method_defined?(:deck_choose_before_cheer)
+  def deck_pbChoose(commands)
+    picked = deck_choose_before_cheer(commands)
+    return picked if picked.nil? || commands[picked] != _INTL("Continue") || !@save || DeckUI.setting(:motion) == 1
+    begin
+      lead = (@save[:party] || []).find { |pokemon| !pokemon.egg? && !pokemon.fainted? }
+      GameData::Species.play_cry(lead, 70) if lead
+      DeckTeamRow.cheer { DeckPlates.update if DeckPlates.now }
+    rescue StandardError => e
+      DeckUI.note_error("Main menu", e)
+    end
+    return picked
+  end
+
+  # The menu and the ground behind it go dark together
+  alias_method :deck_end_before_dark, :deck_pbEndScene if !method_defined?(:deck_end_before_dark)
+  def deck_pbEndScene
+    return deck_end_before_dark if !DeckPlates.now
+    dark = Sprite.new(@viewport)
+    dark.bitmap = Bitmap.new(8, 8)
+    dark.bitmap.fill_rect(0, 0, 8, 8, Color.new(0, 0, 0))
+    dark.zoom_x = Graphics.width / 8.0
+    dark.zoom_y = Graphics.height / 8.0
+    dark.z = 999
+    dark.opacity = 0
+    DeckPlates.now.fade_out
+    40.times do
+      break if !DeckPlates.now || DeckPlates.now.dark?
+      Graphics.update
+      Input.update
+      dark.opacity = DeckPlates.now ? DeckPlates.now.darkness : 255
+      pbUpdate
+    end
+    dark.opacity = 255
+    Graphics.update
+    deck_pbCloseScene
+    dark.bitmap.dispose
+    dark.dispose if !dark.disposed?
+    DeckPlates.close
+  end
+end
+
+#--- Out of its Ball, and a sign for where you are
+
+module DeckArrival
+  class << self
+    # After a save is loaded
+    def coming; @step = 0; end
+
+    # Before the map comes up, so it isn't there until its Ball opens
+    def hide
+      return if !@step || !DeckStyle.on? || DeckUI.setting(:motion) == 1
+      event = (DeckCharm.follower || [])[0]
+      event.instance_variable_set(:@opacity, 0) if event
+    rescue StandardError => e
+      finish
+      DeckUI.note_error("Arriving", e)
+    end
+
+    def update
+      return if !@step
+      return finish if !DeckStyle.on? || @step > Graphics.frame_rate * 6   # Something else is going on
+      @step += 1
+      event = (DeckCharm.follower || [])[0]
+      moving = DeckUI.setting(:motion) != 1
+      event.instance_variable_set(:@opacity, 0) if event && moving && !@out
+      return if DeckUI.context != :map || $game_temp.in_menu || pbMapInterpreterRunning? || $game_temp.message_window_showing || $game_temp.player_transferring
+      if !@signed
+        @signed = true
+        @ready = @step
+        data = GameData::MapMetadata.try_get($game_map.map_id)
+        $scene.spriteset.addUserSprite(LocationWindow.new($game_map.name)) if data && data.announce_location && DeckUI.new_look?(:area_title)
+      end
+      return finish if !event || !moving
+      after = @step - @ready
+      if after == Graphics.frame_rate * 2 / 5
+        $scene.spriteset.addUserAnimation(FollowerSettings::Animation_Come_Out, event.x, event.y)
+      elsif after >= Graphics.frame_rate * 3 / 5
+        @out = true
+        event.instance_variable_set(:@opacity, 255)
+        pbTurnTowardEvent(event, $game_player)
+        follower_move_route([PBMoveRoute::Jump, 0, 0])
+        finish
+      end
+    rescue StandardError => e
+      finish
+      DeckUI.note_error("Arriving", e)
+    end
+
+    def finish
+      @step = @signed = @out = @ready = nil
+      event = (pbGetFollowerDependentEvent rescue nil)
+      $PokemonTemp.dependentEvents.update_opacity if event && event.opacity == 0
+      event.instance_variable_set(:@opacity, 255) if event && event.opacity == 0
+    end
+  end
+end
+
+module Game
+  class << self
+    alias_method :deck_load_before_arrival, :load if !method_defined?(:deck_load_before_arrival)
+    def load(*args)
+      result = deck_load_before_arrival(*args)
+      DeckArrival.coming
+      return result
+    end
+  end
+end
+
+class Scene_Map
+  deck_sprites_arrival = instance_method(:createSpritesets)
+  define_method(:createSpritesets) do |*args|
+    DeckArrival.hide
+    deck_sprites_arrival.bind(self).call(*args)
+  end
+
+  deck_update_arrival = instance_method(:update)
+  define_method(:update) do
+    DeckArrival.update
+    deck_update_arrival.bind(self).call
+  end
+end
+
+#--- The strip on a place's sign. In the game's own pixels, two to a dot
+
+module DeckStrip
+  TALL = 11 unless const_defined?(:TALL, false)   # In those pixels
+  TOWNS = ["Velenz", "Casaba Villa", "Grouz", "Svait", "Novo Town", "Whitebloom Town", "Sweetrock Harbor", "Prizca West", "Prizca East",
+           "LuxTech Campus", "Battle Plaza", "Battle Monument", "Tournament Grounds", "Prizca Castle"].freeze unless const_defined?(:TOWNS, false)
+  ROOFS = [[196, 84, 72], [84, 122, 186], [212, 150, 72], [104, 150, 104]].freeze unless const_defined?(:ROOFS, false)
+
+  class << self
+    # What a place is like, or nil for a plain sign (a house, a shop)
+    def kind(map_id, name)
+      data = GameData::MapMetadata.try_get(map_id)
+      return nil if !data
+      ground = data.battle_environment.to_s
+      snowy = %w[Snow Ice].include?(ground)
+      if data.outdoor_map
+        return snowy ? :snow_town : :town if TOWNS.include?(name)
+        return :snow if snowy || ground == "Sky"
+        return name =~ /Desert/ ? :desert : :beach if ground == "Sand"
+        return :lake if %w[StillWater Puddle].include?(ground)
+        return { "Forest" => :forest, "TallGrass" => :forest, "Rock" => :hills, "Cave" => :hills, "Graveyard" => :ruins }[ground] || (name =~ /Bosk|Forest/ ? :forest : :field)
+      end
+      return { "Cave" => :cave, "Rock" => :cave, "Ice" => :ice_cave, "Sand" => :sand_cave, "Snow" => :ice_cave, "StillWater" => :sewer, "Underwater" => :sewer, "Volcano" => :fire_cave,
+               "Graveyard" => :crypt, "Space" => :space, "UltraSpace" => :space, "Forest" => :forest, "Grass" => (name =~ /Isle/ ? :field : nil) }[ground]
+    end
+
+    def indoors?(kind); return [:cave, :ice_cave, :sand_cave, :fire_cave, :sewer, :crypt, :space].include?(kind); end
+
+    def draw(bmp, x, y, wide, kind, name)
+      @bmp, @x, @y, @wide = bmp, x, y, wide / 2
+      @random = Random.new(name.to_s.sum + 7)   # A place always looks the same
+      @part = indoors?(kind) ? :day : DeckSky.part
+      @light = DeckSky::LOOKS[@part][2]
+      indoors?(kind) ? walls(kind) : sky
+      send({ :snow_town => :town, :ice_cave => :cave, :sand_cave => :cave, :fire_cave => :cave }[kind] || kind, kind)
+    end
+
+    private
+
+    def dot(x, y, wide, tall, color, lit = false)
+      left, right = [x, 0].max, [x + wide, @wide].min
+      top, low = [y, 0].max, [y + tall, TALL].min
+      return if right <= left || low <= top
+      color = color.map { |one| (one * @light).to_i } if !lit
+      @bmp.fill_rect(@x + left * 2, @y + top * 2, (right - left) * 2, (low - top) * 2, Color.new(*color))
+    end
+
+    # The two colors meet in a row of checker dots, like the title bars
+    def blend(high, low, at)
+      dot(0, 0, @wide, at, high, true)
+      dot(0, at, @wide, TALL - at, low, true)
+      (0...@wide).each { |x| dot(x, at, 1, 1, high, true) if x.even? }
+    end
+
+    def sky
+      high, low, _light = DeckSky::LOOKS[@part]
+      blend(high, low, 4)
+      if @part == :night
+        (@wide / 9).times { dot(@random.rand(@wide), @random.rand(5), 1, 1, [236, 236, 200], true) }
+        dot(@wide - 12, 1, 3, 3, [246, 240, 196], true)
+      else
+        2.times { |i| cloud(8 + i * @wide / 2 + @random.rand(18), 1 + @random.rand(2)) }
+      end
+    end
+
+    def cloud(x, y)
+      color = { :day => [246, 250, 254], :dawn => [254, 228, 214], :dusk => [252, 200, 164] }[@part]
+      dot(x + 2, y, 4, 1, color, true)
+      dot(x, y + 1, 9, 1, color, true)
+    end
+
+    def walls(kind)
+      high, low = { :cave => [[46, 38, 44], [74, 60, 62]], :ice_cave => [[52, 84, 134], [96, 146, 194]], :sand_cave => [[96, 70, 44], [142, 108, 66]], :fire_cave => [[52, 26, 28], [96, 42, 34]],
+                    :sewer => [[34, 46, 52], [54, 72, 76]], :crypt => [[36, 30, 54], [62, 52, 86]], :space => [[14, 12, 36], [48, 28, 84]] }[kind]
+      blend(high, low, 5)
+    end
+
+    # Along the strip, one thing after another with some room between
+    def along(from, gaps)
+      x = from
+      while x < @wide
+        x += yield(x) + gaps.to_a.sample(random: @random)
+      end
+    end
+
+    def ground(tall, color, edge)
+      dot(0, TALL - tall, @wide, tall, color)
+      dot(0, TALL - tall, @wide, 1, edge)
+    end
+
+    def round_tree(x, y)
+      dot(x + 2, y + 4, 1, 3, [104, 74, 50])
+      dot(x + 1, y, 3, 1, [96, 170, 84])
+      dot(x, y + 1, 5, 3, [72, 144, 72])
+      dot(x + 1, y + 1, 2, 1, [122, 192, 100])
+    end
+
+    def pine(x, y, snowy = false, tall = 3)
+      green = snowy ? [70, 118, 112] : [48, 108, 68]
+      tall.times do |i|
+        dot(x + 2 - [i, 2].min, y + i * 2, 1 + [i, 2].min * 2, 2, green)
+        dot(x + 2 - [i, 2].min, y + i * 2, 1 + [i, 2].min * 2, 1, snowy ? [238, 246, 252] : [78, 146, 86])
+      end
+      dot(x + 2, y + tall * 2, 1, 1, [96, 70, 50])
+    end
+
+    def house(x, snowy)
+      roof = ROOFS.sample(random: @random)
+      wide = 9 + @random.rand(3)
+      dot(x + 2, 3, wide - 4, 1, snowy ? [240, 246, 252] : roof.map { |one| [one + 30, 255].min })
+      dot(x + 1, 4, wide - 2, 1, snowy ? [240, 246, 252] : roof)
+      dot(x, 5, wide, 1, roof)
+      dot(x + 1, 6, wide - 2, 3, [232, 220, 196])
+      lamp = [:night, :dusk].include?(@part)   # Someone's home
+      dot(x + 2, 7, 2, 1, lamp ? [255, 220, 120] : [116, 164, 196], lamp)
+      dot(x + wide - 4, 7, 2, 2, [130, 92, 64])
+      return wide
+    end
+
+    def town(kind)
+      snowy = kind == :snow_town
+      ground(2, snowy ? [222, 234, 246] : [108, 172, 92], snowy ? [246, 250, 254] : [136, 198, 110])
+      n = 0
+      along(4, 3..6) do |x|
+        n += 1
+        next house(x, snowy) if n.odd?
+        snowy ? pine(x, 2, true) : round_tree(x, 2)
+        5
+      end
+    end
+
+    def field(_kind)
+      along(-6, 6..16) do |x|   # Hills, far away
+        dot(x + 5, 6, 14, 1, [130, 186, 122])
+        dot(x, 7, 24, 3, [130, 186, 122])
+        24
+      end
+      ground(3, [100, 168, 86], [134, 198, 106])
+      along(6, 12..26) { |x| round_tree(x, 2); 5 }
+      along(2, 5..11) { |x| dot(x, 9, 1, 1, [70, 134, 66]); dot(x + 1, 9, 1, 1, @random.rand(3) == 0 ? [250, 220, 110] : [70, 134, 66]); 2 }
+    end
+
+    def forest(_kind)
+      along(-2, 0..2) { |x| dot(x + 1, 3, 2, 1, [52, 98, 80]); dot(x, 4, 4, 6, [52, 98, 80]); 4 }
+      ground(2, [66, 124, 66], [92, 154, 80])
+      along(1, 1..5) { |x| @random.rand(4) == 0 ? round_tree(x, 2) : pine(x, 2); 5 }
+    end
+
+    def peak(x, tall, color, cap)
+      tall.times { |i| dot(x + tall - 1 - i, TALL - 1 - tall + i, 1 + i * 2, 1, i < 2 ? cap : color); dot(x + tall, TALL - 1 - tall + i, i, 1, color.map { |one| one * 4 / 5 }) if i > 1 }
+      return tall * 2 - 1
+    end
+
+    def hills(_kind)
+      along(-5, -7..0) { |x| peak(x, 6 + @random.rand(4), [158, 128, 102], [206, 182, 152]) }
+      ground(2, [140, 112, 84], [178, 148, 112])
+      along(5, 10..20) { |x| dot(x + 1, 8, 2, 1, [186, 170, 154]); dot(x, 9, 4, 1, [146, 130, 118]); 4 }
+    end
+
+    def beach(_kind)
+      dot(0, 5, @wide, 4, [62, 140, 200])
+      along(1, 4..9) { |x| dot(x, 6 + @random.rand(2), 4, 1, [156, 212, 238]); 4 }
+      ground(3, [232, 208, 150], [250, 240, 214])
+      along(8, 22..40) do |x|   # Palms
+        dot(x + 3, 4, 1, 5, [142, 100, 62])
+        dot(x + 1, 2, 5, 1, [84, 164, 84])
+        dot(x, 3, 2, 1, [66, 140, 72])
+        dot(x + 5, 3, 2, 1, [66, 140, 72])
+        7
+      end
+    end
+
+    def desert(_kind)
+      along(-8, -6..4) { |x| dot(x + 7, 6, 10, 1, [240, 208, 136]); dot(x + 3, 7, 18, 1, [226, 188, 116]); dot(x, 8, 24, 2, [214, 172, 102]); 24 }
+      ground(2, [222, 184, 112], [240, 208, 136])
+      along(9, 18..34) { |x| dot(x + 1, 4, 1, 6, [84, 142, 84]); dot(x - 1, 5, 1, 2, [84, 142, 84]); dot(x, 6, 1, 1, [84, 142, 84]); dot(x + 3, 4, 1, 2, [84, 142, 84]); dot(x + 2, 5, 1, 1, [84, 142, 84]); 4 }
+    end
+
+    def snow(_kind)
+      along(-5, -6..4) { |x| peak(x, 5 + @random.rand(3), [150, 178, 210], [246, 250, 254]) }
+      ground(2, [218, 232, 246], [246, 250, 254])
+      along(3, 3..12) { |x| pine(x, 2, true); 5 }
+      (@wide / 8).times { dot(@random.rand(@wide), @random.rand(8), 1, 1, [250, 252, 255], true) }
+    end
+
+    def lake(_kind)
+      dot(0, 5, @wide, 6, [70, 146, 204])
+      along(1, 3..8) { |x| dot(x, 6 + @random.rand(5), 5, 1, [156, 212, 238]); 5 }
+      along(10, 34..52) { |x| dot(x + 3, 1, 1, 3, [130, 92, 64]); dot(x + 4, 1, 3, 2, [244, 240, 230]); dot(x, 4, 8, 1, [178, 92, 72]); dot(x + 1, 5, 6, 1, [142, 68, 58]); 8 }
+    end
+
+    def ruins(_kind)
+      ground(2, [104, 124, 92], [134, 154, 110])
+      along(4, 5..13) { |x| stone(x, [168, 164, 158]) }
+    end
+
+    def stone(x, color)
+      tall = 3 + @random.rand(3)
+      dot(x, TALL - 2 - tall, 3, tall, color)
+      dot(x, TALL - 2 - tall, 3, 1, color.map { |one| [one + 32, 255].min })
+      dot(x - 1, TALL - 3, 5, 1, color.map { |one| one * 4 / 5 })
+      return 4
+    end
+
+    # Rock from above and below, and something that shines
+    def cave(kind)
+      rock, light, gem = { :cave => [[104, 86, 82], [142, 120, 110], [126, 214, 220]], :ice_cave => [[164, 208, 238], [226, 244, 254], [255, 255, 255]],
+                           :sand_cave => [[190, 150, 92], [224, 188, 124], [250, 224, 140]], :fire_cave => [[110, 62, 54], [150, 86, 66], [255, 190, 80]] }[kind]
+      along(1, 1..5) do |x|
+        tall = 1 + @random.rand(4)
+        tall.times { |i| dot(x + i / 2, i, [4 - i, 1].max, 1, i == 0 ? light : rock) }
+        4
+      end
+      along(3, 3..9) do |x|
+        tall = 1 + @random.rand(3)
+        tall.times { |i| dot(x + (tall - 1 - i) / 2, TALL - 2 - tall + i, 1 + i, 1, i == 0 ? light : rock) }
+        4
+      end
+      ground(2, rock, light)
+      along(10, 14..30) { |x| dot(x + 1, 7, 1, 1, gem, true); dot(x, 8, 2, 2, gem.map { |one| one * 4 / 5 }, true); 3 }
+      return if kind != :fire_cave
+      dot(0, TALL - 2, @wide, 2, [232, 96, 40])
+      along(0, 3..7) { |x| dot(x, TALL - 2, 4, 1, [255, 190, 80]); 4 }
+    end
+
+    def sewer(_kind)
+      along(6, 16..28) { |x| dot(x, 0, 4, 6, [92, 112, 112]); dot(x, 0, 1, 6, [128, 150, 148]); dot(x - 1, 5, 6, 1, [70, 88, 90]); 5 }
+      dot(0, 8, @wide, 3, [66, 130, 134])
+      along(1, 3..8) { |x| dot(x, 8 + @random.rand(3), 4, 1, [130, 196, 188]); 4 }
+    end
+
+    def crypt(_kind)
+      ground(2, [84, 72, 108], [118, 102, 146])
+      along(4, 4..12) { |x| stone(x, [130, 118, 156]) }
+      along(12, 20..36) { |x| dot(x, 4, 1, 1, [170, 220, 255], true); dot(x, 5, 1, 1, [104, 150, 236], true); 2 }
+    end
+
+    def space(_kind)
+      (@wide / 3).times { dot(@random.rand(@wide), @random.rand(TALL), 1, 1, [[255, 255, 255], [196, 168, 255], [140, 200, 255]].sample(random: @random), true) }
+      along(14, 34..50) { |x| dot(x + 1, 3, 4, 1, [178, 130, 232]); dot(x, 4, 6, 3, [142, 94, 206]); dot(x + 1, 7, 4, 1, [104, 66, 168]); 6 }
+    end
+  end
+end
+
+class DeckAreaTitle
+  alias_method :deck_draw_before_strip, :draw if !method_defined?(:deck_draw_before_strip)
+  def draw(name)
+    return deck_draw_before_strip(name) if !DeckStyle.on?
+    kind = DeckStrip.kind($game_map.map_id, $game_map.name.to_s)
+    probe = Bitmap.new(1, 1)
+    pbSetSystemFont(probe)
+    lines = DeckStyle.wrap(probe, name, WIDE - 32)   # A long name takes two lines
+    wide = [[lines.map { |line| probe.text_size(line).width }.max + 34, kind ? 200 : 120].max, WIDE].min / 2 * 2
+    probe.dispose
+    tall = 40 + (lines.length - 1) * 26
+    bmp = Bitmap.new(wide, tall + (kind ? 22 : 0))
+    DeckStyle.box(bmp, 0, 0, wide, bmp.height, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    lines.each_with_index { |line, i| DeckStyle.write(bmp, 16, 4 + i * 26, wide - 18, line, :text) }
+    DeckStrip.draw(bmp, 4, tall - 4, wide - 8, kind, $game_map.name) if kind
+    @view.rect.height = bmp.height + 8
+    return bmp
+  rescue StandardError => e
+    DeckUI.note_error("Place signs", e)
+    return deck_draw_before_strip(name)
   end
 end
