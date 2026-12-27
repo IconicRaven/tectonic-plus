@@ -1,3 +1,12 @@
+Version 1.3.14
+- Surfing leaves a wake behind you, and there's a splash when you get on or off.
+- Once in a while, the Pokémon walking with you does something that fits its type: embers, leaves, sparks, bubbles and more.
+- Super effective hits throw sparks in the move's color.
+- The EXP bar glints as it fills, and the box turns gold for a moment when you gain a level.
+- Conditions show in battle: smoke for a burn, bubbles for poison, glints for frostbite, drips for waterlogged, twitches for numbed, and a sway with stars for dizzy.
+- The air wavers over the ground by lava, and over the desert by day.
+- With Motion on Reduced, all of this stays still.
+
 Version 1.3.13
 - Moving between areas is faster, and walking is smoother: the map's pictures stay loaded instead of being loaded again at every door.
 - Lights at night fade out with the screen when you enter a house, instead of flickering.

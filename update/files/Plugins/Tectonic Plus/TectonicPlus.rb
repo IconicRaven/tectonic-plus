@@ -53253,3 +53253,497 @@ class Spriteset_Map
     RPG::Cache.retain("Graphics/Fogs/", @fog_name, 0) rescue nil
   end
 end
+
+
+#===============================================================================
+# Tectonic+ 1.3.14: FLOURISHES. A wake behind your Surf Board, your Pokémon showing its type now and
+# then, sparks from super effective hits, an EXP bar that glints, conditions you can see on a Pokémon
+# in battle, and warm air rising off lava and hot sand
+#===============================================================================
+# Small pictures that fly, float or fall, each with its own way of going
+module DeckSpecks
+  # a is the main color, b its lighter one, c its darker one
+  LOOKS = {
+    :dot => %w[a], :spark => %w[ba ac], :grain => %w[aa ac], :foam => %w[ab], :drop => %w[.a. .a. aba aaa .c.],
+    :flame => %w[..a.. .aa.. .aba. aabba abbba .aba.], :smoke => %w[...aa... .aaaaaa. aaabaaaa .aaaaaaa ..aaaa.. ....aa..],
+    :wisp => %w[.aa. abba aaac .cc.], :leaf => %w[..ab aabb aaac .cc.], :petal => %w[.ab. abba .ac.],
+    :bolt => %w[..ab .ab. abbb ..ab .ab. .b..], :zig => %w[b.. .a. b.. .a. b..],
+    :flake => %w[..b.. b.a.b .aba. bababb.b .aba. b.a.b ..b..].map { |row| row[0, 5].ljust(5, ".") },
+    :star => %w[..b.. ..a.. baaab ..a.. ..b..], :gleam => %w[...b... ...b... ...a... bbaaabb ...a... ...b... ...b...],
+    :bubble => %w[.aaa. abb.a ab..a a...a .aca.], :pop => %w[a...a ..... ..... ..... a...a],
+    :ring => %w[..aaa.. .a...a. a.....a a.....a a.....a .a...a. ..aaa..], :rock => %w[.bb. baaa aaac .cc.],
+    :puff => %w[..aa.. .abba. abbbba abbbac .aaac.], :feather => %w[...ab ..aba .aba. .ab.. c....], :skull => %w[.aaa. acaca aaaaa .aca.],
+    :moon => %w[.aa. ab.. a... ab.. .aa.], :line => %w[abbbba], :dash => %w[aaaa]
+  }.freeze unless const_defined?(:LOOKS, false)
+
+  class << self
+    def picture(look, color)
+      return DeckCozy.picture([:speck, look, color], 16, 16) do |bmp|
+        rows = LOOKS[look]
+        main = Color.new(*color)
+        inks = { "a" => main, "b" => DeckDither.mix(main, Color.new(255, 255, 255), 0.6), "c" => DeckDither.mix(main, Color.new(16, 16, 40), 0.35) }
+        rows.each_with_index { |row, y| row.each_char.with_index { |ink, x| bmp.fill_rect(x * 2, y * 2, 2, 2, inks[ink]) if inks[ink] } }
+      end
+    end
+
+    # One of them. :go is across and down in a frame, :fall makes it drop faster, :sway goes from side to side
+    def make(view, look, color, x, y, z, how = {})
+      one = { :sprite => Sprite.new(view), :x => x, :y => y, :age => -how[:wait].to_i, :life => how[:life] || 30, :go => (how[:go] || [0, 0]).dup,
+              :fall => how[:fall].to_f, :sway => how[:sway] || 0, :high => how[:high] || 255, :then => how[:then], :floor => how[:floor], :start => rand(60) }
+      one[:sprite].bitmap = picture(look, color)
+      one[:sprite].ox = LOOKS[look].map(&:length).max / 2 * 2
+      one[:sprite].oy = LOOKS[look].length / 2 * 2
+      one[:sprite].z = z
+      one[:sprite].blend_type = 1 if how[:glow]
+      one[:sprite].opacity = 0
+      one[:color] = color
+      return one
+    end
+
+    # Moves all in a list, and drops the ones that are done
+    def step(list, far_x = 0, far_y = 0)
+      list.delete_if do |one|
+        sprite = one[:sprite]
+        next true if sprite.disposed?
+        one[:x] -= far_x
+        one[:y] -= far_y
+        one[:floor] -= far_y if one[:floor]
+        one[:age] += 1
+        next false if one[:age] <= 0
+        one[:go][1] += one[:fall]
+        one[:x] += one[:go][0]
+        one[:y] += one[:go][1]
+        if one[:floor] && one[:y] >= one[:floor]   # Lands, and stays a little
+          one[:y] = one[:floor]
+          one[:go] = [0, 0]
+          one[:fall] = 0
+        end
+        left = one[:life] - one[:age]
+        sprite.bitmap = picture(one[:then], one[:color]) if one[:then] && left == 5
+        sprite.x = (one[:x] + Math.sin((one[:age] + one[:start]) / 6.0) * one[:sway]).round / 2 * 2
+        sprite.y = one[:y].round / 2 * 2
+        sprite.opacity = one[:high] * [one[:age] / 3.0, left / 8.0, 1].min
+        next false if left > 0
+        sprite.dispose
+        true
+      end
+    end
+
+    def clear(list); list.each { |one| DeckCozy.gone(one[:sprite]) } if list; end
+  end
+end
+
+#--- A wake behind you on the water, and a splash getting on and off
+
+module DeckWake
+  FOAM = [226, 244, 255].freeze unless const_defined?(:FOAM, false)
+  WATER = [128, 186, 238].freeze unless const_defined?(:WATER, false)
+
+  class << self
+    def clear
+      DeckSpecks.clear(@all)
+      @all = nil
+      @jumping = false
+    end
+
+    def update(far_x, far_y)
+      @all ||= []
+      DeckSpecks.step(@all, far_x, far_y)
+      jumps
+      return @last = nil if !$PokemonGlobal.surfing || $game_player.jumping?
+      here = [$game_player.real_x, $game_player.real_y]
+      moved = @last && @last != here
+      @last = here
+      return if !moved || $game_player.transparent
+      @beat = (@beat || 0) + 1
+      return if @all.length > 110
+      way = { 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }[$game_player.direction]
+      x, y = $game_player.screen_x, $game_player.screen_y - 6
+      [-1, 1].each do |side|   # Two lines of foam, going out to a V
+        across, down = way[1] * side, way[0] * side
+        foam(@beat % 6 < 4 ? :foam : :dot, x - way[0] * 14 + across * 12, y - way[1] * 6 + down * 6, :go => [across * 0.62, down * 0.44], :life => 40, :high => 235)
+      end
+      foam(:dot, x - way[0] * 16 + rand(17) - 8, y - way[1] * 10 + rand(9) - 4, :life => 30, :high => 235) if @beat % 3 == 0
+    end
+
+    # Only on the water, never on the shore
+    def foam(look, x, y, how)
+      left, top = DeckLife.camera
+      column, row = ((x + left) / 32).floor, ((y + top) / 32).floor
+      return if !$game_map.valid?(column, row) || !$game_map.terrain_tag(column, row).can_surf
+      @all.push(DeckSpecks.make(Spriteset_Map.viewport, look, FOAM, x, y, 1, how))
+    end
+
+    # On: it splashes where you land. Off: where you leave from
+    def jumps
+      jumping = $game_player.jumping?
+      spot = $PokemonTemp.surfJump
+      if jumping && !@jumping && spot
+        @spot = spot
+        @on = [$game_player.x, $game_player.y] == spot
+        splash if !@on
+      elsif !jumping && @jumping && @spot
+        splash if @on
+        @spot = nil
+      end
+      @jumping = jumping
+    end
+
+    def splash
+      left, top = DeckLife.camera
+      x, y = @spot[0] * 32 + 16 - left, @spot[1] * 32 + 24 - top
+      14.times do |i|
+        way = (i - 6.5) / 6.5
+        @all.push(DeckSpecks.make(Spriteset_Map.viewport, i % 3 == 0 ? :drop : :spark, i.even? ? FOAM : WATER, x + way * 10, y, 900,
+                                  :go => [way * 1.7, -2.4 - rand * 1.6], :fall => 0.2, :life => 26, :floor => y + 6))
+      end
+      8.times { |i| @all.push(DeckSpecks.make(Spriteset_Map.viewport, :line, FOAM, x, y + 2, 1, :go => [Math.cos(i * 0.785) * 0.9, Math.sin(i * 0.785) * 0.5], :life => 28, :high => 210)) }
+    end
+  end
+end
+
+#--- Your Pokémon shows its type, once in a while
+
+module DeckTouch
+  EVERY = [40, 80].freeze unless const_defined?(:EVERY, false)   # Seconds between them
+  # The picture, its color, how many, how they go: :up floats, :burst flies out, :fall drops, :on stays
+  TYPES = {
+    :NORMAL => [:star, [250, 236, 170], 4, :up], :FIRE => [:flame, [250, 130, 50], 7, :up], :WATER => [:drop, [96, 160, 236], 9, :burst],
+    :GRASS => [:leaf, [104, 188, 84], 6, :fall], :ELECTRIC => [:bolt, [250, 214, 60], 6, :on], :ICE => [:flake, [168, 224, 250], 7, :fall],
+    :FIGHTING => [:puff, [214, 196, 176], 4, :burst], :POISON => [:bubble, [186, 104, 208], 6, :up], :GROUND => [:puff, [206, 172, 112], 5, :ground],
+    :FLYING => [:feather, [226, 238, 252], 5, :fall], :PSYCHIC => [:ring, [250, 130, 190], 4, :on], :BUG => [:grain, [176, 206, 70], 8, :up],
+    :ROCK => [:rock, [176, 156, 116], 6, :burst], :GHOST => [:wisp, [142, 112, 206], 5, :up], :DRAGON => [:flame, [112, 120, 246], 6, :up],
+    :DARK => [:moon, [122, 104, 140], 4, :up], :STEEL => [:gleam, [206, 218, 234], 4, :on], :FAIRY => [:star, [250, 168, 214], 7, :up],
+    :MUTANT => [:bubble, [120, 210, 150], 6, :up]
+  }.freeze unless const_defined?(:TYPES, false)
+
+  class << self
+    def clear
+      DeckSpecks.clear(@all)
+      @all = nil
+      @wait = nil
+    end
+
+    def update(far_x, far_y)
+      @all ||= []
+      DeckSpecks.step(@all, far_x, far_y)
+      @wait ||= (EVERY[0] / 2 + rand(EVERY[0])) * 40
+      @wait -= 1
+      return if @wait > 0
+      found = DeckCharm.follower
+      event = found && found[0]
+      if !event || event.transparent || event.opacity < 255 || event.jumping? || $PokemonGlobal.surfing || DeckPal.mode || $game_temp.message_window_showing || pbMapInterpreterRunning? || !event.screen_x.between?(20, 492)
+        return @wait = 80   # Not now: again in a moment
+      end
+      show(event, found[1])
+      @wait = (EVERY[0] + rand(EVERY[1] - EVERY[0])) * 40
+    end
+
+    def show(event, pokemon)
+      kinds = pokemon.types.uniq.select { |type| TYPES[type] }
+      type = kinds.length > 1 && rand(3) == 0 ? kinds[1] : kinds[0]
+      return if !type
+      look, color, many, way = TYPES[type]
+      x, y = event.screen_x, event.screen_y
+      many.times do |i|
+        side = many == 1 ? 0 : (i / (many - 1.0) - 0.5) * 2   # From -1 to 1
+        how = case way
+              when :up then { :from => [side * 20, -22 - rand(12)], :go => [side * 0.25, -0.8 - rand * 0.4], :sway => 2, :life => 44, :wait => i * 5 % 23 }
+              when :burst then { :from => [side * 14, -26], :go => [side * 1.7, -2.4 - rand], :fall => 0.17, :life => 36, :floor => y, :wait => i % 3 * 3 }
+              when :fall then { :from => [side * 26, -52 - rand(8)], :go => [side * 0.2, 1.0], :sway => 5, :life => 60, :floor => y + i % 2 * 4, :wait => i * 7 % 26 }
+              when :ground then { :from => [side * 12, -2], :go => [side * 0.8, -0.2], :life => 26, :wait => i % 2 * 4 }
+              else { :from => [side * 26, -16 - (i * 17) % 34], :life => 20, :wait => i * 7 }
+              end
+        @all.push(DeckSpecks.make(Spriteset_Map.viewport, look, color, x + how[:from][0], y + how[:from][1], 900, how))
+      end
+      DeckPal.instance_variable_set(:@hop, 0) if !DeckPal.busy? && [:up, :burst].include?(way)
+    end
+  end
+end
+
+#--- Warm air: the ground behind lava, and hot sand, wavers a little
+
+module DeckHeat
+  STILL = [3211, 3212, 3217, 3219, 3220].freeze unless const_defined?(:STILL, false)   # Lava that isn't animated
+  WIDE, TALL, STEPS, MOST = 3, 2, 8, 10 unless const_defined?(:WIDE, false)            # Three tiles across, two up
+
+  class << self
+    def clear
+      (@all || {}).each_value { |one| gone(one) }
+      @all = nil
+      @map = nil
+    end
+
+    def gone(one)
+      DeckCozy.gone(one[:sprite])
+      ([one[:still]] + one[:steps]).each { |bmp| DeckCozy.gone(bmp) }
+    end
+
+    # Where it's hot. Each map is looked through once
+    def spots
+      map = $game_map
+      return @spots if @map == map.map_id
+      clear
+      @map = map.map_id
+      @spots = []
+      outside = map.tileset_name.to_s.start_with?("Outside")
+      sand = DeckCozy.outdoor? && DeckCozy.kind == :desert
+      @sand = sand
+      autos = (1..7).select { |i| map.autotile_names[i - 1].to_s =~ /\Alava\z/i }
+      lava = (0...384).select { |id| autos.include?(id / 48) } + (outside ? STILL : [])
+      lava = lava.to_h { |id| [id, true] }
+      return @spots if lava.empty? && !sand
+      data = map.data
+      hot = lambda { |x, y| lava[data[x, y, 0]] || lava[data[x, y, 1]] || lava[data[x, y, 2]] }
+      (TALL...map.height).each do |y|
+        x = 1
+        while x < map.width - WIDE
+          if sand ? ((x * 7 + y * 13) % 11 == 0 && DeckPrints.ground(map, x, y) == :sand) : (hot.call(x, y) && !hot.call(x, y - 1))
+            @spots.push([x, y])
+            x += WIDE - 1
+          end
+          x += 1
+        end
+      end
+      return @spots
+    end
+
+    def update(far_x, far_y)
+      list = spots
+      return if list.empty?
+      @all ||= {}
+      cool = @sand && (DeckNight.level($game_map) >= 0.1 || DeckCozy.rain?)
+      left, top = DeckLife.camera
+      now = Graphics.frame_count
+      if now % 8 == 0
+        near = cool ? [] : list.select { |x, y| (x * 32 - left).between?(-96, Graphics.width) && (y * 32 - top).between?(0, Graphics.height + 64) }.first(MOST)
+        (@all.keys - near).each { |spot| gone(@all.delete(spot)) }
+        fresh = near.find { |spot| !@all[spot] }
+        @all[fresh] = make(*fresh) if fresh   # One at a time
+      end
+      built = false
+      @all.each do |(x, y), one|
+        next if !one[:still]
+        if one[:steps].length < STEPS
+          next if built
+          built = true
+          one[:steps].push(bend(one[:still], one[:steps].length))
+          next if one[:steps].length < STEPS
+          one[:sprite] = DeckCozy.sprite(one[:steps][0], 1)
+        end
+        one[:sprite].bitmap = one[:steps][(now / 5 + x * 3) % STEPS]
+        one[:sprite].x = (x * 32 - left).round
+        one[:sprite].y = (y * 32 - TALL * 32 - top).round
+        one[:sprite].opacity += 12 if one[:sprite].opacity < 255
+      end
+    end
+
+    # The ground there, as it is. Nothing where something moves by itself, like water
+    def make(x, y)
+      still = Bitmap.new(WIDE * 32, TALL * 32)
+      name = $game_map.tileset_name
+      WIDE.times do |i|
+        TALL.times do |j|
+          3.times do |layer|
+            tile = $game_map.data[x + i, y - TALL + j, layer].to_i
+            next if tile == 0 || $game_map.priorities[tile].to_i > 0
+            if tile < 384   # That spot stays clear
+              still.clear_rect(i * 32, j * 32, 32, 32)
+              break
+            end
+            piece = DeckTiles.cut(name, tile, 1, 1)
+            next if !piece
+            still.blt(i * 32, j * 32, piece, piece.rect)
+            piece.dispose
+          end
+        end
+      end
+      return { :still => still, :steps => [] }
+    end
+
+    # Every row of dots a little to the side, more the nearer it is to the heat
+    def bend(still, step)
+      bmp = Bitmap.new(still.width, still.height)
+      rows = still.height / 2
+      rows.times do |row|
+        strong = @sand ? 1.4 : 0.7 + 1.3 * row / rows
+        across = (Math.sin(row / 2.6 + step * Math::PI * 2 / STEPS) * strong).round * 2
+        bmp.blt(across, row * 2, still, Rect.new(0, row * 2, still.width, 2)) if across != 0
+      end
+      return bmp
+    end
+  end
+end
+
+module DeckCozy
+  class << self
+    more = PARTS + %i[DeckWake DeckTouch DeckHeat]
+    remove_const(:PARTS)
+    PARTS = more.uniq.freeze
+  end
+end
+
+#--- Battles: sparks in the move's color when it's super effective
+
+class PokeBattle_Move
+  alias_method :deck_animate_before_sparks, :pbAnimateHitAndHPLost if !method_defined?(:deck_animate_before_sparks)
+  def pbAnimateHitAndHPLost(*args)
+    scene = @battle.scene
+    scene.deck_hit_type = @calcType || type if scene.respond_to?(:deck_hit_type=)
+    return deck_animate_before_sparks(*args)
+  ensure
+    scene.deck_hit_type = nil if scene.respond_to?(:deck_hit_type=)
+  end
+end
+
+class PokeBattle_Scene
+  attr_accessor :deck_hit_type
+
+  alias_method :deck_hit_before_sparks, :pbHitAndHPLossAnimation if !method_defined?(:deck_hit_before_sparks)
+  def pbHitAndHPLossAnimation(targets, *rest)
+    if @deck_hit_type && DeckBattleLife.on?
+      targets.each do |battler, _hp, effect|
+        sprite = @sprites["pokemon_#{battler.index}"]
+        sprite.deck_sparks(@deck_hit_type) if effect && effect >= 2 && sprite.respond_to?(:deck_sparks) && !sprite.disposed?
+      end
+    end
+    deck_hit_before_sparks(targets, *rest)
+  end
+end
+
+#--- Battles: a condition shows on the Pokémon that has it
+
+class PokemonBattlerSprite
+  def deck_sparks(type)
+    color = GameData::Type.get(type).color || Color.new(250, 220, 120)
+    tint = [color.red, color.green, color.blue].map(&:to_i)
+    rows = deck_body
+    middle = @spriteY - oy + (rows[0][0] + rows[-1][0]) / 2
+    @deck_specks ||= []
+    16.times do |i|
+      turn = i * Math::PI / 8 + rand * 0.3
+      fast = 2.4 + rand * 2.2
+      @deck_specks.push(DeckSpecks.make(viewport, i % 4 == 0 ? :gleam : i.even? ? :star : :grain, tint, @spriteX + Math.cos(turn) * 14, middle + Math.sin(turn) * 12, z + 2,
+                                        :go => [Math.cos(turn) * fast, Math.sin(turn) * fast - 0.8], :fall => 0.13, :life => 20 + rand(8), :wait => 3 + i % 3))
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Sparks", e)
+  end
+
+  # Where in its picture the Pokémon really is: looked through once for each picture
+  def deck_body
+    key = [@pkmn.species, @pkmn.form, width, height, bitmap.width]
+    return @deck_body if @deck_body_of == key
+    @deck_body_of = key
+    @deck_body = (0...height).step(4).map { |y| [y, (0...width).step(4).select { |x| bitmap.get_pixel(x, y).alpha > 200 }] }.reject { |_y, list| list.empty? }
+    @deck_body = [[height / 2, [width / 2]]] if @deck_body.empty?
+    return @deck_body
+  end
+
+  # A spot on it, from its top (0) to its feet (1)
+  def deck_spot(from, to)
+    rows = deck_body
+    y, list = rows[((from + rand * (to - from)) * (rows.length - 1)).round]
+    return [@spriteX - ox + list.sample, @spriteY - oy + y]
+  end
+
+  alias_method :deck_update_before_condition, :update if !method_defined?(:deck_update_before_condition)
+  def update(*args)
+    deck_update_before_condition(*args)
+    DeckSpecks.step(@deck_specks) if @deck_specks && !@deck_specks.empty?
+    return if @deck_no_condition || !DeckBattleLife.on? || !@pkmn || !visible || @pkmn.hp <= 0 || opacity < 255 || !bitmap || bitmap.disposed? || (zoom_x - 1).abs > 0.01
+    list = [@pkmn.status]
+    list.push(@pkmn.bossStatus) if @pkmn.respond_to?(:bossStatus)
+    list.each { |status| deck_condition(status) if status && status != :NONE }
+  rescue StandardError => e
+    @deck_no_condition = true
+    DeckUI.note_error("Battle conditions", e)
+  end
+
+  def deck_condition(status)
+    @deck_beat = (@deck_beat || @index * 29) + 1
+    @deck_specks ||= []
+    return if @deck_specks.length > 24
+    case status
+    when :BURN
+      deck_float(:smoke, [104, 98, 108], 0.1, 0.5, :go => [0.12, -0.7], :sway => 3, :life => 46, :high => 125) if @deck_beat % 16 == 0
+      deck_float(:flame, [250, 136, 50], 0.3, 0.8, :go => [0, -0.5], :life => 22, :high => 230) if @deck_beat % 47 == 0
+    when :POISON
+      deck_float(:bubble, [178, 92, 206], 0.25, 0.8, :go => [0, -0.6], :sway => 2, :life => 38, :then => :pop, :high => 230) if @deck_beat % 20 == 0
+    when :FROSTBITE
+      deck_float(@deck_beat % 2 == 0 ? :gleam : :star, [176, 226, 250], 0.15, 0.9, :life => 20) if @deck_beat % 11 == 0
+    when :WATERLOG
+      deck_float(:drop, [98, 158, 232], 0.35, 0.85, :go => [0, 0.2], :fall => 0.13, :life => 24, :floor => @spriteY - 2) if @deck_beat % 13 == 0
+    when :NUMB
+      if @deck_beat % 90 == 0
+        deck_act([-2, 2, -4, 4, -2, 2, 0, 0, 2, -2, 2, -2].map { |across| [across, 0, 0] }) if !@deck_path || @deck_path.empty?
+        4.times { |i| deck_float(:bolt, [250, 214, 60], 0.2, 0.8, :life => 12, :wait => i * 3) }
+      end
+    when :DIZZY
+      if @deck_beat % 120 == 0 && (!@deck_path || @deck_path.empty?)
+        deck_act((0..48).map { |i| [(Math.sin(i * Math::PI / 12) * 6 * Math.sin(i * Math::PI / 48)).round / 2 * 2, 0, 0] })
+      end
+      if @deck_beat % 26 == 0   # Stars going around its head
+        tops = deck_head
+        turn = @deck_beat / 26 * 1.9
+        @deck_specks.push(DeckSpecks.make(viewport, :star, [250, 222, 96], tops[0] + Math.cos(turn) * 24, tops[1] + Math.sin(turn) * 6, z + 1, :go => [-Math.sin(turn) * 0.9, Math.cos(turn) * 0.2], :life => 30))
+      end
+    end
+  end
+
+  def deck_float(look, color, from, to, how)
+    spot = deck_spot(from, to)
+    @deck_specks.push(DeckSpecks.make(viewport, look, color, spot[0], spot[1], z + 1, how))
+  end
+
+  def deck_head
+    y, list = deck_body[0]
+    return [@spriteX - ox + list[list.length / 2], @spriteY - oy + y]
+  end
+
+  alias_method :deck_dispose_before_specks, :dispose if !method_defined?(:deck_dispose_before_specks)
+  def dispose
+    DeckSpecks.clear(@deck_specks)
+    @deck_specks = nil
+    deck_dispose_before_specks
+  end
+end
+
+#--- Battles: a glint at the front of the EXP bar, and gold for a new level
+
+class DeckDataBox
+  alias_method :deck_exp_before_glint, :refreshExp if !method_defined?(:deck_exp_before_glint)
+  def refreshExp
+    deck_exp_before_glint
+    return if !@showExp || !@animatingExp || !DeckBattleLife.on?
+    far = ((WIDE - 24) * exp_fraction.clamp(0, 1) / 2).round * 2
+    light = DeckDither.mix(DeckTheme[:edge], Color.new(255, 255, 255), 0.55)
+    [[24, 0.3], [14, 0.6], [6, 1.0]].each do |long, part|
+      long = [long, far].min
+      bitmap.fill_rect(12 + far - long, 70, long, 4, DeckDither.mix(DeckTheme[:edge], light, part)) if long > 0
+    end
+    @deck_glint ||= DeckCozy.sprite(DeckSpecks.picture(:gleam, [255, 236, 170]), z + 3, viewport)
+    @deck_glint.x, @deck_glint.y = x + 12 + far - 8, y + 72 - 6
+    @deck_glint.opacity = 255
+  end
+
+  alias_method :deck_update_before_glint, :update if !method_defined?(:deck_update_before_glint)
+  def update(*args)
+    deck_update_before_glint(*args)
+    return if !@deck_glint || @deck_glint.disposed? || @animatingExp || @deck_glint.opacity == 0
+    bar = @deck_glint.opacity == 255   # Once: the bar in its plain color again
+    @deck_glint.opacity -= 20
+    refreshExp if bar
+  end
+
+  def flash(color, long)
+    color, long = Color.new(255, 206, 70, 170), 24 if color && @animatingExp && DeckBattleLife.on?
+    super(color, long)
+  end
+
+  alias_method :deck_dispose_before_glint, :dispose if !method_defined?(:deck_dispose_before_glint)
+  def dispose
+    DeckCozy.gone(@deck_glint)
+    deck_dispose_before_glint
+  end
+end
