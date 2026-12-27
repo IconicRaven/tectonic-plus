@@ -1,3 +1,11 @@
+Version 1.3.3
+- The arrow in every menu gives a little nudge, so you always see where you are.
+- Pick a Pokémon in your party, the PC, the DexNav or the MasterDex and it hops. Items in the Bag
+  do too.
+- Your team cheers when you save.
+- Open your Trainer Card and your team takes a bow, one after another.
+- With Motion on Reduced, menus stay still.
+
 Version 1.3.2
 - Street lamps glow and windows light up when it gets dark.
 - There's life around you: leaves drift through the forest, butterflies flutter by day and hurry

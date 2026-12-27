@@ -33394,6 +33394,7 @@ module DeckSaveCard
         was = here
         if Input.trigger?(Input::USE)
           pbPlayDecisionSE
+          cheer(commands[here])
           return here
         elsif Input.trigger?(Input::BACK)
           pbPlayCancelSE
@@ -43907,7 +43908,7 @@ class PokemonBag_Scene
       DeckStyle.box(bmp, 12, y, 482, tall, DeckStyle[:edge], DeckStyle[:lit]) if chosen && @sorting
       ink = chosen ? :here : :soft
       DeckPoint.mid(bmp, 8, y + tall / 2) if chosen && !@sorting
-      bmp.blt(20, y + (tall - 48) / 2, item_icon(item), Rect.new(0, 0, 48, 48))
+      bmp.blt(20, y + (tall - 48) / 2, item_icon(item), Rect.new(0, 0, 48, 48)) if !chosen
       words = amount_of(item, number)
       words_wide = words ? bmp.text_size(words).width + 4 : 0
       DeckStyle.write(bmp, 484 - words_wide, y + 5, words_wide, words, :accent, 2) if words
@@ -43930,6 +43931,8 @@ class PokemonBag_Scene
       bmp.fill_rect(498, 90 + (room - bar) * @top / (list.length - DECK_ROWS), 4, bar, DeckStyle[:soft])
     end
     item = list[here][0]
+    DeckLively.draw(bmp, 20, 90 + (here - @top) * tall + (tall - 48) / 2, item_icon(item), @deck_item && @deck_item != item ? 0 : nil)   # A new one hops
+    @deck_item = item
     chances = alone ? [] : DeckCatch.chances(item)
     bmp.blt(16, 276, item_icon(item), Rect.new(0, 0, 48, 48))
     DeckStyle.write_block(bmp, 72, 272, 420, chances.empty? ? 96 : 64, GameData::Item.get(item).description, true)
@@ -49744,5 +49747,273 @@ class Scene_Map
     DeckLife.clear
     deck_dispose_life.bind(self).call(*args)
     DeckNight.close
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.3: LIVELY MENUS. The arrow in every menu gives a little nudge, the Pokémon or item
+# you've just picked hops, your team cheers when you save, and it takes a bow, one after another,
+# when you open your Trainer Card. All of it stays still with Motion on Reduced
+#===============================================================================
+module DeckLively
+  HOP = [2, 4, 6, 6, 4, 2, 0].freeze unless const_defined?(:HOP, false)
+  NUDGE = 18 unless const_defined?(:NUDGE, false)   # Frames the arrow stays in one place
+
+  class << self
+    def on?; return DeckStyle.on? && DeckUI.setting(:motion) != 1; end
+
+    #--- The arrow. What was under it is kept, so it can move without drawing the menu again
+
+    def arrow(bmp, x, y, ink)
+      @arrows ||= []
+      forget_old
+      @arrows.delete_if { |one| one[:under].dispose if one[:bmp].equal?(bmp); one[:bmp].equal?(bmp) }
+      left = x / 2 * 2
+      under = Bitmap.new(12, 14)
+      under.blt(0, 0, bmp, Rect.new(left, y, 12, 14))
+      @arrows.push({ :bmp => bmp, :left => left, :x => x, :y => y, :ink => ink, :under => under, :out => 0 })
+      @arrows.shift[:under].dispose if @arrows.length > 8
+      @beat = 0
+    end
+
+    def forget_old
+      @arrows.delete_if { |one| one[:under].dispose if one[:bmp].disposed?; one[:bmp].disposed? }
+    end
+
+    # Still there? The menu may have drawn something else over it since
+    def there?(one)
+      return [[0, 0], [0, 12], [4, 6]].all? { |x, y| same?(one[:bmp].get_pixel(one[:x] + one[:out] + x, one[:y] + y), one[:ink]) }
+    end
+
+    def same?(one, other); return one.alpha > 0 && (one.red - other.red).abs < 3 && (one.green - other.green).abs < 3 && (one.blue - other.blue).abs < 3; end
+
+    def nudge
+      return if !@arrows || @arrows.empty?
+      @beat = (@beat || 0) + 1
+      return if @beat % NUDGE != 0
+      forget_old
+      one = @arrows[-1]
+      return if !one || !on?
+      if !there?(one)
+        one[:under].dispose
+        return @arrows.pop
+      end
+      keep_words(one) if !one[:kept]
+      one[:bmp].clear_rect(one[:left], one[:y], 12, 14)
+      one[:bmp].blt(one[:left], one[:y], one[:under], one[:under].rect)
+      one[:out] = 2 - one[:out]
+      DeckUI.paint(one[:bmp], DeckPoint::ARROW, one[:x] + one[:out], one[:y], 2, one[:ink], nil)
+    end
+
+    # Words are often written after the arrow, close to it: they're kept too. Only the arrow's own
+    # dots go back to what was there before it
+    def keep_words(one)
+      now = Bitmap.new(12, 14)
+      now.blt(0, 0, one[:bmp], Rect.new(one[:left], one[:y], 12, 14))
+      DeckPoint::ARROW.each_with_index do |row, down|
+        row.each_char.with_index do |dot, across|
+          next if dot == "."
+          spot = Rect.new(one[:x] - one[:left] + across * 2, down * 2, 2, 2)
+          now.clear_rect(spot)
+          now.blt(spot.x, spot.y, one[:under], spot)
+        end
+      end
+      one[:under].dispose
+      one[:under] = now
+      one[:kept] = true
+    end
+
+    #--- Pictures of their own: a hop when there's someone new in them
+
+    def hop(sprite, who)
+      return if !sprite || sprite.disposed? || !on?
+      @last ||= {}
+      @last.delete_if { |one, _| one.disposed? }
+      return if @last[sprite] == who
+      first = !@last.key?(sprite)
+      @last[sprite] = who
+      return if first || !who   # Not when the menu opens
+      jump(sprite)
+    end
+
+    def jump(sprite)
+      @hops ||= []
+      now = @hops.find { |one| one[:sprite].equal?(sprite) }
+      return now[:step] = 0 if now
+      @hops.push({ :sprite => sprite, :step => 0, :up => 0 })
+    end
+
+    def hopping
+      return if !@hops || @hops.empty?
+      @hops.delete_if do |one|
+        next true if one[:sprite].disposed?
+        up = HOP[one[:step]] || 0
+        one[:sprite].oy += up - one[:up]
+        one[:up] = up
+        one[:step] += 1
+        one[:step] > HOP.length
+      end
+    end
+
+    #--- Pictures drawn into a menu
+
+    # Draws it, and lets it hop after a wait. What goes over it is drawn by the block, each time
+    def draw(bmp, x, y, picture, wait = nil, &over)
+      (@drawn ||= []).delete_if { |one| let_go(one) if one[:bmp].equal?(bmp) && one[:x] == x && one[:y] == y; one[:gone] }
+      if wait && on?
+        high = [y, 6].min
+        left, top = x / 2 * 2, (y - high) / 2 * 2   # Even places and sizes, or the last pixels are lost
+        under = Bitmap.new((x - left + picture.width + 1) / 2 * 2, (y - top + picture.height + 1) / 2 * 2)
+        under.blt(0, 0, bmp, Rect.new(left, top, under.width, under.height))
+        @drawn.push({ :bmp => bmp, :x => x, :y => y, :left => left, :top => top, :high => high, :under => under,
+                      :picture => picture.clone, :step => -wait, :over => over })
+      end
+      bmp.blt(x, y, picture, picture.rect)
+      over.call if over
+    end
+
+    def let_go(one)
+      one[:under].dispose
+      one[:picture].dispose
+      one[:gone] = true
+    end
+
+    # The menu has been drawn again, so what was kept is out of date
+    def drop(bmp); (@drawn || []).delete_if { |one| let_go(one) if one[:bmp].equal?(bmp); one[:gone] }; end
+
+    def drawing
+      return if !@drawn || @drawn.empty?
+      @drawn.delete_if do |one|
+        if one[:bmp].disposed? || one[:step] >= HOP.length
+          let_go(one)
+          next true
+        end
+        one[:step] += 1
+        next false if one[:step] <= 0
+        up = [HOP[one[:step] - 1], one[:high]].min
+        one[:bmp].clear_rect(one[:left], one[:top], one[:under].width, one[:under].height)
+        one[:bmp].blt(one[:left], one[:top], one[:under], one[:under].rect)
+        one[:bmp].blt(one[:x], one[:y] - up, one[:picture], one[:picture].rect)
+        one[:over].call if one[:over]
+        false
+      end
+    end
+
+    def update
+      nudge
+      hopping
+      drawing
+    rescue StandardError => e
+      @arrows = @hops = @drawn = nil
+      DeckUI.note_error("Lively menus", e)
+    end
+  end
+end
+
+module Graphics
+  class << self
+    alias_method :deck_update_before_lively, :update if !method_defined?(:deck_update_before_lively)
+    def update(*args)
+      DeckLively.update
+      deck_update_before_lively(*args)
+    end
+  end
+end
+
+module DeckPoint
+  class << self
+    alias_method :deck_mid_before_nudge, :mid if !method_defined?(:deck_mid_before_nudge)
+    def mid(bmp, x, middle, color = :accent)
+      DeckLively.arrow(bmp, x, (middle - 7) / 2 * 2, color.is_a?(Symbol) ? DeckTheme[color] : color) if color != :soft && DeckLively.on?   # Dim, on the side you're not on: it stays still
+      deck_mid_before_nudge(bmp, x, middle, color)
+    end
+  end
+end
+
+#--- The one you've picked: the party, the PC, the DexNav, the MasterDex and the Bag
+
+class DeckPartyRow
+  alias_method :deck_selected_before_hop, :selected= if !method_defined?(:deck_selected_before_hop)
+  def selected=(value)
+    fresh = value && !@selected && @pokemon && !@pokemon.egg? && !@pokemon.fainted?
+    deck_selected_before_hop(value)
+    DeckLively.jump(@icon) if fresh && @deck_shown && DeckLively.on?
+    @deck_shown = true
+  end
+end
+
+class DeckStorageScene
+  alias_method :deck_place_before_hop, :place_picked if !method_defined?(:deck_place_before_hop)
+  def place_picked(pokemon, *rest)
+    deck_place_before_hop(pokemon, *rest)
+    DeckLively.hop(@sprites["picked"], pokemon && !pokemon.egg? ? pokemon.personalID : nil) if !@screen.pbHeldPokemon
+  end
+end
+
+class DeckDexNav
+  alias_method :deck_place_before_hop, :place_icon if !method_defined?(:deck_place_before_hop)
+  def place_icon(data, *rest)
+    deck_place_before_hop(data, *rest)
+    DeckLively.hop(@sprites["icon"], [@place, @row, @column])
+  end
+end
+
+class PokemonBag_Scene
+  alias_method :deck_bag_before_hop, :draw_bag if !method_defined?(:deck_bag_before_hop)
+  def draw_bag
+    bmp = @sprites["list"] && @sprites["list"].bitmap
+    DeckLively.drop(bmp) if bmp
+    deck_bag_before_hop
+  end
+end
+
+#--- Saving, and the Trainer Card
+
+module DeckSaveCard
+  class << self
+    alias_method :deck_choose_before_cheer, :choose if !method_defined?(:deck_choose_before_cheer)
+    def choose(commands, cancel)
+      @cheers = DeckLively.on?
+      return deck_choose_before_cheer(commands, cancel)
+    ensure
+      @cheers = nil
+    end
+
+    # Your team is glad it's all safe
+    def cheer(choice)
+      return if !@cheers || ![_INTL("Save current save file"), _INTL("New Save File")].include?(choice)   # The ones that save right away
+      DeckTeamRow.cheer
+    rescue StandardError => e
+      DeckUI.note_error("Save card", e)
+    end
+  end
+end
+
+class PokemonTrainerCard_Scene
+  # Its front picture as a picture of its own, trimmed and sized for the card
+  def draw_team(bmp)
+    DeckLively.drop(bmp)
+    bow = !@deck_bowed
+    @deck_bowed = true
+    6.times do |i|
+      x = 186 + i % 3 * 105
+      y = 16 + i / 3 * 97
+      DeckStyle.box(bmp, x, y, 103, 95, DeckTheme[:slot], DeckTheme[:slot])
+      pokemon = $Trainer.party[i]
+      next if !pokemon
+      picture = Bitmap.new(100, 92)
+      deck_card_sprite(picture, pokemon, 0, 0, 99, 91)
+      star = proc { bmp.blt(x + 82, y + 6, DeckShiny.gold_star, DeckShiny.gold_star.rect) } if pokemon.shiny? && defined?(DeckShiny)
+      DeckLively.draw(bmp, x + 2, y + 2, picture, bow && !pokemon.egg? && !pokemon.fainted? ? 22 + i * 4 : nil, &star)   # Once the card is all there
+      picture.dispose
+    end
+  end
+end
+
+class DeckDexGrid
+  alias_method :deck_tile_before_hop, :draw_tile if !method_defined?(:deck_tile_before_hop)
+  def draw_tile(place)
+    deck_tile_before_hop(place)
+    DeckLively.hop(@icon, @commands[place] && @commands[place][:species]) if place == @index
   end
 end
