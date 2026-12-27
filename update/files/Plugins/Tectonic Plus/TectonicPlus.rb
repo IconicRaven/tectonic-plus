@@ -47148,9 +47148,10 @@ module DeckCharm
       list.push([13, _INTL("{1} can't stop looking at how {2} sparkles.", me, bright.name)]) if bright && !pokemon.shiny?
       list.push([13, _INTL("{1} is trying its best to stay awake.", me)]) if now.hour >= 22 || now.hour < 5
       list.push([10, _INTL("{1} is in a holiday mood!", me)]) if now.month == 12 && now.day.between?(20, 31)
-      list.reject! { |one| one[1] == @said }
+      @said = [] if !@said.is_a?(Array)
+      list.reject! { |one| @said.include?(one[1]) }
       picked = list.sample
-      @said = picked[1] if picked
+      @said = (@said + [picked[1]]).last(5) if picked
       return picked
     end
 
@@ -47197,7 +47198,8 @@ end
 
 # After how it's feeling and what it's holding, before the game's own words
 Events.OnTalkToFollower.instance_variable_get(:@callbacks).insert(2, proc { |pokemon, event, _roll|
-  found = DeckStyle.on? ? (DeckCharm.memory(pokemon) rescue nil) : nil
+  found = DeckStyle.on? ? (DeckCharm.thought(pokemon) rescue nil) : nil
+  next true if found == :quiet
   next nil if !found
   $scene.spriteset.addUserAnimation(found[0], event.x, event.y)
   pbWait(72)
@@ -47450,6 +47452,225 @@ class Scene_Map
       DeckToday.tick if @deck_beat % 40 == 0
     rescue StandardError => e
       DeckUI.note_error("Today", e)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.95: ONE THOUGHT AT A TIME. The Pokémon walking with you keeps what's on its mind.
+# Ask again and it says the same, then only shows how it feels. What just happened decides what it
+# thinks of next: a win, a close call, a new teammate, evolving, a Badge, a rest at the Center
+#===============================================================================
+module DeckCharm
+  HOLDS = 180 unless const_defined?(:HOLDS, false)    # Seconds a thought stays, if nothing happens
+  RECENT = 600 unless const_defined?(:RECENT, false)  # Seconds something is still news
+  BIG = [:badge, :evolved, :caught].freeze unless const_defined?(:BIG, false)
+
+  class << self
+    attr_accessor :hearing
+
+    def clock; return Graphics.frame_count / Graphics.frame_rate; end
+
+    # Something happened. Bigger news isn't pushed aside by smaller
+    def news(kind, about = nil)
+      return if @news && BIG.include?(@news[0]) && !BIG.include?(kind) && clock - @news[2] < RECENT
+      @news = [kind, about, clock]
+    end
+
+    def news_words(pokemon)
+      kind, about, at = @news
+      @news = nil
+      return nil if !kind || clock - at > RECENT || clock < at
+      me = pokemon.name
+      you = $Trainer.name
+      happy, proud, sad, look = FollowerSettings::Emo_Happy, FollowerSettings::Emo_Sing, FollowerSettings::Emo_Sad, FollowerSettings::Emo_Normal
+      case kind
+      when :win
+        return [happy, [_INTL("{1} looks proud of that battle!", me), _INTL("{1} is still fired up from that battle!", me), _INTL("{1} is standing tall after that win.", me)].sample]
+      when :close
+        return [look, [_INTL("That was a close one! {1} is catching its breath.", me), _INTL("{1} barely held on, but it looks proud.", me)].sample]
+      when :lost then return [sad, _INTL("{1} looks ready to give it another try.", me)]
+      when :healed then return [happy, [_INTL("{1} feels as good as new!", me), _INTL("{1} is full of energy again!", me)].sample]
+      when :badge then return [FollowerSettings::Emo_Love, _INTL("{1} is gazing proudly at {2}'s new Badge!", me, you)]
+      when :caught
+        return nil if about == pokemon
+        return [look, about ? _INTL("{1} is curious about {2}.", me, about.name) : _INTL("{1} is excited to have a new friend.", me)]
+      when :evolved
+        return [proud, _INTL("{1} is still getting used to its new look!", me)] if about == pokemon
+        return [look, _INTL("{1} can't stop looking at how much {2} has changed.", me, about.name)]
+      when :item then return [happy, _INTL("{1} is curious about the {2} that {3} found.", me, about, you)]
+      end
+      return nil
+    end
+
+    def thoughts; return @thoughts ||= {}; end
+
+    # What to say now: news first, then what's still on its mind, then something new
+    def thought(pokemon)
+      return again(pokemon) if !$Trainer.party.include?(pokemon)   # Someone at the Retreat
+      return memory(pokemon) if @away
+      fresh = @news ? news_words(pokemon) : nil
+      return fresh if fresh
+      return again(pokemon) || memory(pokemon)
+    end
+
+    def again(pokemon)
+      held = thoughts[pokemon.personalID]
+      return nil if !held || held[:map] != $game_map.map_id || !(clock - held[:at]).between?(0, HOLDS)
+      held[:times] += 1
+      return [held[:emote], held[:words]] if held[:times] == 2
+      event = pbGetFollowerDependentEvent
+      event = @hearing[:event] if @hearing && @hearing[:event]
+      $scene.spriteset.addUserAnimation(held[:emote], event.x, event.y) if event   # It's said it twice: now it only shows it
+      pbWait(48)
+      return :quiet
+    end
+
+    # Whatever was said, by the game or by Tectonic+, is what it's thinking
+    def keep(pokemon, heard)
+      return if heard[:words].length != 1 || !heard[:emote] && !heard[:words][0]
+      held = thoughts[pokemon.personalID]
+      return if held && held[:words] == heard[:words][0]
+      thoughts[pokemon.personalID] = { :words => heard[:words][0], :emote => heard[:emote] || 11, :map => $game_map.map_id, :at => clock, :times => 1 }
+    end
+
+    alias_method :deck_came_back_before_thoughts, :came_back if !method_defined?(:deck_came_back_before_thoughts)
+    def came_back(seconds)
+      @thoughts = {}
+      @news = nil
+      deck_came_back_before_thoughts(seconds)
+    end
+
+    # Looks around while you stand still, and back at you now and then
+    alias_method :deck_update_before_looking, :update if !method_defined?(:deck_update_before_looking)
+    def update
+      deck_update_before_looking
+      if !DeckStyle.on? || !follower || DeckUI.context != :map || $game_player.moving? || $game_temp.in_menu || pbMapInterpreterRunning? || $game_temp.message_window_showing
+        @look = nil
+        return
+      end
+      @look ||= Graphics.frame_rate * 7
+      @look -= 1
+      return if @look > 0
+      @look = Graphics.frame_rate * (3 + rand(5))
+      event = follower[0]
+      return if event.moving? || event.jumping?
+      if rand(3) == 0 then pbTurnTowardEvent(event, $game_player)
+      else follower_move_route([[PBMoveRoute::TurnDown, PBMoveRoute::TurnLeft, PBMoveRoute::TurnRight, PBMoveRoute::TurnUp].sample])
+      end
+    end
+
+    # A happy bounce, where it stands
+    def bounce(emote = nil)
+      return if !follower
+      follower_move_route([PBMoveRoute::Jump, 0, 0])
+      react(emote) if emote
+    end
+  end
+end
+
+alias deck_interact_before_thoughts interactWithFollowerPokemon if !defined?(deck_interact_before_thoughts)
+def interactWithFollowerPokemon(pokemon, event = nil)
+  return deck_interact_before_thoughts(pokemon, event) if !DeckStyle.on?
+  holding = $PokemonGlobal.follower_hold_item || pokemon.status != :NONE   # Those come first every time, as they should
+  DeckCharm.hearing = heard = { :words => [], :emote => nil, :event => event }
+  begin
+    deck_interact_before_thoughts(pokemon, event)
+  ensure
+    DeckCharm.hearing = nil
+  end
+  DeckCharm.keep(pokemon, heard) if !holding
+end
+
+alias deck_message_before_hearing pbMessage if !defined?(deck_message_before_hearing)
+def pbMessage(message, *args, &block)
+  DeckCharm.hearing[:words].push(message.to_s) if DeckCharm.hearing
+  return deck_message_before_hearing(message, *args, &block)
+end
+
+class Spriteset_Map
+  alias_method :deck_animation_before_hearing, :addUserAnimation if !method_defined?(:deck_animation_before_hearing)
+  def addUserAnimation(kind, *args)
+    DeckCharm.hearing[:emote] = kind if DeckCharm.hearing
+    return deck_animation_before_hearing(kind, *args)
+  end
+end
+
+#--- What just happened
+
+alias deck_after_battle_before_news pbAfterBattle if !defined?(deck_after_battle_before_news)
+def pbAfterBattle(decision, canLose)
+  begin
+    lead = $Trainer.first_able_pokemon
+    if decision == 4
+      newest = $Trainer.party.max_by { |one| one.timeReceived.to_i }
+      newest = nil if !newest || Time.now.to_i - newest.timeReceived.to_i > 300
+      DeckCharm.news(:caught, newest)
+    elsif decision == 1 && lead then DeckCharm.news(lead.hp <= lead.totalhp / 4 ? :close : :win)
+    elsif [2, 5].include?(decision) then DeckCharm.news(:lost)
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Follower", e)
+  end
+  return deck_after_battle_before_news(decision, canLose)
+end
+
+Events.onBadgeEarned += proc { |_sender, _earned| DeckCharm.news(:badge) }
+
+class PokemonEvolutionScene
+  alias_method :deck_success_before_news, :pbEvolutionSuccess if !method_defined?(:deck_success_before_news)
+  def pbEvolutionSuccess
+    before = @pokemon.species
+    done = deck_success_before_news
+    DeckCharm.news(:evolved, @pokemon) if @pokemon.species != before && $Trainer.party.include?(@pokemon)
+    return done
+  end
+end
+
+alias deck_center_before_news pokeCenterHealing if !defined?(deck_center_before_news)
+def pokeCenterHealing(*args, **more)
+  tired = $Trainer.party.any? { |one| !one.egg? && (one.hp < one.totalhp || one.status != :NONE) }
+  result = deck_center_before_news(*args, **more)
+  if tired && !more[:respawn] && DeckStyle.on?
+    DeckCharm.news(:healed)
+    DeckCharm.bounce(FollowerSettings::Emo_Happy) rescue nil
+  end
+  return result
+end
+
+alias deck_item_ball_before_news pbItemBall if !defined?(deck_item_ball_before_news)
+def pbItemBall(item, quantity = 1)
+  got = deck_item_ball_before_news(item, quantity)
+  DeckCharm.news(:item, GameData::Item.get(item).name) if got
+  return got
+end
+
+#===============================================================================
+# Tectonic+ 1.2.95: A VICTORY HOP. Win, and your Pokémon still standing hop twice for joy
+#===============================================================================
+class PokeBattle_Scene
+  def deck_victory_hop
+    return if !DeckStyle.on? || @deck_hopped || DeckUI.setting(:motion) == 1
+    @deck_hopped = true
+    glad = @battle.battlers.each_with_index.map { |one, i| one && i.even? && !one.fainted? ? @sprites["pokemon_#{i}"] : nil }.compact
+    glad = glad.select { |sprite| !sprite.disposed? && sprite.visible && sprite.bitmap }
+    return if glad.empty?
+    home = glad.map(&:y)
+    tall = [0, 6, 10, 12, 12, 10, 6, 0]
+    (tall + tall).each do |up|
+      glad.each_with_index { |sprite, i| sprite.y = home[i] - up }
+      pbUpdate
+    end
+    glad.each_with_index { |sprite, i| sprite.y = home[i] }
+  rescue StandardError => e
+    DeckUI.note_error("Victory hop", e)
+  end
+
+  [:pbWildBattleSuccess, :pbTrainerBattleSuccess].each do |name|
+    before = instance_method(name)
+    define_method(name) do |*args|
+      before.bind(self).call(*args)
+      deck_victory_hop
     end
   end
 end

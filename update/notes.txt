@@ -1,3 +1,10 @@
+Version 1.2.95
+- Talking to your Pokémon: it keeps one thought instead of a new one every time. Ask again and it says the same, then it only shows how it feels, until a few minutes pass, you go somewhere new or something happens
+- What just happened is what it thinks of next: a win, a close call, a new teammate, evolving, a Badge, an item you found or a rest at the Center
+- It looks around while you stand still, and back at you now and then
+- It bounces for joy after a rest at the Pokémon Center
+- Win a battle, and your Pokémon hops twice for joy. Not with Motion on Reduced
+
 Version 1.2.94
 - Today's Adventure: saving and quitting ends on a card of your day, with your team and the levels they gained, what you did, and the best of it. See it any time in Records, under Today
 - Waking the Deck up after a long sleep counts as coming back, so your Pokémon is glad to see you then too
