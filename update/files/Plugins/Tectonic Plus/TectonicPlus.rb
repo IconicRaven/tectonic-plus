@@ -10536,17 +10536,17 @@ module DeckTrainers
 
   # Some places are more than one map
   def in_area(name, map_id = nil)
-    @maps_named ||= LIST.keys.group_by { |id| name_of(id) }
+    @maps_named ||= LIST.keys.group_by { |id| DeckItems.area_name(id) }.each_with_object({}) { |(area, ids), all| all[area] = ids.sort_by { |id| [name_of(id) == area ? 0 : 1, id] } }
     return ((@maps_named[name] || []) | [map_id].compact).flat_map { |id| on_map(id) }
   end
 
-  def here; return in_area(name_of($game_map.map_id), $game_map.map_id); end
+  def here; return in_area(DeckItems.area_name, $game_map.map_id); end
 
   # The places that have been visited, with the weakest trainers first
   def areas
     names = LIST.sort_by { |id, (level, _people)| [level, id] }.map(&:first)
     names.select! { |id| $PokemonGlobal.visitedMaps[id] || id == $game_map.map_id }
-    return names.map { |id| name_of(id) }.uniq.map { |name| [name, in_area(name)] }
+    return names.map { |id| DeckItems.area_name(id) }.uniq.map { |name| [name, in_area(name)] }
   end
 
   def everyone; return LIST.keys.flat_map { |id| on_map(id) }; end
@@ -15830,14 +15830,13 @@ module DeckAreas
     news = [0, 2, 4].select { |i| now[i + 1] > 0 && now[i] == now[i + 1] && before[i] < before[i + 1] }
     return if news.empty?
     @outside = nil
-    if DeckItems.inside?   # In a building, the items are the whole area's, and the trainers only the building's
-      if news.include?(4)
-        news = [4]
-        @outside = name = DeckItems.area_name
-        people = DeckTrainers.in_area(name)
-        now = [DeckTrainers.perfect(people), people.length] + DeckMastery.wild_of(name) + now[4, 2]
+    if DeckItems.inside?   # In a building, the trainers and the items are the whole area's
+      if news == [2]
+        now = [0, 0] + now[2, 2] + [0, 0]
       else
-        now = now[0, 4] + [0, 0]
+        news -= [2]
+        @outside = DeckItems.area_name
+        now = now[0, 2] + DeckMastery.wild_of(@outside) + now[4, 2]
       end
     end
     DeckJourney.note(:area, :what => [0, 2, 4].all? { |i| now[i] == now[i + 1] } ? :all : { 0 => :trainers, 4 => :items }[news[0]] || :caught)
@@ -20915,7 +20914,8 @@ class DeckBattleGuide
     [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In a Pokémon Center PC, both choose Visit Cable Club, then Trade Nearby."],
     [:several, "Moving Several", "In the PC, press [X] and choose Pick Several. Pick with [A], then [Y] and Move carries them all to any box."],
     [:dexnav, "DexNav", "[R1] while walking shows who lives here, and who you've caught. Choose one and Search Nearby to find it."],
-    [:trainers, "Area Trainers", "The DexNav's other page: who's left to beat or perfect. [X] there shows every area."],
+    [:areas, "Areas at a Glance", "Press [L1] in the DexNav for the Area page: what's left to catch, perfect and find, and the stars you've earned."],
+    [:trainers, "Area Trainers", "The DexNav's Trainers page: who's left to beat or perfect, indoors too. [Y] there shows everywhere you've been."],
     [:prime, "Prime Pokémon", "Stay as Prime keeps a Pokémon as it is, with an evolution's stats: an Eevee with Flareon's strength. [X] tells all of it."],
     [:fast, "Fast-Forward", "[L2] speeds up walking and battles, and stops it again. How fast is in Settings, under Controls."],
     [:quick, "Registered Items", "In the Bag, [VIEW] registers up to four items. While walking, [VIEW] shows them, and [A] uses one."],
@@ -27834,9 +27834,9 @@ module DeckItems
     155:15,29,33,47,52,65,95,134,156,157,158,159,165,166,167,168,171,173,178,179,283,399,424,429,437,438,442,451 182:375,419,420,421,439,440,441
     185:302,343,344,345,346,347 186:5,224,225,226,331,332,364,448,449,450,453,456
     187:190,191,194,195,197,200,201,202,203,204,205,206,207,208,209,230,231,232,233,234,235,236,237,238,254,255,401,427 188:367 211:253,259,339,402 213:351,352,397
-    214:24,83,243,250,251,300,323 216:256,366 217:252,262,263,265,267,268,269,271,274,275,276,277,278,279,280,281,284,285,286,287,289,290,291,292 220:189,198,199 223:228
-    257:308,309 258:54,227,306,307,310,311,312,313,314,423 260:270 272:341 301:80,85,125,184,240,249,394 316:418 318:317,324,325,328,329,422 326:330,350 335:320 342:363
-    349:348 353:354 357:128,131,444,445 362:327 368:374 377:385,386,387,388,389 403:336 404:405 406:12,407,409,410
+    214:24,83,243,250,251,300,323 216:256,366 217:252,262,263,265,267,268,269,271,274,275,276,277,278,279,280,281,284,285,286,287,289,290,291,292 219:374 220:189,198,199
+    223:228 257:308,309 258:54,227,306,307,310,311,312,313,314,423 260:270 272:341 301:80,85,125,184,240,249,394 316:418 318:317,324,325,328,329,422 326:330,350 335:320
+    342:363 349:348 353:354 357:128,131,444,445 362:327 377:385,386,387,388,389 403:336 404:405 406:12,407,409,410
   ROWS
 
   WHERE = { "o" => "On the ground", "g" => "From someone", "a" => "From an Avatar", "p" => "For a perfect win",
@@ -27852,6 +27852,13 @@ module DeckItems
 
   def area_map(map_id); return homes[map_id] || map_id; end
   def area_name(map_id = $game_map.map_id); return DeckTrainers.name_of(area_map(map_id)); end
+  # The area a building's name belongs to
+  def area_of(name)
+    return name if areas.key?(name)
+    @named ||= homes.keys.each_with_object({}) { |id, all| all[DeckTrainers.name_of(id)] ||= area_name(id) }
+    return @named[name] || name
+  end
+
   def inside?(map_id = $game_map.map_id); return area_name(map_id) != DeckTrainers.name_of(map_id); end
 
   # { area's name => everything in it }
@@ -31628,7 +31635,7 @@ module DeckAreas
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 14, 22, wide - 28, @outside || DeckTrainers.name_of($game_map.map_id), :text, 1)
     parts = [[now[2], now[3]], [now[0], now[1]], [now[4], now[5]]].select { |_done, all| all > 0 }
-    DeckMastery.draw(bmp, (wide - parts.length * DeckMastery::STEP) / 4 * 2, 54, parts.map { |done, all| done >= all })
+    DeckMastery.draw(bmp, (wide - parts.length * DeckMastery::STEP) / 4 * 2, 54, DeckMastery.for_card(@outside || DeckTrainers.name_of($game_map.map_id), now))
     y = 78
     rows.each do |some, step, tall|
       left = (wide - some.length * step) / 2
@@ -45708,7 +45715,7 @@ end
 module DeckCollections
   class << self
     def area_map_of(name)
-      ids = DeckTrainers::LIST.keys.select { |id| DeckTrainers.name_of(id) == name }
+      ids = DeckTrainers::LIST.keys.select { |id| DeckTrainers.name_of(id) == name && !DeckItems.homes[id] }
       ids += (pbLoadMapInfos.keys rescue []).select { |id| (pbGetMapNameFromId(id) rescue nil) == name }   # Places without trainers too
       return ids.uniq.find { |id| (getDisplayedPositionOfGameMap(id) rescue nil) }
     rescue StandardError
@@ -45723,17 +45730,21 @@ module DeckCollections
         items.each do |item|
           map = area_map_of(item[:name])
           next if !map
-          item[:map] = proc do
-            DeckRegionMap.focus_map = map
-            begin
-              pbFadeOutIn { pbShowMap(-1, false) }
-            ensure
-              DeckRegionMap.focus_map = nil
-            end
-          end
+          item[:map] = show_on_map(map)
         end
       end
       return tabs
+    end
+
+    def show_on_map(map)
+      return proc do
+        DeckRegionMap.focus_map = map
+        begin
+          pbFadeOutIn { pbShowMap(-1, false) }
+        ensure
+          DeckRegionMap.focus_map = nil
+        end
+      end
     end
   end
 end
@@ -46223,8 +46234,9 @@ module DeckPin
       return nil if parts.empty?
       return [name, parts.sum { |one| one[1] }, parts.sum { |one| one[2] }, DeckMastery.words(parts)]
     end
-    one = DeckCollections.areas_with_people.find { |n, _people| n == name }
+    one = DeckCollections.areas_with_people.find { |n, _people| n == name } || DeckCollections.areas_with_people.find { |n, _people| n == DeckItems.area_of(name) }
     return nil if !one
+    name = one[0]
     perfect = DeckTrainers.perfect(one[1])
     return [name, perfect, one[1].length, "#{perfect}/#{one[1].length} trainers perfected"]
   rescue StandardError
@@ -48094,20 +48106,68 @@ module DeckMastery
     # [kind, done, of] for what there is in an area
     def parts(name)
       people = DeckTrainers.in_area(name)
-      return [[:wild, *wild_of(name)], [:trainers, DeckTrainers.perfect(people), people.length], [:items, *items_of(name)]].select { |one| one[2] > 0 }
+      list = [[:wild, *wild_of(name)], [:trainers, DeckTrainers.perfect(people), people.length], [:items, *items_of(name)]].select { |one| one[2] > 0 }
+      (kept[:places][name] || {}).each { |kind, many| list.push([kind, many, many]) if list.none? { |one| one[0] == kind } }   # A building that was finished on its own
+      return list
     end
 
-    def stars(name); return parts(name).map { |one| one[1] >= one[2] }; end
+    # Tectonic+ 1.2.99: a star that's been earned stays, whatever there turns out to be more of later
+    def star?(name, part)
+      mine = (kept[:stars][name] ||= [])
+      mine.push(part[0]) if part[1] >= part[2] && !mine.include?(part[0])
+      return mine.include?(part[0])
+    end
+
+    # The Area Complete card's, from its own counts
+    def for_card(name, now)
+      mine = kept[:stars][name] || []
+      return [[:wild, 2], [:trainers, 0], [:items, 4]].select { |_kind, i| now[i + 1] > 0 }.map { |kind, i| now[i] >= now[i + 1] || mine.include?(kind) }
+    end
+
+    def stars(name); return parts(name).map { |one| star?(name, one) }; end
+
+    # { :stars => { area => what it has stars for }, :places => { building => { kind => how many } } }
+    def kept
+      book = $PokemonGlobal.instance_variable_get(:@deck_stars_kept)
+      return book if book.is_a?(Hash)
+      book = { :stars => {}, :places => {} }
+      $PokemonGlobal.instance_variable_set(:@deck_stars_kept, book)
+      earned_before(book)
+      return book
+    end
+
+    # The stars from before gifts and buildings counted: every item on the ground picked up, or
+    # everyone perfected, place by place
+    def earned_before(book)
+      grounds = DeckItems.areas.values.flatten.select { |find| find.kind == "o" }.group_by { |find| DeckTrainers.name_of(find.map) }
+      grounds = grounds.select { |_name, list| list.all? { |find| DeckItems.found?(find) } }.map { |name, list| [name, :items, list.length] }
+      people = DeckTrainers::LIST.keys.group_by { |id| DeckTrainers.name_of(id) }.map { |name, ids| [name, ids.flat_map { |id| DeckTrainers.on_map(id) }] }
+      people = people.select { |_name, list| !list.empty? && DeckTrainers.perfect(list) == list.length }.map { |name, list| [name, :trainers, list.length] }
+      (people + grounds).each do |name, kind, many|
+        if DeckItems.area_of(name) == name then (book[:stars][name] ||= []).push(kind)
+        else (book[:places][name] ||= {})[kind] = many
+        end
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Area stars", e)
+    end
     def words(parts); return parts.map { |kind, done, of| "#{done}/#{of} #{WORDS[kind]}" }.join(", "); end
 
     # Every area you've been to, for Collections
     def rows
       named = {}
       [:areas, :trainers].each { |kind| DeckCollections.explore_tabs(kind).each { |_title, list| list.each { |item| named[item[:name]] ||= item } } }
+      been = pbLoadMapInfos.keys.select { |id| $PokemonGlobal.visitedMaps[id] || id == $game_map.map_id }.map { |id| DeckItems.area_name(id) }.uniq
+      (been.select { |name| DeckItems.areas.key?(name) } + kept[:places].keys).each do |name|   # With nobody to catch or perfect
+        next if named[name]
+        map = DeckCollections.area_map_of(name)
+        named[name] = { :name => name }
+        named[name][:map] = DeckCollections.show_on_map(map) if map
+      end
       list = named.map do |name, item|
         found = parts(name)
         next if found.empty?
-        item.merge(:done => found.sum { |one| one[1] }, :of => found.sum { |one| one[2] }, :stars => found.map { |one| one[1] >= one[2] },
+        item.merge(:done => found.sum { |one| one[1] }, :of => found.sum { |one| one[2] }, :stars => found.map { |one| star?(name, one) },
                    :parts => found, :about => [words(found)], :short => "", :key => "C:areas:#{name}")
       end.compact
       remember(total(list)[0])
@@ -48217,5 +48277,490 @@ module DeckPlus
     def ranked
       return deck_ranked_before_stars + [[3, _INTL("Stargazer"), count(:stars), [10, 50, 100], _INTL("Earn {1} Area stars.")]]
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.99: THE DEXNAV BY AREA. Four pages: Area (all of it at a glance), Pokémon, Trainers
+# and Items. Trainers and items inside a building are its area's, what's left to find is on top,
+# building by building, and All Areas opens the same four pages for anywhere you've been
+#===============================================================================
+module DeckUI
+  HINTS[:dexnav_area] = [[:L1, ""], [:R1, "Page"], [:A, "Open"], [:X, "All Areas"], [:B, "Back"]]
+  HINTS[:dexnav_items] = [[:L1, ""], [:R1, "Page"], [:DPAD, "Look"], [:X, "All Areas"], [:B, "Back"]]
+  HINTS[:dexnav_away_area] = [[:L1, ""], [:R1, "Page"], [:A, "Open"], [:B, "All Areas"]]
+  HINTS[:dexnav_away] = [[:L1, ""], [:R1, "Page"], [:DPAD, "Look"], [:B, "All Areas"]]
+  HINTS[:dexnav_away_tiles] = [[:L1, ""], [:R1, "Page"], [:A, "MasterDex"], [:B, "All Areas"]]
+
+  class << self
+    alias_method :deck_swap_before_areas, :swap_xy? if !method_defined?(:deck_swap_before_areas)
+    def swap_xy?; return deck_swap_before_areas || [:dexnav_area, :dexnav_items].include?(context); end
+  end
+end
+
+# It opens wherever there's something to look up, houses too
+deck_nav_before_areas = Object.instance_method(:dexNavActive?)
+Object.send(:define_method, :dexNavActive?) do
+  deck_nav_before_areas.bind(self).call || (DeckStyle.on? && $game_map && !DeckItems.here.empty?)
+end
+
+class DeckDexNav
+  PAGES = [[:area, "Area"], [:pokemon, "Pokémon"], [:trainers, "Trainers"], [:items, "Items"]].freeze unless const_defined?(:PAGES, false)
+  HEAD = 30 unless const_defined?(:HEAD, false)    # How tall a building's name is among the items
+  ITEM = 52 unless const_defined?(:ITEM, false)    # And an item
+  ROOM = 284 unless const_defined?(:ROOM, false)
+
+  def initialize(nav)
+    @nav = nav
+    DeckTrainers.refresh
+    @home = DeckItems.area_name
+    @row = @column = @top = @who = @left = @frame = @where = @above = @sort = @part = 0
+    @icons = {}
+    @portraits = {}
+    @figures = {}
+    settle(@home)
+    @view = @rows.empty? ? :area : :pokemon
+    map, *spot = DeckDexNav.spot
+    if map == $game_map.map_id
+      @row, @column, @who, view = spot
+      @view = view if view != :places
+    end
+    @row = @row.clamp(0, [@rows.length - 1, 0].max)
+    @column = @column.clamp(0, @rows.empty? ? 0 : @rows[@row][3].length - 1)
+    @who = @who.clamp(0, [@people.length - 1, 0].max)
+    open_screen
+    main
+    away = @place != @home
+    DeckDexNav.spot = [$game_map.map_id, away ? 0 : @row, away ? 0 : @column, away ? 0 : @who, @view]
+    close_screen
+  end
+
+  def home?; return @place == @home; end
+
+  # Everything about one place
+  def settle(place)
+    @place = place
+    @row = @column = @top = @who = @left = @part = 0
+    @finds = @stops = @wild = nil
+    @item_here = @item_top = 0
+    maps = home? ? [$game_map.map_id] : pbLoadMapInfos.keys.select { |id| $PokemonGlobal.visitedMaps[id] && DeckTrainers.name_of(id) == place }.sort
+    found = maps.flat_map { |id| GameData::Encounter.get(id, $PokemonGlobal.encounter_version) ? getDexNavEncounterDataForMap(id) || [] : [] }.uniq { |type, data| [type, data.id] }
+    fill_rows(found)
+    @people = home? ? DeckTrainers.here : DeckTrainers.in_area(place)
+    @locals = @people
+  end
+
+  def fill_rows(found)
+    @rows = []
+    @across = 4
+    found.group_by(&:first).each do |type, list|
+      species = list.map(&:last)
+      caught = species.count { |data| $Trainer.pokedex.owned?(data.species) }
+      @across = ACROSS if species.length > 4
+      species.each_slice(ACROSS).with_index { |some, part| @rows.push([getNameForEncounterType(type), caught, species.length, some, part > 0]) }
+    end
+    everything = found.map { |_type, data| data.species }.uniq
+    @total = [everything.count { |species| $Trainer.pokedex.owned?(species) }, everything.length]
+  end
+
+  #-----------------------------------------------------------------------------
+  # The tabs, and the page behind them
+  #-----------------------------------------------------------------------------
+  def show_view(view)
+    @view = view
+    back = @sprites["background"].bitmap
+    back.clear
+    back.fill_rect(back.rect, DeckTheme[:page])
+    boxes = { :area => [[52, 228], [284, 92]], :pokemon => [[52, 228], [284, 92]], :trainers => [[52, 218], [274, 102]] }[view] || [[52, 324]]
+    ([[8, 40]] + boxes).each { |y, tall| DeckStyle.box(back, 4, y, 504, tall, DeckTheme[:edge], DeckTheme[:box]) }
+    pbSetSystemFont(back)
+    if view == :places
+      DeckStyle.write(back, 18, 12, 130, _INTL("All Areas"), :accent)
+    else
+      DeckStyle.write(back, 14, 12, 92, "DexNav", :accent)
+      wide = PAGES.map { |_page, name| back.text_size(_INTL(name)).width }
+      gap = [(390 - wide.sum) / 4, 24].min
+      x = 502 - wide.sum - gap * 4
+      PAGES.each_with_index do |(page, name), i|
+        open = page == view
+        DeckStyle.box(back, x / 2 * 2, 14, (wide[i] + gap) / 2 * 2, 28, DeckTheme[:edge], DeckTheme[:edge]) if open
+        DeckStyle.write(back, x / 2 * 2, 12, (wide[i] + gap) / 2 * 2, _INTL(name), open ? :dark : :soft, 1)
+        x += wide[i] + gap
+      end
+      draw_place(back)
+    end
+    draw
+  end
+
+  def draw_place(back)
+    name = @view == :pokemon && home? ? DeckTrainers.name_of($game_map.map_id) : @place
+    done, count, word = case @view
+                        when :pokemon then [*@total, "caught"]
+                        when :trainers then [DeckTrainers.perfect(@people), @people.length, "perfected"]
+                        when :items then [finds.count { |found, _find| found }, finds.length, "found"]
+                        else [0, 0, ""]
+                        end
+    side = 0
+    if @view == :area
+      stars = DeckMastery.stars(@place)
+      side = stars.length * DeckMastery::STEP
+      DeckMastery.draw(back, 492 - side, 58, stars)
+    elsif count > 0
+      words = "#{done}/#{count} #{word}"
+      pbSetSmallFont(back)
+      side = back.text_size(words).width
+      DeckStyle.write(back, 494 - side - 2, 54, side + 4, words, done == count ? :good : :soft, 2)
+    end
+    pbSetSystemFont(back)
+    DeckStyle.write(back, 18, 52, 494 - side - 18 - 14, name)
+    back.fill_rect(16, 82, 480, 2, DeckTheme[:line])
+  end
+
+  def draw
+    bmp = @sprites["overlay"].bitmap
+    bmp.clear
+    @sprites["icon"].bitmap = nil
+    pbSetSystemFont(bmp)
+    send({ :area => :draw_area, :pokemon => :draw_tiles, :trainers => :draw_trainers, :places => :draw_places, :items => :draw_items }[@view], bmp)
+    pbSetSystemFont(bmp)
+  end
+
+  #-----------------------------------------------------------------------------
+  # Area: how far along each part is, and what's left of the one that's picked
+  #-----------------------------------------------------------------------------
+  def parts; return DeckMastery.parts(@place); end
+
+  def draw_area(bmp)
+    list = parts
+    return draw_nothing(bmp, _INTL("Nothing to look for here")) if list.empty?
+    @part = @part.clamp(0, list.length - 1)
+    list.each_with_index do |(kind, done, of), i|
+      y = 90 + i * 62
+      here = i == @part
+      DeckStyle.box(bmp, 14, y, 484, 58, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
+      name = { :wild => _INTL("Pokémon"), :trainers => _INTL("Trainers"), :items => _INTL("Items") }[kind]
+      DeckStyle.write(bmp, 28, y + 4, 220, name, here ? :text : :soft)
+      DeckUI.paint(bmp, DeckMastery::STAR, 28 + (bmp.text_size(name).width + 12) / 2 * 2, y + 10, 2, DeckTheme[:accent], nil) if DeckMastery.star?(@place, [kind, done, of])   # Its star is earned
+      DeckStyle.write(bmp, 250, y + 4, 234, "#{done}/#{of} #{DeckMastery::WORDS[kind]}", done >= of ? :good : :text, 2)
+      bmp.fill_rect(28, y + 40, 456, 8, DeckTheme[here ? :box : :line])
+      bmp.fill_rect(28, y + 40, 456 * done / of / 2 * 2, 8, DeckTheme[done >= of ? :good : :edge])
+    end
+    kind, done, of = list[@part]
+    return DeckStyle.write(bmp, 20, 314, 472, { :wild => _INTL("Everyone's caught!"), :trainers => _INTL("Everyone's perfected!"), :items => _INTL("Everything's found!") }[kind], :good, 1) if done >= of
+    send({ :wild => :left_to_catch, :trainers => :left_to_perfect, :items => :left_to_find }[kind], bmp, of - done)
+  end
+
+  def left_to_catch(bmp, _left)
+    @wild ||= begin
+      ids = pbLoadMapInfos.keys.select { |id| $PokemonGlobal.visitedMaps[id] && DeckTrainers.name_of(id) == @place && GameData::Encounter.get(id, $PokemonGlobal.encounter_version) }
+      ids.flat_map { |id| getDexNavEncounterDataForMap(id) || [] }.map(&:last).uniq(&:species).reject { |data| $Trainer.owned?(data.species) }
+    end
+    room = @wild.length > 7 ? 6 : 7
+    shown = @wild.first(room)
+    wide = shown.length * 66 + (@wild.length > room ? 60 : 0)
+    x = (512 - wide) / 4 * 2
+    shown.each_with_index do |data, i|
+      picture = icon_of(data)
+      bmp.blt(x + i * 66, 298, picture, Rect.new(0, 0, picture.height, picture.height))
+    end
+    DeckStyle.write(bmp, x + room * 66, 314, 60, "+#{@wild.length - room}", :soft, 1) if @wild.length > room
+  end
+
+  def left_to_perfect(bmp, _left)
+    left = @people.reject { |one| DeckTrainers.state(one) == :perfect }
+    met = left.count { |one| DeckTrainers.state(one) != :unknown }
+    lines = []
+    lines.push(_INTL("{1} to battle again", met)) if met > 0
+    lines.push(_INTL("{1} not met yet", left.length - met)) if left.length > met
+    write_left(bmp, lines, left.map(&:map))
+  end
+
+  def left_to_find(bmp, _left)
+    left = finds.reject { |found, _find| found }.map(&:last)
+    write_left(bmp, left.group_by(&:kind).sort_by { |_kind, some| -some.length }.map { |kind, some| "#{some.length} #{_INTL(DeckItems::WHERE[kind]).downcase.sub('avatar', 'Avatar')}" }, left.map(&:map))
+  end
+
+  # What's left, and how much of it is indoors
+  def write_left(bmp, lines, maps)
+    inside = maps.count { |id| DeckTrainers.name_of(id) != @place }
+    rows = DeckStyle.wrap(bmp, lines.join(", "), 460)
+    rows = rows.first(inside > 0 ? 2 : 3)
+    rows.push([_INTL("{1} of them inside buildings", inside), :accent]) if inside > 0
+    y = 330 - rows.length * 13
+    rows.each_with_index { |(words, color), i| DeckStyle.write(bmp, 24, y - 8 + i * 26, 464, words, color || :text, 1) }
+  end
+
+  def run_area(view)
+    while @view == view
+      Graphics.update
+      Input.update
+      update
+      if Input.trigger?(Input::BACK)
+        return true if leave
+      elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
+        next_tab
+      elsif Input.trigger?(Input::ACTION) && home?
+        pbPlayDecisionSE
+        show_places
+      elsif Input.trigger?(Input::USE) && !parts.empty?
+        kind = parts[@part][0]
+        change_tab(kind == :wild ? :pokemon : kind)
+      elsif (Input.trigger?(Input::UP) || Input.trigger?(Input::DOWN)) && parts.length > 1
+        @part = (@part + (Input.trigger?(Input::UP) ? -1 : 1)) % parts.length
+        pbPlayCursorSE
+        draw
+      end
+    end
+    return false
+  end
+
+  #-----------------------------------------------------------------------------
+  # Items: what's left first, building by building, and what's been found at the end
+  #-----------------------------------------------------------------------------
+  def finds
+    return @finds if @finds
+    DeckPlus.items_moved
+    return @finds = DeckItems.in_area(@place)
+  end
+
+  # A heading is [name, done, of]; an item is [:item, found, find]
+  def stops
+    return @stops if @stops
+    rows = []
+    groups = finds.group_by { |_found, find| DeckTrainers.name_of(find.map) }
+    groups.each do |place, list|
+      left = list.reject(&:first)
+      next if left.empty?
+      rows.push([place, list.length - left.length, list.length]) if groups.length > 1 || place != @place
+      left.each { |found, find| rows.push([:item, found, find]) }
+    end
+    got = finds.select(&:first)
+    rows.push([_INTL("Found"), got.length, nil]) if !got.empty?
+    got.each { |found, find| rows.push([:item, found, find]) }
+    return @stops = rows
+  end
+
+  def tall(row); return row[0] == :item ? ITEM : HEAD; end
+
+  def draw_items(bmp)
+    rows = stops
+    return draw_nothing(bmp, _INTL("No items to find here")) if rows.empty?
+    spots = rows.each_index.select { |i| rows[i][0] == :item }
+    @item_here = @item_here.clamp(0, spots.length - 1)
+    here = spots[@item_here]
+    first = here > 0 && rows[here - 1][0] != :item ? here - 1 : here   # Its heading comes along
+    @item_top = first if @item_top > first
+    @item_top += 1 while rows[@item_top..here].sum { |row| tall(row) } > ROOM
+    y = 88
+    last = @item_top
+    rows[@item_top..-1].each_with_index do |row, i|
+      break if y + tall(row) > 88 + ROOM || (row[0] != :item && y + HEAD + ITEM > 88 + ROOM)
+      row[0] == :item ? draw_item(bmp, row, y, @item_top + i == here) : draw_heading(bmp, row, y)
+      y += tall(row)
+      last = @item_top + i
+    end
+    return if @item_top == 0 && last == rows.length - 1
+    all = rows.sum { |row| tall(row) }
+    above = rows[0, @item_top].sum { |row| tall(row) }
+    size = [276 * ROOM / all, 16].max / 2 * 2
+    bmp.fill_rect(500, 92, 2, 276, DeckTheme[:slot])
+    spot = last == rows.length - 1 ? 276 - size : (276 - size) * above / [all - ROOM, 1].max
+    bmp.fill_rect(500, 92 + [spot, 276 - size].min / 2 * 2, 2, size, DeckTheme[:soft])
+  end
+
+  def draw_heading(bmp, row, y)
+    name, done, of = row
+    count = of ? "#{done}/#{of}" : done.to_s
+    DeckStyle.write(bmp, 18, y - 2, 380, name, of ? :accent : :good)
+    DeckStyle.write(bmp, 392, y - 2, 96, count, of ? :soft : :good, 2)
+  end
+
+  def draw_item(bmp, row, y, here)
+    _kind, found, find = row
+    DeckStyle.box(bmp, 14, y, 478, ITEM - 4, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
+    if !found
+      DeckUI.paint(bmp, RING, 60, y + 8, 4, DeckTheme[:faint], nil)
+      DeckStyle.write(bmp, 60, y + 8, 32, "?", :faint, 1)
+      return DeckStyle.write(bmp, 112, y + 8, 372, _INTL(DeckItems::WHERE[find.kind]), here ? :text : :soft)
+    end
+    item = DeckItems.item_of(find)
+    icon = item_icon(item)
+    bmp.blt(52, y, icon, Rect.new(0, 0, [icon.width, 48].min, [icon.height, 48].min)) if icon
+    DeckUI.paint(bmp, TICK_ROWS.map { |line| line.tr("#", "o") }, 82, y + 32, 2, nil, Color.new(16, 16, 22))
+    DeckUI.paint(bmp, TICK_ROWS, 80, y + 30, 2, DeckTheme[:good], nil)
+    DeckStyle.write(bmp, 112, y + 8, 372, GameData::Item.try_get(item) ? GameData::Item.get(item).name : "???")
+  end
+  TICK_ROWS = %w[........## .......### ##....###. ###..###.. .######... ..####....].freeze unless const_defined?(:TICK_ROWS, false)
+
+  def run_items(view)
+    while @view == view
+      Graphics.update
+      Input.update
+      update
+      if Input.trigger?(Input::BACK)
+        return true if leave
+      elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
+        next_tab
+      elsif Input.trigger?(Input::ACTION) && home?
+        pbPlayDecisionSE
+        show_places
+      elsif (Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)) && finds.length > 1
+        there = @item_here + (Input.repeat?(Input::UP) ? -1 : 1)
+        next if !there.between?(0, finds.length - 1) && !Input.trigger?(Input::UP) && !Input.trigger?(Input::DOWN)
+        @item_here = there % finds.length
+        pbPlayCursorSE
+        draw
+      end
+    end
+    return false
+  end
+
+  #-----------------------------------------------------------------------------
+  # Trainers and Pokémon
+  #-----------------------------------------------------------------------------
+  # Which building they're in, for the ones indoors
+  def building_of(person)
+    place = DeckTrainers.name_of(person.map)
+    return place == @place ? nil : place
+  end
+
+  alias_method :deck_person_before_buildings, :draw_person if !method_defined?(:deck_person_before_buildings)
+  def draw_person(bmp, person)
+    place = building_of(person)
+    return deck_person_before_buildings(bmp, person) if !place
+    if DeckTrainers.state(person) == :unknown
+      DeckStyle.write(bmp, 24, 290, 464, _INTL("Not met yet"), :text, 1)
+      pbSetSmallFont(bmp)
+      DeckStyle.write(bmp, 24, 322, 464, _INTL("Someone in {1}", place), :soft, 1)
+      return pbSetSystemFont(bmp)
+    end
+    deck_person_before_buildings(bmp, person)
+    return if person.partner
+    pbSetSmallFont(bmp)
+    place = _INTL("In {1}", place) if bmp.text_size(_INTL("In {1}", place)).width <= 166
+    DeckStyle.write(bmp, 18, 320, 166, place, :soft)
+    pbSetSystemFont(bmp)
+  end
+
+  def run_trainers(view)
+    while @view == view
+      Graphics.update
+      Input.update
+      update
+      if Input.trigger?(Input::BACK)
+        return true if leave
+      elsif Input.trigger?(Input::ACTION) && home?
+        pbPlayDecisionSE
+        show_places
+      elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
+        next_tab
+      elsif (Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)) && @people.length > 1
+        there = @who + (Input.repeat?(Input::LEFT) ? -1 : 1)
+        next if !there.between?(0, @people.length - 1) && !Input.trigger?(Input::LEFT) && !Input.trigger?(Input::RIGHT)
+        @who = there % @people.length
+        pbPlayCursorSE
+        draw
+      end
+    end
+    return false
+  end
+
+  # Somewhere else, there's nobody to search for: A goes straight to the MasterDex
+  alias_method :deck_run_pokemon_before_away, :run_pokemon if !method_defined?(:deck_run_pokemon_before_away)
+  def run_pokemon(view)
+    return deck_run_pokemon_before_away(view) if home?
+    while @view == view
+      Graphics.update
+      Input.update
+      update
+      if Input.trigger?(Input::BACK)
+        return true if leave
+      elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
+        next_tab
+      elsif @rows.empty?
+        next
+      elsif Input.trigger?(Input::USE)
+        data = picked
+        next pbPlayBuzzerSE if !seen?(data)
+        pbPlayDecisionSE
+        $Trainer.pokedex.set_last_form_seen(data.species, 0, data.form)
+        openSingleDexScreen(data.species)
+        draw
+      elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
+        move_row(Input.repeat?(Input::UP) ? -1 : 1)
+      elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
+        move_column(Input.repeat?(Input::LEFT) ? -1 : 1)
+      end
+    end
+    return false
+  end
+
+  #-----------------------------------------------------------------------------
+  # Going around
+  #-----------------------------------------------------------------------------
+  def next_tab
+    step = Input.trigger?(Input::JUMPUP) ? -1 : 1
+    change_tab(PAGES[(PAGES.index { |page, _name| page == @view } + step) % PAGES.length][0])
+  end
+
+  # B closes it, or goes back to All Areas. Gives back true to close
+  def leave
+    pbPlayCloseMenuSE
+    return true if home?
+    show_places
+    return false
+  end
+
+  def sorted_places
+    @places_all ||= DeckMastery.rows.select { |row| DeckItems.area_of(row[:name]) == row[:name] }.map { |row| [row[:name], row[:done], row[:of], row[:stars]] }
+    list = @places_all
+    if @sort == 0   # Where you are is found by its trainers' levels, and places without any come after
+      order = DeckTrainers.areas.map(&:first)
+      return list.each_with_index.sort_by { |(name, *_), i| [order.index(name) || order.length, i] }.map(&:first)
+    end
+    return list.sort_by(&:first) if @sort == 2
+    left, full = list.partition { |_name, done, of, _stars| done < of }
+    return left.sort_by { |_name, done, of, _stars| -DeckNext.near(done, of) } + full
+  end
+
+  def draw_places(bmp)
+    return draw_nothing(bmp, _INTL("Nowhere to look up yet")) if @places.empty?
+    @above = @above.clamp(@where - PLACES + 1, @where).clamp(0, [@places.length - PLACES, 0].max)
+    words = [_INTL("By level"), _INTL("To do first"), _INTL("A to Z")][@sort]
+    DeckStyle.write(bmp, 200, 12, 294, words, :soft, 2)
+    @places[@above, PLACES].each_with_index do |(name, done, of, stars), i|
+      y = 56 + i * 45
+      chosen = @above + i == @where
+      DeckStyle.box(bmp, 8, y, 486, 45, DeckTheme[:edge], DeckTheme[:lit]) if chosen
+      DeckStyle.write(bmp, 20, y + 6, 290, name, done >= of ? :good : chosen ? :text : :soft)
+      DeckStyle.write(bmp, 310, y + 6, 106, "#{done}/#{of}", done >= of ? :good : :soft, 2)
+      DeckMastery.draw(bmp, 484 - stars.length * DeckMastery::STEP, y + 14, stars)
+    end
+    return if @places.length <= PLACES
+    tall = [308 * PLACES / @places.length, 16].max / 2 * 2
+    bmp.fill_rect(500, 60, 2, 308, DeckTheme[:slot])
+    bmp.fill_rect(500, 60 + (308 - tall) * @above / (@places.length - PLACES) / 2 * 2, 2, tall, DeckTheme[:soft])
+  end
+
+  def visit(place)
+    settle(place)
+    show_view(:area)
+  end
+
+  # What's on the Deck's button bar, for each page
+  def page_context
+    return :dexnav_places if @view == :places
+    return { :area => :dexnav_area, :pokemon => :dexnav_tiles, :trainers => :dexnav_people, :items => :dexnav_items }[@view] if home?
+    return { :area => :dexnav_away_area, :pokemon => :dexnav_away_tiles }[@view] || :dexnav_away
+  end
+
+  alias_method :deck_main_before_areas, :main if !method_defined?(:deck_main_before_areas)
+  def main
+    DeckDexNav.open_now = self
+    loop do
+      return if DeckUI.during(page_context) { send("run_#{@view}", @view) }
+    end
+  ensure
+    DeckDexNav.open_now = nil
   end
 end

@@ -1,3 +1,16 @@
+Version 1.2.99
+- Stars you've earned are yours for good. If an update ever finds more to do in an area, your star
+  stays lit. Every star from before gifts and buildings counted is back.
+- The DexNav has a new Area page: how far along the Pokémon, trainers and items are, what's left of
+  each, and the area's stars. A opens the page you've picked.
+- Items: what you haven't found is on top, building by building, each with its own count. What
+  you've found is together at the end.
+- Trainers inside gyms and houses count with their area, on the DexNav and for its stars.
+- All Areas lists everywhere you've been, with its stars, and opens all four pages for it. It
+  sorts by level, by what's closest to done, or by name.
+- The DexNav opens in houses too.
+- Area stars also has the few areas with only items to find.
+
 Version 1.2.98
 - The DexNav's items page now counts everything there is to get in an area, not just what's lying
   on the ground: gifts from people, what Avatars leave behind, berry trees, one-time sales, and
