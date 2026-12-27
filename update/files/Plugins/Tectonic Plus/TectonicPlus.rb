@@ -8967,6 +8967,7 @@ class PokemonBag_Scene
         next if !next_pocket(step)
         @bag.lastpocket = @pocket
         pbPlayCursorSE
+        DeckLively.turn(step, [6, 88, 496, 262], @sprites["list"].bitmap)   # The pockets and the box below stay
         draw_bag
       end
     end
@@ -14400,6 +14401,7 @@ class PokemonEntryScene2
     @page = (@page + step) % DECK_PAGES.length
     @key = @key.clamp(0, letters_now.length - 1) if @key < 40
     pbSEPlay("GUI naming tab swap start")
+    DeckLively.turn(step, [8, 108, 504, 372], @sprites["overlay"].bitmap)
     draw_keys
   end
 
@@ -14801,6 +14803,7 @@ class DeckStorageScene < PokemonStorageScene
 
   def next_box(step)
     pbPlayCursorSE
+    DeckLively.turn(step, [92, 52, 506, 284], @sprites["box"].bitmap)   # Your party stays
     boxes = open_boxes
     open_box(boxes[((boxes.index(@storage.currentBox) || 0) + step) % boxes.length])
   end
@@ -15741,6 +15744,7 @@ class DeckAlbum
         elsif step != 0 && (@here + step).between?(0, @photos.length - 1)
           @here += step
           pbPlayCursorSE
+          DeckLively.turn(step, [0, 0, 512, 384], sheet.bitmap)
           draw_whole(sheet.bitmap)
         end
       end
@@ -20771,6 +20775,7 @@ class DeckDonateSheet
       elsif pages > 1 && (Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN))
         @page = (@page + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % pages
         pbPlayCursorSE
+        DeckLively.turn
         draw_sheet
       end
     end
@@ -25511,6 +25516,7 @@ class DeckStorageScene
 
   def next_page
     pbPlayCursorSE
+    DeckLively.turn(1, [6, 292, 506, 374], @sprites["box"].bitmap)
     DeckStorageScene.page = (DeckStorageScene.page + 1) % PAGES.length
     draw_all
   end
@@ -25987,6 +25993,7 @@ class DeckAlbum
         elsif step != 0 && (@here + step).between?(0, @photos.length - 1)
           @here += step
           pbPlayCursorSE
+          DeckLively.turn(step, [0, 0, 512, 384], sheet.bitmap)
           draw_whole(sheet.bitmap)
         end
       end
@@ -34542,6 +34549,7 @@ module DeckCollections
           draw.call
         elsif @filters && (Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN))   # Pages, like every other screen
           which = (which + (Input.trigger?(Input::JUMPDOWN) ? 1 : -1)) % filters.length
+          DeckLively.turn
           DeckUI::HINTS[:collection] = (filters.length > 2 ? tabs.call(which) : [[:R1, filters[(which + 1) % 2]]]) + [[:B, "Back"]]
           DeckUI::HINTS[:collection] = [[:Y, "Dex Rewards"]] + DeckUI::HINTS[:collection] if rewards?
           rows = entries(kind, filters[which])
@@ -45961,7 +45969,7 @@ end
 
 class DeckAchievements
   ROW = 26 unless const_defined?(:ROW, false)
-  SHOWN = 10 unless const_defined?(:SHOWN, false)
+  SHOWN = 9 unless const_defined?(:SHOWN, false)
 
   def initialize
     @pane = 0
@@ -46166,12 +46174,12 @@ class DeckAchievements
     done = entries.count { |entry| entry[:done] }
     DeckStyle.write(bmp, 220, 12, 274, _INTL("{1}/{2} earned", done, entries.length), :text, 2)
     # Left: the pages
-    DeckStyle.box(bmp, 4, 48, 190, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 48, 190, 244, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     @left_top = @left - SHOWN + 1 if @left - @left_top >= SHOWN
     @left_top = [@left - 1, 0].max if @left <= @left_top
     @left_top = 0 if @left <= 2
     @cats[@left_top, SHOWN].each_with_index do |one, i|
-      y = 56 + i * ROW
+      y = 54 + i * ROW
       at = @left_top + i
       if one[0] == :head
         DeckStyle.write(bmp, 14, y - 4, 172, one[1], :accent)
@@ -46182,15 +46190,15 @@ class DeckAchievements
       DeckStyle.roll_text(bmp, 28, y - 4, 160, one[1], chosen ? :text : :soft)
     end
     # Right: what's on the page
-    DeckStyle.box(bmp, 198, 48, 310, 266, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    DeckStyle.box(bmp, 198, 48, 310, 244, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     if list.empty?
       words = cat[0] == :pinned ? _INTL("Pin one with A") : DeckPin.hide? ? _INTL("All earned") : _INTL("None yet")
-      DeckStyle.write(bmp, 198, 166, 310, words, :faint, 1)
+      DeckStyle.write(bmp, 198, 154, 310, words, :faint, 1)
     else
       @right_top = @right - SHOWN + 1 if @right - @right_top >= SHOWN
       @right_top = @right if @right < @right_top
       list[@right_top, SHOWN].each_with_index do |entry, i|
-        y = 56 + i * ROW
+        y = 54 + i * ROW
         at = @right_top + i
         chosen = at == @right && @pane == 1
         DeckPoint.at(bmp, 206, y - 4) if chosen
@@ -46211,19 +46219,15 @@ class DeckAchievements
       end
     end
     # Below: the one you're on, its name and one line that scrolls
-    DeckStyle.box(bmp, 4, 318, 504, 58, DeckTheme[:edge], DeckTheme[:box])
     entry = @pane == 1 ? list[@right] : nil
     if !entry
       sorted = _INTL("Sort: {1}", DeckPin::SORTS[DeckPin.sort])
       sorted += DeckPin.hide? ? _INTL(", earned hidden") : ""
-      DeckStyle.roll_text(bmp, 18, 320, 476, sorted, :soft)
       pinned = DeckPin.words
-      DeckStyle.roll_text(bmp, 18, 344, 476, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), pinned ? :text : :faint)
-      return
+      return DeckFoot.draw(bmp, sorted, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), :soft, pinned ? :text : :faint)
     end
-    DeckStyle.roll_text(bmp, 18, 320, 476, secret?(entry) ? "???" : entry[:data].name, entry[:done] ? :accent : :text)
     words = secret?(entry) ? _INTL("Keep playing to find out.") : entry[:data].description.to_s
-    DeckStyle.roll_text(bmp, 18, 344, 476, words, :soft)
+    DeckFoot.draw(bmp, secret?(entry) ? "???" : entry[:data].name, words, entry[:done] ? :accent : :text, :soft)
   end
 end
 
@@ -46297,7 +46301,7 @@ class DeckAchievements
     words = DeckPin.words
     return if !words
     bmp = @sprite.bitmap
-    DeckStyle.box(bmp, 202, 52, 302, 258, DeckTheme[:box], DeckTheme[:box])
+    DeckStyle.box(bmp, 202, 52, 302, 236, DeckTheme[:box], DeckTheme[:box])
     star = DeckShiny.gold_star rescue nil
     bmp.blt(222, 60, star, star.rect) if star
     DeckStyle.roll_text(bmp, 240, 52, 258, words, :soft)
@@ -46307,7 +46311,7 @@ end
 class DeckCollectionsTwo
   LEFT_ROW = 28 unless const_defined?(:LEFT_ROW, false)
   ROW = 26 unless const_defined?(:ROW, false)
-  SHOWN = 10 unless const_defined?(:SHOWN, false)
+  SHOWN = 9 unless const_defined?(:SHOWN, false)
   CATS = [[:next, "Next Up"], [:areas, "Areas"], [:trainers, "Trainers"], [:pokemon, "Pokémon"], [:legends, "Legendaries"],
           [:shiny, "Shiny Record"], [:quests, "Quests"], [:achievements, "Achievements"]].freeze unless const_defined?(:CATS, false)
   LISTS = [:next, :areas, :trainers].freeze unless const_defined?(:LISTS, false)
@@ -46544,24 +46548,24 @@ class DeckCollectionsTwo
     right = cat == :areas ? _INTL("{1}/{2} stars", *DeckMastery.total(items(:areas))) : list? && cat != :next ? _INTL("{1}/{2} finished", items(cat).count { |item| finished?(item) }, items(cat).length) : level ? _INTL("Trainer Level {1}", level) : ""
     DeckStyle.write(bmp, 220, 12, 274, right, :text, 2)
     # Left: what you collect
-    DeckStyle.box(bmp, 4, 48, 214, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 48, 214, 244, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     CATS.each_with_index do |(_kind, name), i|
-      y = 60 + i * LEFT_ROW
+      y = 58 + i * LEFT_ROW
       chosen = i == @left
       DeckPoint.at(bmp, 12, y - 4, @pane == 0 ? :accent : :soft) if chosen
       DeckStyle.write(bmp, 28, y - 4, 180, name, chosen ? :text : :soft)
     end
     # Right
-    DeckStyle.box(bmp, 222, 48, 286, 266, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
+    DeckStyle.box(bmp, 222, 48, 286, 244, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     if cat == :next && !list.empty? then DeckNext.draw(bmp, list, @pane == 1 ? @right : nil)
     elsif list?
       if list.empty?
-        DeckStyle.write(bmp, 222, 166, 286, cat == :next ? _INTL("Nothing started yet") : DeckPin.collection_hide? ? _INTL("All finished") : _INTL("None yet"), :faint, 1)
+        DeckStyle.write(bmp, 222, 154, 286, cat == :next ? _INTL("Nothing started yet") : DeckPin.collection_hide? ? _INTL("All finished") : _INTL("None yet"), :faint, 1)
       else
         @right_top = @right - SHOWN + 1 if @right - @right_top >= SHOWN
         @right_top = @right if @right < @right_top
         list[@right_top, SHOWN].each_with_index do |item, i|
-          y = 56 + i * ROW
+          y = 54 + i * ROW
           chosen = @right_top + i == @right && @pane == 1
           DeckPoint.at(bmp, 230, y - 4) if chosen
           x = 246
@@ -46582,17 +46586,11 @@ class DeckCollectionsTwo
       draw_page(bmp)
     end
     # Below: the one you're on, or the pin
-    DeckStyle.box(bmp, 4, 318, 504, 58, DeckTheme[:edge], DeckTheme[:box])
     item = @pane == 1 ? list[@right] : nil
-    if item
-      DeckStyle.roll_text(bmp, 18, 320, 476, item[:name], :text)
-      DeckStyle.roll_text(bmp, 18, 344, 476, item[:about].compact.join(", "), :soft)
-    else
-      sorted = cat == :next ? _INTL("What you're closest to finishing") : list? ? _INTL("Sort: {1}", DeckPin::COLLECTION_SORTS[DeckPin.collection_sort]) + (DeckPin.collection_hide? ? _INTL(", finished hidden") : "") : CATS[@left][1]
-      DeckStyle.roll_text(bmp, 18, 320, 476, sorted, :soft)
-      pinned = DeckPin.words
-      DeckStyle.roll_text(bmp, 18, 344, 476, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), pinned ? :text : :faint)
-    end
+    return DeckFoot.draw(bmp, item[:name], item[:about].compact.join(", "), :text, :soft) if item
+    sorted = cat == :next ? _INTL("What you're closest to finishing") : list? ? _INTL("Sort: {1}", DeckPin::COLLECTION_SORTS[DeckPin.collection_sort]) + (DeckPin.collection_hide? ? _INTL(", finished hidden") : "") : CATS[@left][1]
+    pinned = DeckPin.words
+    DeckFoot.draw(bmp, sorted, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), :soft, pinned ? :text : :faint)
   end
 end
 
@@ -47097,12 +47095,13 @@ class DeckCollectionsTwo
     left = PAGE_X + bmp.text_size(heading).width / 2 * 2 + 10
     bmp.fill_rect(left, y + 16, PAGE_X + PAGE_WIDE - left, 2, DeckTheme[:line])
     y += 34
-    return DeckStyle.write(bmp, 222, (y + 306) / 4 * 2 - 16, 286, none, :faint, 1) if (data[:faces] || data[:rows]).empty?
+    return DeckStyle.write(bmp, 222, (y + 286) / 4 * 2 - 16, 286, none, :faint, 1) if (data[:faces] || data[:rows]).empty?
     data[:faces] ? draw_faces(bmp, data[:faces], y) : draw_rows(bmp, data[:rows], y)
   end
 
   def draw_faces(bmp, faces, y)
-    tall = [(306 - y - 6) / 4 * 2, 70].min
+    y -= 4
+    tall = [(288 - y - 6) / 4 * 2, 70].min
     faces.each_with_index do |face, i|
       left = PAGE_X + i % 3 * 88
       top = y + i / 3 * (tall + 6)
@@ -47112,7 +47111,7 @@ class DeckCollectionsTwo
   end
 
   def draw_rows(bmp, rows, y)
-    rows.first((310 - y) / ROW).each_with_index do |(name, tag), i|
+    rows.first((290 - y) / ROW).each_with_index do |(name, tag), i|
       wide = tag ? bmp.text_size(tag).width + 4 : 0
       DeckStyle.roll_text(bmp, PAGE_X, y - 2 + i * ROW, PAGE_WIDE - wide - (tag ? 8 : 0), name, :soft)
       DeckStyle.write(bmp, PAGE_X + PAGE_WIDE - wide, y - 2 + i * ROW, wide, tag, :text, 2) if tag
@@ -48285,17 +48284,17 @@ module DeckNext
 
     def draw(bmp, list, here)
       list.each_with_index do |item, i|
-        y = 54 + i * 86
+        y = 54 + i * 78
         chosen = i == here
-        DeckStyle.box(bmp, 228, y, 274, 82, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
+        DeckStyle.box(bmp, 228, y, 274, 76, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
         count = "#{DeckPlus.commas(item[:done])}/#{DeckPlus.commas(item[:of])}"
         wide = bmp.text_size(count).width
         DeckStyle.roll_text(bmp, 238, y + 2, 254 - wide - 10, item[:name], :text)
         DeckStyle.write(bmp, 492 - wide, y + 2, wide, count, :accent, 2)
         DeckStyle.write(bmp, 238, y + 28, 254, item[:line], :soft)
-        bmp.fill_rect(238, y + 64, 254, 8, DeckTheme[chosen ? :box : :line])
+        bmp.fill_rect(238, y + 60, 254, 8, DeckTheme[chosen ? :box : :line])
         full = [254 * item[:done] / item[:of] / 2 * 2, 2].max
-        DeckLively.fill(bmp, 238, y + 64, full, 8, DeckTheme[:edge])
+        DeckLively.fill(bmp, 238, y + 60, full, 8, DeckTheme[:edge])
       end
     end
   end
@@ -50143,10 +50142,12 @@ module DeckLively
 
     #--- Turning pages
 
-    def turn
+    # Which way, when it isn't the buttons', and the part of a picture that turns: [left, top, right, bottom]
+    def turn(way = nil, area = nil, bmp = nil)
       @turned = frame
-      @way = [Input::JUMPDOWN, Input::RIGHT].any? { |button| Input.trigger?(button) || Input.repeat?(button) } ? 1 :
-             [Input::JUMPUP, Input::LEFT].any? { |button| Input.trigger?(button) || Input.repeat?(button) } ? -1 : 0
+      @turn_area, @turn_bmp = area, bmp
+      @way = way || ([Input::JUMPDOWN, Input::RIGHT].any? { |button| Input.trigger?(button) || Input.repeat?(button) } ? 1 :
+                     [Input::JUMPUP, Input::LEFT].any? { |button| Input.trigger?(button) || Input.repeat?(button) } ? -1 : 0)
     end
 
     # Another page in the same picture, with nothing turned
@@ -50162,8 +50163,10 @@ module DeckLively
     end
 
     def start_slide
-      return if @turned != frame || @way == 0 || @wiped_at != frame || !@wiped || @wiped.disposed? || !on?
-      bmp = @wiped
+      return if @turned != frame || @way == 0 || !on?
+      bmp = @turn_bmp || (@wiped_at == frame ? @wiped : nil)
+      area = @turn_area
+      return if !bmp || bmp.disposed?
       return if bmp.width != Graphics.width || bmp.height != Graphics.height
       stop_slide
       sprite = sprite_of(bmp)
@@ -50173,8 +50176,13 @@ module DeckLively
       top = whole ? 56 : 50
       right = 504
       low = whole ? 336 : Graphics.height   # The box in the middle
+      left, top, right, low = area if area
       twins = [[left, top, right - left, low - top]]
-      twins.push([0, top, left, low - top]) if !whole && left > 0
+      if !whole   # The rest stands still
+        twins.push([0, top, left, low - top]) if left > 0
+        twins.push([right, top, bmp.width - right, low - top]) if right < bmp.width
+        twins.push([0, low, bmp.width, bmp.height - low]) if low < bmp.height
+      end
       twins = twins.map do |x, y, wide, tall|
         twin = Sprite.new(sprite.viewport)
         twin.bitmap = bmp
@@ -50187,7 +50195,7 @@ module DeckLively
       if whole   # What the inside leaves behind it, plain
         strip = Sprite.new(sprite.viewport)
         strip.bitmap = @plain ||= Bitmap.new(SLIDE[0], Graphics.height)
-        @plain.fill_rect(@plain.rect, DeckTheme[:box])
+        @plain.fill_rect(@plain.rect, left == 0 ? Color.new(0, 0, 0) : DeckTheme[:box])   # Black beside a photo
         strip.z = sprite.z
         strip.x, strip.y = @way > 0 ? left : right - SLIDE[0], top
         strip.src_rect.set(0, 0, SLIDE[0], low - top)
@@ -50195,7 +50203,7 @@ module DeckLively
         twins[0].z = sprite.z + 1
       end
       small = whole ? [] : ObjectSpace.each_object(Sprite).select do |one|
-        !one.disposed? && one.visible && one.viewport.equal?(sprite.viewport) && one.bitmap && !one.bitmap.disposed? && one.bitmap.width != bmp.width && one.x >= left && one.y >= top
+        !one.disposed? && one.visible && one.viewport.equal?(sprite.viewport) && one.bitmap && !one.bitmap.disposed? && one.bitmap.width != bmp.width && one.x.between?(left - 8, right) && one.y.between?(area ? top - 16 : top, low)
       end
       small.each { |one| move(one, SLIDE.map { |far| [-far * @way, 0] }) }
       @slide = { :sprite => sprite, :bmp => bmp, :twins => twins, :left => left, :right => right, :top => top, :low => low, :way => @way, :step => 0 }
@@ -50742,6 +50750,27 @@ module DeckPlus
     def medals
       take_back
       return deck_medals_before_taken
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.7: THE BOX AT THE BOTTOM of Collections and Achievements has room to breathe. What it
+# says goes onto a second line instead of scrolling, and only scrolls if it needs a third
+#===============================================================================
+module DeckFoot
+  module_function
+
+  def draw(bmp, title, words, title_color, words_color)
+    DeckStyle.box(bmp, 4, 296, 504, 80, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    lines = DeckStyle.wrap(bmp, words.to_s, 476)
+    if lines.length == 2
+      DeckStyle.roll_text(bmp, 18, 296, 476, title, title_color)
+      lines.each_with_index { |line, i| DeckStyle.write(bmp, 18, 320 + i * 24, 476, line, words_color) }
+    else
+      DeckStyle.roll_text(bmp, 18, 304, 476, title, title_color)
+      DeckStyle.roll_text(bmp, 18, 332, 476, words, words_color)
     end
   end
 end

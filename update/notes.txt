@@ -1,3 +1,9 @@
+Version 1.3.7
+- Every menu that turns pages slides now: the Bag's pockets, PC boxes and the PC's info pages, the
+  Photo Album, the donation pages and the naming keyboard too. Your party and the pockets stay put.
+- Collections and Achievements: the box at the bottom is bigger, and longer descriptions take two
+  lines instead of scrolling.
+
 Version 1.3.6
 - Fixed: Solo Act and Sweep unlocked after any win, however many Pokémon you used. They're taken
   back once, so you can earn them for real.
