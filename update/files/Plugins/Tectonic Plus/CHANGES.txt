@@ -1,3 +1,18 @@
+Version 1.3.11
+- Winning a Badge: it turns, catches the light and drops into its place beside the others.
+- A new kind of Pokémon is stamped onto its page, and your caught count goes up.
+- Evolving: light gathers, and the new Pokémon lands.
+- Learning a move over another: the old one fades out and the new one takes its place.
+- Gym Leaders and Avatars make an entrance. A skips it.
+- Battles: the last hit holds for a moment, and trainers feel it when they're down to one Pokémon.
+- Battle weather shows on Pokémon: they drip in rain, snow settles on them, and they lean into sand.
+- Grass bends as you walk through it, and you land softly after a jump.
+- Doors let warm light out at night.
+- What you find rises from where it lay, and goes into your Bag.
+- People look up as you go by, and they notice a shiny Pokémon.
+- When you catch a Pokémon, the button for your party is no longer cut off.
+- New menu sounds: a soft tick for moving, and different ones for choosing and going back.
+
 Version 1.3.10
 - Losing to a trainer: the cursor starts on Give Up.
 

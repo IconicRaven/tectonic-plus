@@ -21093,7 +21093,7 @@ class DeckCatchCard
     @place = 0
     @asking = false
     full = $Trainer.party_full?
-    @choices = [[:pc, "Send to PC"], [:party, full ? "Swap In" : "Add to Party"], [:donate, "Donate"]]
+    @choices = [[:pc, "To PC"], [:party, full ? "Swap In" : "To Party"], [:donate, "Donate"]]
     @about = { :party => full ? "You pick who goes to the PC in return." : "Joins your team right away.",
                :pc => "Goes to #{box_name}#{held_words}.", :donate => refused || pokemon.shiny? ? "A shiny one always brings Gleam Powder." : "May bring #{gift_words}, and more with luck." }
   end
@@ -40486,7 +40486,7 @@ class DeckCatchCard
       title = "#{@pokemon.speciesName} was caught!"
       DeckStyle.write(bmp, 18, 12, 330, title, :accent)
       if @fresh
-        DeckStyle.write(bmp, 380, 12, 114, _INTL("New!"), :good, 2)   # New in your MasterDex
+        DeckStyle.write(bmp, 350, 12, 144, deck_count_words, deck_stamp? ? :soft : :good, 2)   # New in your MasterDex
       end
     end
     draw_who(bmp)
@@ -52005,4 +52005,1184 @@ class DeckAreaTitle
     @bits = nil
     deck_dispose_before_touch
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.11: BIG MOMENTS. Badges, new catches, evolving and new moves get a moment of their
+# own, Gym Leaders and Avatars make an entrance, and the world answers: grass bends, doors let
+# their light out, items rise from where they lay, and people look up as you go by
+#===============================================================================
+module DeckMoment
+  module_function
+
+  def on?; return DeckStyle.on? && DeckUI.setting(:motion) != 1; end
+
+  # A picture with every dot as many times bigger
+  def bigger(source, times)
+    picture = Bitmap.new(source.width * times, source.height * times)
+    picture.stretch_blt(picture.rect, source, source.rect)
+    return picture
+  end
+
+  def ease(part); return 1 - (1 - part.clamp(0, 1))**3; end
+
+  # Bits that fly out and fade: [across, up] for each frame
+  def burst(view, x, y, many, color, z)
+    return Array.new(many) do |i|
+      bit = Sprite.new(view)
+      bit.bitmap = DeckCozy.picture([:bit, color], 4, 4) { |bmp| bmp.fill_rect(0, 0, 4, 4, Color.new(*color)) }
+      bit.z = z
+      angle = i * 6.283 / many + 0.3
+      { :sprite => bit, :x => x, :y => y, :across => Math.cos(angle) * 3.4, :down => Math.sin(angle) * 2.6, :age => 0 }
+    end
+  end
+
+  def fly(bits, lasts = 16)
+    bits.each do |one|
+      next if one[:sprite].disposed?
+      one[:age] += 1
+      next one[:sprite].dispose if one[:age] > lasts
+      one[:x] += one[:across]
+      one[:y] += one[:down]
+      one[:across] *= 0.9
+      one[:down] *= 0.9
+      one[:sprite].x = one[:x].round / 2 * 2
+      one[:sprite].y = one[:y].round / 2 * 2
+      one[:sprite].opacity = 255 * (lasts - one[:age]) / lasts
+    end
+  end
+
+  def gone(bits); bits.each { |one| DeckCozy.gone(one[:sprite]) }; end
+end
+
+#--- A new Badge: it turns, catches the light, and drops into its place
+
+class DeckBadgeShow
+  TURN = 46 unless const_defined?(:TURN, false)
+  GLEAM = 76 unless const_defined?(:GLEAM, false)
+  DROP = 106 unless const_defined?(:DROP, false)
+  HOME = 120 unless const_defined?(:HOME, false)
+
+  def initialize(number)
+    @number = number   # From 1
+  end
+
+  def main
+    @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    @view.z = 99_999
+    @mine = []
+    build
+    before = $game_temp.message_window_showing
+    $game_temp.message_window_showing = true
+    pbMEPlay("Badge get")
+    DeckUI.during(:message) { run }
+  ensure
+    $game_temp.message_window_showing = before
+    DeckMoment.gone(@bits) if @bits
+    @mine.each { |sprite| DeckCozy.gone(sprite) }
+    @pictures.each { |bmp| bmp.dispose if !bmp.disposed? } if @pictures
+    @view.dispose
+  end
+
+  def add(bitmap, x, y, z)
+    sprite = Sprite.new(@view)
+    sprite.bitmap = bitmap
+    sprite.x, sprite.y, sprite.z = x, y, z
+    @mine.push(sprite)
+    return sprite
+  end
+
+  def slot(i); return 24 + i * 58; end
+
+  def build
+    dark = Bitmap.new(Graphics.width, Graphics.height)
+    dark.fill_rect(dark.rect, Color.new(8, 10, 20))
+    small = Bitmap.new("Graphics/Pictures/Trainer Card/DISPLAY_BADGE_#{@number}")
+    big = DeckMoment.bigger(small, 4)
+    small.dispose
+    case_bmp = Bitmap.new(Graphics.width, 128)
+    DeckStyle.box(case_bmp, 8, 0, 496, 120, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(case_bmp)
+    DeckStyle.write(case_bmp, 18, 8, 476, _INTL("You've earned the {1} Badge!", badgeName[@number - 1]), :accent, 1)
+    @sheet = Bitmap.new("Graphics/Pictures/Trainer Card/icon_badges")
+    8.times do |i|
+      DeckStyle.box(case_bmp, slot(i), 48, 54, 58, DeckTheme[:slot], DeckTheme[:slot])
+      if $Trainer.badges[i] && i != @number - 1 then case_bmp.blt(slot(i) + 12, 61, @sheet, Rect.new(i * 32, 0, 32, 32))
+      else DeckStyle.write(case_bmp, slot(i), 61, 54, (i + 1).to_s, :faint, 1)
+      end
+    end
+    @pictures = [dark, big, case_bmp, @sheet]
+    @dark = add(dark, 0, 0, 0)
+    @dark.opacity = 0
+    @glow = add(DeckLights.glow, 256, 128, 1)
+    @glow.ox = @glow.oy = 88
+    @glow.blend_type = 1
+    @glow.opacity = 0
+    @case = add(case_bmp, 0, Graphics.height, 2)
+    @badge = add(big, 256, 128, 5)
+    @badge.ox = @badge.oy = 64
+    @badge.opacity = 0
+    @light = add(big, 0, 0, 6)
+    @light.color = Color.new(255, 255, 255, 210)
+    @light.visible = false
+  end
+
+  def run
+    step = 0
+    settled = false
+    loop do
+      Graphics.update
+      Input.update
+      step += 1
+      pressed = Input.trigger?(Input::USE) || Input.trigger?(Input::BACK)
+      step = DROP if pressed && step.between?(12, DROP - 1)   # Straight to its place
+      @dark.opacity = [step * 18, 190].min
+      @case.y = Graphics.height - (132 * DeckMoment.ease(step / 16.0)).round / 2 * 2
+      @glow.opacity = step < DROP ? [step * 5, 150 + 30 * Math.sin(step / 9.0)].min : [@glow.opacity - 14, 0].max
+      if step <= TURN
+        part = step / TURN.to_f
+        @badge.opacity = step * 22
+        @badge.zoom_x = Math.cos(DeckMoment.ease(part) * Math::PI * 4).abs.clamp(0.06, 1)   # Two times around, slower and slower
+        @badge.y = 128 - (Math.sin(part * Math::PI) * 14).round / 2 * 2
+      elsif step <= DROP
+        @badge.zoom_x = 1
+        @badge.opacity = 255
+        @badge.y = 128
+        across = (step - TURN - 4) * 6
+        @light.visible = across.between?(0, 127)
+        if @light.visible
+          @light.src_rect.set(across, 0, [12, 128 - across].min, 128)
+          @light.x = 256 - 64 + across
+          @light.y = 64
+        end
+      elsif step < HOME
+        @light.visible = false
+        part = (step - DROP) / (HOME - DROP).to_f
+        @badge.zoom_x = @badge.zoom_y = 1 - 0.75 * part
+        @badge.x = 256 + (slot(@number - 1) + 28 - 256) * part
+        @badge.y = 128 + (Graphics.height - 132 + 77 - 128) * part * part
+        @badge.opacity = 255
+      elsif !settled
+        settled = true
+        @badge.visible = @light.visible = false
+        DeckStyle.box(@case.bitmap, slot(@number - 1), 48, 54, 58, DeckTheme[:accent], DeckTheme[:lit])
+        @case.bitmap.blt(slot(@number - 1) + 12, 61, @sheet, Rect.new((@number - 1) * 32, 0, 32, 32))
+        pbSEPlay("Battle catch click", 100)
+        @bits = DeckMoment.burst(@view, slot(@number - 1) + 26, Graphics.height - 132 + 76, 10, [255, 236, 150], 8)
+      end
+      DeckMoment.fly(@bits) if @bits
+      break if step > HOME + 14 && pressed
+      break if step > HOME + 200
+    end
+    pbPlayDecisionSE
+    12.times do |i|
+      Graphics.update
+      Input.update
+      @case.y += 12
+      [@dark, @glow].each { |sprite| sprite.opacity -= 18 }
+    end
+  end
+end
+
+#--- A move learned over another: the old one fades out and the new one takes its place
+
+class DeckMoveSwap
+  class << self
+    attr_accessor :pending
+
+    def note(pokemon, place, old, new)
+      self.pending = { :pokemon => pokemon, :place => place, :old => old, :new => new, :said => 0 }
+    end
+
+    # True if it takes the place of the message that was coming
+    def instead_of?(words)
+      one = pending
+      return false if !one || !DeckMoment.on?
+      if one[:said] == 0 && words.include?(one[:old]) && words.include?("forgot")
+        one[:said] = 1
+        new(one).main
+        return true
+      elsif one[:said] == 1 && words.include?(one[:new]) && words.include?("learned")
+        self.pending = nil
+        return true
+      end
+      self.pending = nil
+      return false
+    rescue StandardError => e
+      self.pending = nil
+      DeckUI.note_error("New move", e)
+      return false
+    end
+  end
+
+  WIDE = 296 unless const_defined?(:WIDE, false)
+
+  def initialize(one)
+    @pokemon, @place, @old, @new = one[:pokemon], one[:place], one[:old], one[:new]
+  end
+
+  def main
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 100_000
+    moves = @pokemon.moves
+    @tall = 48 + moves.length * 34 + 8
+    left = (Graphics.width - WIDE) / 4 * 2
+    top = (Graphics.height - @tall) / 4 * 2
+    card = Sprite.new(view)
+    card.bitmap = Bitmap.new(WIDE, @tall)
+    card.x, card.y = left, top
+    DeckStyle.box(card.bitmap, 0, 0, WIDE, @tall, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(card.bitmap)
+    DeckStyle.write(card.bitmap, 14, 6, WIDE - 28, _INTL("{1}'s moves", @pokemon.name), :accent)
+    moves.each_with_index do |move, i|
+      y = 42 + i * 34
+      DeckStyle.box(card.bitmap, 10, y, WIDE - 20, 32, DeckTheme[:slot], DeckTheme[:slot])
+      DeckStyle.write(card.bitmap, 22, y, WIDE - 44, move.name, :text) if i != @place
+    end
+    row = top + 42 + @place * 34
+    old, fresh = [[@old, :soft], [@new, :accent]].map do |words, color|
+      sprite = Sprite.new(view)
+      sprite.bitmap = Bitmap.new(WIDE - 40, 32)
+      pbSetSystemFont(sprite.bitmap)
+      DeckStyle.write(sprite.bitmap, 0, 0, WIDE - 44, words, color)
+      sprite.x, sprite.y, sprite.z = left + 22, row, 2
+      sprite
+    end
+    fresh.opacity = 0
+    shine = Sprite.new(view)
+    shine.bitmap = DeckCozy.picture(:move_shine, 24, 28) { |bmp| 14.times { |i| bmp.fill_rect(20 - i / 2 * 2, i * 2, 6, 2, Color.new(255, 255, 255, 120)) } }
+    shine.y, shine.z = row + 2, 3
+    shine.visible = false
+    before = $game_temp.message_window_showing
+    $game_temp.message_window_showing = true
+    DeckUI.during(:message) do
+      step = 0
+      loop do
+        Graphics.update
+        Input.update
+        step += 1
+        card.opacity = step * 32
+        if step.between?(14, 34)   # Out it goes
+          old.opacity = 255 - (step - 14) * 13
+          old.x = left + 22 - (step - 14) / 2 * 2
+        end
+        old.opacity = 0 if step > 34
+        pbSEPlay("Pkmn move learnt") if step == 38
+        if step > 34
+          part = DeckMoment.ease((step - 34) / 14.0)
+          fresh.x = left + 22 + ((1 - part) * 60).round / 2 * 2
+          fresh.opacity = 255 * part
+        end
+        across = (step - 50) * 10
+        shine.visible = across.between?(0, WIDE - 48)
+        shine.x = left + 12 + across
+        break if step > 40 && (Input.trigger?(Input::USE) || Input.trigger?(Input::BACK))
+        break if step > 40 * 5
+      end
+    end
+  ensure
+    $game_temp.message_window_showing = before
+    [card, old, fresh].compact.each { |sprite| sprite.bitmap.dispose; sprite.dispose }
+    shine.dispose if shine
+    view.dispose if view
+  end
+end
+
+deck_forget_before_swap = Object.instance_method(:pbForgetMove)
+Object.send(:define_method, :pbForgetMove) do |pokemon, move|
+  names = pokemon.moves.map(&:name)
+  place = deck_forget_before_swap.bind(self).call(pokemon, move)
+  DeckMoveSwap.note(pokemon, place, names[place], GameData::Move.get(move).name) if place.is_a?(Integer) && place >= 0 && names[place]
+  next place
+end
+
+class PokeBattle_Scene
+  alias_method :deck_forget_before_swap, :pbForgetMove if !method_defined?(:deck_forget_before_swap)
+  def pbForgetMove(pokemon, move)
+    names = pokemon.moves.map(&:name)
+    place = deck_forget_before_swap(pokemon, move)
+    DeckMoveSwap.note(pokemon, place, names[place], GameData::Move.get(move).name) if place.is_a?(Integer) && place >= 0 && names[place]
+    return place
+  end
+end
+
+class PokeBattle_Battle
+  [:pbDisplay, :pbDisplayPaused].each do |name|
+    game_way = instance_method(name)
+    define_method(name) do |words, *rest, **more, &block|
+      next if DeckMoveSwap.pending && DeckMoveSwap.instead_of?(words.to_s)
+      game_way.bind(self).call(words, *rest, **more, &block)
+    end
+  end
+end
+
+# The two messages these take the place of
+alias deck_message_before_moments pbMessage if !defined?(deck_message_before_moments)
+def pbMessage(message, *args, &block)
+  words = message.to_s
+  return 0 if DeckMoveSwap.pending && DeckMoveSwap.instead_of?(words)
+  if words.include?("DISPLAY_BADGE_") && DeckMoment.on?
+    begin
+      number = words[/DISPLAY_BADGE_(\d)/, 1].to_i
+      if number.between?(1, 8)
+        DeckBadgeShow.new(number).main
+        return 0
+      end
+    rescue StandardError => e
+      DeckUI.note_error("New Badge", e)   # Then the game says it its own way
+    end
+  end
+  return deck_message_before_moments(message, *args, &block)
+end
+
+#--- A new kind of Pokémon: stamped onto its page, and one more on the count
+
+class DeckCatchCard
+  def deck_stamp?; return @fresh && @deck_stamped.nil? && DeckMoment.on?; end
+
+  alias_method :deck_who_before_stamp, :draw_who if !method_defined?(:deck_who_before_stamp)
+  def draw_who(bmp)
+    if deck_stamp?   # Not there yet
+      @figure ||= DeckStyle.portrait(@pokemon, 160, 104)
+      real, @figure = @figure, nil
+      empty = @figure = Bitmap.new(2, 2)
+      deck_who_before_stamp(bmp)
+      @figure = real
+      empty.dispose
+    else deck_who_before_stamp(bmp)
+    end
+    DeckStyle.write(bmp, 12, 50, 80, _INTL("New!"), :good) if @fresh && !deck_stamp? && DeckStyle.on?
+  end
+
+  # How many kinds you've caught, this one included once it's stamped
+  def deck_count_words
+    count = $Trainer.pokedex.owned_count
+    owned = $Trainer.owned?(@pokemon.species)
+    count += owned ? 0 : 1
+    count -= 1 if deck_stamp?
+    return _INTL("Caught {1}", count)
+  end
+
+  alias_method :deck_choose_before_stamp, :choose if !method_defined?(:deck_choose_before_stamp)
+  def choose
+    deck_stamp if deck_stamp? && @figure
+    return deck_choose_before_stamp
+  end
+
+  def deck_stamp
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 100_000
+    stamp = Sprite.new(view)
+    stamp.bitmap = @figure
+    stamp.ox, stamp.oy = @figure.width / 2, @figure.height
+    stamp.x, stamp.y = (94 - @figure.width / 2) / 2 * 2 + @figure.width / 2, 166
+    stamp.opacity = 0
+    bits = nil
+    30.times do |i|
+      Graphics.update
+      Input.update
+      if i < 8   # Down it comes
+        part = i / 7.0
+        stamp.zoom_x = stamp.zoom_y = 1 + 0.9 * (1 - part)**2
+        stamp.opacity = 90 + 165 * part
+      elsif i == 8
+        stamp.zoom_x = stamp.zoom_y = 1
+        pbSEPlay("Battle ball drop", 90, 80)
+        @deck_stamped = true
+        draw_sheet
+        stamp.visible = false
+        bits = DeckMoment.burst(view, stamp.x, 160, 12, [250, 250, 255], 2)
+        bits.each { |one| one[:down] = one[:down] * 0.35 }   # Along the ground
+      end
+      DeckMoment.fly(bits, 14) if bits
+      view.oy = i.between?(8, 13) ? [4, -4, 2, -2, 2, 0][i - 8] : 0
+    end
+  ensure
+    @deck_stamped = true
+    DeckMoment.gone(bits) if bits
+    stamp.dispose if stamp
+    view.dispose if view
+  end
+end
+
+#--- Evolving: light gathers, and then it lands
+
+class PokemonEvolutionScene
+  alias_method :deck_update_before_light, :pbUpdate if !method_defined?(:deck_update_before_light)
+  def pbUpdate(animating = false)
+    deck_update_before_light(animating)
+    return if !DeckMoment.on? || !@viewport || !@sprites || !@sprites["rsprite1"]
+    animating ? deck_gather : deck_scatter
+    deck_landing if @deck_land
+  rescue StandardError => e
+    @deck_land = nil
+    DeckUI.note_error("Evolving", e) if !@deck_said
+    @deck_said = true
+  end
+
+  def deck_gather
+    @deck_motes ||= Array.new(22) do |i|
+      mote = @sprites["deck_mote#{i}"] = Sprite.new(@viewport)
+      mote.bitmap = DeckCozy.picture([:mote, i % 3], 6, 6) { |bmp| i % 3 == 0 ? (bmp.fill_rect(2, 0, 2, 6, Color.new(255, 255, 255)); bmp.fill_rect(0, 2, 6, 2, Color.new(255, 255, 255))) : bmp.fill_rect(2, 2, 2 + i % 3 * 2 - 2, 2 + i % 3 * 2 - 2, Color.new(255, 244, 200)) }
+      mote.z = 5
+      mote.opacity = 0
+      [mote, i * 0.9, i * 7 % 60]
+    end
+    @deck_gathered = (@deck_gathered || 0) + 1
+    middle = @sprites["rsprite1"]
+    fast = 1 + [@deck_gathered / 200.0, 1.4].min   # Quicker and quicker
+    @deck_motes.each do |mote|
+      mote[2] += fast
+      part = mote[2] % 60 / 60.0
+      away = 200 * (1 - part)**1.3 + 6
+      angle = mote[1] + part * 1.4
+      mote[0].x = (middle.x + Math.cos(angle) * away).round / 2 * 2
+      mote[0].y = (middle.y + Math.sin(angle) * away * 0.8).round / 2 * 2
+      mote[0].opacity = 255 * [part * 3, 1].min
+    end
+  end
+
+  def deck_scatter
+    return if !@deck_motes
+    @deck_motes.each { |mote| mote[0].opacity -= 40 }
+  end
+
+  alias_method :deck_success_before_landing, :pbEvolutionSuccess if !method_defined?(:deck_success_before_landing)
+  def pbEvolutionSuccess(*args)
+    if DeckMoment.on? && @sprites["rsprite2"]
+      @deck_land = 0
+      @deck_home = @sprites["rsprite2"].y
+      @sprites["rsprite2"].y -= DOWN[0]
+    end
+    return deck_success_before_landing(*args)
+  ensure
+    @sprites["rsprite2"].y = @deck_home if @deck_home && @sprites && @sprites["rsprite2"] && !@sprites["rsprite2"].disposed?
+  end
+
+  DOWN = [26, 25, 22, 17, 10, 0, 4, 6, 4, 2, 0].freeze unless const_defined?(:DOWN, false)
+
+  def deck_landing
+    sprite = @sprites["rsprite2"]
+    @deck_land += 1
+    up = DOWN[@deck_land]
+    sprite.y = @deck_home - up if up
+    if @deck_land == 5
+      pbSEPlay("Battle ball drop", 80, 75)
+      @deck_ring = @sprites["deck_ring"] = Sprite.new(@viewport)
+      @deck_ring.z = -1
+    end
+    if @deck_ring && @deck_land >= 5
+      step = (@deck_land - 5) / 3
+      if step > 6
+        @deck_ring.visible = false
+        @deck_land = nil
+      else
+        across = 20 + step * 12
+        @deck_ring.bitmap = DeckCozy.picture([:landing, step], 200, 64) do |bmp|
+          DeckCozy.round(bmp, 98, 30, across / 2 * 2 / 2, across / 6) { |away, column, row| away > 0.78 && (step < 4 || (column + row).even?) ? Color.new(255, 255, 255, 230 - step * 30) : nil }
+        end
+        @deck_ring.x = sprite.x - 98
+        @deck_ring.y = @deck_home + [(sprite.bitmap ? sprite.bitmap.height : 160) / 2 - 38, 30].max
+      end
+    end
+  end
+end
+
+#--- Gym Leaders and Avatars make an entrance
+
+class DeckEntrance
+  LASTS = 88 unless const_defined?(:LASTS, false)
+
+  class << self
+    # Who's coming, if they're the kind that gets one
+    def for(kind, foes)
+      return nil if !DeckMoment.on? || !foes.is_a?(Array) || foes.empty? || (DeckPlus.counts[:retrying] rescue false)
+      if [1, 3].include?(kind)
+        who = foes.select { |foe| foe.respond_to?(:trainer_type) && foe.trainer_type.to_s =~ /\A(LEADER|CHAMPION)_/ }
+        return who.empty? ? nil : new(who, false)
+      end
+      who = foes.select { |foe| foe.is_a?(Pokemon) && foe.boss }
+      return who.empty? ? nil : new(who.first(2), true)
+    end
+  end
+
+  def initialize(who, avatar)
+    @who, @avatar = who, avatar
+  end
+
+  def type
+    return @who[0].types[0] if @avatar
+    all = @who[0].party.flat_map(&:types)
+    return all.max_by { |one| [all.count(one), one.to_s] } || :NORMAL
+  end
+
+  def main
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 100_000
+    own = []
+    color = GameData::Type.get(type).color
+    color = Color.new(*color) if color.is_a?(Array)
+    dim = ->(part) { Color.new(color.red * part, color.green * part, color.blue * part) }
+    # Stripes in their type's color, going by
+    ground = Bitmap.new(Graphics.width + 96, Graphics.height)
+    ground.fill_rect(ground.rect, dim.call(0.42))
+    (Graphics.height / 2).times do |row|
+      x = (row / 2 * 2) % 96 - 96
+      while x < ground.width
+        ground.fill_rect(x, row * 2, 48, 2, dim.call(0.52))
+        x += 96
+      end
+    end
+    own.push(ground)
+    back = Sprite.new(view)
+    back.bitmap = ground
+    bars = [[0, 48], [Graphics.height - 48, 48]].map do |y, tall|
+      bar = Sprite.new(view)
+      bar.bitmap = Bitmap.new(Graphics.width, tall + 2)
+      own.push(bar.bitmap)
+      bar.bitmap.fill_rect(0, y == 0 ? 0 : 2, Graphics.width, tall, Color.new(10, 11, 18))
+      bar.bitmap.fill_rect(0, y == 0 ? tall : 0, Graphics.width, 2, dim.call(1))
+      bar.y = y == 0 ? 0 : y - 2
+      bar.z = 5
+      bar
+    end
+    figures = @who.first(2).each_with_index.map { |one, i| figure(view, one, i, own) }.compact
+    text = Sprite.new(view)
+    text.bitmap = names(own)
+    text.z = 6
+    text.y = 112
+    flash = Sprite.new(view)
+    flash.bitmap = DeckCozy.picture(:white, 8, 8) { |bmp| bmp.fill_rect(0, 0, 8, 8, Color.new(255, 255, 255)) }
+    flash.zoom_x, flash.zoom_y, flash.z = Graphics.width / 8.0, Graphics.height / 8.0, 9
+    pbSEPlay("Vs flash", 80)
+    step = 0
+    while step < LASTS
+      Graphics.update
+      Input.update
+      step += 1
+      step = LASTS - 10 if step.between?(8, LASTS - 11) && (Input.trigger?(Input::USE) || Input.trigger?(Input::BACK))
+      pbSEPlay("Vs sword", 80) if step == 12
+      flash.opacity = 255 - step * 24
+      back.x = -(step * 3 % 96)
+      part = DeckMoment.ease(step / 16.0)
+      figures.each do |sprite, home|
+        sprite.x = home + ((1 - part) * 300).round - (step > 16 ? (step - 16) / 6 * 2 : 0)
+        sprite.color = Color.new(0, 0, 0, step < 12 ? 255 : [255 - (step - 12) * 32, 0].max)   # A shape, and then who it is
+      end
+      came = DeckMoment.ease((step - 10) / 14.0)
+      text.x = -((1 - came) * 320).round / 2 * 2
+      text.opacity = 255 * came
+      if step > LASTS - 9
+        dark = 255 * (step - LASTS + 9) / 9
+        [back, text, *bars, *figures.map(&:first)].each { |sprite| sprite.color = Color.new(0, 0, 0, dark) }
+      end
+    end
+  ensure
+    [back, text, flash, *(bars || []), *(figures || []).map(&:first)].compact.each(&:dispose)
+    own.each { |bmp| bmp.dispose if !bmp.disposed? } if own
+    view.dispose if view
+  end
+
+  # Twice their size, the feet out of the picture
+  def figure(view, one, i, own)
+    source = @avatar ? GameData::Species.sprite_bitmap_from_pokemon(one, false) : AnimatedBitmap.new(GameData::TrainerType.front_sprite_filename(one.trainer_type))
+    whole = source.bitmap
+    part = DeckMoment.bigger(whole, whole.width * 2 > (@who.length > 1 ? 330 : 400) ? 1 : 2)   # The biggest are big enough
+    source.dispose
+    own.push(part)
+    sprite = Sprite.new(view)
+    sprite.bitmap = part
+    sprite.ox = part.width / 2
+    sprite.y = [Graphics.height - 48 - part.height + (@avatar ? 10 : 44), 24].max
+    sprite.z = 3 - i
+    home = (@who.length > 1 ? 440 - i * 120 : 372) + (@avatar ? 0 : 10)
+    return [sprite, home]
+  rescue StandardError => e
+    DeckUI.note_error("Entrance", e)
+    return nil
+  end
+
+  def names(own)
+    bmp = Bitmap.new(420, 160)
+    own.push(bmp)
+    # Darker behind the words, so they read over anyone
+    80.times { |row| 210.times { |i| (light = [150 - [i - 90, 0].max * 150 / 120, 150].min * [[row, 79 - row].min / 10.0, 1].min) > 0 && bmp.fill_rect(i * 2, row * 2, 2, 2, Color.new(10, 11, 18, light.to_i / 6 * 6)) } }
+    pbSetSystemFont(bmp)
+    title = @avatar ? _INTL("Avatar of") : GameData::TrainerType.get(@who[0].trainer_type).name + (@who.map(&:name).uniq.length > 1 ? "s" : "")
+    who = @who.map { |one| @avatar ? one.name.sub(/\AAvatar of /, "") : one.name }.uniq.join(" & ")
+    usual = bmp.font.size
+    ink = ->(x, y, wide, tall, words, color) do
+      [[2, 2, Color.new(10, 11, 18)], [0, 0, color]].each { |more_x, more_y, one| bmp.font.color = one; bmp.draw_text(x + more_x, y + more_y, wide, tall, words) }
+    end
+    ink.call(24, 8, 390, 32, title, Color.new(255, 226, 130))
+    lines = @who.length > 1 && who.include?(" & ") ? who.split(" & ", 2).then { |a, b| [a + " &", b] } : [who]
+    bmp.font.size = usual * 2
+    big = lines.length == 1 && bmp.text_size(who).width <= 280
+    bmp.font.size = usual if !big
+    lines.each_with_index { |line, i| ink.call(24, (big ? 36 : 40) + i * 30, 390, big ? 64 : 32, line, Color.new(255, 255, 255)) }
+    bmp.font.size = usual
+    types = @avatar ? @who[0].types.uniq.first(2) : [type]
+    DeckStyle.type_row(bmp, 24, big ? 104 : 80 + (lines.length - 1) * 30, types)
+    return bmp
+  end
+end
+
+alias deck_battle_animation_before_entrance pbBattleAnimation if !defined?(deck_battle_animation_before_entrance)
+def pbBattleAnimation(music = nil, kind = 0, foes = nil, &block)
+  entrance = begin
+    DeckEntrance.for(kind, foes)
+  rescue StandardError => e
+    DeckUI.note_error("Entrance", e)
+    nil
+  end
+  return deck_battle_animation_before_entrance(music, kind, foes, &block) if !entrance
+  return deck_battle_animation_before_entrance(music, kind, foes) do
+    begin
+      entrance.main
+    rescue StandardError => e
+      DeckUI.note_error("Entrance", e)
+    end
+    block.call if block
+  end
+end
+
+#--- Battles: the last hit holds for a moment, the last Pokémon is felt, and the weather shows on them
+
+module DeckBattleLife
+  LAST = ["This is my last one!", "Down to one... You can do it!", "It's all up to you now!", "I'm not beaten yet!", "One left. That's all I need!",
+          "Uh-oh... Last one!", "We're not done yet!", "Okay... Deep breath. Go!", "I saved this one for you!", "Come on, just one more try!"].freeze unless const_defined?(:LAST, false)
+
+  class << self
+    attr_accessor :weather, :song
+  end
+end
+
+module Audio
+  class << self
+    alias_method :deck_bgm_before_song, :bgm_play if !method_defined?(:deck_bgm_before_song)
+    def bgm_play(file, volume = 100, pitch = 100, *rest)
+      DeckBattleLife.song = [file, volume, pitch]
+      return deck_bgm_before_song(file, volume, pitch, *rest)
+    end
+  end
+end
+
+class PokeBattle_Scene
+  alias_method :deck_faint_before_hold, :pbFaintBattler if !method_defined?(:deck_faint_before_hold)
+  def pbFaintBattler(battler)
+    deck_hold(@sprites["pokemon_#{battler.index}"]) if DeckMoment.on?
+    deck_faint_before_hold(battler)
+  end
+
+  def deck_hold(sprite)
+    return if !sprite || sprite.disposed? || !sprite.visible
+    home, was = sprite.x, sprite.color.clone
+    9.times do |i|
+      sprite.color = Color.new(255, 255, 255, i < 3 ? 200 : 0)
+      sprite.x = home + (i.even? ? 4 : -4) * (9 - i) / 9
+      Graphics.update
+      Input.update
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Last hit", e)
+  ensure
+    if home && !sprite.disposed?
+      sprite.x = home
+      sprite.color = was
+    end
+  end
+
+  alias_method :deck_send_before_last, :pbSendOutBattlers if !method_defined?(:deck_send_before_last)
+  def pbSendOutBattlers(sent, start = false, *rest)
+    result = deck_send_before_last(sent, start, *rest)
+    deck_last_one(sent) if !start && DeckMoment.on? && @battle.opponent && !@battle.instance_variable_get(:@autoTesting)
+    return result
+  end
+
+  # Once for each trainer. Those with words of their own for it keep them
+  def deck_last_one(sent)
+    sent.map(&:first).select(&:odd?).each do |index|
+      place = @battle.pbGetOwnerIndexFromBattlerIndex(index)
+      trainer = @battle.opponent[place]
+      @deck_lasts ||= {}
+      next if !trainer || @deck_lasts[place] || trainer.party.length < 2 || trainer.party.count(&:able?) != 1
+      @deck_lasts[place] = true
+      deck_lift_music if @battle.opponent.each_with_index.all? { |_one, i| @deck_lasts[i] }
+      handlers = PokeBattle_AI::TrainerSendsOutPokemonDialogue
+      next if (trainer.policies || []).any? { |policy| handlers[policy] }
+      words = DeckBattleLife::LAST[(trainer.name.to_s.sum + trainer.party.length * 3) % DeckBattleLife::LAST.length]
+      @battle.pbDisplay("#{trainer.name}: #{words}")
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Last Pokémon", e)
+  end
+
+  # The same song from the same place, a touch higher
+  def deck_lift_music
+    file, volume, pitch = DeckBattleLife.song
+    at = Audio.bgm_pos.to_f
+    Audio.bgm_play(file, volume, 104, at) if file && at > 0 && pitch.to_i == 100
+  rescue StandardError => e
+    DeckUI.note_error("Battle music", e)
+  end
+
+  alias_method :deck_frame_before_weather, :pbFrameUpdate if !method_defined?(:deck_frame_before_weather)
+  def pbFrameUpdate(*args)
+    deck_frame_before_weather(*args)
+    @deck_weather_look = (@deck_weather_look || 0) + 1
+    return if @deck_weather_look % 20 != 1
+    DeckBattleLife.weather = DeckMoment.on? ? (@battle.pbWeather rescue nil) : nil
+  end
+end
+
+class PokemonBattlerSprite
+  alias_method :deck_update_before_weather, :update if !method_defined?(:deck_update_before_weather)
+  def update(*args)
+    deck_update_before_weather(*args)
+    kind = case DeckBattleLife.weather.to_s
+           when /Rain/ then :rain
+           when /Hail|Snow/ then :snow
+           when /Sand/ then :sand
+           end
+    return deck_weather_off if !kind || !visible || !@pkmn || @pkmn.hp <= 0 || opacity < 255 || !bitmap || bitmap.disposed? || (zoom_x - 1).abs > 0.01
+    send("deck_#{kind}")
+  rescue StandardError => e
+    DeckBattleLife.weather = nil
+    deck_weather_off
+    DeckUI.note_error("Battle weather", e)
+  end
+
+  # Drops running off
+  def deck_rain
+    deck_cap_off
+    @deck_drips ||= Array.new(4) { |i| [Sprite.new(viewport), -10 - i * 13, 0, 0] }
+    @deck_drips.each do |drip|
+      sprite = drip[0]
+      sprite.bitmap ||= DeckCozy.picture(:drip, 2, 6) { |bmp| bmp.fill_rect(0, 0, 2, 2, Color.new(120, 170, 226)); bmp.fill_rect(0, 2, 2, 4, Color.new(214, 236, 255)) }
+      drip[1] += 1
+      if drip[1] == 0
+        found = nil
+        6.times do   # Somewhere along the lower edge of it
+          column = (width * (0.25 + rand * 0.5)).to_i
+          row = (height / 2).step(height - 4, 4).select { |y| bitmap.get_pixel(column, y).alpha > 200 }.last
+          break found = [column, row] if row
+        end
+        next drip[1] = -10 if !found
+        drip[2], drip[3] = found[0] - ox, found[1] - oy
+      end
+      age = drip[1]
+      far = age <= 0 ? 0 : age * age * 0.22
+      floor = [0 - drip[3], 0].max
+      if age < 0 then sprite.opacity = 0
+      elsif far >= floor + 4
+        sprite.opacity = 0
+        drip[1] = -14 - rand(40)
+      else
+        sprite.opacity = 230
+        sprite.x = (@spriteX + drip[2]) / 2 * 2
+        sprite.y = (@spriteY + drip[3] + far).round / 2 * 2
+        sprite.z = z + 1
+      end
+    end
+  end
+
+  # A little snow on top of it, deeper after a while
+  def deck_snow
+    deck_drips_off
+    if !@deck_cap || @deck_cap_of != @pkmn || @deck_cap_size != [bitmap.width, bitmap.height]
+      deck_cap_off
+      @deck_cap = Sprite.new(viewport)
+      @deck_cap.bitmap = deck_cap_picture
+      @deck_cap_of, @deck_cap_size = @pkmn, [bitmap.width, bitmap.height]
+      @deck_cap.opacity = 0
+    end
+    @deck_cap.opacity += 1 if @deck_cap.opacity < 240
+    @deck_cap.ox, @deck_cap.oy = ox, oy
+    @deck_cap.x, @deck_cap.y = @spriteX + @spriteXExtra, @spriteY + @spriteYExtra
+    @deck_cap.zoom_y = zoom_y
+    @deck_cap.mirror = mirror
+    @deck_cap.z = z + 1
+    @deck_cap.visible = visible
+  end
+
+  def deck_cap_picture
+    cap = Bitmap.new(bitmap.width, bitmap.height)
+    tops = (0...bitmap.width / 2).map { |i| (0...bitmap.height / 2).find { |row| bitmap.get_pixel(i * 2, row * 2).alpha > 200 } }
+    highest = tops.compact.min || 0
+    tops.each_with_index do |top, i|
+      next if !top || top > highest + bitmap.height / 5   # Shoulders and head, not the feet
+      near = [tops[i - 1], tops[i + 1]].compact
+      deep = near.any? { |one| one > top + 3 } ? 1 : 2 + (i % 5 == 2 ? 1 : 0)
+      cap.fill_rect(i * 2, top * 2, 2, deep * 2, Color.new(250, 252, 255))
+      cap.fill_rect(i * 2, (top + deep) * 2, 2, 2, Color.new(188, 208, 236, 170))
+    end
+    return cap
+  end
+
+  # Leaning into it, now and then
+  def deck_sand
+    deck_drips_off
+    deck_cap_off
+    @deck_brace = (@deck_brace || @index * 23) + 1
+    return if @deck_brace % 110 != 0 || (@deck_path && !@deck_path.empty?)
+    way = @index.even? ? -1 : 1
+    deck_act([[way * 2, 0, 2], [way * 2, 0, 4], [way * 4, 0, 6], [way * 2, 0, 6], [way * 4, 0, 6], [way * 2, 0, 6], [way * 4, 0, 6], [way * 2, 0, 4], [0, 0, 2]].flat_map { |one| [one, one] })
+  end
+
+  def deck_drips_off
+    @deck_drips.each { |drip| DeckCozy.gone(drip[0]) } if @deck_drips
+    @deck_drips = nil
+  end
+
+  def deck_cap_off
+    return if !@deck_cap
+    @deck_cap.bitmap.dispose if !@deck_cap.disposed? && @deck_cap.bitmap
+    DeckCozy.gone(@deck_cap)
+    @deck_cap = nil
+  end
+
+  def deck_weather_off
+    deck_drips_off
+    deck_cap_off
+  end
+
+  alias_method :deck_dispose_before_weather, :dispose if !method_defined?(:deck_dispose_before_weather)
+  def dispose
+    deck_weather_off
+    deck_dispose_before_weather
+  end
+end
+
+#--- Grass that gives way, and springs back
+
+module DeckGrass
+  SWING = [2, 4, 4, 4, 2, 0, -2, -2, 0, 2, 0].freeze unless const_defined?(:SWING, false)
+  TAGS = %i[Grass TallGrass SootGrass SparseGrass FloweryGrass FloweryGrass2 TintedGrass].freeze unless const_defined?(:TAGS, false)
+
+  class << self
+    def clear
+      (@all || []).each { |one| one[:sprites].each { |sprite| DeckCozy.gone(sprite) } }
+      @all = []
+      (@pictures || {}).each_value { |list| list.each_value { |bmp| bmp.dispose if !bmp.disposed? } }
+      @pictures = {}
+      @helper.tileset.dispose if @helper && @helper.tileset && !@helper.tileset.disposed?
+      @helper = nil
+      @was = {}
+    end
+
+    def update(far_x, far_y)
+      @all ||= []
+      @pictures ||= {}
+      @was ||= {}
+      clear if @map && @map != $game_map.map_id
+      @map = $game_map.map_id
+      [$game_player, (DeckCharm.follower || [])[0]].compact.each do |who|
+        now = [who.x, who.y]
+        before = @was[who]
+        @was[who] = now
+        bend(now, who.direction) if before && before != now && !who.jumping?
+      end
+      left, top = DeckLife.camera
+      @all.each do |one|
+        one[:age] += 1
+        step = SWING[one[:age] / 3]
+        next one[:sprites].each { |sprite| DeckCozy.gone(sprite) } if !step
+        top_sprite = one[:sprites][-1]
+        top_sprite.bitmap = one[:pictures][step * one[:way]]
+        top_sprite.ox = 8
+        one[:sprites].each do |sprite|
+          sprite.x = one[:at][0] * 32 - left.round
+          sprite.y = one[:at][1] * 32 - top.round
+          pbDayNightTint(sprite)
+        end
+      end
+      @all.reject! { |one| one[:sprites][-1].disposed? }
+    end
+
+    def bend(at, direction)
+      return if @all.any? { |one| one[:at] == at && one[:age] < 12 } || !$game_map.valid?(*at)
+      return if !TAGS.include?($game_map.terrain_tag(*at).id)
+      tiles = [0, 1, 2].map { |layer| $game_map.data[at[0], at[1], layer].to_i }
+      layer = [2, 1, 0].find { |i| tiles[i] > 0 }
+      return if !layer || $game_map.priorities[tiles[layer]].to_i > 0
+      pictures = bent(tiles[layer]) or return
+      sprites = []
+      under = tiles[0...layer].select { |tile| tile > 0 }
+      if !under.empty? && tiles[layer] >= 384   # What's under a single tuft, so there's only one of it
+        sprites.push(DeckCozy.sprite(ground(under), 1))
+      end
+      sprites.push(DeckCozy.sprite(nil, 1))
+      sprites.each { |sprite| sprite.opacity = 255 }
+      @all.push({ :at => at, :age => -1, :way => direction == 4 ? -1 : direction == 6 ? 1 : [1, -1].sample, :sprites => sprites, :pictures => pictures })
+    end
+
+    def helper
+      return @helper ||= TileDrawingHelper.fromTileset($data_tilesets[$game_map.instance_variable_get(:@map).tileset_id])
+    end
+
+    def ground(tiles)
+      list = @pictures[[:under, tiles]] ||= {}
+      return list[0] ||= Bitmap.new(32, 32).tap { |bmp| tiles.each { |tile| helper.bltTile(bmp, 0, 0, tile) } }
+    end
+
+    # The tile leaning each way: its foot stays, its top goes furthest
+    def bent(tile)
+      return @pictures[tile] if @pictures[tile]
+      flat = Bitmap.new(32, 32)
+      helper.bltTile(flat, 0, 0, tile)
+      list = {}
+      SWING.flat_map { |one| [one, -one] }.uniq.each do |far|
+        bmp = Bitmap.new(48, 32)
+        16.times { |row| bmp.blt(8 + (far * (15 - row) / 15.0).round / 2 * 2, row * 2, flat, Rect.new(0, row * 2, 32, 2)) }
+        list[far] = bmp
+      end
+      flat.dispose
+      return @pictures[tile] = list
+    end
+  end
+end
+
+#--- Landing after a jump, and people looking up as you pass
+
+module DeckPose
+  LAND = [6, 6, 6, 4, 4, 2, 2].freeze unless const_defined?(:LAND, false)
+
+  class << self
+    def update(_far_x, _far_y)
+      @land ||= {}
+      @jumped ||= {}
+      [$game_player, (DeckCharm.follower || [])[0]].compact.each do |who|
+        if who.jumping? then @jumped[who] ||= [who.x, who.y, Graphics.frame_count]
+        elsif (from = @jumped.delete(who))
+          @land[who] = 0
+          far = from[2] > 0 && who != $game_player && @was && @was[who] && ((@was[who][0] - who.x).abs + (@was[who][1] - who.y).abs) > 1
+          $scene.spriteset.addUserAnimation(Settings::DUST_ANIMATION_ID, who.x, who.y, true, 1) if far && $scene.spriteset   # Yours has its own
+        end
+        (@was ||= {})[who] = [who.x, who.y] if !who.jumping?
+      end
+      @land.each_key { |who| @land[who] += 1 }
+      @land.delete_if { |_who, step| step >= LAND.length }
+      look
+    end
+
+    def clear
+      @land = @jumped = @looks = @was = nil
+    end
+
+    PERSON = /\A(?!Followers|Object|doors|Door|berrytree|zAvatar|00|Healing|DITTO|BEWEAR|AEGISLASH|MELMETAL)./ unless const_defined?(:PERSON, false)
+
+    # Only their picture turns: where they face, and so who they'd notice, stays the same
+    def look
+      @looks ||= {}
+      @looks.each_value { |one| one[:age] += 1 }
+      here = [$game_map.map_id, $game_player.x, $game_player.y]
+      return if here == @here
+      @looks.clear if @here && @here[0] != here[0]
+      @here = here
+      return if $game_player.jumping? || $PokemonGlobal.surfing || pbMapInterpreterRunning?
+      shiny = (found = DeckCharm.follower) && found[1].shiny? && found[0].opacity == 255
+      $game_map.events.each_value do |event|
+        across, down = here[1] - event.x, here[2] - event.y
+        next if across.abs + down.abs > 2 || across.abs + down.abs == 0 || !person?(event)
+        last = @looks[event]
+        next if last && last[:age] < 40 * 14
+        next if rand(100) >= (shiny ? 95 : 65)
+        way = across.abs > down.abs ? (across > 0 ? 6 : 4) : (down > 0 ? 2 : 8)
+        @looks[event] = { :age => -4 - rand(6), :way => way }
+        next if !shiny || (@waved && Graphics.frame_count - @waved < 40 * 10)
+        @waved = Graphics.frame_count
+        $scene.spriteset.addUserAnimation([FollowerSettings::Emo_Love, FollowerSettings::Emo_Happy].sample, event.x, event.y) if $scene.spriteset
+      end
+    end
+
+    def person?(event)
+      return false if event.character_name.to_s !~ PERSON || event.tile_id > 0 || event.trigger != 0 || event.name.to_s =~ /trainer|sit|sleep/i
+      return !event.moving? && !event.transparent && !event.direction_fix && !event.instance_variable_get(:@erased) && event.opacity == 255
+    rescue NoMethodError
+      return false
+    end
+
+    def busy?; return (@land && !@land.empty?) || (@looks && !@looks.empty?); end
+
+    def pose(sprite, who)
+      if @land && (step = @land[who]) && LAND[step]
+        sprite.src_rect.height -= LAND[step]
+        sprite.oy -= LAND[step]
+      end
+      one = @looks && @looks[who]
+      return if !one || !one[:age].between?(0, 56) || $game_temp.message_window_showing || who.moving?
+      sprite.src_rect.y = (one[:way] - 2) / 2 * sprite.src_rect.height
+    end
+  end
+end
+
+class Sprite_Character
+  alias_method :deck_character_update_before_pose, :character_update if !method_defined?(:deck_character_update_before_pose)
+  def character_update(*args)
+    deck_character_update_before_pose(*args)
+    DeckPose.pose(self, @character) if DeckPose.busy?
+  end
+end
+
+#--- Light from an open door, in the dark
+
+module DeckDoorLight
+  class << self
+    def open(event)
+      return if !DeckMoment.on? || !DeckCozy.outdoor? || !event
+      level = DeckNight.level($game_map)
+      return if level < 0.25
+      clear
+      @event, @level, @age = event, level, 0
+    end
+
+    def picture
+      return DeckCozy.picture(:doorway, 128, 96) do |bmp|
+        48.times do |row|
+          half = 7 + (row * 0.4).to_i   # In dots, to each side
+          light = 150 * (1 - row / 48.0)**1.3
+          (-half...half).each do |column|
+            side = [(half - (column + 0.5).abs) / 5.0, 1].min
+            bmp.fill_rect(64 + column * 2, row * 2, 2, 2, Color.new(255, 206, 120, (light * side).to_i / 8 * 8))
+          end
+        end
+      end
+    end
+
+    def clear
+      DeckCozy.gone(@light)
+      DeckCozy.gone(@glow)
+      @light = @glow = @event = nil
+    end
+
+    def update(_far_x, _far_y)
+      return if !@event
+      @age += 1
+      part = @age < 7 ? 0 : @age < 17 ? (@age - 7) / 10.0 : @age < 40 ? 1 : 1 - (@age - 40) / 10.0
+      return clear if part < 0
+      if !@light
+        @light = DeckCozy.sprite(picture, 1, DeckNight.view)
+        @glow = DeckCozy.sprite(DeckCozy.picture(:door_halo, 112, 112) { |bmp| DeckCozy.round(bmp, 56, 56, 27, 27) { |away| Color.new(255, 200, 116, ((1 - away)**1.6 * 130).to_i / 8 * 8) } }, 1, DeckNight.view)
+        [@light, @glow].each { |one| one.blend_type = 1 }
+      end
+      @light.x, @light.y = @event.screen_x - 64, @event.screen_y - 4
+      @glow.x, @glow.y = @event.screen_x - 56, @event.screen_y - 16 - 56
+      @light.opacity = 255 * part * @level
+      @glow.opacity = 150 * part * @level
+    end
+  end
+end
+
+[:doorMoveRoute, :ajarDoorMoveRoute].each do |name|
+  game_way = Object.instance_method(name)
+  Object.send(:define_method, name) do |*args, **more|
+    begin
+      door = more[:doorEvent] || get_self
+      door = get_character(door) if door.is_a?(Integer)
+      DeckDoorLight.open(door)
+    rescue StandardError => e
+      DeckUI.note_error("Door light", e)
+    end
+    game_way.bind(self).call(*args, **more)
+  end
+end
+
+#--- What you find rises from where it lay, and goes into your Bag
+
+module DeckRise
+  class << self
+    def find(item, event)
+      return if !DeckMoment.on? || !event || !$scene.is_a?(Scene_Map)
+      clear
+      file = GameData::Item.icon_filename(item)
+      return if !file
+      @age = 0
+      left, top = DeckLife.camera
+      @x, @y = event.screen_x + left, event.screen_y - 16 + top
+      @icon = Sprite.new(Spriteset_Map.viewport)
+      @icon.bitmap = Bitmap.new(file)
+      @icon.src_rect.set(0, 0, 48, 48) if @icon.bitmap.width > 48
+      @icon.ox = @icon.oy = 24
+      @icon.z = 960
+      @icon.opacity = 0
+      @bits = DeckMoment.burst(Spriteset_Map.viewport, event.screen_x, event.screen_y - 14, 8, [255, 255, 255], 950)
+    end
+
+    def clear
+      if @icon
+        @icon.bitmap.dispose if !@icon.disposed? && @icon.bitmap
+        DeckCozy.gone(@icon)
+      end
+      DeckMoment.gone(@bits) if @bits
+      @icon = @bits = nil
+    end
+
+    def update(_far_x, _far_y)
+      return if !@icon
+      @age += 1
+      DeckMoment.fly(@bits, 12)
+      left, top = DeckLife.camera
+      x, y = @x - left, @y - top
+      if @age <= 34   # Up, and there for a look
+        up = DeckMoment.ease(@age / 14.0) * 40 + (@age > 14 ? Math.sin((@age - 14) / 5.0) * 2 : 0)
+        @icon.x, @icon.y = x.round, (y - up).round / 2 * 2
+        @icon.opacity = @age * 50
+      else   # Into the Bag you carry
+        part = (@age - 34) / 12.0
+        return clear if part >= 1
+        @icon.x = (x + ($game_player.screen_x - x) * part).round
+        @icon.y = (y - 40 + ($game_player.screen_y - 24 - y + 40) * part * part).round
+        @icon.zoom_x = @icon.zoom_y = 1 - part * 0.6
+        @icon.opacity = 255 * (1.4 - part)
+      end
+    end
+  end
+end
+
+deck_ball_before_rise = Object.instance_method(:pbItemBall)
+Object.send(:define_method, :pbItemBall) do |item, quantity = 1|
+  begin
+    event = get_self
+    here = event && (event.x - $game_player.x).abs + (event.y - $game_player.y).abs <= 2 && $PokemonBag.pbCanStore?(item, quantity)
+    DeckRise.find(item, event) if here
+  rescue StandardError => e
+    DeckUI.note_error("Found item", e)
+  end
+  deck_ball_before_rise.bind(self).call(item, quantity)
+end
+
+module DeckCozy
+  class << self
+    more = PARTS + %i[DeckGrass DeckPose DeckDoorLight DeckRise]
+    remove_const(:PARTS)
+    PARTS = more.uniq.freeze
+  end
+end
+
+#--- The same soft sounds in every menu: one for moving, one for choosing, one for going back
+
+module DeckSounds
+  OURS = { "GUI sel cursor" => "Deck move", "GUI sel decision" => "Deck pick", "GUI sel cancel" => "Deck back" }.freeze unless const_defined?(:OURS, false)
+
+  def self.swap(sound)
+    return sound if !DeckStyle.on?
+    name = sound.is_a?(String) ? sound : sound.respond_to?(:name) ? sound.name : nil
+    ours = OURS[name]
+    return sound if !ours || !there?(ours)
+    return ours if sound.is_a?(String)
+    other = sound.clone
+    other.name = ours
+    return other
+  end
+
+  def self.there?(name)
+    @there ||= {}
+    return @there[name] if @there.key?(name)
+    return @there[name] = File.file?("Audio/SE/#{name}.ogg")
+  end
+end
+
+alias deck_sound_before_ours pbSEPlay if !defined?(deck_sound_before_ours)
+def pbSEPlay(sound, volume = nil, pitch = nil)
+  return deck_sound_before_ours(DeckSounds.swap(sound), volume, pitch)
 end
