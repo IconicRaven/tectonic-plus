@@ -1,3 +1,12 @@
+Version 1.2.97
+- Area stars: up to three for every area. Catch everyone, perfect every trainer and find every item. See them in Collections, under Areas
+- Next Up: the first page of Collections shows the three things you're closest to finishing, and opens them
+- Town Map: a place with all its stars has a star of its own. The old stamps only showed when you were choosing where to fly
+- Finding the last item in an area gets a little party too, and the card shows the area's stars
+- New achievement: Stargazer, for earning Area stars
+- Items that come back each time, like the Glacial Labyrinth's, aren't counted anymore. The DexNav could never show them as found
+- Collections said there were no trainers in areas that have some
+
 Version 1.2.96
 - Footprints: walk on sand or snow outside and you leave prints, which fade after a few seconds
 - Trainer Card: a gleam goes from badge to badge. Not with Motion on Reduced

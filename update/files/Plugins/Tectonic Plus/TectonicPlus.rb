@@ -4136,7 +4136,7 @@ module DeckOptions
     when :catch_card
       return new_only(choice(key, "Catch Card", "Show everything about a new Pokémon on one card, and where it should go.", %w[On Off]))
     when :area_card
-      return choice(key, "Area Complete", "A little party when you've beaten or caught everyone in an area.", %w[On Off])
+      return choice(key, "Area Complete", "A little party when you earn an Area star.", %w[On Off])
     when :banner
       return choice(key, "Achievements", "Show new achievements in a banner, or stop for a text box.", ["Banner", "Text Box"])
     when :resume
@@ -14998,6 +14998,7 @@ class DeckRegionMap < PokemonRegionMap_Scene
     @totem_picture = Bitmap.new("Graphics/Pictures/Town Map/mapTotem")
     @totems.each_key { |x, y| add_mark("totem", @totem_picture, x, y, 1) }
     add_fly_spots if mode == 1
+    add_stamps if mode != 1 && !DeckRegionMap.area_species   # The map you just look at has them too
     cursor = @sprites["cursor"] = Sprite.new(@viewport)
     cursor.z = 3
     cursor.bitmap = Bitmap.new(32, 32)
@@ -15814,7 +15815,7 @@ module DeckAreas
       found = GameData::Encounter.get(*place) ? getDexNavEncounterDataForMap : nil
       @wild = [place, (found || []).map { |_type, data| data.species }.uniq]
     end
-    return [DeckTrainers.perfect(people), people.length, @wild[1].count { |species| $Trainer.owned?(species) }, @wild[1].length]
+    return [DeckTrainers.perfect(people), people.length, @wild[1].count { |species| $Trainer.owned?(species) }, @wild[1].length] + DeckMastery.items_of(DeckTrainers.name_of($game_map.map_id))
   end
 
   # Compares with a moment ago, so places that were finished before don't count as news
@@ -15826,9 +15827,10 @@ module DeckAreas
     @place = place
     @before = now
     return if !before || before == now
-    news = [0, 2].select { |i| now[i + 1] > 0 && now[i] == now[i + 1] && before[i] < before[i + 1] }
+    news = [0, 2, 4].select { |i| now[i + 1] > 0 && now[i] == now[i + 1] && before[i] < before[i + 1] }
     return if news.empty?
-    DeckJourney.note(:area, :what => [0, 2].all? { |i| now[i] == now[i + 1] } ? :all : news[0] == 0 ? :trainers : :caught)
+    DeckJourney.note(:area, :what => [0, 2, 4].all? { |i| now[i] == now[i + 1] } ? :all : { 0 => :trainers, 4 => :items }[news[0]] || :caught)
+    DeckMastery.recount
     celebrate(now, news) if DeckUI.setting(:area_card) == 0
   rescue StandardError => e
     DeckUI.note_error("Area", e)
@@ -20134,7 +20136,7 @@ module DeckAbout
     :banner => ["New achievements show in a banner, without stopping you.", "New achievements stop you for a text box."],
     :level_panel => ["Levels, stats and new moves of everyone on one page.", "A message for everyone's Exp., level, stats and moves."],
     :catch_card => ["One card for a new Pokémon: its ability, its item, and if it joins you, goes to the PC or is donated.", "A text box for each thing about a new Pokémon."],
-    :area_card => ["A little party when you've beaten or caught everyone in an area.", "Nothing special when you've finished an area."],
+    :area_card => ["A little party when you earn an Area star.", "Nothing special when you've finished an area."],
     "Damage Numbers" => ["The damage of every attack shows over the Pokémon.", "Only the HP bar shows the damage."],
     "Battle Effects" => ["Every move has its whole animation.", "Every move has its animation, twice as fast.", "Moves have no animations."],
     "Battle Transitions" => ["Battles start, and Pokémon switch, at the usual speed.", "Battles start, and Pokémon switch, faster."],
@@ -20908,7 +20910,8 @@ class DeckBattleGuide
     [:quick, "Registered Items", "In the Bag, [VIEW] registers up to four items. While walking, [VIEW] shows them, and [A] uses one."],
     [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
     [:hints, "Matchup Hints", "When you choose a move, it says how well it works on the other Pokémon."],
-    [:area, "Area Complete", "Catch everyone in an area, or perfect all its trainers, and there's a little party."],
+    [:area, "Area Stars", "Every area has up to three: catch everyone, perfect every trainer and find every item. They're in Collections, and a finished area has a star on the Town Map."],
+    [:next, "Next Up", "The first page of Collections shows the three things you're closest to finishing. Press [A] to open one, or [Y] to see a place on the Town Map."],
     [:album, "Photo Album", "Press [RS] while playing to take a photo. The album is under Records."],
     [:looks, "Colors & Looks", "Settings, under Display, changes the color of every menu, and shows what it will be like."],
     [:sides, "Side Art", "It follows the time and the weather, and shows both teams in battles. Change it in Settings, under Display."],
@@ -21673,7 +21676,7 @@ module DeckJourney
     when :prime   then "#{one[:name]} went Prime"
     when :trade   then "Traded for #{one[:name]}"
     when :badge   then "#{badgeName[one[:number] - 1]} Badge"
-    when :area    then one[:what] == :all ? "Area complete" : one[:what] == :trainers ? "Every trainer perfected" : "Everyone caught"
+    when :area    then one[:what] == :all ? "Area complete" : one[:what] == :trainers ? "Every trainer perfected" : one[:what] == :items ? "Every item found" : "Everyone caught"
     when :donated then "#{one[:count]} Pokémon donated"
     when :species then "#{one[:count]} species caught"
     when :champion then "Hall of Fame"
@@ -21692,7 +21695,7 @@ module DeckJourney
     when :prime  then "With the strength of #{species_name(one[:to])}."
     when :trade  then "#{one[:gave]} went to #{one[:with]}."
     when :badge  then "Badge #{one[:number]} of #{TOTAL_BADGES}."
-    when :area   then "#{place(one)}: #{one[:what] == :all ? "everyone caught, and every trainer perfected" : one[:what] == :trainers ? "every trainer perfected" : "everyone caught"}."
+    when :area   then "#{place(one)}: #{one[:what] == :all ? "all of it done" : one[:what] == :trainers ? "every trainer perfected" : one[:what] == :items ? "every item found" : "everyone caught"}."
     when :donated then "All of them to a good home."
     when :species then "That's how many are in your MasterDex."
     when :champion then "The team that did it."
@@ -25813,7 +25816,7 @@ end
 
 #===============================================================================
 # 80. COMPLETION STAMPS
-# A place on the Town Map where every wild Pokémon has been caught gets a stamp.
+# A place on the Town Map with all its Area stars gets a star of its own.
 #===============================================================================
 class DeckRegionMap
   STAMP = %w[..####.. .######. ######## #####.## ##.#.### ###.#### .######. ..####..].freeze unless const_defined?(:STAMP, false)
@@ -25827,17 +25830,17 @@ class DeckRegionMap
 
   def add_stamps
     maps_here
-    picture = Bitmap.new(32, 32)
-    DeckUI.paint(picture, STAMP, 16, 16, 2, DeckTheme[:good], nil)
-    DeckUI.paint(picture, TICK, 16, 16, 2, Color.new(24, 24, 34), nil)
+    shown = {}
     done = 0
-    (DeckRegionMap.maps_at || {}).each do |(number, x, y), maps|
+    (DeckRegionMap.maps_at || {}).sort_by { |(_number, x, y), _maps| [y, x] }.each do |(number, x, y), maps|
       next if number != @number
-      been = maps.select { |id| $PokemonGlobal.visitedMaps[id] }
-      next if been.empty?
-      wild = wild_in(been)
-      next if wild.empty? || wild.any? { |one| !$Trainer.owned?(one.species) }
-      add_mark("done", picture, x, y, 3)
+      names = maps.select { |id| $PokemonGlobal.visitedMaps[id] }.map { |id| DeckTrainers.name_of(id) }.uniq
+      names.reject! { |name| shown[name] }   # Once for a place, however many squares it has
+      next if names.empty?
+      names.each { |name| shown[name] = true }
+      stars = names.map { |name| DeckMastery.stars(name) }.max_by { |list| list.length }
+      next if stars.empty? || stars.include?(false)   # Only where there's nothing left, so the map stays easy to read
+      add_mark("done", DeckMastery.map_mark, x, y, 3)
       done += 1
     end
     @stamps = done
@@ -26092,7 +26095,7 @@ module DeckTips
     :party    => "New: Level in a Pokémon's menu uses stored EXP and EXP Candies to reach the level you pick. X moves Pokémon around.",
     :journey  => "New: Press Y to sort Your Journey. Your Trainer Level is on your Trainer Card, in the start menu under your name.",
     :album    => "New: Press Y to see your photos by place. On a photo, Y hides or shows where and when it was taken.",
-    :map      => "New: A stamp marks every place where you've caught all the wild Pokémon.",
+    :map      => "A star marks every place where you've earned all the Area stars.",
     :tags     => "Tags are names of your own for Pokémon, each in its own color. Protect a tag in Manage Tags to keep Pokémon with it from being donated."
   }.freeze unless const_defined?(:WORDS, false)
 
@@ -27698,11 +27701,81 @@ end
 # area is every map with the same name. One that's been picked up has its own switch on.
 #===============================================================================
 module DeckItems
+  # Every item lying around that stays found once it's picked up. The ones that come back each time,
+  # like the Glacial Labyrinth's, aren't counted, as they could never be finished
+  STAY = <<-LIST.split.map { |row| row.split(":") }.to_h { |id, items| [id.to_i, items.split(",").map { |one| one.split("=") }.map { |event, item| [event.to_i, item.to_sym] }] }.freeze unless const_defined?(:STAY, false)
+    3:7=EXPCANDYS,16=TMCOVET,19=KITEXPANSION,36=FAIRYGEM,37=LEAFSTONE,38=WILDCARD,39=QUICKBALL,42=ICESTONE,46=SLICEBALL 4:9=TMPOLARIZEDROOM
+    5:4=WHITEHERB,5=DOUSEDRIVE,6=SHOCKDRIVE,7=CHILLDRIVE,8=BURNDRIVE 6:6=ELECTRICGEM,11=THUNDERSTONE,14=EXPCANDYS,21=EJECTPACK,30=EXPCANDYM
+    7:1=LEAFSTONE,2=CLAWFOSSIL,15=BUGGEM,20=WATERTOKEN,22=BIGMUSHROOM,23=NESTBALL,39=SOOTHECHARM,43=EXPCANDYS
+    8:2=FIRESTONE,23=GHOSTGEM,24=DIGITSLIP,30=TMSWITCHEROO,38=LEECHBALL,43=MOONSTONE,44=SHINYSTONE,45=STARDUST,57=ULTRABALL 9:4=DIGITSLIP 10:5=THUNDERSTONE,7=DUSKSTONE
+    11:2=EXPCANDYXL,4=SUPERPOTION,17=GRASSTOKEN,33=WATERTOKEN,34=FIRETOKEN,35=STINKBOMB,36=WATERBALLOON,41=SYRUPYAPPLE 17:5=ROCKYHELMET 19:14=EXPCANDYS
+    20:6=NESTBALL,9=RELICSILVER,31=MASTERBALL,32=ALLOYEDLUMP,33=ENERGYLOCK,34=AMULETCOIN,35=GRASSTOKEN,40=ALLOYEDLUMP,47=SLICEBALL,48=ALLOYEDLUMP,49=IRONBALL,50=ALLOYEDLUMP,51=ALLOYEDLUMP,65=POWERLOCK,80=TIMERBALL,81=BIGNUGGET,82=REINFORCINGROD,100=RELICGOLD
+    24:5=GRACIDEA 25:9=DYNAMITESTICK,14=MOONSTONE,15=REPEATBALL,19=TMIRONDEFENSE,24=POISONGEM,32=FIRETOKEN,33=WATERTOKEN,34=GRASSTOKEN 26:1=WATERSTONE,6=SHELLBELL
+    27:1=RELICVASE,5=RELICGOLD,6=RELICGOLD,7=RAREBONE,8=RAREBONE,9=RAREBONE,10=RELICGOLD,11=RELICGOLD 30:4=EEVEETICKET,19=CLEARAMULET 31:10=PRIMALCLAY
+    34:28=KITEXPANSION,72=EXPCANDYXL,78=RELICBAND,93=VANILLATULUMBA,95=ULTRABALL 36:3=BIGNUGGET,4=ORIGINORE 37:1=TMCALMMIND,15=FLYINGGEM,22=ICESTONE
+    38:7=EXPCANDYS,11=FIREGEM,21=PEARL,23=GREATBALL,24=DAWNSTONE,34=TMWEATHERBURST,39=POKEBALL 40:10=POTION,13=FIRETOKEN,26=RAREBONE,28=DREAMBALL,53=CRYSTALVEIL 41:12=EXPCANDYXS
+    43:17=EXPCANDYS 44:8=COURAGEBADGE 47:9=EXPCANDYL,14=TMREST 51:1=DYNAMITESTICK,8=WATERGEM,9=BIGMUSHROOM,10=ABILITYCAPSULE,13=TMLAUNDER,22=POKEBALL 52:4=ULTRABALL
+    53:2=DYNAMITESTICK,5=TMBULKUP,7=PLUMEFOSSIL,8=SHINYSTONE,14=TMDEFOG,32=ULTRABALL,34=DARKGEM,44=LEECHBALL
+    55:3=REPEATBALL,4=NESTBALL,12=STINKBOMB,34=LIGHTCLAY,36=HEALBALL,38=SUNSTONE 56:11=AIRBALLOON,19=DRAGONGEM,22=WEAKNESSPOLICY,89=PRETTYFEATHER
+    59:1=PSYCHICGEM,13=DYNAMITESTICK,14=DUSKSTONE 60:3=KITEXPANSION,9=STINKBOMB,10=GROUNDGEM,13=GRASSTOKEN,29=GREATBALL,32=ORIGINORE,44=PRISMSTONE 65:3=GOOMYEGG 66:7=POKEBALL
+    67:2=RARECANDY 73:6=MEDICALUPGRADE 74:2=NESTBALL 78:10=EXPCANDYM 79:20=EXPCANDYS,24=EXPCANDYM 80:9=TMBAR 81:10=MEDICALUPGRADE,14=BIGPEARL 86:8=ARMORFOSSIL 90:4=TMPUZZLEROOM
+    93:4=SCOPELENS 97:8=TMSELFDESTRUCT,9=EXPCANDYM 98:6=DOMEFOSSIL 100:4=TMODDROOM 105:2=DIGITSLIP 109:2=DIGITSLIP 110:1=TINYMUSHROOM,2=ROOTFOSSIL 111:3=DIGITSLIP,6=DYNAMITESTICK
+    112:4=DIGITSLIP 114:7=ULTRABALL,14=ULTRABALL 117:1=FULLRESTORE,4=SAILFOSSIL 120:11=LUXTECHSHIPMENT,24=RELICSILVER
+    121:4=EEVEETICKET,13=DAWNSTONE,15=SLICEBALL,18=STARPIECE,21=POTIONBALL,26=MEDICALUPGRADE
+    122:1=ULTRABALL,3=FIRETOKEN,6=ULTRABALL,11=PROXYFIST,16=NESTBALL,17=ULTRABALL,19=MAXREPEL,22=ASSAULTVEST,46=BLACKSLUDGE 123:15=EXPCANDYS 124:5=WATERSTONE,7=DAWNSTONE
+    125:3=FIRESTONE,7=SUNSTONE 129:1=TMFLOWSTATE,7=DYNAMITESTICK,8=RAREBONE,15=NESTBALL,23=WIDELENS
+    130:1=STRIKEVEST,3=TIMERBALL,4=SUNSTONE,15=FULLRESTORE,24=TMFOULPLAY,27=FIRETOKEN,28=INTELLECTHERB,31=FOSSILIZEDDRAKE,41=MASTERBALL,46=NOISEMACHINE,56=LUCKHERB
+    135:1=SIGILRIGHTHALF,2=DISABLEBALL,3=STARDUST,9=STARDUST 136:7=GREATBALL,42=GRASSGEM 138:3=SUPERPOTION,4=NORMALGEM,5=EXPCANDYXS,6=GREATBALL 146:3=EXPCANDYM
+    155:65=TMRISINGPOWER,68=PRISMSTONE,70=EXPCANDYL,83=LEAFSTONE,91=AEGISIDCARD 157:10=HIVISJACKET 159:20=EXPCANDYL,22=FOSSILIZEDDINO 167:10=COVERTCLOAK 173:8=THROATSPRAY,9=EXPCANDYM
+    174:4=DYNAMITESTICK
+    182:3=OLDGATEAU,4=LUMBERAXE,6=CHOICESPECS,7=FIGMENT,8=ORIGINORE,9=CHOICESCARF,10=PEARLSTRING,11=CHOICEBAND,12=REINFORCINGROD,21=CHERISHBALL,49=ORIGINORE,59=CHERISHBALL,61=FULLRESTORE
+    183:2=TMLIGHTSCREEN,3=DYNAMITESTICK,5=RELICCOPPER
+    185:2=EEVEETICKET,3=ABILITYCAPSULE,4=WATERTOKEN,10=ULTRABALL,21=KITEXPANSION,26=FOSSILIZEDFISH,29=FULLRESTORE,56=LUMBERAXE,68=WATERSTONE
+    186:2=GRASSTOKEN,8=DYNAMITESTICK,19=RELICGOLD,20=HELIXFOSSIL,22=GREATBALL,24=POTIONBALL,25=KITEXPANSION,60=MASTERBALL,75=OMNIDRIVE
+    187:11=GRASSTOKEN,26=EXPCANDYL,28=EXPCANDYM,103=KNIGHTHELMET,106=VANILLATULUMBA,107=MEDICALUPGRADE 188:11=ABILITYCAPSULE 189:18=TMGREYMIST
+    193:3=EXPCANDYL,11=BIGPEARL,15=BIGPEARL,18=FOSSILIZEDBIRD,20=DYNAMITESTICK,23=RARECANDY,24=POTIONBALL 194:8=RELICCOPPER,20=FULLRESTORE 196:7=KITEXPANSION,9=ORIGINORE
+    202:3=ROCKYHELMET 205:7=ABILITYCAPSULE 206:13=EXPCANDYM 210:5=EXPCANDYS
+    211:1=DYNAMITESTICK,2=FOSSILIZEDDINO,5=TMWARDPRESS,15=NESTBALL,24=ENERGYHERB,44=BIGNUGGET,45=TIMERBALL,48=ABILITYCAPSULE,50=STINKBOMB 212:54=REINFORCINGROD,55=ORIGINORE
+    213:7=DYNAMITESTICK 214:42=POTIONBALL,43=RARECANDY
+    215:6=STARDUST,7=DREEPYEGG,8=DREAMBALL,9=FULLRESTORE,10=BAGONEGG,11=DEINOEGG,12=DRATINIEGG,13=GIBLEEGG,14=GOOMYEGG,15=JANGMOOEGG,16=RARECANDY,20=ORIGINORE
+    216:1=PRISMSTONE,3=TMGIGAIMPACT,6=NESTBALL,27=TMSHORTCIRCUIT,29=LEECHBALL,30=CHOICESPECS,51=DYNAMITESTICK 217:1=COMETSHARD,18=STARPIECE
+    218:1=FULLRESTORE,22=RELICSILVER,25=ORIGINORE,51=FOSSILIZEDFISH 219:4=FULLRESTORE,10=ULTRABALL,13=PARADOXHERB 220:2=DYNAMITESTICK,8=RARECANDY,9=HEALBALL,11=FOSSILIZEDDRAKE
+    222:6=CHOICESCARF 223:15=LEFTOVERS,33=EXPCANDYL,40=SHINYSTONE 224:5=NESTBALL 226:2=HONEY 227:6=POTION 228:14=TMHYPERBEAM,15=ORIGINORE,16=MEMORYSET 233:2=DYNAMITESTICK
+    237:7=EXPCANDYM 240:4=DYNAMITESTICK 241:1=AGILITYHERB 242:3=GOOMYEGG 243:10=LEFTOVERS 244:3=GIBLEEGG 245:3=DEINOEGG 246:3=JANGMOOEGG 247:3=DREEPYEGG 248:3=BAGONEGG 249:3=DRATINIEGG
+    250:2=TMEERIEIMPULSE 252:3=JANGMOOEGG 253:3=BAGONEGG 254:4=PEARL 257:5=RARECANDY,19=MASTERBALL,20=SLICEBALL 258:8=POTIONBALL,22=CHOICEBAND
+    260:3=ORIGINORE,14=FIGMENT,19=ABILITYCAPSULE 261:3=DRATINIEGG 271:3=TARTAPPLE 272:4=ULTRABALL,6=BALMMUSHROOM,12=KITEXPANSION 282:8=RAREBONE 284:9=DYNAMITESTICK 285:8=SWEETAPPLE
+    287:2=BLACKSLUDGE 288:1=RARECANDY,4=DYNAMITESTICK,6=EXPCANDYL,7=TMBODYSLAM,8=DISABLEBALL 290:7=EXPCANDYM 292:3=CHOICESPECS 293:5=ALOLANWREATH,8=GALARICAWREATH 295:7=STARDUST
+    300:24=RARECANDY 301:4=STRENGTHHERB,5=ABILITYCAPSULE,14=TMPLAYDEAD,18=KITEXPANSION,31=FIGHTINGGEM,33=SEVENLEAGUEBOOTS,49=LUCKHERB 302:5=LOADEDDICE,6=NUGGET 303:6=ZYGARDECUBE
+    305:4=SUPERPOTION 306:3=EXPCANDYM 307:2=ULTRABALL 308:3=GIBLEEGG 309:8=MEDICALUPGRADE 310:4=DYNAMITESTICK 312:3=POKEBALL 314:4=FRAGILELOCKET
+    315:10=ORIGINORE,17=UBCONTAINMENTKEY,19=ANCIENTSEAWATER,20=TAROTAMULET,21=STYLINGKIT
+    316:1=FULLRESTORE,4=BIGPEARL,7=ULTRABALL,11=NESTBALL,19=TMBODYPRESS,28=BLACKHERB,30=CHOICEBAND,34=MEDICALUPGRADE 319:4=DYNAMITESTICK 322:4=NINJASCARF 323:7=EXPCANDYL
+    324:15=RARECANDY 326:5=RELICSILVER,6=SKULLFOSSIL 328:6=RARECANDY 329:49=LEFTOVERS 330:1=RELICBAND,7=SIGILLEFTHALF
+    333:6=RARECANDY,7=UTILITYUMBRELLA,8=RARECANDY,9=RELICVASE,10=RARECANDY,11=RARECANDY,12=RARECANDY,13=RARECANDY,14=ROYALBALL,15=RARECANDY,16=SWEETHEART,17=STICKYBARB,30=POWERHERB
+    335:5=TMVANGUARD 337:2=PRISMATICPLATE 338:4=DYNAMITESTICK 340:1=RARECANDY,11=RARECANDY 343:4=EXPCANDYL 347:11=EXPCANDYM 348:9=EXPCANDYL,10=BEASTBALL 349:4=BEASTBALL
+    352:13=NSOLARIZER,14=NLUNARIZER 353:8=FIRETOKEN 356:4=OLDAMBER,13=RELICGOLD,15=SOOTHEBELL,16=ROYALBALL,17=HONEY,18=HONEY,19=HONEY,20=HONEY,37=HONEY 359:3=EEVEETICKET
+    361:14=DREEPYEGG,24=ORIGINORE,30=KNIGHTHELMET,31=NINJASCARF 362:19=SLICEBALL,21=ELDRITCHFOSSIL,30=DEINOEGG,31=GOOMYEGG,40=FIGMENT 365:5=SACREDASH 368:1=HEALBALL,11=ALIENFOSSIL
+    369:9=LIGHTCLAY 371:11=SHINYSTONE 373:18=FULLRESTORE
+    377:1=DUSKSTONE,2=BEASTBALL,17=SKILLHERB,18=DAWNSTONE,30=ALOLANWREATH,31=SUNSTONE,32=BEASTBALL,36=ALOLANWREATH,37=POWERHERB,38=ENERGYHERB,39=LUCKHERB,40=WHITEHERB,41=BLACKHERB,42=MOONSTONE,43=BIGPEARL,44=BEASTBALL,45=INTELLECTHERB,46=STRENGTHHERB,55=FIRESTONE,56=ICESTONE,83=BEASTBALL
+    378:3=DISABLEBALL,17=SCOPELENS,18=FULLRESTORE,20=ABILITYCAPSULE,21=EXPCANDYL,23=GREATBALL,24=RARECANDY 379:13=ABILITYCAPSULE
+    380:2=HYPERPOTION,6=HYPERPOTION,9=RELICSILVER,10=ULTRABALL 381:12=TMTAILWIND,13=WIDELENS,14=ICESTONE,15=EXPCANDYL,16=ROYALBALL
+    382:52=TMENCORE,53=EJECTPACK,54=RELICCOPPER,55=TMCRUNCH,56=TIMERBALL,57=TMAIMTRUE,87=EXPCANDYL 383:9=MIRRORHERB,24=TMREFLECT
+    403:3=EEVEETICKET,5=ROYALBALL,28=NORMALGEM,29=STEELGEM,30=FIREGEM,31=FAIRYGEM,32=WATERGEM,33=ELECTRICGEM,34=GRASSGEM,35=ICEGEM,36=FIGHTINGGEM,37=POISONGEM,38=GROUNDGEM,39=FLYINGGEM,40=PSYCHICGEM,41=BUGGEM,42=ROCKGEM,43=GHOSTGEM,44=DRAGONGEM,45=DARKGEM
+    404:73=ROCKYHELMET,75=EXPCANDYXL,80=PRISONBOTTLE
+    406:2=REVEALGLASS,5=FRESHWATER,6=FOSSILIZEDDINO,13=TMHEX,29=RELICGOLD,33=TMCRUELTY,34=RELICCOPPER,37=TIMERBALL,39=FOSSILIZEDDRAKE,47=PROXYFIST,55=ORIGINORE
+    407:23=WATERBALLOON,24=FOSSILIZEDFISH,30=FRESHWATER,31=RELICCOPPER,32=RELICCOPPER 409:21=FOSSILIZEDBIRD,22=TMSUBSTITUTE 411:2=WATERSTONE,3=REPEL,19=TMTRIATTACK,21=DYNAMITESTICK
+    413:1=DREAMBALL,5=EXPCANDYL,14=LEAFSTONE 414:1=MOONSTONE,8=COVERTCLOAK 415:6=HEAVYDUTYBOOTS,10=ICESTONE,16=TMCHAOSWHEEL 416:7=FIRESTONE,8=FRIENDBALL
+    417:12=HIVISJACKET,13=ROCKYHELMET,15=THUNDERSTONE 426:17=WATERTOKEN,18=ULTRABALL,36=FOSSILIZEDBIRD 427:6=ROYALBALL 428:2=POTIONBALL,4=RELICSILVER
+    430:5=OLDAMBER,8=TMQUIVERDANCE,39=RAREBONE,40=ADRENALINEORB,41=EXPERTBELT,42=TIMERBALL 431:2=PEARLSTRING,3=SCOPELENS,4=TMSHIVERDANCE,11=COVERFOSSIL
+    433:8=SOOTHEBELL,9=QUICKBALL,10=RARECANDY 434:4=EXPCHARM 435:8=GALARICAWREATH,9=COVERTCLOAK,10=QUICKBALL 436:4=FIGMENT 438:9=WHETSTONE 444:1=FLORASCEPTRE 446:3=GOOMYEGG
+    449:4=DARKSTONE 450:5=LIGHTSTONE 452:10=DNASPLICERS 454:4=RARECANDY
+  LIST
+
   module_function
 
   def on_map(map_id)
     @maps ||= {}
     return @maps[map_id] if @maps.key?(map_id)
+    return @maps[map_id] = STAY[map_id] || [] if !STAY.empty?
     file = sprintf("Data/Map%03d.rxdata", map_id)
     found = []
     if File.exist?(file)
@@ -31422,14 +31495,14 @@ end
 #===============================================================================
 module DeckAreas
   def self.card(now, news)
-    whole = [0, 2].all? { |i| now[i] == now[i + 1] }
+    whole = [0, 2, 4].all? { |i| now[i] == now[i + 1] }
     @line = []
     groups = []
     groups.push([trainer_pictures, 46, 54, 10]) if now[1] > 0 && (whole || news.include?(0))
     groups.push([wild_pictures, 56, 52, 8]) if now[3] > 0 && (whole || news.include?(2))
     rows = groups.flat_map { |list, step, tall, most| list.each_slice([(list.length / (list.length / most.to_f).ceil.to_f).ceil, 1].max).map { |some| [some, step, tall] } }
     # The counts first: their widths decide how wide the card has to be
-    facts = [["Trainers", now[0], now[1]], ["Wild", now[2], now[3]]].select { |_name, _done, all| all > 0 }
+    facts = [["Trainers", now[0], now[1]], ["Wild", now[2], now[3]], ["Items", now[4], now[5]]].select { |_name, _done, all| all > 0 }
     ruler = Bitmap.new(8, 8)
     pbSetSmallFont(ruler)
     facts = facts.map { |name, done, all| [name, "#{done}/#{all}", done == all, ruler.text_size(name).width, ruler.text_size("#{done}/#{all}").width] }
@@ -31438,15 +31511,17 @@ module DeckAreas
     space = 28   # Between the two counts
     line = facts.sum { |fact| fact[3] + gap + fact[4] } + (facts.length - 1) * space
     needed = line + 48   # And room at each side, so nothing nears the edge
-    title = whole ? "AREA COMPLETE" : news[0] == 0 ? "EVERY TRAINER PERFECTED" : "EVERY POKEMON CAUGHT"
+    title = whole ? "AREA COMPLETE" : { 0 => "EVERY TRAINER PERFECTED", 4 => "EVERY ITEM FOUND" }[news[0]] || "EVERY POKEMON CAUGHT"
     wide = [rows.map { |some, step, _tall| some.length * step }.max.to_i + 40, 300, needed, DeckUI.tiny_width(title) + 40].max
     wide = (wide / 4.0).ceil * 4
-    bmp = Bitmap.new(wide, 96 + rows.sum { |_some, _step, tall| tall })
+    bmp = Bitmap.new(wide, 118 + rows.sum { |_some, _step, tall| tall })
     DeckStyle.box(bmp, 0, 0, bmp.width, bmp.height)
     DeckUI.tiny_text(bmp, (wide - DeckUI.tiny_width(title)) / 4 * 2, 12, title, DeckTheme[:accent])
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 14, 22, wide - 28, DeckTrainers.name_of($game_map.map_id), :text, 1)
-    y = 56
+    parts = [[now[2], now[3]], [now[0], now[1]], [now[4], now[5]]].select { |_done, all| all > 0 }
+    DeckMastery.draw(bmp, (wide - parts.length * DeckMastery::STEP) / 4 * 2, 54, parts.map { |done, all| done >= all })
+    y = 78
     rows.each do |some, step, tall|
       left = (wide - some.length * step) / 2
       some.each_with_index do |picture, i|   # Standing on the same line, however tall they are
@@ -45484,7 +45559,7 @@ class DeckAchievementHub
     all = @lines.select { |line| line[0] == :head }.flat_map { |line| line[2] }
     DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 18, 9, 300, _INTL("Achievements"), :accent)
+    DeckStyle.write(bmp, 18, 12, 300, _INTL("Achievements"), :accent)
     DeckStyle.write(bmp, 330, 9, 164, "#{all.count { |e| e[:done] }}/#{all.length}", :text, 2)
     DeckStyle.box(bmp, 4, 48, 504, 290, DeckTheme[:edge], DeckTheme[:box])
     @above = @here - SHOWN + 1 if @here - @above >= SHOWN
@@ -45942,10 +46017,10 @@ class DeckAchievements
     pbSetSystemFont(bmp)
     # Header: the page, and how many are earned in it
     DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
-    DeckStyle.write(bmp, 18, 9, 200, _INTL("Achievements"), :accent)
+    DeckStyle.write(bmp, 18, 12, 200, _INTL("Achievements"), :accent)
     entries = cat[2]
     done = entries.count { |entry| entry[:done] }
-    DeckStyle.write(bmp, 220, 9, 274, _INTL("{1}/{2} earned", done, entries.length), :text, 2)
+    DeckStyle.write(bmp, 220, 12, 274, _INTL("{1}/{2} earned", done, entries.length), :text, 2)
     # Left: the pages
     DeckStyle.box(bmp, 4, 48, 190, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     @left_top = @left - SHOWN + 1 if @left - @left_top >= SHOWN
@@ -46036,10 +46111,9 @@ module DeckPin
     return nil if !found
     kind, name = found[1].to_sym, found[2]
     if kind == :areas
-      one = DeckCollections.areas.find { |n, *_rest| n == name }
-      return nil if !one
-      _n, perfect, people, caught, wild = one
-      return [name, caught + perfect, wild + people, people > 0 ? "#{caught}/#{wild} caught, #{perfect}/#{people} trainers" : "#{caught}/#{wild} caught"]
+      parts = DeckMastery.parts(name)
+      return nil if parts.empty?
+      return [name, parts.sum { |one| one[1] }, parts.sum { |one| one[2] }, DeckMastery.words(parts)]
     end
     one = DeckCollections.areas_with_people.find { |n, _people| n == name }
     return nil if !one
@@ -46086,12 +46160,13 @@ class DeckAchievements
 end
 
 class DeckCollectionsTwo
+  LEFT_ROW = 24 unless const_defined?(:LEFT_ROW, false)
   ROW = 26 unless const_defined?(:ROW, false)
   SHOWN = 10 unless const_defined?(:SHOWN, false)
-  CATS = [[:areas, "Areas"], [:trainers, "Trainers"], [:pokemon, "Pokémon"], [:legends, "Legendaries"],
+  CATS = [[:next, "Next Up"], [:areas, "Areas"], [:trainers, "Trainers"], [:pokemon, "Pokémon"], [:legends, "Legendaries"],
           [:shiny, "Shiny Record"], [:quests, "Quests"], [:achievements, "Achievements"],
           [:head, "View"], [:sort, "Sort"], [:hide, "Finished"]].freeze unless const_defined?(:CATS, false)
-  LISTS = [:areas, :trainers].freeze unless const_defined?(:LISTS, false)
+  LISTS = [:next, :areas, :trainers].freeze unless const_defined?(:LISTS, false)
 
   class << self; attr_accessor :last; end
 
@@ -46107,6 +46182,8 @@ class DeckCollectionsTwo
   def list?; return LISTS.include?(cat); end
 
   def items(kind)
+    return @lists[:next] ||= DeckNext.list(self) if kind == :next
+    return @lists[:areas] ||= DeckMastery.rows if kind == :areas
     return @lists[kind] ||= begin
       tabs = DeckCollections.explore_tabs(kind)
       found = tabs.flat_map { |_title, list| list }
@@ -46135,6 +46212,7 @@ class DeckCollectionsTwo
   def shown_list
     return [] if !list?
     list = items(cat).dup
+    return list if cat == :next   # Always in its own order
     list.reject! { |item| finished?(item) } if DeckPin.collection_hide?
     case DeckPin.collection_sort
     when 1 then list = list.each_with_index.sort_by { |item, i| [finished?(item) ? 1 : 0, item[:of].to_i > 0 ? item[:done].to_f / item[:of] : 1, i] }.map(&:first)
@@ -46151,7 +46229,7 @@ class DeckCollectionsTwo
       item = shown_list[@right]
       hints.push([:A, "Open"]) if item && item[:open]
       hints.push([:Y, "Town Map"]) if item && item[:map]
-      hints.push([:X, DeckPin.pinned == item[:key] ? "Unpin" : "Pin"]) if item && (!finished?(item) || DeckPin.pinned == item[:key])
+      hints.push([:X, DeckPin.pinned == item[:key] ? "Unpin" : "Pin"]) if item && item[:key] && (!finished?(item) || DeckPin.pinned == item[:key])
     elsif [:sort, :hide].include?(cat) then hints.push([:A, "Change"])
     else hints.push([:A, "Open"])
     end
@@ -46208,7 +46286,7 @@ class DeckCollectionsTwo
         else
           next
         end
-      elsif Input.trigger?(Input::ACTION) && item
+      elsif Input.trigger?(Input::ACTION) && item && item[:key]
         if DeckPin.pinned == item[:key]
           DeckPin.pin(false)
           pbPlayCancelSE
@@ -46266,7 +46344,7 @@ class DeckCollectionsTwo
     when :hide
       DeckPin.store(:@deck_col_hide, !DeckPin.collection_hide?)
       pbPlayCursorSE
-    when :areas, :trainers
+    when :next, :areas, :trainers
       return pbPlayBuzzerSE if shown_list.empty?
       @pane = 1
       @right = @right_top = 0
@@ -46314,12 +46392,12 @@ class DeckCollectionsTwo
     DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     DeckStyle.write(bmp, 18, 12, 200, _INTL("Collections"), :accent)
     level = (DeckTrainerLevel.level(DeckTrainerLevel.points) rescue nil)
-    right = list? ? _INTL("{1}/{2} finished", items(cat).count { |item| finished?(item) }, items(cat).length) : level ? _INTL("Trainer Level {1}", level) : ""
+    right = cat == :areas ? _INTL("{1}/{2} stars", *DeckMastery.total(items(:areas))) : list? && cat != :next ? _INTL("{1}/{2} finished", items(cat).count { |item| finished?(item) }, items(cat).length) : level ? _INTL("Trainer Level {1}", level) : ""
     DeckStyle.write(bmp, 220, 12, 274, right, :text, 2)
     # Left: what you collect, and the View rows
     DeckStyle.box(bmp, 4, 48, 214, 266, @pane == 0 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
     CATS.each_with_index do |(kind, name), i|
-      y = 56 + i * ROW
+      y = 56 + i * LEFT_ROW
       y -= 8 if [:sort, :hide].include?(kind)   # Closer to their line, and clear of the edge
       if kind == :head
         bmp.fill_rect(14, y + 8, 194, 2, DeckTheme[:line])
@@ -46338,9 +46416,10 @@ class DeckCollectionsTwo
     end
     # Right
     DeckStyle.box(bmp, 222, 48, 286, 266, @pane == 1 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:box])
-    if list?
+    if cat == :next && !list.empty? then DeckNext.draw(bmp, list, @pane == 1 ? @right : nil)
+    elsif list?
       if list.empty?
-        DeckStyle.write(bmp, 222, 166, 286, DeckPin.collection_hide? ? _INTL("All finished") : _INTL("None yet"), :faint, 1)
+        DeckStyle.write(bmp, 222, 166, 286, cat == :next ? _INTL("Nothing started yet") : DeckPin.collection_hide? ? _INTL("All finished") : _INTL("None yet"), :faint, 1)
       else
         @right_top = @right - SHOWN + 1 if @right - @right_top >= SHOWN
         @right_top = @right if @right < @right_top
@@ -46355,8 +46434,9 @@ class DeckCollectionsTwo
             x += 18
           end
           tag = finished?(item) ? _INTL("Done") : item[:short]
-          wide = bmp.text_size(tag).width + 6
+          wide = item[:stars] ? item[:stars].length * DeckMastery::STEP : bmp.text_size(tag).width + 6
           DeckStyle.roll_text(bmp, x, y - 4, 498 - x - wide - 6, item[:name], chosen ? :here : finished?(item) ? :accent : :soft)
+          next DeckMastery.draw(bmp, 500 - wide, y + 3, item[:stars]) if item[:stars]
           bmp.font.color = finished?(item) ? DeckStyle[:good] : DeckStyle[:soft]
           bmp.draw_text(498 - wide, y - 4, wide, 32, tag, 2)
         end
@@ -46383,7 +46463,7 @@ class DeckCollectionsTwo
       words = cat == :sort ? _INTL("How Areas and Trainers are listed. A changes it.") : _INTL("Show or hide what's finished in Areas and Trainers. A changes it.")
       DeckStyle.roll_text(bmp, 18, 344, 476, words, :soft)
     else
-      sorted = list? ? _INTL("Sort: {1}", DeckPin::COLLECTION_SORTS[DeckPin.collection_sort]) + (DeckPin.collection_hide? ? _INTL(", finished hidden") : "") : CATS[@left][1]
+      sorted = cat == :next ? _INTL("What you're closest to finishing") : list? ? _INTL("Sort: {1}", DeckPin::COLLECTION_SORTS[DeckPin.collection_sort]) + (DeckPin.collection_hide? ? _INTL(", finished hidden") : "") : CATS[@left][1]
       DeckStyle.roll_text(bmp, 18, 320, 476, sorted, :soft)
       pinned = DeckPin.words
       DeckStyle.roll_text(bmp, 18, 344, 476, pinned ? _INTL("Pinned: {1}", pinned) : _INTL("Nothing pinned"), pinned ? :text : :faint)
@@ -47343,7 +47423,7 @@ module DeckToday
         return one[:name] == from ? _INTL("{1} evolved into {2}", from, to) : _INTL("{1} became {2}", one[:name], to)
       when :area
         place = DeckJourney.place(one)
-        return _INTL("{1}: {2}", place, one[:what] == :all ? "all done" : one[:what] == :trainers ? "all perfected" : "all caught")
+        return _INTL("{1}: {2}", place, one[:what] == :all ? "all done" : one[:what] == :trainers ? "all perfected" : one[:what] == :items ? "all items found" : "all caught")
       when :plus then return _INTL("Earned {1}", DeckJourney.words(one))
       end
       return DeckJourney.words(one)
@@ -47869,4 +47949,166 @@ def pbPokemonMart(stock, speech = nil, cantsell = false, polite = true)
   result = deck_mart_before_goodbye(stock, speech, cantsell, polite)
   pbMessage(DeckCharm.mart_goodbye) if DeckStyle.on? && speech.nil? && !cantsell && $Trainer.money != money   # Only after buying or selling
   return result
+end
+
+#===============================================================================
+# Tectonic+ 1.2.97: AREA STARS. Up to three for every area: everyone caught, every trainer perfected
+# and every item found. They're in Collections, on the Town Map and on the Area Complete card
+#===============================================================================
+module DeckMastery
+  STAR = %w[....#.... ...###... ...###... ######### .#######. ..#####.. .###.###. .#.....#.].freeze unless const_defined?(:STAR, false)
+  SMALL = %w[..#.. .###. ##### .###. .#.#.].freeze unless const_defined?(:SMALL, false)
+  STEP = 20 unless const_defined?(:STEP, false)
+  WORDS = { :wild => "caught", :trainers => "perfected", :items => "found" }.freeze unless const_defined?(:WORDS, false)
+
+  class << self
+    def items_of(name)
+      @item_maps ||= DeckItems::STAY.keys.group_by { |id| DeckTrainers.name_of(id) }
+      list = (@item_maps[name] || []).flat_map { |id| DeckItems.on_map(id).map { |event, _item| $game_self_switches[[id, event, "A"]] ? true : false } }
+      return [list.count(true), list.length]
+    rescue StandardError
+      return [0, 0]
+    end
+
+    # Who lives there, in the parts you've been to
+    def wild_of(name)
+      @wild_maps ||= {}
+      @wild_maps[name] ||= begin
+        ids = pbLoadMapInfos.keys.select { |id| GameData::Encounter.get(id, $PokemonGlobal.encounter_version) && DeckTrainers.name_of(id) == name }
+        ids.map { |id| [id, (getDexNavEncounterDataForMap(id) || []).map { |_kind, data| data.species }] }
+      end
+      list = @wild_maps[name].select { |id, _wild| $PokemonGlobal.visitedMaps[id] }.flat_map { |_id, wild| wild }.uniq
+      return [list.count { |species| $Trainer.owned?(species) }, list.length]
+    rescue StandardError => e
+      DeckUI.note_error("Area stars", e)
+      return [0, 0]
+    end
+
+    # [kind, done, of] for what there is in an area
+    def parts(name)
+      people = DeckTrainers.in_area(name)
+      return [[:wild, *wild_of(name)], [:trainers, DeckTrainers.perfect(people), people.length], [:items, *items_of(name)]].select { |one| one[2] > 0 }
+    end
+
+    def stars(name); return parts(name).map { |one| one[1] >= one[2] }; end
+    def words(parts); return parts.map { |kind, done, of| "#{done}/#{of} #{WORDS[kind]}" }.join(", "); end
+
+    # Every area you've been to, for Collections
+    def rows
+      named = {}
+      [:areas, :trainers].each { |kind| DeckCollections.explore_tabs(kind).each { |_title, list| list.each { |item| named[item[:name]] ||= item } } }
+      list = named.map do |name, item|
+        found = parts(name)
+        next if found.empty?
+        item.merge(:done => found.sum { |one| one[1] }, :of => found.sum { |one| one[2] }, :stars => found.map { |one| one[1] >= one[2] },
+                   :parts => found, :about => [words(found)], :short => "", :key => "C:areas:#{name}")
+      end.compact
+      remember(total(list)[0])
+      return list
+    end
+
+    def total(list); return [list.sum { |item| (item[:stars] || []).count(true) }, list.sum { |item| (item[:stars] || []).length }]; end
+    def remember(count); DeckPlus.counts[:stars] = count if $PokemonGlobal; end
+    def recount; rows; end
+
+    def draw(bmp, x, y, stars)
+      stars.each_with_index { |got, i| DeckUI.paint(bmp, STAR, x + i * STEP, y, 2, DeckTheme[got ? :accent : :line], nil) }
+    end
+
+    # On the Town Map: a star where there's nothing left to do
+    def map_mark
+      return @mark if @mark && !@mark.disposed?
+      bmp = Bitmap.new(32, 32)
+      [[-2, 0], [2, 0], [0, -2], [0, 2]].each { |dx, dy| DeckUI.paint(bmp, SMALL, 11 + dx, 18 + dy, 2, Color.new(24, 24, 34), nil) }
+      DeckUI.paint(bmp, SMALL, 11, 18, 2, Color.new(248, 208, 72), nil)
+      return @mark = bmp
+    end
+  end
+end
+
+# The map lets go of its pictures when it closes, so each opening makes its own
+class DeckRegionMap
+  alias_method :deck_stamps_before_stars, :add_stamps if !method_defined?(:deck_stamps_before_stars)
+  def add_stamps
+    DeckMastery.instance_variable_set(:@mark, nil)
+    deck_stamps_before_stars
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.2.97: NEXT UP. The first page of Collections: the three things you're closest to
+# finishing, from areas, items, achievements and donations. A opens one, Y shows a place on the map
+#===============================================================================
+module DeckNext
+  class << self
+    def near(done, of); return done.to_f / of + 1.0 / (of - done + 3); end
+
+    def list(screen)
+      found = []
+      areas = screen.items(:areas)
+      people = screen.items(:trainers)
+      { :wild => ["Pokémon left", "Pokémon left"], :trainers => ["Trainer left", "Trainers left"],
+        :items => ["item left", "items left"] }.each do |kind, (one, many)|
+        open = areas.map { |item| [item, (item[:parts] || []).find { |part| part[0] == kind }] }.select { |_item, part| part && part[1] > 0 && part[1] < part[2] }
+        item, part = open.max_by { |_item, row| near(row[1], row[2]) }
+        next if !item
+        left = part[2] - part[1]
+        shows = kind == :wild ? item[:open] : kind == :trainers ? (people.find { |row| row[:name] == item[:name] } || {})[:open] : nil
+        shows ||= proc { |_bmp| item[:map].call } if item[:map]
+        found.push({ :name => item[:name], :line => "#{left} #{left == 1 ? one : many}", :done => part[1], :of => part[2], :about => item[:about], :open => shows, :map => item[:map], :key => item[:key] })
+      end
+      goals = DeckPlus.ranked.map do |_tab, name, now, steps, words|
+        rank = steps.index { |step| now.to_i < step }
+        next if !rank || now.to_i <= 0
+        [name, now.to_i, steps[rank], rank, words]
+      end.compact
+      goal = goals.max_by { |_name, now, need, _rank, _words| near(now, need) }
+      if goal
+        name, now, need, rank, words = goal
+        found.push({ :name => name, :line => _INTL("{1} to go for {2}", DeckPlus.commas(need - now), DeckPlus::RANKS[rank][0]), :done => now, :of => need,
+                     :about => [words.gsub("{1}", DeckPlus.commas(need))], :open => proc { |_bmp|
+                       page = DeckAchievements.new
+                       spot = (page.instance_variable_get(:@cats) || []).index { |one| one[1] == _INTL("In progress") }
+                       page.instance_variable_set(:@left, spot) if spot
+                       page.main
+                     } })
+      end
+      step = (DeckDonate.next_step rescue nil)
+      given = DeckDonate.given[:count].to_i rescue 0
+      if step && given > 0 && given < step
+        prize = DeckDonate.reward(step).map { |item, many| GameData::Item.get(item).name + (many > 1 ? " x#{many}" : "") }.join(" + ")
+        found.push({ :name => _INTL("Donations"), :line => _INTL("{1} more for a reward", step - given), :done => given, :of => step,
+                     :about => [_INTL("Next reward: {1}", prize)], :open => proc { |_bmp| pbFadeOutIn { DeckDonateLog.new.main } } })
+      end
+      return found.sort_by { |one| -near(one[:done], one[:of]) }.first(3)
+    rescue StandardError => e
+      DeckUI.note_error("Next Up", e)
+      return []
+    end
+
+    def draw(bmp, list, here)
+      list.each_with_index do |item, i|
+        y = 54 + i * 86
+        chosen = i == here
+        DeckStyle.box(bmp, 228, y, 274, 82, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
+        count = "#{DeckPlus.commas(item[:done])}/#{DeckPlus.commas(item[:of])}"
+        wide = bmp.text_size(count).width
+        DeckStyle.roll_text(bmp, 238, y + 2, 254 - wide - 10, item[:name], :text)
+        DeckStyle.write(bmp, 492 - wide, y + 2, wide, count, :accent, 2)
+        DeckStyle.write(bmp, 238, y + 28, 254, item[:line], :soft)
+        bmp.fill_rect(238, y + 64, 254, 8, DeckTheme[chosen ? :box : :line])
+        full = [254 * item[:done] / item[:of] / 2 * 2, 2].max
+        bmp.fill_rect(238, y + 64, full, 8, DeckTheme[:edge])
+      end
+    end
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_ranked_before_stars, :ranked if !method_defined?(:deck_ranked_before_stars)
+    def ranked
+      return deck_ranked_before_stars + [[3, _INTL("Stargazer"), count(:stars), [10, 50, 100], _INTL("Earn {1} Area stars.")]]
+    end
+  end
 end
