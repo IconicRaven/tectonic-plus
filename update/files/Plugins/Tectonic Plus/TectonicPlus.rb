@@ -53273,7 +53273,9 @@ module DeckSpecks
     :bubble => %w[.aaa. abb.a ab..a a...a .aca.], :pop => %w[a...a ..... ..... ..... a...a],
     :ring => %w[..aaa.. .a...a. a.....a a.....a a.....a .a...a. ..aaa..], :rock => %w[.bb. baaa aaac .cc.],
     :puff => %w[..aa.. .abba. abbbba abbbac .aaac.], :feather => %w[...ab ..aba .aba. .ab.. c....], :skull => %w[.aaa. acaca aaaaa .aca.],
-    :moon => %w[.aa. ab.. a... ab.. .aa.], :line => %w[abbbba], :dash => %w[aaaa]
+    :moon => %w[.aa. ab.. a... ab.. .aa.], :line => %w[abbbba], :dash => %w[aaaa],
+    :plus => %w[..a.. ..b.. abbba ..b.. ..a..], :streak => %w[a a b b a a],
+    :up => %w[...a... ..aba.. .abbba. aaabaaa ..aba.. ..aba.. ..aaa..], :down => %w[..aaa.. ..aba.. ..aba.. aaabaaa .abbba. ..aba.. ...a...]
   }.freeze unless const_defined?(:LOOKS, false)
 
   class << self
@@ -53745,5 +53747,635 @@ class DeckDataBox
   def dispose
     DeckCozy.gone(@deck_glint)
     deck_dispose_before_glint
+  end
+end
+
+
+#===============================================================================
+# Tectonic+ 1.3.15: MORE FLOURISHES. Dust behind your bike and under boulders, light around the Avatar
+# Totems, a Pokémon that notices trainers, flames that flare, machines that rattle, Balls that burst in
+# their own color, healing and stat changes you can see, prize money that counts up, and a stamp for
+# every quest you finish
+#===============================================================================
+#--- Dust: from the bike, and from boulders
+
+module DeckDust
+  class << self
+    def clear
+      DeckSpecks.clear(@all)
+      @all = @boulder = @last = nil
+    end
+
+    # The color of the ground there
+    def color
+      return [232, 240, 250] if [:snow, :snow_town, :ice_cave].include?(DeckCozy.kind)
+      return [226, 202, 146] if [:desert, :beach, :sand_cave].include?(DeckCozy.kind)
+      return DeckCozy.outdoor? ? [226, 212, 176] : [196, 184, 170]
+    end
+
+    def puff(x, y, across, down, z, long = 28)
+      @all.push(DeckSpecks.make(Spriteset_Map.viewport, :puff, color, x, y, z, :go => [across, down], :life => long, :high => 245)) if @all.length < 60
+    end
+
+    def boulder(event, hole); @boulder = { :event => event, :hole => hole, :age => 0 } if DeckMoment.on?; end
+
+    def update(far_x, far_y)
+      @all ||= []
+      DeckSpecks.step(@all, far_x, far_y)
+      bike
+      push if @boulder
+    end
+
+    def bike
+      player = $game_player
+      return @last = nil if !$PokemonGlobal.bicycle || player.transparent || player.jumping?
+      moving = player.moving?
+      was, @last = @last, [moving, player.direction]
+      return if !was
+      way = { 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }[player.direction]
+      x, y = player.screen_x, player.screen_y - 4
+      @still = moving ? 0 : (@still || 0) + 1
+      @rode = moving ? (@rode || 0) + 1 : @rode.to_i
+      if moving && (@rode == 1 || was[1] != player.direction)   # Off you go, or around a corner
+        3.times { |i| puff(x - way[0] * 10 + (i - 1) * 6, y, -way[0] * 0.9 + (i - 1) * 0.5, -way[1] * 0.7 - 0.2, player.screen_z - 1) }
+      elsif @still == 3 && @rode > 12   # And a stop
+        3.times { |i| puff(x + way[0] * 8 + (i - 1) * 7, y, way[0] * 0.8 + (i - 1) * 0.5, way[1] * 0.4 - 0.2, player.screen_z - 1) }
+      elsif moving && @rode > 24 && @rode % 5 == 0   # Fast by now: lines behind you
+        side = @rode % 10 == 0 ? 8 : -8
+        @all.push(DeckSpecks.make(Spriteset_Map.viewport, way[0] == 0 ? :streak : :line, [255, 255, 255], x - way[0] * 18 + way[1] * side, y - 14 - way[1] * 14 + way[0] * side, player.screen_z - 1, :life => 14, :high => 120))
+      end
+      @rode = 0 if @still > 3
+    end
+
+    def push
+      event = @boulder[:event]
+      @boulder[:age] += 1
+      x, y = event.screen_x, event.screen_y - 4
+      if event.moving?
+        if @boulder[:age] % 4 == 0
+          [-1, 1].each { |side| puff(x + side * (10 + rand(6)), y, side * 0.5, -0.25, event.screen_z + 1) }
+        end
+      elsif @boulder[:age] > 3
+        if @boulder[:hole]   # Down it goes
+          10.times { |i| puff(x + (i - 4.5) * 4, y + 2, (i - 4.5) * 0.32, -0.5 - rand * 0.5, 900, 28) }
+          $game_screen.start_shake(3, 18, 8)
+        end
+        @boulder = nil
+      end
+      @boulder = nil if @boulder && @boulder[:age] > 120
+    end
+  end
+end
+
+class Interpreter
+  alias_method :deck_push_before_dust, :pbPushThisEvent if !method_defined?(:deck_push_before_dust)
+  def pbPushThisEvent(check = false)
+    begin
+      event = get_self
+      x, y = event.x + xOffsetFromDir($game_player.direction), event.y + yOffsetFromDir($game_player.direction)
+      hole = check && $game_map.events.values.any? { |one| one != event && one.at_coordinate?(x, y) && one.name[/boulderhole/] && !pbGetSelfSwitch(one.id, "A") }
+      DeckDust.boulder(event, hole)
+    rescue StandardError => e
+      DeckUI.note_error("Boulder", e)
+    end
+    return deck_push_before_dust(check)
+  end
+end
+
+#--- Things that happen in one place on the map: Totems, flames, machines
+
+module DeckSpots
+  RINGS = 34 unless const_defined?(:RINGS, false)
+
+  class << self
+    attr_accessor :totem, :flame, :machine
+
+    def clear
+      DeckSpecks.clear(@all)
+      @all = nil
+    end
+
+    def update(far_x, far_y)
+      DeckSpecks.step(@all, far_x, far_y) if @all && !@all.empty?
+    end
+
+    def add(*args)
+      @all ||= []
+      @all.push(DeckSpecks.make(Spriteset_Map.viewport, *args))
+    end
+
+    #--- Rings of light around you, rising as you go and settling as you come
+
+    def ring
+      return DeckCozy.picture(:totem_ring, 72, 28) do |bmp|
+        14.times do |row|
+          36.times do |column|
+            away = Math.sqrt(((column - 17.5) / 17.5)**2 + ((row - 6.5) / 6.5)**2)
+            next if away > 1.02 || away < 0.72
+            bmp.fill_rect(column * 2, row * 2, 2, 2, away > 0.86 ? Color.new(140, 226, 255) : Color.new(226, 250, 255, 190))
+          end
+        end
+      end
+    end
+
+    def rings(leaving)
+      return if !DeckMoment.on? || !$scene.is_a?(Scene_Map)
+      all = Array.new(4) { DeckCozy.sprite(ring, 940) }
+      all.each { |one| one.blend_type = 1 }
+      $game_screen.start_flash(Color.new(214, 244, 255, 190), 22) if !leaving
+      RINGS.times do |frame|
+        Graphics.update
+        Input.update
+        pbUpdateSceneMap
+        x, y = $game_player.screen_x, $game_player.screen_y
+        all.each_with_index do |one, i|
+          part = (frame - i * 5) / (RINGS - 15.0)
+          next one.opacity = 0 if part < 0 || part > 1
+          up = leaving ? part**1.6 : (1 - part)**1.6
+          one.x = x - 36
+          one.y = (y - 20 - up * 74).round / 2 * 2
+          one.opacity = 255 * [part * 4, (1 - part) * 3, 1].min
+        end
+        add(:spark, [170, 236, 255], x + rand(49) - 24, y - rand(16), 941, :go => [0, leaving ? -1.8 : -0.6], :life => 22) if frame % 3 == 0
+        $game_screen.start_flash(Color.new(214, 244, 255, 210), 14) if leaving && frame == RINGS - 8
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Totem", e)
+    ensure
+      all.each { |one| DeckCozy.gone(one) } if all
+    end
+
+    #--- A dragon's flame, lit or taken
+
+    def flicker(event)
+      return if !DeckMoment.on? || !event || !@flame
+      x, y = event.screen_x, event.screen_y - 24
+      if @flame == :lit
+        12.times { |i| add(:flame, i.even? ? [255, 84, 140] : [255, 150, 186], x + (i % 5 - 2) * 4, y - i % 3 * 4, 941, :go => [(i % 5 - 2) * 0.28, -0.9 - rand], :sway => 2, :life => 26 + rand(12), :wait => i) }
+      else
+        7.times { |i| add(:smoke, [176, 172, 184], x, y - 8, 941, :go => [0.1, -0.9], :sway => 4, :life => 46, :high => 220, :wait => i * 4) }
+      end
+      @flame = nil
+    end
+
+    #--- A machine rattles, and something drops out
+
+    def drop(item, event)
+      return if !DeckMoment.on? || !event || !$scene.is_a?(Scene_Map)
+      sprite = $scene.spriteset.instance_variable_get(:@character_sprites).to_a.find { |one| one.character == event }
+      file = GameData::Item.icon_filename(item)
+      icon = nil
+      44.times do |frame|
+        Graphics.update
+        Input.update
+        pbUpdateSceneMap
+        if frame < 20
+          sprite.x += [-2, 2, 2, -2][frame % 4] if sprite && !sprite.disposed?
+          pbSEPlay("Battle ball shake", 70, 90) if frame % 10 == 0
+          next
+        end
+        if !icon
+          icon = Sprite.new(Spriteset_Map.viewport)
+          icon.bitmap = Bitmap.new(file)
+          icon.src_rect.set(0, 0, 48, 48) if icon.bitmap.width > 48
+          icon.ox, icon.oy, icon.z = 24, 24, 942
+          pbSEPlay("Battle ball drop", 70, 120)
+        end
+        at = frame - 20
+        up = at < 7 ? 26 - 26 * (at / 7.0)**2 : at < 15 ? 10 * Math.sin((at - 7) * Math::PI / 8) : at < 20 ? 4 * Math.sin((at - 15) * Math::PI / 5) : 0
+        icon.x = event.screen_x
+        icon.y = (event.screen_y - 2 - up).round / 2 * 2
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Machine", e)
+    ensure
+      if icon && !icon.disposed?
+        icon.bitmap.dispose if icon.bitmap
+        icon.dispose
+      end
+    end
+  end
+end
+
+module DeckCozy
+  class << self
+    more = PARTS + %i[DeckDust DeckSpots]
+    remove_const(:PARTS)
+    PARTS = more.uniq.freeze
+  end
+end
+
+deck_totem_home = ObjectSpace.each_object(Class).find { |one| one != Object && one.instance_methods(false).include?(:warpByWaypoints) }
+if deck_totem_home
+  deck_totem_home.class_eval do
+    alias_method :deck_warp_before_rings, :warpByWaypoints if !method_defined?(:deck_warp_before_rings)
+    def warpByWaypoints(*args)
+      DeckSpots.totem = true
+      return deck_warp_before_rings(*args)
+    ensure
+      DeckSpots.totem = false
+    end
+  end
+end
+
+class Scene_Map
+  alias_method :deck_transfer_before_rings, :transfer_player if !method_defined?(:deck_transfer_before_rings)
+  def transfer_player(*args)
+    return deck_transfer_before_rings(*args) if !DeckSpots.totem
+    DeckSpots.totem = false
+    waiting, $game_temp.player_transferring = $game_temp.player_transferring, false   # Not before the light has gone up
+    DeckSpots.rings(true)
+    $game_temp.player_transferring = waiting
+    result = deck_transfer_before_rings(*args)
+    DeckSpots.rings(false)
+    return result
+  end
+end
+
+{ :giveDragonFlame => :lit, :takeDragonFlame => :taken }.each do |name, what|
+  game_way = Object.instance_method(name)
+  Object.send(:define_method, name) do |*args, **more|
+    begin
+      DeckSpots.flame = what
+      game_way.bind(self).call(*args, **more)
+    ensure
+      DeckSpots.flame = nil
+    end
+  end
+end
+
+alias deck_invert_before_flame invertMySwitch if !defined?(deck_invert_before_flame)
+def invertMySwitch(*args)
+  DeckSpots.flicker((get_self rescue nil)) if DeckSpots.flame
+  return deck_invert_before_flame(*args)
+end
+
+alias deck_candy_before_rattle candyMachine if !defined?(deck_candy_before_rattle)
+def candyMachine(*args)
+  DeckSpots.machine = (get_self rescue nil)
+  return deck_candy_before_rattle(*args)
+ensure
+  DeckSpots.machine = nil
+end
+
+alias deck_receive_before_rattle pbReceiveItem if !defined?(deck_receive_before_rattle)
+def pbReceiveItem(item, quantity = 1)
+  event, DeckSpots.machine = DeckSpots.machine, nil   # The first of a batch
+  DeckSpots.drop(item, event) if event
+  return deck_receive_before_rattle(item, quantity)
+end
+
+alias deck_vending_before_drop vendingMachine if !defined?(deck_vending_before_drop)
+def vendingMachine
+  drinks = %i[FRESHWATER SODAPOP LEMONADE MOOMOOMILK]
+  before = drinks.map { |one| $PokemonBag.pbQuantity(one) }
+  result = deck_vending_before_drop
+  bought = drinks.each_with_index.find { |one, i| $PokemonBag.pbQuantity(one) > before[i] }
+  DeckSpots.drop(bought[0], (get_self rescue nil)) if bought
+  return result
+end
+
+#--- A trainer sees you, and your Pokémon sees the trainer
+
+alias deck_notice_before_pal pbNoticePlayer if !defined?(deck_notice_before_pal)
+def pbNoticePlayer(event)
+  begin
+    pal = (DeckCharm.follower || [])[0]
+    if pal && DeckMoment.on? && !pal.transparent && pal.opacity == 255
+      pbTurnTowardEvent(pal, event)
+      DeckPal.instance_variable_set(:@hop, 0)
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Notice", e)
+  end
+  return deck_notice_before_pal(event)
+end
+
+#--- Battles: out of the Ball in its color
+
+module PokeBattle_BallAnimationMixin
+  alias_method :deck_appear_before_burst, :battlerAppear if !method_defined?(:deck_appear_before_burst)
+  def battlerAppear(battler, delay, x, y, sprite, color)
+    if DeckBattleLife.on? && sprite.respond_to?(:deck_ball_burst)
+      sprite.deck_ball_color = [color.red, color.green, color.blue].map { |part| (255 - (255 - part) * 1.6).to_i.clamp(0, 255) }   # Stronger, so it shows on any ground
+      battler.setCallback(delay, [sprite, :deck_ball_burst])
+    end
+    deck_appear_before_burst(battler, delay, x, y, sprite, color)
+  end
+end
+
+class PokemonBattlerSprite
+  attr_accessor :deck_ball_color
+
+  def deck_ball_burst(*_animation)
+    color = @deck_ball_color
+    return if !color
+    @deck_specks ||= []
+    x, y = @spriteX, @spriteY - 34
+    18.times do |i|
+      turn = i * Math::PI / 9
+      fast = i.even? ? 4.4 : 3.0
+      @deck_specks.push(DeckSpecks.make(viewport, i % 3 == 0 ? :gleam : i.even? ? :puff : :star, color, x + Math.cos(turn) * 16, y + Math.sin(turn) * 16, z + 2,
+                                        :go => [Math.cos(turn) * fast, Math.sin(turn) * fast], :life => 22 + i % 3 * 4))
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Ball burst", e)
+  end
+
+  # Green, rising while the bar fills
+  def deck_heal
+    rows = deck_body
+    left, right = rows.flat_map(&:last).minmax
+    top, low = rows[0][0], rows[-1][0]
+    @deck_specks ||= []
+    18.times do |i|   # All around it, a little past its sides
+      x = @spriteX - ox + left - 8 + (right - left + 16) * ((i * 0.618 + 0.1) % 1)
+      y = @spriteY - oy + low - (low - top) * 0.7 * ((i * 0.382) % 1)
+      @deck_specks.push(DeckSpecks.make(viewport, i % 2 == 0 ? :plus : :star, [78, 214, 104], x, y, z + 2, :go => [0, -1.2 - rand * 0.5], :life => 30, :wait => i * 2))
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Healing", e)
+  end
+
+  # More of them for a bigger change
+  def deck_arrows(up, many)
+    color = up ? [246, 120, 88] : [104, 144, 246]
+    rows = deck_body
+    left, right = rows.flat_map(&:last).minmax
+    top, low = rows[0][0], rows[-1][0]
+    @deck_specks ||= []
+    many.times do |i|
+      x = @spriteX - ox + left + (right - left) * ((i * 0.382 + 0.15) % 1)
+      y = @spriteY - oy + (up ? low - rand(20) : top + (low - top) * 0.15 + rand(16))
+      @deck_specks.push(DeckSpecks.make(viewport, up ? :up : :down, color, x, y, z + 2, :go => [0, up ? -2.0 - rand * 0.5 : 2.0 + rand * 0.4], :life => 26, :wait => i * 3))
+    end
+  end
+end
+
+class PokeBattle_Scene
+  alias_method :deck_hp_before_green, :pbHPChanged if !method_defined?(:deck_hp_before_green)
+  def pbHPChanged(battler, before, *rest)
+    sprite = @sprites["pokemon_#{battler.index}"]
+    sprite.deck_heal if battler.hp > before && DeckBattleLife.on? && sprite.respond_to?(:deck_heal) && !sprite.disposed? && sprite.visible
+    deck_hp_before_green(battler, before, *rest)
+  end
+
+  alias_method :deck_common_before_arrows, :pbCommonAnimation if !method_defined?(:deck_common_before_arrows)
+  def pbCommonAnimation(name, user = nil, target = nil)
+    return deck_common_before_arrows(name, user, target) if !["StatUp", "StatDown"].include?(name) || !DeckBattleLife.on? || !user.respond_to?(:steps)
+    sprite = @sprites["pokemon_#{user.index}"]
+    return deck_common_before_arrows(name, user, target) if !sprite.respond_to?(:deck_arrows) || sprite.disposed? || !sprite.visible || !sprite.bitmap
+    up = name == "StatUp"
+    @deck_steps ||= {}
+    was = @deck_steps[user.index]
+    now = user.steps.values.map(&:to_i)
+    was = [user.pokemon, now.map { 0 }] if !was || was[0] != user.pokemon
+    far = now.each_with_index.sum { |step, i| (step - was[1][i].to_i).abs }
+    @deck_steps[user.index] = [user.pokemon, now]
+    # The game's own sounds, with arrows for its picture
+    shown = pbLoadBattleAnimations.find { |one| one && one.name == "Common:#{name}" }
+    sounds = shown ? shown.timing.select { |one| one.timingType == 0 && one.name.to_s != "" } : []
+    sprite.deck_arrows(up, (4 + far).clamp(5, 14))
+    deck_act(user.index, up ? DeckBattleLife::PERK : DeckBattleLife::SLUMP)
+    30.times do |frame|
+      sounds.each { |one| pbSEPlay("Anim/#{one.name}", one.volume, one.pitch) if one.frame * 2 == frame }
+      pbUpdate
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Stat arrows", e)
+  end
+
+  #--- Prize money, counting up while it's said
+
+  def deck_money(from, to)
+    deck_money_off
+    @deck_money = { :from => from, :to => to, :age => 0, :sprite => Sprite.new(@viewport) }
+    @deck_money[:sprite].bitmap = Bitmap.new(176, 64)
+    @deck_money[:sprite].x, @deck_money[:sprite].z = 6, 400
+    deck_money_step
+  end
+
+  def deck_money_step
+    one = @deck_money
+    return if !one || one[:sprite].disposed?
+    part = DeckMoment.ease((one[:age] - 6) / 34.0)
+    sum = (one[:from] + (one[:to] - one[:from]) * part).round
+    one[:sprite].y = 6 - ((1 - DeckMoment.ease(one[:age] / 8.0)) * 72).round / 2 * 2
+    one[:age] += 1
+    return if sum == one[:shown]
+    one[:shown] = sum
+    bmp = one[:sprite].bitmap
+    bmp.clear
+    DeckStyle.box(bmp, 0, 0, 176, 64, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 14, 2, 150, _INTL("Money"), :soft)
+    DeckStyle.write(bmp, 14, 28, 150, "$#{sum.to_s_formatted}", part >= 1 ? :accent : :text, 2)
+  rescue StandardError => e
+    DeckUI.note_error("Prize money", e)
+    deck_money_off
+  end
+
+  def deck_money_off
+    return if !@deck_money
+    @deck_money[:sprite].bitmap.dispose if !@deck_money[:sprite].disposed?
+    DeckCozy.gone(@deck_money[:sprite])
+    @deck_money = nil
+  end
+
+  alias_method :deck_frame_before_money, :pbFrameUpdate if !method_defined?(:deck_frame_before_money)
+  def pbFrameUpdate(*args)
+    deck_frame_before_money(*args)
+    deck_money_step if @deck_money
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_gain_before_count, :pbGainMoney if !method_defined?(:deck_gain_before_count)
+  def pbGainMoney
+    @deck_money_from = pbPlayer.money if DeckMoment.on? && @scene.respond_to?(:deck_money)
+    return deck_gain_before_count
+  ensure
+    @deck_money_from = nil
+    @scene.deck_money_off if @scene.respond_to?(:deck_money_off)
+  end
+
+  alias_method :deck_paused_before_count, :pbDisplayPaused if !method_defined?(:deck_paused_before_count)
+  def pbDisplayPaused(*args, &block)
+    if @deck_money_from && pbPlayer.money > @deck_money_from
+      @scene.deck_money(@deck_money_from, pbPlayer.money)
+      @deck_money_from = pbPlayer.money
+    end
+    return deck_paused_before_count(*args, &block)
+  end
+end
+
+#--- A quest is done: its card comes down and gets a stamp
+
+module DeckQuestStamp
+  CHECK = %w[.........##. ........##.. ##.....##... .##...##.... ..##.##..... ...###...... ....#.......].freeze unless const_defined?(:CHECK, false)
+
+  class << self
+    def show(name)
+      return yield if !DeckMoment.on? || !$scene.is_a?(Scene_Map)
+      view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      view.z = 99_500
+      card = Sprite.new(view)
+      probe = Bitmap.new(8, 8)
+      pbSetSystemFont(probe)
+      lines = DeckStyle.wrap(probe, name.to_s, 300).first(2)
+      wide = ([lines.map { |line| probe.text_size(line).width }.max, probe.text_size(_INTL("Quest Log")).width].max + 104) / 2 * 2
+      probe.dispose
+      tall = 48 + lines.length * 26
+      bmp = card.bitmap = Bitmap.new(wide, tall)
+      DeckStyle.box(bmp, 0, 0, wide, tall, DeckTheme[:edge], DeckTheme[:box])
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, 16, 4, wide - 90, _INTL("Quest Log"), :soft)
+      lines.each_with_index { |line, i| DeckStyle.write(bmp, 16, 32 + i * 26, wide - 90, line, :text) }
+      card.x, card.y, card.z = (Graphics.width - wide) / 4 * 2, -tall, 1
+      seal = Sprite.new(view)
+      seal.bitmap = picture
+      seal.ox = seal.oy = 26
+      seal.x, seal.y, seal.z, seal.opacity = card.x + wide - 42, 12 + tall / 2, 2, 0
+      bits = nil
+      34.times do |i|
+        Graphics.update
+        Input.update
+        pbUpdateSceneMap
+        card.y = (12 - (12 + tall) * (1 - DeckMoment.ease(i / 10.0))).round / 2 * 2
+        if i.between?(14, 21)
+          part = (i - 14) / 7.0
+          seal.zoom_x = seal.zoom_y = 1 + 1.2 * (1 - part)**2
+          seal.opacity = 90 + 165 * part
+        elsif i == 22
+          seal.zoom_x = seal.zoom_y = 1
+          pbSEPlay("Battle ball drop", 90, 80)
+          bits = DeckMoment.burst(view, seal.x, seal.y, 12, [255, 226, 130], 3)
+        end
+        DeckMoment.fly(bits, 11) if bits
+        view.oy = i.between?(22, 27) ? [4, -4, 2, -2, 2, 0][i - 22] : 0
+      end
+      yield
+      10.times do |i|
+        Graphics.update
+        Input.update
+        pbUpdateSceneMap
+        card.y -= (4 + i * 2)
+        seal.y -= (4 + i * 2)
+      end
+    ensure
+      DeckMoment.gone(bits) if bits
+      card.bitmap.dispose if card && !card.disposed? && card.bitmap
+      [card, seal, view].each { |one| one.dispose if one && !one.disposed? }
+    end
+
+    # A gold seal with a check on it
+    def picture
+      return DeckCozy.picture(:quest_seal, 52, 52) do |bmp|
+        DeckCozy.round(bmp, 25, 25, 12, 12) do |away, column, row|
+          away > 0.88 ? Color.new(140, 92, 24) : away > 0.74 ? Color.new(255, 226, 130) : (column + row < -8 ? Color.new(255, 214, 104) : Color.new(236, 178, 62))
+        end
+        DeckUI.paint(bmp, CHECK, 14, 20, 2, Color.new(140, 92, 24), nil)
+        DeckUI.paint(bmp, CHECK, 14, 18, 2, Color.new(255, 252, 236), nil)
+      end
+    end
+  end
+end
+
+class Player_Quests
+  alias_method :deck_complete_before_stamp, :completeQuest if !method_defined?(:deck_complete_before_stamp)
+  def completeQuest(*args, **more)
+    @deck_done = true
+    return deck_complete_before_stamp(*args, **more)
+  ensure
+    @deck_done = false
+  end
+
+  alias_method :deck_alert_before_stamp, :questAlert if !method_defined?(:deck_alert_before_stamp)
+  def questAlert(text, quest)
+    return deck_alert_before_stamp(text, quest) if !@deck_done
+    @deck_done = false
+    said = false
+    begin
+      DeckQuestStamp.show($quest_data.getName(quest)) { said = true; deck_alert_before_stamp(text, quest) }
+    rescue StandardError => e
+      DeckUI.note_error("Quest stamp", e)
+      deck_alert_before_stamp(text, quest) if !said
+    end
+  end
+end
+
+#--- Potions in the party screen: the bar fills, with sparkles
+
+class DeckPartyRow
+  attr_accessor :deck_seen
+
+  def deck_picture_spot; return [@icon.x, @icon.y]; end
+end
+
+class PokemonParty_Scene
+  alias_method :deck_refresh_before_green, :deck_pbRefresh if !method_defined?(:deck_refresh_before_green)
+  def deck_pbRefresh(*args)
+    healed = deck_healed((0...Settings::MAX_PARTY_SIZE).to_a)
+    deck_refresh_before_green(*args)
+    deck_show_healed(healed)
+  end
+
+  alias_method :deck_single_before_green, :deck_pbRefreshSingle if !method_defined?(:deck_single_before_green)
+  def deck_pbRefreshSingle(i)
+    return deck_single_before_green(i) if @deck_healing
+    healed = deck_healed([i])
+    deck_single_before_green(i)
+    deck_show_healed(healed)
+  end
+
+  alias_method :deck_update_before_green, :deck_update if !method_defined?(:deck_update_before_green)
+  def deck_update(*args)
+    deck_update_before_green(*args)
+    return if @deck_healing
+    Settings::MAX_PARTY_SIZE.times do |i|
+      row = @sprites["pokemon#{i}"]
+      row.deck_seen = [row.pokemon, row.pokemon.hp, row.pokemon.totalhp] if row.is_a?(DeckPartyRow) && row.pokemon
+    end
+  end
+
+  # Whose HP went up since it was last on screen
+  def deck_healed(places)
+    return [] if @deck_healing || !DeckMoment.on?
+    found = places.map do |i|
+      row = @sprites["pokemon#{i}"]
+      next if !row.is_a?(DeckPartyRow) || row.disposed? || !row.visible || !row.pokemon || !row.deck_seen
+      who, hp, most = row.deck_seen
+      next if !who.equal?(row.pokemon) || most != who.totalhp || who.hp <= hp
+      row.currentHP = hp
+      [row, hp, who.hp]
+    end
+    @deck_healing = true if found.any?
+    return found.compact
+  end
+
+  def deck_show_healed(healed)
+    return if healed.empty?
+    specks = []
+    34.times do |frame|
+      Graphics.update
+      Input.update
+      healed.each do |row, from, to|
+        now = (from + (to - from) * DeckMoment.ease(frame / 26.0)).round
+        row.currentHP = now
+        next if frame % 2 != 0 || frame > 22
+        x, y = row.deck_picture_spot
+        specks.push(DeckSpecks.make(row.viewport, frame % 4 == 0 ? :plus : :star, [98, 224, 118], x + rand(45) - 22, y + 18 - rand(20), 60, :go => [0, -1.1 - rand * 0.5], :life => 20))
+      end
+      DeckSpecks.step(specks)
+      pbUpdateSpriteHash(@sprites)
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Potion", e)
+  ensure
+    DeckSpecks.clear(specks)
+    if !healed.empty?
+      healed.each { |row, _from, _to| row.currentHP = nil if !row.disposed? }
+      @deck_healing = false
+    end
   end
 end
