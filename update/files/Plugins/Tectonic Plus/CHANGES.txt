@@ -1,3 +1,6 @@
+Version 1.3.18
+- Defense is written Def beside its number, on every screen with stats, so three digits have room.
+
 Version 1.3.17
 - Sunbeams in the forest stay where they fall as you walk by. Each one is a different size, fades in and out, and the next is somewhere else. They come in the morning and early evening, and go as it gets dark.
 

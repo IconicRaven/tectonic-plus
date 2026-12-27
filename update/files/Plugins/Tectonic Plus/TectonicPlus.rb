@@ -9352,7 +9352,7 @@ class PokemonSummary_Scene
   end
 
   def draw_skills(bmp)
-    stats = [["HP", @pokemon.totalhp, :HP], ["Attack", @pokemon.attack, :ATTACK], ["Defense", @pokemon.defense, :DEFENSE],
+    stats = [["HP", @pokemon.totalhp, :HP], ["Attack", @pokemon.attack, :ATTACK], ["Def", @pokemon.defense, :DEFENSE],
              ["Sp. Atk", @pokemon.spatk, :SPECIAL_ATTACK], ["Sp. Def", @pokemon.spdef, :SPECIAL_DEFENSE], ["Speed", @pokemon.speed, :SPEED]]
     most = [stats.map { |stat| stat[1] }.max, 1].max
     prime = DeckPrime.of(@pokemon)
@@ -9367,7 +9367,7 @@ class PokemonSummary_Scene
     stats.each_with_index do |(label, value, id), i|
       y = 74 + i * step
       DeckUI.tiny_text(bmp, 218, y + 12, _INTL(label).upcase, DeckTheme[:soft])
-      if DeckStyle.on?   # "Defense" in regular letters needs the room before its number
+      if DeckStyle.on?   # The names in regular letters need the room before the number
         DeckStyle.write(bmp, 312, y, 42, value, :text, 2)
         bmp.fill_rect(360, y + 12, 94, 8, DeckTheme[:slot])
         DeckLively.fill(bmp, 360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
@@ -11364,14 +11364,14 @@ class PokemonPokedexInfo_Scene
   end
 
   def draw_base(bmp)
-    stats = [["HP", :HP], ["Attack", :ATTACK], ["Defense", :DEFENSE], ["Sp. Atk", :SPECIAL_ATTACK], ["Sp. Def", :SPECIAL_DEFENSE], ["Speed", :SPEED]]
+    stats = [["HP", :HP], ["Attack", :ATTACK], ["Def", :DEFENSE], ["Sp. Atk", :SPECIAL_ATTACK], ["Sp. Def", :SPECIAL_DEFENSE], ["Speed", :SPEED]]
     pbSetSmallFont(bmp)
     DeckStyle.column(bmp, stats.map { |stat| _INTL(stat[0]) }, 70)
     stats.each_with_index do |(name, id), i|
       y = 54 + i * 23 / 2 * 2
       value = @data.base_stats[id]
       DeckUI.tiny_text(bmp, 190, y + 12, _INTL(name).upcase, DeckTheme[:soft])
-      left = DeckStyle.on? ? 284 : 262   # "Defense" in regular letters needs the room
+      left = DeckStyle.on? ? 284 : 262   # The names in regular letters need the room
       DeckStyle.write(bmp, left, y, 38, value, :text, 2)
       bmp.fill_rect(left + 48, y + 12, 496 - left - 48, 8, DeckTheme[:slot])
       DeckLively.fill(bmp, left + 48, y + 12, (value.clamp(0, 180) * (496 - left - 48) / 360.0).round * 2, 8, DeckTheme[:edge])
@@ -13768,7 +13768,7 @@ class DeckBattleInfo < BattleInfoDisplay
     end
     DeckStyle.write(bmp, 18, 12, 476, name, :accent, 1)
     [["STAT", 16], ["STEP", 120], ["TIMES", 168], ["NOW", 240]].each { |title, x| DeckUI.tiny_text(bmp, x, 62, title, DeckTheme[:soft]) }
-    stats = { :ATTACK => "Attack", :DEFENSE => "Defense", :SPECIAL_ATTACK => "Sp. Atk", :SPECIAL_DEFENSE => "Sp. Def",
+    stats = { :ATTACK => "Attack", :DEFENSE => "Def", :SPECIAL_ATTACK => "Sp. Atk", :SPECIAL_DEFENSE => "Sp. Def",
               :SPEED => "Speed", :ACCURACY => "Accuracy", :EVASION => "Evasion" }
     stats.each_with_index do |(stat, title), i|
       y = 76 + i * 42
@@ -16439,7 +16439,7 @@ class DeckPrimeScreen
     after = @pokemon.getCalculatedStats(own? ? @pokemon.species : species)
     step = [(372 - y) / 6, 34].min / 2 * 2
     step >= 30 ? pbSetSystemFont(bmp) : pbSetSmallFont(bmp)
-    [["HP", :HP], ["Attack", :ATTACK], ["Defense", :DEFENSE], ["Sp. Atk", :SPECIAL_ATTACK], ["Sp. Def", :SPECIAL_DEFENSE], ["Speed", :SPEED]].each_with_index do |(label, id), i|
+    [["HP", :HP], ["Attack", :ATTACK], ["Def", :DEFENSE], ["Sp. Atk", :SPECIAL_ATTACK], ["Sp. Def", :SPECIAL_DEFENSE], ["Speed", :SPEED]].each_with_index do |(label, id), i|
       top = y + i * step + (step - 32) / 2
       more = after[id] - @now[id]
       DeckStyle.write(bmp, 218, top, 100, label, :soft)
@@ -17681,7 +17681,7 @@ end
 #===============================================================================
 class StyleValueScene
   include DeckSheet
-  DECK_STATS = [[:HP, "HP"], [:ATTACK, "Attack"], [:DEFENSE, "Defense"], [:SPECIAL_ATTACK, "Sp. Atk"], [:SPECIAL_DEFENSE, "Sp. Def"],
+  DECK_STATS = [[:HP, "HP"], [:ATTACK, "Attack"], [:DEFENSE, "Def"], [:SPECIAL_ATTACK, "Sp. Atk"], [:SPECIAL_DEFENSE, "Sp. Def"],
                 [:SPEED, "Speed"]] unless const_defined?(:DECK_STATS, false)
   DECK_LEFT = %w[..# .## ### .## ..#] unless const_defined?(:DECK_LEFT, false)
 
@@ -31451,7 +31451,7 @@ end
 #-------------------------------------------------------------------------------
 class PokemonSummary_Scene
   def draw_skills(bmp)
-    stats = [["HP", @pokemon.totalhp, :HP], ["Attack", @pokemon.attack, :ATTACK], ["Defense", @pokemon.defense, :DEFENSE],
+    stats = [["HP", @pokemon.totalhp, :HP], ["Attack", @pokemon.attack, :ATTACK], ["Def", @pokemon.defense, :DEFENSE],
              ["Sp. Atk", @pokemon.spatk, :SPECIAL_ATTACK], ["Sp. Def", @pokemon.spdef, :SPECIAL_DEFENSE], ["Speed", @pokemon.speed, :SPEED]]
     most = [stats.map { |stat| stat[1] }.max, 1].max
     prime = DeckPrime.of(@pokemon)
@@ -31468,7 +31468,7 @@ class PokemonSummary_Scene
     stats.each_with_index do |(label, value, id), i|
       y = 74 + i * step
       DeckUI.tiny_text(bmp, 218, y + 12, _INTL(label).upcase, DeckTheme[:soft])
-      if DeckStyle.on?   # "Defense" in regular letters needs the room before its number
+      if DeckStyle.on?   # The names in regular letters need the room before the number
         DeckStyle.write(bmp, 312, y, 42, value, :text, 2)
         bmp.fill_rect(360, y + 12, 94, 8, DeckTheme[:slot])
         DeckLively.fill(bmp, 360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
