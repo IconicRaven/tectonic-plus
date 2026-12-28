@@ -1,3 +1,7 @@
+Version 1.3.22
+- Type tags redrawn: the letters are whole and in the very middle, K no longer looks like H, and every tag has the same light outline.
+- The faint Togekiss Avatar in the Cave of Hatching is solid like the others, and beaten Avatars fade away smoothly.
+
 Version 1.3.21
 - Avatars coming into battle: solid, with their aura, and always whole beside their name. The dark part behind the name is only as big as the words.
 

@@ -7890,7 +7890,7 @@ module DeckStyle
     return if way == 0
     if way == 1
       light = tint.red * 0.299 + tint.green * 0.587 + tint.blue * 0.114
-      to, part = light > 190 ? [0, 0.4] : [255, 0.55]
+      to, part = light > 225 ? [0, 0.4] : [255, 0.55]
       line = Color.new(*[tint.red, tint.green, tint.blue].map { |one| one + (to - one) * part })
     else line = Color.new(*OUTLINES[DeckUI.setting(:outline_color)][1, 3])
     end
@@ -7902,6 +7902,7 @@ module DeckStyle
   def type_tag(bmp, x, y, type, wide = 64, tall = 16)
     data = GameData::Type.get(type)
     tint = data.color || DeckTheme[:slot]
+    y, tall = y + 2, 14 if tall == 16   # The letters are five dots tall: one above and one below, which 16 has no even split for
     outline(bmp, x, y, wide, tall, tint)
     begin
       bar, @deck_bar = @deck_bar, nil   # Never cut short like a tab in a title bar
@@ -7912,16 +7913,31 @@ module DeckStyle
     name = data.name.upcase
     light = tint.red * 0.299 + tint.green * 0.587 + tint.blue * 0.114 > 140
     ink = light ? Color.new(24, 24, 34) : Color.new(255, 255, 255)
-    left = x + (wide - tag_width(name)) / 4 * 2
-    name.each_char do |letter|
-      rows = TAG_LETTERS[letter] || DeckUI::TINY[letter] || DeckUI::TINY[" "]
-      DeckUI.paint(bmp, rows, left, y + (tall - 10) / 4 * 2 + (tall == 16 ? 2 : 0), 2, ink, nil)
+    tag_words(bmp, x, y, wide, tall, name, ink)
+  end
+
+  # Letters in the very middle of a tag, whatever its size
+  def tag_words(bmp, x, y, wide, tall, words, ink)
+    left = x + (wide - tag_width(words)) / 2
+    words.each_char do |letter|
+      rows = DeckStyle::TAG_LETTERS[letter] || DeckUI::TINY[letter] || DeckUI::TINY[" "]
+      rows.each_with_index { |row, down| row.each_char.with_index { |dot, i| bmp.fill_rect(left + i * 2, y + (tall - 10) / 2 + down * 2, 2, 2, ink) if dot == "#" } }
       left += (rows[0].length + 1) * 2
     end
   end
 
-  # Narrow ones, so that even Electric and Fighting have room around them
-  TAG_LETTERS = { "I" => %w[# # # # #], "L" => %w[#. #. #. #. ##], "T" => %w[### .#. .#. .#. .#.] }.freeze unless const_defined?(:TAG_LETTERS, false)
+  # How wide a type's tag is when it's only as wide as its name, with the same room on both sides
+  def tag_room(type)
+    wide = tag_width(GameData::Type.get(type).name)
+    return wide + 12 > 44 ? wide + 12 : 44 + (44 - wide) % 4
+  end
+
+  # Their own letters: square like the O and the E, so none falls apart into single dots, and a K that
+  # isn't an H. A narrow I and L, so that even Electric and Fighting have room around them
+  TAG_LETTERS = { "I" => %w[# # # # #], "L" => %w[#. #. #. #. ##], "T" => %w[### .#. .#. .#. .#.],
+                  "C" => %w[### #.. #.. #.. ###], "G" => %w[### #.. #.# #.# ###], "K" => %w[#..# #.#. ##.. #.#. #..#],
+                  "P" => %w[### #.# ### #.. #..], "R" => %w[### #.# ##. #.# #.#], "S" => %w[### #.. ### ..# ###],
+                  "Y" => %w[#.# #.# ### .#. .#.] }.freeze unless const_defined?(:TAG_LETTERS, false)
 
   def tag_width(name)
     return name.upcase.each_char.sum { |letter| (TAG_LETTERS[letter] || DeckUI::TINY[letter] || DeckUI::TINY[" "])[0].length + 1 } * 2 - 2
@@ -7934,7 +7950,7 @@ module DeckStyle
       x -= types.length * 35 - 3 if middle
       return types.each_with_index { |type, i| type_badge(bmp, x + i * 72, y, type) }
     end
-    sizes = types.map { |type| [tag_width(GameData::Type.get(type).name) + 12, 44].max }
+    sizes = types.map { |type| tag_room(type) }
     x = (x - (sizes.sum + 8 * (sizes.length - 1)) / 2) / 2 * 2 if middle
     types.each_with_index do |type, i|
       type_tag(bmp, x, y + 6, type, sizes[i])
@@ -7988,11 +8004,11 @@ module DeckStyle
   def short_type(bmp, x, y, type)
     data = GameData::Type.get(type)
     tint = data.color || DeckTheme[:slot]
-    outline(bmp, x + 2, y, 32, 16, tint)
-    box(bmp, x + 2, y, 32, 16, tint, tint)
+    outline(bmp, x + 2, y, 32, 14, tint)
+    box(bmp, x + 2, y, 32, 14, tint, tint)
     name = data.name[0, 3].upcase
-    light = tint.red * 0.299 + tint.green * 0.587 + tint.blue * 0.114 > 150
-    DeckUI.tiny_text(bmp, x + 18 - DeckUI.tiny_width(name) / 4 * 2, y + 3, name, light ? Color.new(24, 24, 34) : Color.new(255, 255, 255))
+    light = tint.red * 0.299 + tint.green * 0.587 + tint.blue * 0.114 > 140   # As in the whole tags
+    tag_words(bmp, x + 2, y, 32, 14, name, light ? Color.new(24, 24, 34) : Color.new(255, 255, 255))
   end
 
   def status_badge(bmp, x, y, index)
@@ -13268,7 +13284,7 @@ class DeckDataBox < PokemonDataBox
     types = @battler.pbTypes(true, true).compact.uniq
     return DeckStyle.type_row(bmp, 12, y, types) if @side == 1 && types.length < 3
     if left && DeckStyle.full_types?   # Whole names, like "NORMAL", when they fit beside what's on the left
-      sizes = types.map { |type| [DeckStyle.tag_width(GameData::Type.get(type).name) + 12, 44].max }
+      sizes = types.map { |type| DeckStyle.tag_room(type) }
       x = (WIDE - 10 - sizes.sum - 6 * (sizes.length - 1)) / 2 * 2
       if x >= left + 6
         types.each_with_index { |type, i| DeckStyle.type_tag(bmp, x, y, type, sizes[i]); x += sizes[i] + 6 }
@@ -13527,7 +13543,7 @@ class DeckFightMenu < FightMenuDisplay
       DeckStyle.write_fit(bmp, x + 44, y + (tall - 32) / 2, room - 36, move.name, ink, 1, true)
     elsif DeckStyle.full_types?   # The name on its own, so even the longest has room, and its type below
       DeckStyle.write_fit(bmp, x + 10, y + 1, room - 4, move.name, ink, 1, true)
-      DeckStyle.type_tag(bmp, x + 10, y + 24, move.type, [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max, 14)
+      DeckStyle.type_tag(bmp, x + 10, y + 24, move.type, DeckStyle.tag_room(move.type), 14)
     else
       DeckStyle.type_badge(bmp, x + 5, y + (tall - 28) / 2, move.type)
       DeckStyle.write_fit(bmp, x + 74, y + (tall - 32) / 2, room - 64, move.name, ink, 2, true)
@@ -24278,16 +24294,12 @@ module DeckStyle
   end
 
   def word_tag(bmp, x, y, name, tint, wide = 64, tall = 16)
+    y, tall = y + 2, 14 if tall == 16
     outline(bmp, x, y, wide, tall, tint)
     box(bmp, x, y, wide, tall, tint, tint)
     light = tint.red * 0.299 + tint.green * 0.587 + tint.blue * 0.114 > 140
     ink = light ? Color.new(24, 24, 34) : Color.new(255, 255, 255)
-    left = x + (wide - tag_width(name)) / 4 * 2
-    name.each_char do |letter|
-      rows = DeckStyle::TAG_LETTERS[letter] || DeckUI::TINY[letter] || DeckUI::TINY[" "]
-      DeckUI.paint(bmp, rows, left, y + (tall - 10) / 4 * 2 + (tall == 16 ? 2 : 0), 2, ink, nil)
-      left += (rows[0].length + 1) * 2
-    end
+    tag_words(bmp, x, y, wide, tall, name, ink)
   end
 
   def box(bmp, x, y, wide, tall, edge = DeckTheme[:edge], fill = DeckTheme[:see])
@@ -29250,7 +29262,7 @@ class DeckFightMenu
     tile(bmp, 10, y, 342, ROW - 2, chosen)
     note = @notes[i]
     ink = chosen ? :dark : note == :shaded || move.pp == 0 && move.total_pp > 0 ? :faint : :text
-    DeckStyle.type_tag(bmp, 14, y + 4, move.type, 64, 12)
+    DeckStyle.type_tag(bmp, 14, y + 3, move.type, 64, 14)
     bmp.fill_rect(346, y + 4, 4, ROW - 10, DeckTheme[:good]) if note == :strong
     pbSetSystemFont(bmp)
     bmp.font.color = DeckStyle[ink]
@@ -32149,7 +32161,7 @@ class DeckStorageScene
     types = [pokemon.type1, pokemon.type2].compact.uniq
     x = 84
     if DeckStyle.full_types?
-      x += types.sum { |type| [DeckStyle.tag_width(GameData::Type.get(type).name) + 12, 44].max } + 8 * (types.length - 1)
+      x += types.sum { |type| DeckStyle.tag_room(type) } + 8 * (types.length - 1)
     else
       x += types.length * 72 - 6
     end
@@ -34072,15 +34084,15 @@ class PokemonPokedexInfo_Scene
   def deck_tag(bmp, x, y, words, _color)
     tint = { "X4" => DeckStyle[:low], "X2" => DeckStyle[:half], "X1/2" => DeckStyle[:good], "X1/4" => DeckStyle[:good] }[words] || DeckTheme[:edge]
     wide = 44
-    top = y + 6
-    DeckStyle.outline(bmp, x, top, wide, 16, tint)
-    DeckStyle.box(bmp, x, top, wide, 16, tint, tint)
+    top = y + 8
+    DeckStyle.outline(bmp, x, top, wide, 14, tint)
+    DeckStyle.box(bmp, x, top, wide, 14, tint, tint)
     glyphs = [TIMES] + words[1..-1].chars.map { |c| DeckUI::TINY[c] || DeckUI::TINY[" "] }
     width = glyphs.sum { |rows| (rows[0].length + 1) * 2 } - 2
-    left = x + (wide - width) / 4 * 2
+    left = x + (wide - width) / 2
     ink = Color.new(24, 24, 34)
     glyphs.each do |rows|
-      DeckUI.paint(bmp, rows, left, top + 4, 2, ink, nil)
+      rows.each_with_index { |row, down| row.each_char.with_index { |dot, i| bmp.fill_rect(left + i * 2, top + 2 + down * 2, 2, 2, ink) if dot == "#" } }
       left += (rows[0].length + 1) * 2
     end
   end
@@ -35516,7 +35528,7 @@ class DeckFightMenu
     if DeckStyle.on?   # Three letters, like the Summary's, so the PP always has room
       DeckStyle.short_type(bmp, x + 10, y + 22, move.type)
     else
-      DeckStyle.type_tag(bmp, x + 10, y + 23, move.type, [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max, 14)
+      DeckStyle.type_tag(bmp, x + 10, y + 23, move.type, DeckStyle.tag_room(move.type), 14)
     end
     return if move.total_pp <= 0
     words = "PP #{move.pp}/#{move.total_pp}"
@@ -40138,7 +40150,7 @@ class PokemonSummary_Scene
       tag_y = y + tall - 21
       pbSetSystemFont(bmp)
       name = DeckStyle.short_words(bmp, move.name, 276)   # Shortened, not scrolling: a scrolling name would wipe the PP under it
-      size = [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max
+      size = DeckStyle.tag_room(move.type)
       if move.equal?(@new_move)   # A gold name, and a chip that fades between its type and "New" (drawn as it changes, in pbUpdate)
         @deck_chip = full ? [216, tag_y, move.type, size] : [214, tag_y, move.type]
         DeckStyle.write(bmp, 216, y - 4, 276, name, chosen && !moving ? ink : :gold)
@@ -40437,7 +40449,7 @@ class DeckFightMenu
     pbSetSystemFont(bmp)
     bmp.font.color = DeckStyle[ink]
     bmp.draw_text(x + 10, y - 5, wide - 20, 32, move.name)
-    DeckStyle.type_tag(bmp, x + 10, y + 23, move.type, [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max, 14)   # The whole type: there's room
+    DeckStyle.type_tag(bmp, x + 10, y + 23, move.type, DeckStyle.tag_room(move.type), 14)   # The whole type: there's room
     return if move.total_pp <= 0
     words = "PP #{move.pp}/#{move.total_pp}"
     color = chosen ? DeckTheme[:dark] : move.pp == 0 ? DeckTheme[:low] : move.pp * 4 <= move.total_pp ? DeckTheme[:half] : DeckTheme[:soft]
@@ -41221,7 +41233,7 @@ class DeckFightMenu
     pbSetSystemFont(bmp)
     bmp.font.color = DeckStyle[ink]
     bmp.draw_text(left, y - 5, x + wide - 10 - left, 32, move.name)
-    DeckStyle.type_tag(bmp, left, y + 23, move.type, [DeckStyle.tag_width(GameData::Type.get(move.type).name) + 12, 44].max, 14)
+    DeckStyle.type_tag(bmp, left, y + 23, move.type, DeckStyle.tag_room(move.type), 14)
     return if move.total_pp <= 0
     words = "PP #{move.pp}/#{move.total_pp}"
     color = move.pp == 0 ? DeckTheme[:low] : move.pp * 4 <= move.total_pp ? DeckTheme[:half] : DeckTheme[:text]
@@ -41252,12 +41264,9 @@ module DeckStyle
   # A gold "NEW" chip the size of a 3-letter type chip
   def self.new_chip(bmp, x, y)
     tint = (DeckStyle[:gold] rescue nil) || Color.new(232, 184, 64)
-    outline(bmp, x + 2, y, 32, 16, tint)
-    box(bmp, x + 2, y, 32, 16, tint, tint)
-    was = DeckUI.raw_tiny
-    DeckUI.raw_tiny = true
-    DeckUI.tiny_text(bmp, x + 18 - DeckUI.tiny_width("NEW") / 4 * 2, y + 3, "NEW", Color.new(24, 24, 34))
-    DeckUI.raw_tiny = was
+    outline(bmp, x + 2, y, 32, 14, tint)
+    box(bmp, x + 2, y, 32, 14, tint, tint)
+    tag_words(bmp, x + 2, y, 32, 14, "NEW", Color.new(24, 24, 34))
   end
 end
 
@@ -41596,12 +41605,7 @@ class PokemonSummary_Scene
         DeckStyle.type_tag(@sprites["deck_chip_type"].bitmap, 4, 4, spot[2], spot[3])
         bmp = @sprites["deck_chip_new"].bitmap
         tint = (DeckStyle[:gold] rescue nil) || Color.new(232, 184, 64)
-        DeckStyle.outline(bmp, 4, 4, spot[3], 16, tint)
-        DeckStyle.box(bmp, 4, 4, spot[3], 16, tint, tint)
-        was = DeckUI.raw_tiny
-        DeckUI.raw_tiny = true
-        DeckUI.tiny_text(bmp, 4 + (spot[3] - DeckUI.tiny_width("NEW")) / 4 * 2, 7, "NEW", Color.new(24, 24, 34))
-        DeckUI.raw_tiny = was
+        DeckStyle.word_tag(bmp, 4, 4, "NEW", tint, spot[3])
       else
         DeckStyle.short_type(@sprites["deck_chip_type"].bitmap, 4, 4, spot[2])
         DeckStyle.new_chip(@sprites["deck_chip_new"].bitmap, 4, 4)
@@ -54674,20 +54678,33 @@ class Sprite_Character
       @deck_aura.dispose if @deck_aura
       @deck_aura = nil
       @deck_aura_name = name
-      species = name.to_s[/\AzAvatar_([A-Z0-9]+)/, 1]
-      data = species && DeckAura.on? ? GameData::Species.try_get(species.to_sym) : nil
-      if data && bitmap && !bitmap.disposed?
+      species = name.to_s[/\AzAvatar_([A-Z0-9]+)/i, 1]
+      if species && DeckAura.on? && bitmap && !bitmap.disposed?
         DeckAura.solid(bitmap)
-        @deck_aura = DeckAuraSprite.new(self, DeckAura.color_of(data.type1), 2, 0)
+        data = GameData::Species.try_get(species.upcase.to_sym)
+        @deck_aura = DeckAuraSprite.new(self, DeckAura.color_of(data ? data.type1 : :NORMAL), 2, 0)
       end
     end
     return if !@deck_aura || !bitmap || bitmap.disposed?
-    self.opacity = 255 if opacity == 180   # Tectonic thins them a second time here
+    # Tectonic thins them a second time here, and fades them from there once they're beaten
+    self.opacity = deck_faint_fight? ? 255 : [@character.opacity * 255 / 180, 255].min
     @deck_aura.update(true)
   rescue StandardError => e
     @deck_aura.dispose if @deck_aura
     @deck_aura = nil
     DeckUI.note_error("Aura", e)
+  end
+
+  # One that's fainter than the rest, though it can be fought
+  def deck_faint_fight?
+    return false if @character.opacity >= 180
+    page = @character.instance_variable_get(:@page)
+    return false if !page || page.graphic.opacity != @character.opacity
+    if !page.equal?(@deck_faint_page)
+      @deck_faint_page = page
+      @deck_faint = page.list.any? { |line| line.parameters.any? { |one| one.is_a?(String) && one.include?("AvatarBattle(") } }
+    end
+    return @deck_faint
   end
 
   alias_method :deck_dispose_before_aura, :dispose if !method_defined?(:deck_dispose_before_aura)
