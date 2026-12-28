@@ -54380,8 +54380,9 @@ class PokemonParty_Scene
 end
 
 #===============================================================================
-# Tectonic+ 1.3.19: AVATARS SHOW THEIR FACES. They're drawn half as big again, and many stood so high
-# that their heads were above the screen. Each one comes down just far enough
+# Tectonic+ 1.3.19 and 1.3.20: AVATARS SHOW THEIR FACES. Tectonic draws them half as big again, and many
+# had their heads above the screen. They have the size of any other Pokémon here, and a tall one comes down
+# just far enough
 #===============================================================================
 class PokemonBattlerSprite
   HEAD_ROOM = 14 unless const_defined?(:HEAD_ROOM, false)   # Free above it, as it moves a little
@@ -54389,8 +54390,11 @@ class PokemonBattlerSprite
   alias_method :deck_position_before_faces, :pbSetPosition if !method_defined?(:deck_position_before_faces)
   def pbSetPosition(*args)
     deck_position_before_faces(*args)
-    return if !@_iconBitmap || !@index || @index.even? || !@pkmn || !@pkmn.boss? || !DeckStyle.on?
-    short = HEAD_ROOM - (@spriteY - oy + deck_top_row)
+    return if !@_iconBitmap.is_a?(DeckAvatarPicture)
+    spot = PokeBattle_SceneConstants.pbBattlerPosition(@index, @sideSize, false)   # Where any other Pokémon stands
+    @spriteX, @spriteY = spot
+    @speciesData.apply_metrics_to_sprite(self, @index)
+    short = @index.odd? ? HEAD_ROOM - (@spriteY - oy + deck_top_row) : 0
     self.y = @spriteY + (short + 1) / 2 * 2 if short > 0
   rescue StandardError => e
     DeckUI.note_error("Avatar", e)
@@ -54463,6 +54467,30 @@ module DeckAura
   end
 end
 
+# An Avatar's picture in the size of every other Pokémon. Tectonic's has dots of three where the rest
+# has two, so two of each three rows and columns are kept, and nothing gets blurred
+class DeckAvatarPicture
+  attr_reader :bitmap
+
+  def initialize(big)
+    wide, tall = big.width / 3, big.height / 3
+    thin = Bitmap.new(wide * 2, big.height)
+    wide.times { |i| thin.blt(i * 2, 0, big, Rect.new(i * 3, 0, 2, big.height)) }
+    @bitmap = Bitmap.new(wide * 2, tall * 2)
+    tall.times { |i| @bitmap.blt(0, i * 2, thin, Rect.new(0, i * 3, wide * 2, 2)) }
+    thin.dispose
+  end
+
+  def width; return @bitmap.width; end
+  def height; return @bitmap.height; end
+  def length; return 1; end
+  def totalFrames; return 1; end
+  def currentIndex; return 0; end
+  def update; end
+  def disposed?; return @bitmap.disposed?; end
+  def dispose; @bitmap.dispose if !@bitmap.disposed?; end
+end
+
 # The aura of one sprite. It follows whatever the sprite does
 class DeckAuraSprite
   def initialize(owner, color, dot, room)
@@ -54532,7 +54560,11 @@ class PokemonBattlerSprite
     @deck_aura = nil
     return if !DeckAura.on? || !pkmn || !pkmn.boss? || !@_iconBitmap
     DeckAura.solid(@_iconBitmap.bitmap)
-    @deck_aura = DeckAuraSprite.new(self, DeckAura.color_of(pkmn.types[0]), 3, 24)
+    big, @_iconBitmap = @_iconBitmap, DeckAvatarPicture.new(@_iconBitmap.bitmap)
+    self.bitmap = @_iconBitmap.bitmap
+    big.dispose
+    pbSetPosition
+    @deck_aura = DeckAuraSprite.new(self, DeckAura.color_of(pkmn.types[0]), 2, 20)
   rescue StandardError => e
     DeckUI.note_error("Aura", e)
   end
