@@ -52564,7 +52564,9 @@ class DeckEntrance
       bar.z = 5
       bar
     end
+    fit if @avatar
     figures = @who.first(2).each_with_index.map { |one, i| figure(view, one, i, own) }.compact
+    auras = @avatar && DeckAura.on? ? figures.each_with_index.map { |(sprite, _home), i| DeckAuraSprite.new(sprite, DeckAura.color_of(@who[i].types[0]), @dot, 24) } : []
     text = Sprite.new(view)
     text.bitmap = names(own)
     text.z = 6
@@ -52584,37 +52586,96 @@ class DeckEntrance
       back.x = -(step * 3 % 96)
       part = DeckMoment.ease(step / 16.0)
       figures.each do |sprite, home|
-        sprite.x = home + ((1 - part) * 300).round - (step > 16 ? (step - 16) / 6 * 2 : 0)
+        sprite.x = home + ((1 - part) * 300).round - (step > 16 ? (step - 16) / (@avatar ? 12 : 6) * 2 : 0)
         sprite.color = Color.new(0, 0, 0, step < 12 ? 255 : [255 - (step - 12) * 32, 0].max)   # A shape, and then who it is
       end
+      auras.each { |aura| aura.update(step > 14) }
       came = DeckMoment.ease((step - 10) / 14.0)
       text.x = -((1 - came) * 320).round / 2 * 2
       text.opacity = 255 * came
       if step > LASTS - 9
-        dark = 255 * (step - LASTS + 9) / 9
-        [back, text, *bars, *figures.map(&:first)].each { |sprite| sprite.color = Color.new(0, 0, 0, dark) }
+        view.color = Color.new(0, 0, 0, 255 * (step - LASTS + 9) / 9)
       end
     end
   ensure
+    (auras || []).each(&:dispose)
     [back, text, flash, *(bars || []), *(figures || []).map(&:first)].compact.each(&:dispose)
     own.each { |bmp| bmp.dispose if !bmp.disposed? } if own
     view.dispose if view
   end
 
-  # Twice their size, the feet out of the picture
+  LEFT, RIGHT, ROOM = 24, 496, 288 unless const_defined?(:LEFT, false)   # Where the name starts, where the picture ends, how tall it is there
+
+  # An Avatar's picture and its name side by side, whichever they are. A big picture and a big name if
+  # there's room for both, then a smaller picture, and then a smaller name
+  def fit
+    probe = Bitmap.new(8, 8)
+    pbSetSystemFont(probe)
+    small = shown_lines.map { |line| probe.text_size(line).width }.max
+    probe.font.size *= 2
+    large = shown_lines.map { |line| probe.text_size(line).width }.max
+    probe.dispose
+    wholes = @who.map do |one|
+      source = GameData::Species.sprite_bitmap_from_pokemon(one, false)
+      DeckAura.solid(source.bitmap)
+      big = Bitmap.new(source.bitmap.width, source.bitmap.height)
+      big.blt(0, 0, source.bitmap, source.bitmap.rect)
+      [big, DeckAvatarPicture.new(source.bitmap).bitmap].tap { source.dispose }
+    end
+    edges = wholes.map { |pair| pair.map { |bmp| DeckEntrance.edges(bmp) } }
+    ways = [[0, large, 2], [1, large, 2], [0, small, 1], [1, small, 1]]
+    ways = [[1, small, 1]] if @who.length > 1   # Two of them, and two names
+    ways.each do |size, name, letters|
+      wide = edges.map { |pair| pair[size][2] - pair[size][0] }
+      tall = edges.map { |pair| pair[size][3] - pair[size][1] }.max
+      @size, @letters, @free = size, letters, RIGHT - wide.max - LEFT - name - 30
+      break if @free >= 0 && tall <= ROOM - 20
+    end
+    @dot = @size == 0 ? 3 : 2
+    @pictures = wholes.map { |pair| pair[@size] }
+    @edges = edges.map { |pair| pair[@size] }
+    wholes.each { |pair| pair[1 - @size].dispose }
+  end
+
+  # Left, top, right and bottom of what's drawn in a picture
+  def self.edges(bmp)
+    step = 4
+    rows = (0...bmp.height).step(step).select { |y| (0...bmp.width).step(step).any? { |x| bmp.get_pixel(x, y).alpha > 60 } }
+    columns = (0...bmp.width).step(step).select { |x| (0...bmp.height).step(step).any? { |y| bmp.get_pixel(x, y).alpha > 60 } }
+    return [0, 0, bmp.width, bmp.height] if rows.empty?
+    return [columns[0], rows[0], columns[-1] + step, rows[-1] + step]
+  end
+
+  def who_words
+    return @who.map { |one| @avatar ? one.name.sub(/\AAvatar of /, "") : one.name }.uniq.join(" & ")
+  end
+
+  def shown_lines
+    who = who_words
+    return @who.length > 1 && who.include?(" & ") ? who.split(" & ", 2).then { |a, b| [a + " &", b] } : [who]
+  end
+
+  # An Avatar is all in view, beside its name. A Leader is twice their size, the feet out of the picture
   def figure(view, one, i, own)
-    source = @avatar ? GameData::Species.sprite_bitmap_from_pokemon(one, false) : AnimatedBitmap.new(GameData::TrainerType.front_sprite_filename(one.trainer_type))
+    sprite = Sprite.new(view)
+    sprite.z = 3 - i
+    if @avatar
+      part = @pictures[i]
+      own.push(part)
+      sprite.bitmap = part
+      left, top, right, bottom = @edges[i]
+      sprite.y = 48 + (ROOM - (bottom - top)) / 4 * 2 - top + 4
+      return [sprite, RIGHT + 8 - right - i * 110]
+    end
+    source = AnimatedBitmap.new(GameData::TrainerType.front_sprite_filename(one.trainer_type))
     whole = source.bitmap
     part = DeckMoment.bigger(whole, whole.width * 2 > (@who.length > 1 ? 330 : 400) ? 1 : 2)   # The biggest are big enough
     source.dispose
     own.push(part)
-    sprite = Sprite.new(view)
     sprite.bitmap = part
     sprite.ox = part.width / 2
-    sprite.y = [Graphics.height - 48 - part.height + (@avatar ? 10 : 44), 24].max
-    sprite.z = 3 - i
-    home = (@who.length > 1 ? 440 - i * 120 : 372) + (@avatar ? 0 : 10)
-    return [sprite, home]
+    sprite.y = [Graphics.height - 48 - part.height + 44, 24].max
+    return [sprite, (@who.length > 1 ? 440 - i * 120 : 372) + 10]
   rescue StandardError => e
     DeckUI.note_error("Entrance", e)
     return nil
@@ -52623,24 +52684,32 @@ class DeckEntrance
   def names(own)
     bmp = Bitmap.new(420, 160)
     own.push(bmp)
-    # Darker behind the words, so they read over anyone
-    80.times { |row| 210.times { |i| (light = [150 - [i - 90, 0].max * 150 / 120, 150].min * [[row, 79 - row].min / 10.0, 1].min) > 0 && bmp.fill_rect(i * 2, row * 2, 2, 2, Color.new(10, 11, 18, light.to_i / 6 * 6)) } }
     pbSetSystemFont(bmp)
     title = @avatar ? _INTL("Avatar of") : GameData::TrainerType.get(@who[0].trainer_type).name + (@who.map(&:name).uniq.length > 1 ? "s" : "")
-    who = @who.map { |one| @avatar ? one.name.sub(/\AAvatar of /, "") : one.name }.uniq.join(" & ")
     usual = bmp.font.size
-    ink = ->(x, y, wide, tall, words, color) do
-      [[2, 2, Color.new(10, 11, 18)], [0, 0, color]].each { |more_x, more_y, one| bmp.font.color = one; bmp.draw_text(x + more_x, y + more_y, wide, tall, words) }
-    end
-    ink.call(24, 8, 390, 32, title, Color.new(255, 226, 130))
-    lines = @who.length > 1 && who.include?(" & ") ? who.split(" & ", 2).then { |a, b| [a + " &", b] } : [who]
+    lines = shown_lines
     bmp.font.size = usual * 2
-    big = lines.length == 1 && bmp.text_size(who).width <= 280
+    big = @avatar ? @letters == 2 : lines.length == 1 && bmp.text_size(lines[0]).width <= 280
     bmp.font.size = usual if !big
-    lines.each_with_index { |line, i| ink.call(24, (big ? 36 : 40) + i * 30, 390, big ? 64 : 32, line, Color.new(255, 255, 255)) }
+    wide = lines.map { |line| bmp.text_size(line).width }.max
+    bmp.font.size = usual
+    wide = [wide, bmp.text_size(title).width].max
+    low = big ? 104 : 80 + (lines.length - 1) * 30   # Where the types are
+    # Darker behind the words, no more than they need. Only its right end is soft
+    long = (LEFT + wide + 10) / 2
+    (4...(low + 26) / 2).each do |row|
+      bmp.fill_rect(0, row * 2, long * 2, 2, Color.new(10, 11, 18, 150))
+      10.times { |i| bmp.fill_rect((long + i) * 2, row * 2, 2, 2, Color.new(10, 11, 18, 135 - i * 15)) }
+    end
+    ink = ->(x, y, across, tall, words, color) do
+      [[2, 2, Color.new(10, 11, 18)], [0, 0, color]].each { |more_x, more_y, one| bmp.font.color = one; bmp.draw_text(x + more_x, y + more_y, across, tall, words) }
+    end
+    ink.call(LEFT, 8, 390, 32, title, Color.new(255, 226, 130))
+    bmp.font.size = usual * 2 if big
+    lines.each_with_index { |line, i| ink.call(LEFT, (big ? 36 : 40) + i * 30, 390, big ? 64 : 32, line, Color.new(255, 255, 255)) }
     bmp.font.size = usual
     types = @avatar ? @who[0].types.uniq.first(2) : [type]
-    DeckStyle.type_row(bmp, 24, big ? 104 : 80 + (lines.length - 1) * 30, types)
+    DeckStyle.type_row(bmp, LEFT, low, types)
     return bmp
   end
 end
