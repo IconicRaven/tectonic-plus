@@ -54199,12 +54199,12 @@ class PokeBattle_Battle
   end
 
   alias_method :deck_paused_before_count, :pbDisplayPaused if !method_defined?(:deck_paused_before_count)
-  def pbDisplayPaused(*args, &block)
+  def pbDisplayPaused(*args, **more, &block)
     if @deck_money_from && pbPlayer.money > @deck_money_from
       @scene.deck_money(@deck_money_from, pbPlayer.money)
       @deck_money_from = pbPlayer.money
     end
-    return deck_paused_before_count(*args, &block)
+    return deck_paused_before_count(*args, **more, &block)
   end
 end
 
@@ -54376,5 +54376,223 @@ class PokemonParty_Scene
       healed.each { |row, _from, _to| row.currentHP = nil if !row.disposed? }
       @deck_healing = false
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.19: AVATARS SHOW THEIR FACES. They're drawn half as big again, and many stood so high
+# that their heads were above the screen. Each one comes down just far enough
+#===============================================================================
+class PokemonBattlerSprite
+  HEAD_ROOM = 14 unless const_defined?(:HEAD_ROOM, false)   # Free above it, as it moves a little
+
+  alias_method :deck_position_before_faces, :pbSetPosition if !method_defined?(:deck_position_before_faces)
+  def pbSetPosition(*args)
+    deck_position_before_faces(*args)
+    return if !@_iconBitmap || !@index || @index.even? || !@pkmn || !@pkmn.boss? || !DeckStyle.on?
+    short = HEAD_ROOM - (@spriteY - oy + deck_top_row)
+    self.y = @spriteY + (short + 1) / 2 * 2 if short > 0
+  rescue StandardError => e
+    DeckUI.note_error("Avatar", e)
+  end
+
+  # The first row of its picture with something in it, looked up once for each picture
+  def deck_top_row
+    @@deck_tops ||= {}
+    key = [@pkmn.species, @pkmn.form, width, height]
+    return @@deck_tops[key] ||= (0...height).step(3).find { |y| (0...width).step(3).any? { |x| bitmap.get_pixel(x, y).alpha > 60 } } || 0
+  end
+end
+
+#--- Solid, with a moving aura in the color of their type. In Tectonic they're see-through
+
+module DeckAura
+  STEPS = 8 unless const_defined?(:STEPS, false)
+
+  class << self
+    def on?; return DeckStyle.on?; end
+    def moving?; return DeckMoment.on?; end
+
+    # The picture is drawn a little more than half strong. Laid over itself, it fills up
+    def solid(bitmap)
+      return if !bitmap || bitmap.disposed? || bitmap.instance_variable_get(:@deck_solid)
+      bitmap.instance_variable_set(:@deck_solid, true)
+      thin = (4...bitmap.height).step(8).any? { |y| (4...bitmap.width).step(8).any? { |x| bitmap.get_pixel(x, y).alpha.between?(1, 240) } }
+      return if !thin
+      copy = Bitmap.new(bitmap.width, bitmap.height)
+      copy.blt(0, 0, bitmap, bitmap.rect)
+      8.times { bitmap.blt(0, 0, copy, copy.rect) }
+      copy.dispose
+    end
+
+    # Its shape made bigger, in tongues that climb. Only the shape counts: a sprite gives it its color
+    def flames(bitmap, step, dot, room)
+      wide, tall = bitmap.width, bitmap.height
+      shape = Bitmap.new(wide + room * 2, tall + room * 2)
+      [[0, -1], [0, -2], [0, -3], [-1, 0], [1, 0], [-2, -1], [2, -1], [-1, -2], [1, -2]].each { |x, y| shape.blt(room + x * dot, room + y * dot, bitmap, bitmap.rect) }
+      turn = step * Math::PI * 2 / STEPS
+      (0...tall).step(dot) do |row|
+        line = Rect.new(0, row, wide, dot)
+        a = Math.sin(row / dot / 3.1 + turn)
+        b = Math.sin(row / dot / 4.3 + turn + 2)
+        shape.blt(room - (2.4 + a * 1.4).round * dot, room + row - dot, bitmap, line)
+        shape.blt(room + (2.4 + b * 1.4).round * dot, room + row - dot, bitmap, line)
+      end
+      # Up above, narrow pieces climb by themselves
+      (0...wide).step(dot) do |column|
+        up = (4.2 + 2.2 * Math.sin(column / dot / 2.3 + turn) + 1.4 * Math.sin(column / dot / 1.1 - turn)).round
+        shape.blt(room + column, room - up * dot, bitmap, Rect.new(column, 0, dot, tall)) if up > 2
+      end
+      return shape
+    end
+
+    def edge(bitmap, dot, room)
+      shape = Bitmap.new(bitmap.width + room * 2, bitmap.height + room * 2)
+      [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].each { |x, y| shape.blt(room + x * dot, room + y * dot, bitmap, bitmap.rect) }
+      return shape
+    end
+
+    def color_of(type)
+      color = GameData::Type.get(type).color || Color.new(150, 110, 230)
+      parts = [color.red, color.green, color.blue]
+      most, least = parts.max, parts.min
+      return Color.new(120, 64, 200) if type == :DARK   # Its own color is a brown that would glow orange
+      return Color.new(170, 150, 240) if most - least <= 48   # Gray types get the pale violet of old
+      return Color.new(*parts.map { |part| (((part - least) / (most - least).to_f)**1.1 * (240 - 48) + 48).to_i.clamp(0, 255) })   # As rich as it gets, also for the pale types
+    end
+  end
+end
+
+# The aura of one sprite. It follows whatever the sprite does
+class DeckAuraSprite
+  def initialize(owner, color, dot, room)
+    @owner, @color, @dot, @room = owner, color, dot, room
+    @steps = []
+    @beat = rand(60)
+  end
+
+  def dispose
+    [@back, @rim].each { |one| DeckCozy.gone(one) }
+    (@steps + [@edge]).each { |bmp| DeckCozy.gone(bmp) }
+    @back = @rim = @edge = nil
+    @steps = []
+  end
+
+  def update(shown)
+    picture = @owner.bitmap
+    return if !picture || picture.disposed?
+    if @of != picture
+      dispose
+      @of = picture
+      @edge = DeckAura.edge(picture, @dot, @room)
+      @back = make(@color)
+      @rim = make(DeckDither.mix(@color, Color.new(255, 255, 255), 0.45))
+    end
+    need = DeckAura.moving? ? DeckAura::STEPS : 1
+    @steps.push(DeckAura.flames(picture, @steps.length, @dot, @room)) if @steps.length < need   # One in each frame
+    @beat += 1
+    part = @owner.opacity / 255.0
+    breath = DeckAura.moving? ? Math.sin(@beat / 13.0) : 0
+    follow(@back, @steps[DeckAura.moving? ? @beat / 5 % @steps.length : 0], shown, part * (178 + 40 * breath), 2)
+    follow(@rim, @edge, shown, part * (228 + 27 * breath), 1)
+  end
+
+  def make(color)
+    one = Sprite.new(@owner.viewport)
+    one.color = Color.new(color.red, color.green, color.blue, 255)
+    return one
+  end
+
+  def follow(one, picture, shown, strong, under)
+    one.visible = shown && @owner.visible
+    return if !one.visible
+    one.bitmap = picture if one.bitmap != picture
+    from = @owner.src_rect
+    whole = from.width >= @of.width && from.height >= @of.height
+    if whole
+      one.src_rect.set(0, 0, picture.width, picture.height)
+      one.ox, one.oy = @owner.ox + @room, @owner.oy + @room
+    else   # One picture out of a sheet
+      one.src_rect.set(from.x, from.y, from.width, from.height)
+      one.ox, one.oy = @owner.ox, @owner.oy
+    end
+    one.x, one.y, one.z = @owner.x, @owner.y, @owner.z - (whole ? 1 : 0)
+    one.z = @owner.z - 1 if !whole
+    one.zoom_x, one.zoom_y = @owner.zoom_x, @owner.zoom_y
+    one.angle, one.mirror = @owner.angle, @owner.mirror
+    one.opacity = strong
+  end
+end
+
+class PokemonBattlerSprite
+  alias_method :deck_bitmap_before_aura, :setPokemonBitmap if !method_defined?(:deck_bitmap_before_aura)
+  def setPokemonBitmap(pkmn, back = false, species = nil)
+    deck_bitmap_before_aura(pkmn, back, species)
+    @deck_aura.dispose if @deck_aura
+    @deck_aura = nil
+    return if !DeckAura.on? || !pkmn || !pkmn.boss? || !@_iconBitmap
+    DeckAura.solid(@_iconBitmap.bitmap)
+    @deck_aura = DeckAuraSprite.new(self, DeckAura.color_of(pkmn.types[0]), 3, 24)
+  rescue StandardError => e
+    DeckUI.note_error("Aura", e)
+  end
+
+  alias_method :deck_update_before_aura, :update if !method_defined?(:deck_update_before_aura)
+  def update(*args)
+    deck_update_before_aura(*args)
+    return if !@deck_aura || disposed?
+    @deck_aura.update(true)
+    if DeckAura.moving? && visible && opacity == 255 && @pkmn.hp > 0 && (@deck_aura_beat = @deck_aura_beat.to_i + 1) % 9 == 0
+      color = DeckAura.color_of(@pkmn.types[0])
+      left, right = deck_body.flat_map(&:last).minmax
+      (@deck_specks ||= []).push(DeckSpecks.make(viewport, rand(3) == 0 ? :gleam : :grain, [color.red, color.green, color.blue].map(&:to_i),
+                                                 @spriteX - ox + left - 12 + rand(right - left + 24), @spriteY - oy + height - 30 - rand(height / 2), z - 1,
+                                                 :go => [0, -0.9 - Random.rand * 0.7], :sway => 3, :life => 50, :high => 200)) if @deck_specks.to_a.length < 30
+    end
+  rescue StandardError => e
+    @deck_aura.dispose if @deck_aura
+    @deck_aura = nil
+    DeckUI.note_error("Aura", e)
+  end
+
+  alias_method :deck_dispose_before_aura, :dispose if !method_defined?(:deck_dispose_before_aura)
+  def dispose
+    @deck_aura.dispose if @deck_aura
+    @deck_aura = nil
+    deck_dispose_before_aura
+  end
+end
+
+# The ones that stand on the map
+class Sprite_Character
+  alias_method :deck_update_before_aura, :update if !method_defined?(:deck_update_before_aura)
+  def update(*args)
+    deck_update_before_aura(*args)
+    name = @character ? @character.character_name : nil
+    if name != @deck_aura_name
+      @deck_aura.dispose if @deck_aura
+      @deck_aura = nil
+      @deck_aura_name = name
+      species = name.to_s[/\AzAvatar_([A-Z0-9]+)/, 1]
+      data = species && DeckAura.on? ? GameData::Species.try_get(species.to_sym) : nil
+      if data && bitmap && !bitmap.disposed?
+        DeckAura.solid(bitmap)
+        @deck_aura = DeckAuraSprite.new(self, DeckAura.color_of(data.type1), 2, 0)
+      end
+    end
+    return if !@deck_aura || !bitmap || bitmap.disposed?
+    self.opacity = 255 if opacity == 180   # Tectonic thins them a second time here
+    @deck_aura.update(true)
+  rescue StandardError => e
+    @deck_aura.dispose if @deck_aura
+    @deck_aura = nil
+    DeckUI.note_error("Aura", e)
+  end
+
+  alias_method :deck_dispose_before_aura, :dispose if !method_defined?(:deck_dispose_before_aura)
+  def dispose
+    @deck_aura.dispose if @deck_aura
+    @deck_aura = nil
+    deck_dispose_before_aura
   end
 end
