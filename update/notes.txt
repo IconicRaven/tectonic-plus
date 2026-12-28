@@ -1,3 +1,11 @@
+Version 1.3.30
+- Areas with Avatars open faster, most of all The Shelf. Their auras are kept instead of drawn again each time.
+- In battle, a move you can't choose, for example because of Taunt, is grey in the menu.
+- Achievements: those you've earned have a tick, so their names have room, and Collections counts Tectonic's and Tectonic+'s together.
+- The Quest Log says so when every quest is done.
+- A MasterDex entry always says Total beside the total of the stats.
+- Fixed small mistakes in the text, and "Exp.", "Avatar" and "Pokémon Center" are written the same way everywhere.
+
 Version 1.3.29
 - PC: sort a box, or all of them, by Can Evolve. Those that can evolve now come first, with your items counted, and then those your level cap allows.
 - The longest names of moves, Abilities, items, quests and achievements are shorter, so they fit without scrolling. For example, Transcendent Energy is Transcendence.

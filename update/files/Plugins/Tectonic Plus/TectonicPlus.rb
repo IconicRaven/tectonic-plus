@@ -619,7 +619,7 @@ module DeckUI
     "There's a shortcut key to instantly mount the bicycle while walking." =>
       "Register the Bicycle from your Bag to ride it with [Y] while walking.",
     "Access your control settings with <imp>F1</imp> to customize it." =>
-      "There's a guide to every button under <imp>Options</imp>, Controls.",
+      "There's a guide to every button under <imp>Settings</imp>, Controls.",
     # Typing with a real keyboard
     "Enter text using the keyboard. Press\nEnter to confirm, or Esc to cancel." =>
       "[STEAM]+[=X] opens the keyboard. Press\nEnter to confirm, or Esc to cancel.",
@@ -629,7 +629,7 @@ module DeckUI
     "Access the full MasterDex from your pause menu, or by pressing D when using the Dex button in battles (while it's waiting for you to select a battler)." =>
       "Access the full MasterDex from your pause menu.",
     "When in the MasterDex, you can press your Special keybind (default Shift or Z) to open the first search page. There's dozens of searches to experiment with!" =>
-      "When in the MasterDex, you can press [X] to open the first search page. There's dozens of searches to experiment with!",
+      "When in the MasterDex, you can press [X] to open the first search page. There are dozens of searches to try!",
     "When you hold CTRL while closing out of a search, it will close the MasterDex and store the search for the next time you open it." =>
       "When you hold [L2] while closing out of a search with [B], it will close the MasterDex and store the search for the next time you open it.",
     "Press A to go up a page at a time, or S to go down a page. Use the number keys (1-9) to quickly go to one of the tab's of a Pokémon's MasterDex entry." =>
@@ -3555,7 +3555,7 @@ module DeckUI
     if name =~ /\A(.+) \((.+)\)\z/
       base, place = $1, DeckPlus::RANKS.index { |one| one[0] == $2 }
       row = place && DeckPlus.ranked.find { |one| one[1] == base }
-      return row[4].gsub("{1}", DeckPlus.commas(row[3][place])) if row && row[3][place]
+      return DeckPlus.goal_words(row[4], row[3][place]) if row && row[3][place]
     end
     row = DeckPlus.medals.find { |one| one[1] == name }
     return row[3] if row && row[3].is_a?(String) && !row[3].empty?
@@ -11398,8 +11398,16 @@ class PokemonPokedexInfo_Scene
       bmp.fill_rect(left + 48, y + 12, (value.clamp(0, 180) * (496 - left - 48) / 360.0).round * 2, 8, DeckTheme[:edge])
     end
     line(bmp, 196)
-    (DeckStyle.on? ? [[190, 102, _INTL("Total"), @data.base_stats.values.sum], [298, 100, "Catch", catchDifficultyFromRareness(@data.catch_rate)], [406, 90, "EXP", @data.base_exp]] : [[190, 94, _INTL("Total"), @data.base_stats.values.sum], [300, 82, "Catch", catchDifficultyFromRareness(@data.catch_rate)], [400, 96, "EXP", @data.base_exp]]).each do |x, wide, name, value|
-      DeckStyle.pair(bmp, x, 196, wide, name, value)
+    row = [[_INTL("Total"), @data.base_stats.values.sum], ["Catch", catchDifficultyFromRareness(@data.catch_rate)], ["EXP", @data.base_exp]]
+    pbSetSystemFont(bmp)   # Each as wide as it needs to be, so a wider number never pushes its label out
+    needs = row.map { |name, value| (DeckUI.tiny_width(name.upcase) + (DeckStyle.on? ? 4 : 8) + bmp.text_size(value.to_s).width + 3) / 2 * 2 }
+    pbSetSmallFont(bmp)
+    gap = [(306 - needs.sum) / 4 * 2, 0].max
+    x = 190
+    row.each_with_index do |(name, value), i|
+      x = 496 - needs[2] if i == 2
+      DeckStyle.pair(bmp, x, 196, needs[i], name, value)
+      x += needs[i] + gap
     end
     line(bmp, 226)
     label(bmp, 238, "DONATION")
@@ -13493,7 +13501,7 @@ class DeckFightMenu < FightMenuDisplay
     ensure
       @battler.turnCount -= 1
     end
-    return :shaded if shaded
+    return :shaded if shaded || !@battler.pbCanChooseMove?(move, true, false)   # Taunt, Disable and such too
     return nil if !move.damagingMove?(true)
     foes = others.select { |other| other.opposes?(@battler) }
     strong = alone ? move.shouldHighlight?(@battler, nil) : foes.any? { |other| move.shouldHighlight?(@battler, other) }
@@ -19743,7 +19751,7 @@ module DeckSpelling
      "or was is this" => "or is this", "our its potential" => "out its potential", "reers up" => "rears up",  "sculp rocks" => "sculpt rocks", "seran wrap" => "saran wrap",
     "smirk on it's face" => "smirk on its face", "south east of" => "southeast of", "spanish translator" => "Spanish translator", "such a wond'rous horde" => "such a wond'rous hoard",
     "the Biberal" => "the Bibarel", "the The" => "The", "the the " => "the ", "these sort of" => "these sorts of", "those sort of" => "those sorts of", "told me go out" => "told me to go out", "turns !" => "turns!", "try take on" => "try to take on",
-    "upstuck" => "stuck-up", "useless against avatars.." => "useless against avatars...", "when you have 4 or less" => "when you have 4 or fewer", "with with" => "with", "yes?." => "yes?", "you're wallet" => "your wallet",
+    "upstuck" => "stuck-up", "useless against avatars.." => "useless against avatars...", "when you have 4 or less" => "when you have 4 or fewer", "with with" => "with", "avatar of" => "Avatar of", "exp was stored in" => "Exp. was stored in", "yes?." => "yes?", "you're wallet" => "your wallet",
     "my teammember's" => "my teammates", "her home town" => "her hometown", "kind of person any more" => "kind of person anymore"
   } unless const_defined?(:PHRASES, false)
 
@@ -19789,7 +19797,7 @@ module DeckSpelling
     word = case from.downcase
            when /mon\z/ then "Pokémon"
            when /dex\z/ then "Pokédex"
-           when /center\z/ then "PokéCenter"
+           when /center\z/ then "Pokémon Center"
            when /balls\z/ then "Poké Balls"
            else "Poké Ball"
            end
@@ -20966,8 +20974,8 @@ class DeckBattleGuide
     [:donate, "Donations", "In the PC, press [X] and choose Donate, then pick as many as you like. A shiny one always brings a Gleam Powder."],
     [:log, "Donation Log", "Everyone you've donated, and a reward for every ten of them, up to 400. Press [Y] while donating, or open it from Records."],
     [:teams, "My Teams", "In the PC, save up to six parties and switch to any of them at once. Everyone gets back what they held."],
-    [:battle, "Battle Nearby", "Battle another player on the same Wi-Fi, with copies of your team. In a Pokémon Center PC, both choose Visit Cable Club, then Battle Nearby."],
-    [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In a Pokémon Center PC, both choose Visit Cable Club, then Trade Nearby."],
+    [:battle, "Battle Nearby", "Battle another player on the same Wi-Fi, with copies of your team. In a Pokémon Center PC, both choose Cable Club, then Battle Nearby."],
+    [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In a Pokémon Center PC, both choose Cable Club, then Trade Nearby."],
     [:several, "Moving Several", "In the PC, press [X] and choose Pick Several. Pick with [A], then [Y] and Move carries them all to any box."],
     [:dexnav, "DexNav", "[R1] while walking shows who lives here, and who you've caught. Choose one and Search Nearby to find it."],
     [:areas, "Areas at a Glance", "Press [L1] in the DexNav for the Area page: what's left to catch, perfect and find, and the stars you've earned."],
@@ -25486,7 +25494,7 @@ module DeckLevel
 
   def words(from_jar, used)
     parts = used.map { |item, count| "#{count} #{GameData::Item.get(item).name_plural}" }
-    parts.unshift("#{from_jar.to_s.reverse.scan(/\d{1,3}/).join(",").reverse} stored EXP") if from_jar > 0
+    parts.unshift("#{from_jar.to_s.reverse.scan(/\d{1,3}/).join(",").reverse} stored Exp.") if from_jar > 0
     return parts.length > 1 ? parts[0...-1].join(", ") + " and " + parts[-1] : parts[0].to_s
   end
 
@@ -25498,7 +25506,7 @@ module DeckLevel
     end
     top = reach(pokemon)
     if top <= pokemon.level
-      pbMessage(jar? ? _INTL("There aren't enough EXP Candies or stored EXP for a level.") : _INTL("There aren't enough EXP Candies for a level."))
+      pbMessage(jar? ? _INTL("There aren't enough Exp. Candies or stored Exp. for a level.") : _INTL("There aren't enough Exp. Candies for a level."))
       return false
     end
     params = ChooseNumberParams.new
@@ -26157,7 +26165,7 @@ module DeckTips
   WORDS = {
     :settings => "New: A star marks the recommended choice. The basics are on each page, and the rest under More Settings at the bottom.",
     :pc       => "New: R2 shows a Pokémon's details, gifts, tags, moves or origin. Tags are in the menu of every Pokémon, and Search > Tag finds them in every box.",
-    :party    => "New: Level in a Pokémon's menu uses stored EXP and EXP Candies to reach the level you pick. X moves Pokémon around.",
+    :party    => "New: Level in a Pokémon's menu uses stored Exp. and Exp. Candies to reach the level you pick. X moves Pokémon around.",
     :journey  => "New: Press Y to sort Your Journey. Your Trainer Level is on your Trainer Card, in the start menu under your name.",
     :album    => "New: Press Y to see your photos by place. On a photo, Y hides or shows where and when it was taken.",
     :map      => "A star marks every place where you've earned all the Area stars.",
@@ -26760,7 +26768,7 @@ module DeckTitles
     :sand => ["Sand-Blasted", "100 knockouts in a sandstorm.", :element], :hail => ["Frost-Bitten", "100 knockouts in hail.", :element],
     :eclipse => ["Eclipse-Born", "100 knockouts in an eclipse.", :element], :moon => ["Moonlit", "100 knockouts in moonglow.", :element],
     :room => ["Room-Bending", "50 knockouts in a Puzzle, Odd or Polarized Room.", :element],
-    :BURN => ["Fire-Starting", "Burned 100 Pokémon.", :status], :FROSTBITE => ["Frost-Bringing", "Frostbit 100 Pokémon.", :status],
+    :BURN => ["Fire-Starting", "Burned 100 Pokémon.", :status], :FROSTBITE => ["Frost-Bringing", "Gave 100 Pokémon frostbite.", :status],
     :NUMB => ["Shocking", "Numbed 100 Pokémon.", :status], :POISON => ["Venomous", "Poisoned 100 Pokémon.", :status],
     :WATERLOG => ["Drenching", "Waterlogged 100 Pokémon.", :status], :DIZZY => ["Dizzying", "Dizzied 100 Pokémon.", :status],
     :LEECHED => ["Leeching", "Leeched 100 Pokémon.", :status], :SLEEP => ["Dream-Weaving", "Put 50 Pokémon to sleep.", :status],
@@ -27077,7 +27085,7 @@ module DeckCenter
     $PokemonGlobal.instance_variable_set(:@deck_scent, BATTLES)
     scent = SCENTS[Time.now.yday % SCENTS.length]
     pbMessage(_INTL("You stop to smell the flowers. What a {1} scent!", scent))
-    pbMessage(_INTL("For your next {1} battles, you'll get 10% more EXP and money.", BATTLES))
+    pbMessage(_INTL("For your next {1} battles, you'll get 10% more Exp. and money.", BATTLES))
   end
 
   def bonus?; return left > 0; end
@@ -30116,7 +30124,7 @@ module DeckOptions
       return DeckGroupOption.new("Battle Messages", "", [["All", { "Effect. Messages" => 0, "Weather Messages" => 0, "Status Messages" => 0, "Move Messages" => 0, "Avatar Messages" => 0 }],
                                                          ["Fewer", { "Effect. Messages" => 0, "Weather Messages" => 1, "Status Messages" => 1, "Move Messages" => 1, "Avatar Messages" => 0 }],
                                                          ["Fewest", { "Effect. Messages" => 1, "Weather Messages" => 1, "Status Messages" => 1, "Move Messages" => 1, "Avatar Messages" => 1 }]],
-                                 ["Every message in battles, explaining each mechanic.", "Only how well a move worked, and what avatars do.", "Only what happens. Each kind is under More."])
+                                 ["Every message in battles, explaining each mechanic.", "Only how well a move worked, and what Avatars do.", "Only what happens. Each kind is under More."])
     when :new_pokemon
       return DeckGroupOption.new("New Pokémon", "", [["Full", { :catch_card => 0, "Nicknaming Prompt" => 0, "Dex Register Popup" => 0, "Trait Unlock Popups" => 0 }],
                                                      ["Quick", { :catch_card => 0, "Nicknaming Prompt" => 1, "Dex Register Popup" => 1, "Trait Unlock Popups" => 0 }]],
@@ -30761,6 +30769,10 @@ class QuestList_Scene
       title, words = [["No quests right now", "Talk to people wherever you go. Some of them could use a hand."],
                       ["No finished quests yet", "Every quest you finish is kept here, to look back on."],
                       ["No failed quests", "Let's keep it that way!"]][list_tab]
+      ids = DeckCollections.quest_ids
+      if list_tab == 0 && !ids.empty? && ids.all? { |id| [:done, :failed].include?(DeckCollections.quest_state(id)) }
+        title, words = "Every quest is done!", "Makya thanks you for all of it."
+      end
       return DeckEmpty.draw(bmp, 20, 52, 472, 196, title, words)
     end
     list[@above, DECK_SHOWN].each_with_index { |quest, i| draw_card(bmp, quest, 57 + i * 62, @above + i == @here) }
@@ -30778,7 +30790,7 @@ class QuestList_Scene
     DeckStyle.write_marked(bmp, 20, 104, 470, 140, help)
     if LEVEL_CAPS_USED && getLevelCap.to_i > 0
       DeckStyle.pair(bmp, 18, 257, 470, "LEVEL CAP", "Lv. #{getLevelCap}", :gold)
-      DeckStyle.write_marked(bmp, 18, 290, 476, 82, "Your Pokémon stop gaining EXP there. Battle Reports from Gym Leaders and big story battles raise it.")
+      DeckStyle.write_marked(bmp, 18, 290, 476, 82, "Your Pokémon stop gaining Exp. there. Battle Reports from Gym Leaders and big story battles raise it.")
     end
   end
 
@@ -32835,7 +32847,7 @@ module DeckUI
     "ACTION/Z to hide Totems" => "[Y] to hide Totems", "ACTION/Z to view Totems" => "[Y] to view Totems",
     "Choose a Pokémon. (D for Showcase)" => "Choose a Pokémon. ([X] Showcase)",
     "When in the MasterDex, you can press your Special keybind (default Shift or Z) to open the first search page. There's dozens of searches to experiment with!" =>
-      "When in the MasterDex, you can press [Y] to open the first search page. There's dozens of searches to experiment with!"
+      "When in the MasterDex, you can press [Y] to open the first search page. There are dozens of searches to try!"
   }.each { |from, to| TEXT[from] = to if TEXT.key?(from) }
 end
 
@@ -32849,7 +32861,7 @@ end
 
 # The words that name X and Y, where they traded places
 module DeckTips
-  words = WORDS.merge(:party => "New: Level in a Pokémon's menu uses stored EXP and EXP Candies to reach the level you pick. Y moves Pokémon around.",
+  words = WORDS.merge(:party => "New: Level in a Pokémon's menu uses stored Exp. and Exp. Candies to reach the level you pick. Y moves Pokémon around.",
                       :pc => "New: R2 shows a Pokémon's details, gifts, tags, moves, evolutions or origin. Tags are in Edit, and Search > Tag finds them in every box.")
   remove_const(:WORDS)
   WORDS = words.freeze
@@ -34356,7 +34368,7 @@ module DeckCollections
       shiny = everyone_kept.count(&:shiny?)
       seen = "#{$Trainer.pokedex.seen_count} SEEN"
       seen += "   BEST CHAIN #{DeckChain.longest}" if DeckChain.longest > 0
-      return [$Trainer.pokedex.owned_count, dex.length, shiny > 0 ? "#{seen}   #{shiny} SHINY" : seen]
+      return [[$Trainer.pokedex.owned_count, dex.length].min, dex.length, shiny > 0 ? "#{seen}   #{shiny} SHINY" : seen]
     when :trainers
       people = DeckTrainers.everyone
       champs = quest_ids.select { |id| id.to_s.start_with?("QUEST_FORMER_") && id != :QUEST_FORMER_CHAMPIONS }
@@ -42982,7 +42994,7 @@ if defined?(DeckAbout) && DeckAbout.const_defined?(:WORDS, false)
     "Weather Messages"    => ["Battles explain what the weather is doing.", "Battles don't explain the weather."],
     "Status Messages"     => ["Battles explain what status conditions are doing.", "Battles don't explain status conditions."],
     "Move Messages"       => ["Battles say when a move's power or category changes.", "Battles don't say when a move's power or category changes."],
-    "Avatar Messages"     => ["Battles explain what avatars are doing.", "Battles don't explain avatars."],
+    "Avatar Messages"     => ["Battles explain what Avatars are doing.", "Battles don't explain Avatars."],
     "Nicknaming Prompt"   => ["A new Pokémon asks if you'd like to give it a nickname.", "New Pokémon don't ask for a nickname."],
     "Dex Register Popup"  => ["A species' MasterDex entry shows the first time you catch one.", "No MasterDex entry when you catch a new species."],
     "Trait Unlock Popups" => ["A message when one of your Pokémon shows a new personality trait.", "New traits show up quietly in the Summary."],
@@ -45404,7 +45416,7 @@ module DeckPlus
       ranked.map do |tab, name, now, steps, words|
         rank = rank_of(name, now, steps)
         need = steps[[rank, 2].min]
-        text = words.gsub("{1}", commas(need))
+        text = goal_words(words, need)
         far = rank >= 3 ? nil : "#{commas([now, need].min)}/#{commas(need)}"
         { :tab => tab, :name => name, :rank => rank, :words => text, :far => far }
       end
@@ -46206,6 +46218,8 @@ class DeckAchievements
     @view.dispose if @view
   end
 
+  TICK = %w[........## .......### ##....###. ###..###.. .######... ..####....].freeze unless const_defined?(:TICK, false)
+
   # A shows a title on your card, Y pins, like everywhere else
   def choose(entry)
     return pbPlayBuzzerSE if !entry || !entry[:title] || !entry[:done]
@@ -46306,9 +46320,12 @@ class DeckAchievements
           x += 18
         end
         tag = secret?(entry) ? nil : tag_of(entry)
-        wide = tag ? bmp.text_size(tag[0]).width + 6 : 0
+        ticked = tag && tag[0] == _INTL("Earned")   # A tick leaves the name its room
+        wide = ticked ? 18 : tag ? bmp.text_size(tag[0]).width + 6 : 0
         DeckStyle.roll_text(bmp, x, y - 4, 498 - x - wide - 6, secret?(entry) ? "???" : entry[:data].name, chosen ? :here : entry[:done] ? :accent : :soft)   # The row you're on scrolls a long name
-        if tag
+        if tag && ticked
+          DeckUI.paint(bmp, TICK, 476, y + 6, 2, tag[1], nil)
+        elsif tag
           bmp.font.color = tag[1]
           bmp.draw_text(498 - wide, y - 4, wide, 32, tag[0], 2)
         end
@@ -47099,6 +47116,7 @@ class DeckCollectionsTwo
     return @pages[cat] ||= begin
       done, more = summary
       now, of = DeckCollections.summary(cat == :shiny ? :pokemon : cat)
+      now, of = done.to_s.split("/", 2) if cat == :achievements   # The bar goes by the words above it
       found = { :title => done, :now => now.to_i, :of => of.to_i, :more => more }
       case cat
       when :pokemon, :legends, :shiny
@@ -48368,7 +48386,7 @@ module DeckNext
       if goal
         name, now, need, rank, words = goal
         found.push({ :name => name, :line => _INTL("{1} to go for {2}", DeckPlus.commas(need - now), DeckPlus::RANKS[rank][0]), :done => now, :of => need,
-                     :about => [words.gsub("{1}", DeckPlus.commas(need))], :open => proc { |_bmp|
+                     :about => [DeckPlus.goal_words(words, need)], :open => proc { |_bmp|
                        page = DeckAchievements.new
                        spot = (page.instance_variable_get(:@cats) || []).index { |one| one[1] == _INTL("In progress") }
                        page.instance_variable_set(:@left, spot) if spot
@@ -54638,8 +54656,25 @@ end
 
 # The aura of one sprite. It follows whatever the sprite does
 class DeckAuraSprite
-  def initialize(owner, colors, dot, room)
-    @owner, @dot, @room = owner, dot, room
+  # The shapes of those on the map are kept, since drawing them made some areas slow to enter
+  KEPT = 6 unless const_defined?(:KEPT, false)
+  def self.kept(name)
+    list = (@kept ||= {})
+    found = list.delete(name)
+    found = nil if found && ([found[:edge]] + found[:steps]).any? { |bmp| !bmp || bmp.disposed? }
+    list[name] = found || { :edge => nil, :steps => [] }   # The latest is last
+    return list[name]
+  end
+
+  def self.keep_few
+    while @kept && @kept.length > KEPT
+      _name, old = @kept.shift
+      ([old[:edge]] + old[:steps]).each { |bmp| DeckCozy.gone(bmp) }
+    end
+  end
+
+  def initialize(owner, colors, dot, room, name = nil)
+    @owner, @dot, @room, @name = owner, dot, room, name
     @near, @far = colors
     @steps = []
     @beat = rand(60)
@@ -54647,7 +54682,7 @@ class DeckAuraSprite
 
   def dispose
     [@back, @rim].each { |one| DeckCozy.gone(one) }
-    (@steps + [@edge]).each { |bmp| DeckCozy.gone(bmp) }
+    (@steps + [@edge]).each { |bmp| DeckCozy.gone(bmp) } if !@name
     @back = @rim = @edge = nil
     @steps = []
   end
@@ -54658,18 +54693,31 @@ class DeckAuraSprite
     if @of != picture
       dispose
       @of = picture
-      @edge = DeckAura.edge(picture, @dot, @room)
+      if @name
+        mine = DeckAuraSprite.kept(@name)
+        mine[:edge] ||= DeckAura.edge(picture, @dot, @room)
+        @edge, @steps = mine[:edge], mine[:steps]
+      else
+        @edge = DeckAura.edge(picture, @dot, @room)
+      end
       @back = make(@far)
       @rim = make(DeckDither.mix(@near, Color.new(255, 255, 255), @near == @far ? 0.45 : 0.25))   # Two colors are told apart better with less white
     end
+    if @edge.disposed? || @steps.any?(&:disposed?)   # Someone else's turn came up
+      dispose
+      @of = nil
+      return
+    end
     need = DeckAura.moving? ? DeckAura::STEPS : 1
-    @steps.push(DeckAura.flames(picture, @steps.length, @dot, @room)) if @steps.length < need   # One in each frame
+    @steps.push(DeckAura.flames(picture, @steps.length, @dot, @room)) if @steps.empty? || (@steps.length < need && @beat % 4 == 0)   # One now and then, not all at once
     @beat += 1
     part = @owner.opacity / 255.0
     breath = DeckAura.moving? ? Math.sin(@beat / 13.0) : 0
     follow(@back, @steps[DeckAura.moving? ? @beat / 5 % @steps.length : 0], shown, part * (178 + 40 * breath), 2)
     follow(@rim, @edge, shown, part * (228 + 27 * breath), 1)
   end
+
+  def started?; return !@back.nil?; end
 
   def make(color)
     one = Sprite.new(@owner.viewport)
@@ -54757,13 +54805,14 @@ class Sprite_Character
         DeckAura.solid(bitmap)
         form = name[/\D_(\d+)\z/, 1] || name[/_v\d+_(\d+)\z/, 1]   # Another form can have other types
         data = (form && GameData::Species.try_get(:"#{species.upcase}_#{form}")) || GameData::Species.try_get(species.upcase.to_sym)
-        @deck_aura = DeckAuraSprite.new(self, DeckAura.colors_of(data ? [data.type1, data.type2] : [:NORMAL]), 2, 0)
+        @deck_aura = DeckAuraSprite.new(self, DeckAura.colors_of(data ? [data.type1, data.type2] : [:NORMAL]), 2, 0, [name, bitmap.width, bitmap.height])
       end
     end
     return if !@deck_aura || !bitmap || bitmap.disposed?
     # Tectonic thins them a second time here, and fades them from there once they're beaten
     self.opacity = deck_faint_fight? ? 255 : [@character.opacity * 255 / 180, 255].min
-    @deck_aura.update(true)
+    near = x.between?(-128, Graphics.width + 128) && y.between?(-32, Graphics.height + 192)
+    @deck_aura.update(near) if near || @deck_aura.started?   # Nothing's drawn for one far away
   rescue StandardError => e
     @deck_aura.dispose if @deck_aura
     @deck_aura = nil
@@ -55640,5 +55689,49 @@ class PokemonStorageScreen
     boxes = deck_all_before_evolvers(kind)
     @scene.pbDisplay(DeckEvolvers.words) if kind == DeckEvolvers::SORT && boxes > 0
     return boxes
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.30: THE FIRST TWO HOURS, SPEED, THE ENDGAME, ODD MOMENTS AND WORDS
+#===============================================================================
+
+module DeckPlus
+  # A goal of one reads like one: "Save a team", not "Save 1 teams"
+  SINGLE = { "{1} teams" => "a team", "{1} hours" => "an hour", "{1} parts" => "a part", "{1} kinds" => "one kind",
+             "{1} Prime Pokémon" => "a Prime Pokémon", "{1} Pokémon" => "a Pokémon" }.freeze unless const_defined?(:SINGLE, false)
+
+  def self.goal_words(words, need)
+    if need == 1
+      many = SINGLE.keys.find { |one| words.include?(one) }
+      words = words.sub(many, SINGLE[many]) if many
+    end
+    return words.gsub("{1}", commas(need))
+  end
+end
+
+class DeckCollectionsTwo
+  alias_method :deck_summary_before_both, :summary if !method_defined?(:deck_summary_before_both)
+  def summary
+    case cat
+    when :achievements   # Tectonic's and Tectonic+'s together, as on their page
+      list = DeckPin.groups.flat_map { |_key, entries, _name| entries }
+      return ["#{list.count { |entry| entry[:done] }}/#{list.length} #{_INTL("earned")}", nil] if !list.empty?
+    when :legends   # Only those in the eight chambers, not every Avatar you've beaten
+      return [deck_summary_before_both[0], _INTL("{1}/8 Legend Avatars", DeckCollections.avatars)]
+    end
+    return deck_summary_before_both
+  rescue StandardError => e
+    DeckUI.note_error("Collections", e)
+    return ["", nil]
+  end
+end
+
+class Scene_Map
+  alias_method :deck_dispose_before_few, :disposeSpritesets if !method_defined?(:deck_dispose_before_few)
+  def disposeSpritesets(*args)
+    result = deck_dispose_before_few(*args)
+    DeckAuraSprite.keep_few   # Nobody's using them right now
+    return result
   end
 end
