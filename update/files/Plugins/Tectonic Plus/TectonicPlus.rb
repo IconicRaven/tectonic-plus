@@ -52574,7 +52574,7 @@ class DeckEntrance
     end
     fit if @avatar
     figures = @who.first(2).each_with_index.map { |one, i| figure(view, one, i, own) }.compact
-    auras = @avatar && DeckAura.on? ? figures.each_with_index.map { |(sprite, _home), i| DeckAuraSprite.new(sprite, DeckAura.color_of(@who[i].types[0]), @dot, 24) } : []
+    auras = @avatar && DeckAura.on? ? figures.each_with_index.map { |(sprite, _home), i| DeckAuraSprite.new(sprite, DeckAura.colors_of(@who[i].types), @dot, 24) } : []
     text = Sprite.new(view)
     text.bitmap = names(own)
     text.z = 6
@@ -54489,6 +54489,10 @@ end
 
 module DeckAura
   STEPS = 8 unless const_defined?(:STEPS, false)
+  # Types whose own color, made rich, would glow like another type's. Dark's is a brown that would glow
+  # orange, Fairy's would be red, and Ground's and Rock's as yellow as Electric's
+  GLOWS = { :DARK => [120, 64, 200], :FAIRY => [255, 140, 210], :GROUND => [206, 120, 48], :ROCK => [196, 168, 96],
+            :FLYING => [132, 156, 255], :GHOST => [160, 84, 176] }.freeze unless const_defined?(:GLOWS, false)
 
   class << self
     def on?; return DeckStyle.on?; end
@@ -54533,11 +54537,17 @@ module DeckAura
       return shape
     end
 
+    # Its first type around its body, and its second in the flames. With one type both are the same
+    def colors_of(types)
+      types = types.compact.uniq
+      return [types[0] || :NORMAL, types[1] || types[0] || :NORMAL].map { |type| color_of(type) }
+    end
+
     def color_of(type)
       color = GameData::Type.get(type).color || Color.new(150, 110, 230)
       parts = [color.red, color.green, color.blue]
       most, least = parts.max, parts.min
-      return Color.new(120, 64, 200) if type == :DARK   # Its own color is a brown that would glow orange
+      return Color.new(*GLOWS[type]) if GLOWS[type]
       return Color.new(170, 150, 240) if most - least <= 48   # Gray types get the pale violet of old
       return Color.new(*parts.map { |part| (((part - least) / (most - least).to_f)**1.1 * (240 - 48) + 48).to_i.clamp(0, 255) })   # As rich as it gets, also for the pale types
     end
@@ -54570,8 +54580,9 @@ end
 
 # The aura of one sprite. It follows whatever the sprite does
 class DeckAuraSprite
-  def initialize(owner, color, dot, room)
-    @owner, @color, @dot, @room = owner, color, dot, room
+  def initialize(owner, colors, dot, room)
+    @owner, @dot, @room = owner, dot, room
+    @near, @far = colors
     @steps = []
     @beat = rand(60)
   end
@@ -54590,8 +54601,8 @@ class DeckAuraSprite
       dispose
       @of = picture
       @edge = DeckAura.edge(picture, @dot, @room)
-      @back = make(@color)
-      @rim = make(DeckDither.mix(@color, Color.new(255, 255, 255), 0.45))
+      @back = make(@far)
+      @rim = make(DeckDither.mix(@near, Color.new(255, 255, 255), @near == @far ? 0.45 : 0.25))   # Two colors are told apart better with less white
     end
     need = DeckAura.moving? ? DeckAura::STEPS : 1
     @steps.push(DeckAura.flames(picture, @steps.length, @dot, @room)) if @steps.length < need   # One in each frame
@@ -54641,7 +54652,7 @@ class PokemonBattlerSprite
     self.bitmap = @_iconBitmap.bitmap
     big.dispose
     pbSetPosition
-    @deck_aura = DeckAuraSprite.new(self, DeckAura.color_of(pkmn.types[0]), 2, 20)
+    @deck_aura = DeckAuraSprite.new(self, DeckAura.colors_of(pkmn.types), 2, 20)
   rescue StandardError => e
     DeckUI.note_error("Aura", e)
   end
@@ -54652,7 +54663,7 @@ class PokemonBattlerSprite
     return if !@deck_aura || disposed?
     @deck_aura.update(true)
     if DeckAura.moving? && visible && opacity == 255 && @pkmn.hp > 0 && (@deck_aura_beat = @deck_aura_beat.to_i + 1) % 9 == 0
-      color = DeckAura.color_of(@pkmn.types[0])
+      color = DeckAura.colors_of(@pkmn.types)[1]
       left, right = deck_body.flat_map(&:last).minmax
       (@deck_specks ||= []).push(DeckSpecks.make(viewport, rand(3) == 0 ? :gleam : :grain, [color.red, color.green, color.blue].map(&:to_i),
                                                  @spriteX - ox + left - 12 + rand(right - left + 24), @spriteY - oy + height - 30 - rand(height / 2), z - 1,
@@ -54685,8 +54696,9 @@ class Sprite_Character
       species = name.to_s[/\AzAvatar_([A-Z0-9]+)/i, 1]
       if species && DeckAura.on? && bitmap && !bitmap.disposed?
         DeckAura.solid(bitmap)
-        data = GameData::Species.try_get(species.upcase.to_sym)
-        @deck_aura = DeckAuraSprite.new(self, DeckAura.color_of(data ? data.type1 : :NORMAL), 2, 0)
+        form = name[/\D_(\d+)\z/, 1] || name[/_v\d+_(\d+)\z/, 1]   # Another form can have other types
+        data = (form && GameData::Species.try_get(:"#{species.upcase}_#{form}")) || GameData::Species.try_get(species.upcase.to_sym)
+        @deck_aura = DeckAuraSprite.new(self, DeckAura.colors_of(data ? [data.type1, data.type2] : [:NORMAL]), 2, 0)
       end
     end
     return if !@deck_aura || !bitmap || bitmap.disposed?

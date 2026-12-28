@@ -1,3 +1,6 @@
+Version 1.3.24
+- Avatars with two types have an aura in both colors: the first around their body, the second in the flames.
+
 Version 1.3.23
 - NORMAL and the other type tags with an N, A, R or L in them have clearer, more even letters.
 
