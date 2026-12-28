@@ -7877,7 +7877,8 @@ module DeckStyle
     return if hp <= 0
     color = hp <= total / 4 ? :low : hp <= total / 2 ? :half : :good
     return if wide < 8 || total.to_f <= 0   # No room for a bar, or nothing to measure against
-    DeckLively.fill(bmp, x + 2, y + 2, [((wide - 4) * hp / total.to_f / 2).round * 2, 2].max.clamp(2, wide - 4), 4, DeckStyle[color])
+    # Always as full as it is. It only moves when the HP really changes
+    bmp.fill_rect(x + 2, y + 2, [((wide - 4) * hp / total.to_f / 2).round * 2, 2].max.clamp(2, wide - 4), 4, DeckStyle[color])
   end
 
   OUTLINES = [["White", 248, 248, 248], ["Silver", 176, 184, 200], ["Black", 8, 8, 14], ["Gold", 240, 190, 70], ["Red", 235, 80, 85], ["Orange", 245, 140, 60],
