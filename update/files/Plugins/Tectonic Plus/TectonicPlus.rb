@@ -9350,7 +9350,7 @@ class PokemonSummary_Scene
     needed = @pokemon.growth_rate.minimum_exp_for_level(@pokemon.level + 1) - @pokemon.exp
     draw_fact(bmp, 290, _INTL("To Next Lv."), needed.to_s_formatted)
     bmp.fill_rect(218, 336, 276, 10, DeckTheme[:slot])
-    DeckLively.fill(bmp, 218, 336, (@pokemon.exp_fraction * 138).round * 2, 10, DeckTheme[:edge])
+    bmp.fill_rect(218, 336, (@pokemon.exp_fraction * 138).round * 2, 10, DeckTheme[:edge])
   end
 
   def draw_personality(bmp)
@@ -9391,11 +9391,11 @@ class PokemonSummary_Scene
       if DeckStyle.on?   # The names in regular letters need the room before the number
         DeckStyle.write(bmp, 312, y, 42, value, :text, 2)
         bmp.fill_rect(360, y + 12, 94, 8, DeckTheme[:slot])
-        DeckLively.fill(bmp, 360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
+        bmp.fill_rect(360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
       else
         DeckStyle.write(bmp, 284, y, 42, value, :text, 2)
         bmp.fill_rect(334, y + 12, 120, 8, DeckTheme[:slot])
-        DeckLively.fill(bmp, 334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
+        bmp.fill_rect(334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
       end
       DeckStyle.write(bmp, 460, y, 34, @pokemon.ev[id], :accent, 2) if @pokemon.ev[id] != 0
     end
@@ -11395,7 +11395,7 @@ class PokemonPokedexInfo_Scene
       left = DeckStyle.on? ? 284 : 262   # The names in regular letters need the room
       DeckStyle.write(bmp, left, y, 38, value, :text, 2)
       bmp.fill_rect(left + 48, y + 12, 496 - left - 48, 8, DeckTheme[:slot])
-      DeckLively.fill(bmp, left + 48, y + 12, (value.clamp(0, 180) * (496 - left - 48) / 360.0).round * 2, 8, DeckTheme[:edge])
+      bmp.fill_rect(left + 48, y + 12, (value.clamp(0, 180) * (496 - left - 48) / 360.0).round * 2, 8, DeckTheme[:edge])
     end
     line(bmp, 196)
     (DeckStyle.on? ? [[190, 102, _INTL("Total"), @data.base_stats.values.sum], [298, 100, "Catch", catchDifficultyFromRareness(@data.catch_rate)], [406, 90, "EXP", @data.base_exp]] : [[190, 94, _INTL("Total"), @data.base_stats.values.sum], [300, 82, "Catch", catchDifficultyFromRareness(@data.catch_rate)], [400, 96, "EXP", @data.base_exp]]).each do |x, wide, name, value|
@@ -31488,11 +31488,11 @@ class PokemonSummary_Scene
       if DeckStyle.on?   # The names in regular letters need the room before the number
         DeckStyle.write(bmp, 312, y, 42, value, :text, 2)
         bmp.fill_rect(360, y + 12, 94, 8, DeckTheme[:slot])
-        DeckLively.fill(bmp, 360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
+        bmp.fill_rect(360, y + 12, (value * 47 / most.to_f).round * 2, 8, DeckTheme[:edge])
       else
         DeckStyle.write(bmp, 284, y, 42, value, :text, 2)
         bmp.fill_rect(334, y + 12, 120, 8, DeckTheme[:slot])
-        DeckLively.fill(bmp, 334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
+        bmp.fill_rect(334, y + 12, (value * 60 / most.to_f).round * 2, 8, DeckTheme[:edge])
       end
       DeckStyle.write(bmp, 460, y, 34, @pokemon.ev[id], :accent, 2) if @pokemon.ev[id] != 0
     end
@@ -33181,7 +33181,7 @@ class DeckStorageScene
     bmp.fill_rect(254, 338, 172, 8, DeckTheme[:hollow])
     bmp.fill_rect(256, 340, 168, 4, DeckStyle[:line])
     part = [pokemon.level / need.to_f, 1.0].min
-    DeckLively.fill(bmp, 256, 340, [(168 * part / 2).round * 2, 2].max, 4, DeckStyle[left > 0 ? :good : :gold]) if pokemon.level > 0
+    bmp.fill_rect(256, 340, [(168 * part / 2).round * 2, 2].max, 4, DeckStyle[left > 0 ? :good : :gold]) if pokemon.level > 0
     below = left > 0 ? "#{left} to go" : "Ready!"
     together = extra.empty? ? below : "#{below}, #{extra}"
     if bmp.text_size(together).width <= 172 then below = together
