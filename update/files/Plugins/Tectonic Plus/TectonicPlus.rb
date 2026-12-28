@@ -7918,9 +7918,10 @@ module DeckStyle
 
   # Letters in the very middle of a tag, whatever its size
   def tag_words(bmp, x, y, wide, tall, words, ink)
-    left = x + (wide - tag_width(words)) / 2
+    slim = wide - tag_width(words) < 8 ? DeckStyle::SLIM_LETTERS : {}   # Only where it would touch the ends
+    left = x + (wide - tag_width(words) + words.each_char.sum { |letter| slim[letter] ? 2 : 0 }) / 2
     words.each_char do |letter|
-      rows = DeckStyle::TAG_LETTERS[letter] || DeckUI::TINY[letter] || DeckUI::TINY[" "]
+      rows = slim[letter] || DeckStyle::TAG_LETTERS[letter] || DeckUI::TINY[letter] || DeckUI::TINY[" "]
       rows.each_with_index { |row, down| row.each_char.with_index { |dot, i| bmp.fill_rect(left + i * 2, y + (tall - 10) / 2 + down * 2, 2, 2, ink) if dot == "#" } }
       left += (rows[0].length + 1) * 2
     end
@@ -7933,11 +7934,14 @@ module DeckStyle
   end
 
   # Their own letters: square like the O and the E, so none falls apart into single dots, and a K that
-  # isn't an H. A narrow I and L, so that even Electric and Fighting have room around them
-  TAG_LETTERS = { "I" => %w[# # # # #], "L" => %w[#. #. #. #. ##], "T" => %w[### .#. .#. .#. .#.],
+  # isn't an H. The N as wide as the M, with a slope of single dots. A narrow I, so that even Electric and Fighting have room around them
+  TAG_LETTERS = { "I" => %w[# # # # #], "T" => %w[### .#. .#. .#. .#.], "A" => %w[### #.# ### #.# #.#],
+                  "N" => %w[#...# ##..# #.#.# #..## #...#],
                   "C" => %w[### #.. #.. #.. ###], "G" => %w[### #.. #.# #.# ###], "K" => %w[#..# #.#. ##.. #.#. #..#],
-                  "P" => %w[### #.# ### #.. #..], "R" => %w[### #.# ##. #.# #.#], "S" => %w[### #.. ### ..# ###],
+                  "P" => %w[### #.# ### #.. #..], "S" => %w[### #.. ### ..# ###],
                   "Y" => %w[#.# #.# ### .#. .#.] }.freeze unless const_defined?(:TAG_LETTERS, false)
+
+  SLIM_LETTERS = { "N" => %w[#..# ##.# #.## #..# #..#], "L" => %w[#. #. #. #. ##] }.freeze unless const_defined?(:SLIM_LETTERS, false)
 
   def tag_width(name)
     return name.upcase.each_char.sum { |letter| (TAG_LETTERS[letter] || DeckUI::TINY[letter] || DeckUI::TINY[" "])[0].length + 1 } * 2 - 2

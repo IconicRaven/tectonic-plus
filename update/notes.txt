@@ -1,3 +1,6 @@
+Version 1.3.23
+- NORMAL and the other type tags with an N, A, R or L in them have clearer, more even letters.
+
 Version 1.3.22
 - Type tags redrawn: the letters are whole and in the very middle, K no longer looks like H, and every tag has the same light outline.
 - The faint Togekiss Avatar in the Cave of Hatching is solid like the others, and beaten Avatars fade away smoothly.
