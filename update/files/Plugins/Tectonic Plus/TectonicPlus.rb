@@ -13178,14 +13178,17 @@ class DeckDataBox < PokemonDataBox
     @showHP = @own
     @showExp = @own && side == 1
     @plan = DeckDataBox.plan(battler, side)
+    # Both sides' boxes would meet in the middle with this many: a little narrower, they stand side by side
+    everyone = battler.battle.battlers.compact.map { |one| DeckDataBox.plan(one, side)[:tall] + 2 }
+    @narrow = everyone.sum > 280
     @numHPBars = @plan[:bars]
-    @hpBarBitmap = Rect.new(0, 0, WIDE - 24, 1)   # Only asked how wide it is
+    @hpBarBitmap = Rect.new(0, 0, box_wide - 24, 1)   # Only asked how wide it is
     team = battler.battle.battlers.select { |other| other && other.index % 2 == battler.index % 2 }
     tall = team.map { |other| [other.index, DeckDataBox.plan(other, side)[:tall] + 2] }
-    @spriteX = @own ? Graphics.width - WIDE - 4 : 4
+    @spriteX = @own ? Graphics.width - box_wide - 4 : 4
     @spriteY = @own ? 286 - tall.sum { |index, size| index >= battler.index ? size : 0 } :
                       6 + tall.sum { |index, size| index < battler.index ? size : 0 }
-    self.bitmap = Bitmap.new(WIDE, @plan[:tall])
+    self.bitmap = Bitmap.new(box_wide, @plan[:tall])
     plain_visible(false)
     self.z = 150 + battler.index / 2 * 5
     refresh
@@ -13197,6 +13200,7 @@ class DeckDataBox < PokemonDataBox
     plain_dispose
   end
 
+  def box_wide; return @narrow ? 250 : WIDE; end
   def getHeight; return @plan[:tall]; end
   def home;      return @spriteY;      end
 
@@ -13214,7 +13218,7 @@ class DeckDataBox < PokemonDataBox
     bmp.clear
     @shown = nil
     return if !@battler.pokemon
-    DeckStyle.box(bmp, 0, 0, WIDE, @plan[:tall], DeckTheme[:edge], fill)
+    DeckStyle.box(bmp, 0, 0, box_wide, @plan[:tall], DeckTheme[:edge], fill)
     draw_name(bmp)
     draw_marks(bmp)
     refreshHP
@@ -13225,10 +13229,10 @@ class DeckDataBox < PokemonDataBox
 
   def draw_name(bmp)
     pbSetSmallFont(bmp)
-    level = "Lv. #{@battler.level}"
+    level = @narrow ? "Lv#{@battler.level}" : "Lv. #{@battler.level}"
     wide = bmp.text_size(level).width + 2
-    DeckStyle.write(bmp, WIDE - 12 - wide, @plan[:name] + (@side < 3 && !DeckStyle.on? ? 3 : 0), wide, level, :soft, 2)
-    room = WIDE - 24 - wide
+    DeckStyle.write(bmp, box_wide - 12 - wide, @plan[:name] + (@side < 3 && !DeckStyle.on? ? 3 : 0), wide, level, :soft, 2)
+    room = box_wide - 24 - wide
     gender = @battler.displayGender
     room -= 16 if [0, 1].include?(gender)
     room -= 18 if @battler.shiny?
@@ -13269,9 +13273,9 @@ class DeckDataBox < PokemonDataBox
       statuses.each { |status, count| draw_status(bmp, x, lined ? low : low + 2, status, count); x += 52 }
       marks.each { |name| put(bmp, name, x, low + 2); x += 16 }
     elsif @side == 1
-      statuses.each_with_index { |status, i| draw_status(bmp, WIDE - 56, low - 1 + (statuses.length > 1 ? i * 18 - 3 : lined ? 1 : 0), *status) }
-      if statuses.length > 1 then marks.each_with_index { |name, i| put(bmp, name, WIDE - 72 - i / 2 * 16, low + i % 2 * 16 - 3) }
-      else marks.reverse.each_with_index { |name, i| put(bmp, name, WIDE - 28 - i * 16, low + (statuses.empty? ? 6 : lined ? 20 : 16)) }
+      statuses.each_with_index { |status, i| draw_status(bmp, box_wide - 56, low - 1 + (statuses.length > 1 ? i * 18 - 3 : lined ? 1 : 0), *status) }
+      if statuses.length > 1 then marks.each_with_index { |name, i| put(bmp, name, box_wide - 72 - i / 2 * 16, low + i % 2 * 16 - 3) }
+      else marks.reverse.each_with_index { |name, i| put(bmp, name, box_wide - 28 - i * 16, low + (statuses.empty? ? 6 : lined ? 20 : 16)) }
       end
       draw_types(bmp, low)
     else
@@ -13291,14 +13295,14 @@ class DeckDataBox < PokemonDataBox
     return DeckStyle.type_row(bmp, 12, y, types) if @side == 1 && types.length < 3
     if left && DeckStyle.full_types?   # Whole names, like "NORMAL", when they fit beside what's on the left
       sizes = types.map { |type| DeckStyle.tag_room(type) }
-      x = (WIDE - 10 - sizes.sum - 6 * (sizes.length - 1)) / 2 * 2
+      x = (box_wide - 10 - sizes.sum - 6 * (sizes.length - 1)) / 2 * 2
       if x >= left + 6
         types.each_with_index { |type, i| DeckStyle.type_tag(bmp, x, y, type, sizes[i]); x += sizes[i] + 6 }
         return
       end
     end
     step = DeckUI.setting(:outline) == 0 ? 36 : 40
-    from = @side == 1 ? 12 : WIDE - 10 - types.length * step
+    from = @side == 1 ? 12 : box_wide - 10 - types.length * step
     types.each_with_index { |type, i| DeckStyle.short_type(bmp, from + i * step, y, type) }   # Where there's less room
   end
 
@@ -13312,8 +13316,8 @@ class DeckDataBox < PokemonDataBox
     y = @plan[:low] - (@side == 1 ? 4 : 5)
     tall = @side == 1 ? 22 : 20
     top = [y + 2, @plan[:bar] + (@side == 1 ? 10 : 8)].max
-    bitmap.fill_rect(WIDE - 90, top, 80, y + tall - 2 - top, fill)
-    DeckStyle.write_digits(bitmap, WIDE - 12, y, "#{@shown}/#{@battler.totalhp}")
+    bitmap.fill_rect(box_wide - 90, top, 80, y + tall - 2 - top, fill)
+    DeckStyle.write_digits(bitmap, box_wide - 12, y, "#{@shown}/#{@battler.totalhp}")
   end
 
   # One below the other for those with more than one. The last one empties first.
@@ -13323,7 +13327,7 @@ class DeckDataBox < PokemonDataBox
     @numHPBars.times do |i|
       y = @plan[:bar] + i * @plan[:step]
       tall = @side == 1 ? 10 : 8
-      bitmap.fill_rect(12, y, WIDE - 24, tall, DeckTheme[@selected == 2 ? :box : :slot])
+      bitmap.fill_rect(12, y, box_wide - 24, tall, DeckTheme[@selected == 2 ? :box : :slot])
       floor = share * i
       wide = length_of(hp - floor, share)
       next if wide == 0
@@ -13338,13 +13342,13 @@ class DeckDataBox < PokemonDataBox
 
   def length_of(amount, share)
     return 0 if amount <= 0
-    return [((WIDE - 28) * [amount / share, 1].min / 2).round * 2, 2].max
+    return [((box_wide - 28) * [amount / share, 1].min / 2).round * 2, 2].max
   end
 
   def refreshExp
     return if !@showExp
-    bitmap.fill_rect(12, 70, WIDE - 24, 4, DeckTheme[:slot])
-    bitmap.fill_rect(12, 70, ((WIDE - 24) * exp_fraction.clamp(0, 1) / 2).round * 2, 4, DeckTheme[:edge])
+    bitmap.fill_rect(12, 70, box_wide - 24, 4, DeckTheme[:slot])
+    bitmap.fill_rect(12, 70, ((box_wide - 24) * exp_fraction.clamp(0, 1) / 2).round * 2, 4, DeckTheme[:edge])
   end
 end
 
@@ -13665,7 +13669,7 @@ class DeckOutcome < MoveOutcomePredictor
     pbSetSmallFont(bmp)
     words = @basePower ? "#{@effectiveness} #{@basePower}" : @effectiveness
     wide = (bmp.text_size(words).width + 16) / 2 * 2
-    x = beside.x + DeckDataBox::WIDE + 2
+    x = beside.x + beside.box_wide + 2
     y = beside.home + (beside.getHeight - 28) / 4 * 2
     place = EFFECTIVENESS_COLORS.index(@effectivenessColor) || 3
     DeckStyle.box(bmp, x, y, wide, 28, DeckTheme[:edge], DeckTheme[:box])
@@ -17474,7 +17478,7 @@ end
 # The title screen's picture with the last save on it, and everything else in one row.
 #===============================================================================
 class PokemonLoad_Scene
-  ROW = ["New Game", "Load Game", "Options", "Achievements"] unless const_defined?(:ROW, false)
+  ROW = ["New Game", "Load Game", "Options"] unless const_defined?(:ROW, false)
   ROW_NAMES = { "Load Game" => "Load", "Achievements" => "Awards" } unless const_defined?(:ROW_NAMES, false)
 
   %w[pbStartScene pbStartScene2 pbUpdate pbChoose pbEndScene pbCloseScene].each do |name|
@@ -19679,6 +19683,30 @@ end
 # and knights included. Other languages have their own files, which this doesn't touch.
 #===============================================================================
 module DeckSpelling
+  # Names too long for their rows, shorter. Only in English: other languages have their own
+  SHORT = {
+    "Transcendent Energy" => "Transcendence", "Dielectric Breakdown" => "Volt Breakdown", "Seaborne Sacrament" => "Sea Sacrament", "Hundred-Hand Clap" => "100-Hand Clap",
+    "Natural Protection" => "Nature's Guard", "Featherlock Volley" => "Feather Volley", "Stroke of Midnight" => "Midnight Toll", "Trickster's Domain" => "Trick Domain",
+    "Advancing Voltage" => "Voltage Climb", "Fleeting Footwork" => "Fleet Footwork", "Atmospheric Burst" => "Sky Burst", "Absolute Radiance" => "Pure Radiance",
+    "Mending Feather Charm" => "Feather Charm", "Rending Fang Charm" => "Fang Charm", "Calming Scute Charm" => "Scute Charm", "Raging Scale Charm" => "Scale Charm",
+    "Waterfall Conditioning" => "Waterfall Training", "Temporal Distortion" => "Time Distortion", "Spacial Distortion" => "Space Distortion",
+    "Exospheric Descent" => "Orbital Descent", "Reawakened Power" => "Awakened Power",
+    "Performance Analyzer" => "Battle Analyzer", "Incriminating Evidence" => "Key Evidence", "Universal Formalizer" => "Formalizer",
+    "UB Containment Key" => "UB Cell Key", "Technique Booster" => "Tech Booster",
+    "The Most Dangerous Experiment" => "Dangerous Experiment", "An Inconvenienced Ranger" => "A Troubled Ranger", "Bounty: M. Aromatisse Avatar" => "Bounty: M. Aromatisse",
+    "Bounty: Monkey Trio Avatars" => "Bounty: Monkey Trio", "Bounty: Beartic Avatar" => "Bounty: Beartic", "Bounty: Crobat Avatar" => "Bounty: Crobat",
+    "Please Leave a Message at the Tone" => "Leave a Message", "I'm Not Trapped Here With You" => "Trapped With Me"
+  }.freeze unless const_defined?(:SHORT, false)
+  LONG = /#{SHORT.keys.sort_by { |name| -name.length }.map { |name| Regexp.escape(name) }.join("|")}/ unless const_defined?(:LONG, false)
+
+  module_function
+
+  # A name by itself, or with a number or an s after it
+  def short_name(text)
+    return text if !text.is_a?(String) || !english? || !text.match?(LONG)
+    return text.gsub(LONG) { |from| SHORT[from] }
+  end
+
   WORDS = {
     "accomodating" => "accommodating", "adiue" => "adieu", "afriad" => "afraid", "agian" => "again", "akwardly" => "awkwardly",
     "alchohol" => "alcohol", "aquire" => "acquire", "aquired" => "acquired", "aquiring" => "acquiring", "bioluminscence" => "bioluminescence",
@@ -19744,6 +19772,7 @@ module DeckSpelling
   end
 
   def correct(text)
+    text = short_name(text)
     text = text.gsub(PHRASE) { |from| PHRASES[from] }
     text = text.gsub(WORD) { |from| like(from, WORDS[from.downcase]) }
     return text.gsub(POKEMON) { |from| pokemon(from) }
@@ -19783,7 +19812,7 @@ if defined?(MessageTypes) && !DeckSpelling.const_defined?(:HOOKED, false)
 
       def getFromHash(type, key)
         text = deck_get_from_hash(type, key)
-        return DeckSpelling::NAMES.include?(type) ? text : DeckSpelling.fix(text)
+        return DeckSpelling::NAMES.include?(type) ? DeckSpelling.short_name(text) : DeckSpelling.fix(text)
       end
 
       def getFromMapHash(type, key); return DeckSpelling.fix(deck_get_from_map_hash(type, key)); end
@@ -33328,8 +33357,8 @@ class DeckDataBox
     y = @plan[:low] - (@side == 1 ? 4 : 5) - lift
     tall = @side == 1 ? 22 : 20
     top = [y + 2, @plan[:bar] + (@side == 1 ? 10 : 8)].max
-    bitmap.fill_rect(WIDE - 90, top, 80, y + tall - 2 - top + lift, fill)
-    DeckStyle.write_digits(bitmap, WIDE - 12, y, "#{@shown}/#{@battler.totalhp}")
+    bitmap.fill_rect(box_wide - 90, top, 80, y + tall - 2 - top + lift, fill)
+    DeckStyle.write_digits(bitmap, box_wide - 12, y, "#{@shown}/#{@battler.totalhp}")
   end
 end
 
@@ -41257,9 +41286,11 @@ class DeckFightMenu
       left = x + (long ? 12 : 20)
     end
     note = @notes[i]
-    ink = note == :shaded || move.pp == 0 && move.total_pp > 0 ? :faint : :text
+    grey = note == :shaded || move.pp == 0 && move.total_pp > 0
     pbSetSystemFont(bmp)
-    bmp.font.color = DeckStyle[ink]
+    # Grey, but halfway to the letters' own color, so it can be read on every tint
+    back, front = bmp.get_pixel(x + wide - 14, y + 18), DeckTheme[:text]
+    bmp.font.color = grey ? Color.new((back.red + front.red) / 2, (back.green + front.green) / 2, (back.blue + front.blue) / 2) : front
     bmp.draw_text(left, y - 5, x + wide - 10 - left, 32, move.name)
     DeckStyle.type_tag(bmp, left, y + 23, move.type, DeckStyle.tag_room(move.type), 14)
     return if move.total_pp <= 0
@@ -53803,7 +53834,7 @@ class DeckDataBox
   def refreshExp
     deck_exp_before_glint
     return if !@showExp || !@animatingExp || !DeckBattleLife.on?
-    far = ((WIDE - 24) * exp_fraction.clamp(0, 1) / 2).round * 2
+    far = ((box_wide - 24) * exp_fraction.clamp(0, 1) / 2).round * 2
     light = DeckDither.mix(DeckTheme[:edge], Color.new(255, 255, 255), 0.55)
     [[24, 0.3], [14, 0.6], [6, 1.0]].each do |long, part|
       long = [long, far].min
@@ -54785,7 +54816,7 @@ class DeckDataBox
     top, tall = y + @plan[:bar] + i * @plan[:step], @side == 1 ? 10 : 8
     colors = [DeckTheme[:good], DeckTheme[:half], DeckTheme[:low]]
     @deck_shards ||= []
-    wide = WIDE - 24
+    wide = box_wide - 24
     many = 11
     cuts = (0..many).map { |n| n == 0 ? 0 : n == many ? wide : (wide * n / many + [0, 8, -6, 4, -8][n % 5]) / 2 * 2 }
     many.times do |n|
@@ -55479,4 +55510,135 @@ def explodeRock(*args)
     DeckUI.note_error("Dynamite", e)
   end
   return deck_explode_before_blast(*args)
+end
+
+
+#===============================================================================
+# Tectonic+ 1.3.29: SMALL THINGS. A goes on from a Pokémon's page when someone shows it to you, and the
+# PC can sort by who can evolve
+#===============================================================================
+
+#--- A page you're being shown, like a starter's: A goes on, as it does with any message
+
+module DeckShown
+  class << self
+    attr_reader :on
+
+    def during
+      before = @on
+      @on = $scene.is_a?(Scene_Map) && [:map, :message, :blank].include?(DeckUI.context) && pbMapInterpreterRunning?
+      return yield
+    ensure
+      @on = before
+    end
+  end
+end
+
+alias deck_dex_before_shown openSingleDexScreen if !defined?(deck_dex_before_shown)
+def openSingleDexScreen(*args)
+  return DeckShown.during { deck_dex_before_shown(*args) }
+end
+
+# Events use these other names of it, like Tamarind's starters
+def speciesEntry(*args); return openSingleDexScreen(*args); end
+def speciesPartyEntry(*args); return openSingleDexScreen(*args); end
+
+class PokemonPokedexInfo_Scene
+  def deck_go_on?; return DeckShown.on && ![:draw_moves, :draw_evolves].include?(kind); end
+
+  alias_method :deck_look_before_shown, :look_up if !method_defined?(:deck_look_before_shown)
+  def look_up
+    return deck_look_before_shown if !deck_go_on?
+    pbPlayCloseMenuSE
+    return true
+  end
+
+  alias_method :deck_hints_before_shown, :deck_hints if !method_defined?(:deck_hints_before_shown)
+  def deck_hints
+    hints = deck_hints_before_shown
+    return hints if !deck_go_on?
+    return hints.reject { |button, _words| button == :A } + [[:A, "Go On"]]
+  end
+end
+
+#--- The PC: those that can evolve come first
+
+module DeckEvolvers
+  SORT = 7 unless const_defined?(:SORT, false)   # After the game's own six
+
+  # A Pokémon as it would be at another level
+  class Grown < BasicObject
+    def initialize(pokemon, level); @pokemon, @level = pokemon, level; end
+    def level; return @level; end
+    def method_missing(name, *args, &block); return @pokemon.__send__(name, *args, &block); end
+    def respond_to_missing?(*_args); return true; end
+  end
+
+  class << self
+    # 0 if it can evolve right now, the level it needs if that's within the cap, and nil if it can't
+    def when(pokemon)
+      return nil if !pokemon || pokemon.egg?
+      cap = [getLevelCap.to_i, pokemon.level].max
+      return pokemon.species_data.get_evolutions.map { |_species, method, number| step(pokemon, method, number, cap) }.compact.min
+    rescue StandardError => e   # Never in the way of a sort: the game has the boxes empty while it goes on
+      DeckUI.note_error("Evolution sort", e)
+      return nil
+    end
+
+    def step(pokemon, method, number, cap)
+      return $PokemonBag.pbHasItem?(number) ? 0 : nil if method == :Item
+      return nil if method == :Shedinja
+      way = GameData::Evolution.get(method)
+      return 0 if way.call_level_up(pokemon, number, false)
+      return nil if !way.call_level_up(Grown.new(pokemon, cap), number, false)
+      return number.is_a?(Integer) ? number : cap
+    end
+
+    # Now, then by the level they need, and everyone else as they were
+    def sort(list)
+      marks = list.map { |pokemon| self.when(pokemon) }
+      @now, @later = marks.count(0), marks.count { |mark| mark && mark > 0 }
+      order = list.each_index.sort_by { |i| [marks[i] || 1000, i] }
+      list.replace(order.map { |i| list[i] })
+    end
+
+    def words
+      return _INTL("Nobody here can evolve with your level cap and your items.") if @now.to_i + @later.to_i == 0
+      return _INTL("{1} can evolve now, and {2} by Lv. {3}.", @now, @later, getLevelCap) if @now > 0 && @later > 0
+      return _INTL("{1} can evolve now.", @now) if @now > 0
+      return _INTL("{1} can evolve by Lv. {2}.", @later, getLevelCap)
+    end
+  end
+end
+
+class PokemonStorageScene
+  { :pbChooseBoxSort => ["Name", "Species", "Dex ID", "Type", "Level"], :pbChooseAllSort => ["Name", "Species", "Dex ID", "Type", "Level", "Living Dex"] }.each do |name, ways|
+    define_method(name) do |words|
+      picked = pbShowCommands(words, [_INTL("Cancel"), *ways.map { |way| _INTL(way) }, _INTL("Can Evolve")])
+      next picked == ways.length + 1 ? DeckEvolvers::SORT : picked
+    end
+  end
+end
+
+class PokemonStorageScreen
+  alias_method :deck_sort_before_evolvers, :sortPokemonList if !method_defined?(:deck_sort_before_evolvers)
+  def sortPokemonList(list, kind)
+    return deck_sort_before_evolvers(list, kind) if kind != DeckEvolvers::SORT
+    DeckEvolvers.sort(list)
+  end
+
+  alias_method :deck_box_before_evolvers, :pbSortBox if !method_defined?(:deck_box_before_evolvers)
+  def pbSortBox(kind, box)
+    moved = deck_box_before_evolvers(kind, box)
+    return moved if kind != DeckEvolvers::SORT
+    @scene.pbDisplay(DeckEvolvers.words)
+    return true   # That says enough, even if they were all in place
+  end
+
+  alias_method :deck_all_before_evolvers, :pbSortAll if !method_defined?(:deck_all_before_evolvers)
+  def pbSortAll(kind)
+    boxes = deck_all_before_evolvers(kind)
+    @scene.pbDisplay(DeckEvolvers.words) if kind == DeckEvolvers::SORT && boxes > 0
+    return boxes
+  end
 end

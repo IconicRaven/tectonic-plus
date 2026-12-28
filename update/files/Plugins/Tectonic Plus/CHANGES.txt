@@ -1,3 +1,11 @@
+Version 1.3.29
+- PC: sort a box, or all of them, by Can Evolve. Those that can evolve now come first, with your items counted, and then those your level cap allows.
+- The longest names of moves, Abilities, items, quests and achievements are shorter, so they fit without scrolling. For example, Transcendent Energy is Transcendence.
+- When someone shows you a Pokémon's page, like your starter's, A goes on.
+- Title screen: Achievements has its whole name, under More.
+- Battles with many Pokémon: the HP boxes of the two sides stand side by side, so they no longer cover a name.
+- In battle, the name of a move that would fail or is out of PP can be read on every color.
+
 Version 1.3.28
 - Long names have more room in the MasterDex, the MoveDex, Move Tutors and the battle info, so far fewer of them scroll.
 - In battle, Docs is now called Guides, like in the menu.
