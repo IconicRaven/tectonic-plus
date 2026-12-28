@@ -1,3 +1,9 @@
+Version 1.3.28
+- Long names have more room in the MasterDex, the MoveDex, Move Tutors and the battle info, so far fewer of them scroll.
+- In battle, Docs is now called Guides, like in the menu.
+- A new save starts at Trainer Level 1. It used to count achievements from your other saves. Saves you already have keep their level.
+- The save screen shows long place names whole, and the MoveDex has room for its facts above long descriptions.
+
 Version 1.3.27
 - EXP and stat bars in the Summary and the MasterDex stay still too. Only bars for your progress fill up, like in Collections and Achievements.
 
