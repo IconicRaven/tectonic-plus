@@ -54632,7 +54632,8 @@ class DeckAuraSprite
       one.src_rect.set(from.x, from.y, from.width, from.height)
       one.ox, one.oy = @owner.ox, @owner.oy
     end
-    one.x, one.y, one.z = @owner.x, @owner.y, @owner.z - (whole ? 1 : 0)
+    one.x, one.y = place
+    one.z = @owner.z - (whole ? 1 : 0)
     one.z = @owner.z - 1 if !whole
     one.zoom_x, one.zoom_y = @owner.zoom_x, @owner.zoom_y
     one.angle, one.mirror = @owner.angle, @owner.mirror
@@ -54729,4 +54730,726 @@ class Sprite_Character
     @deck_aura = nil
     deck_dispose_before_aura
   end
+end
+
+
+#===============================================================================
+# Tectonic+ 1.3.25: TEN MORE. HP bars that break and auras that burst, dust when a Pokémon drops, light
+# going into a Ball, a slash for critical hits, weather that sweeps in, a glint on the Ability banner,
+# mist under waterfalls, a fuse on dynamite, and moths around the lamps of the big cities
+#===============================================================================
+
+#--- Avatars: an empty HP bar cracks and falls off, and the aura flares
+
+class DeckDataBox
+  alias_method :deck_bars_before_break, :draw_bars if !method_defined?(:deck_bars_before_break)
+  def draw_bars(*args)
+    deck_bars_before_break(*args)
+    return if @numHPBars < 2
+    share = @battler.totalhp / @numHPBars.to_f
+    now = (0...@numHPBars).map { |i| hp - share * i > 0 }
+    if @deck_full && @animatingHP && DeckBattleLife.on?
+      (1...@numHPBars).each { |i| break_bar(i) if @deck_full[i] && !now[i] }   # The last one goes with the Avatar itself
+    end
+    @deck_full = now
+  end
+
+  def break_bar(i)
+    top, tall = y + @plan[:bar] + i * @plan[:step], @side == 1 ? 10 : 8
+    colors = [DeckTheme[:good], DeckTheme[:half], DeckTheme[:low]]
+    @deck_shards ||= []
+    wide = WIDE - 24
+    many = 11
+    cuts = (0..many).map { |n| n == 0 ? 0 : n == many ? wide : (wide * n / many + [0, 8, -6, 4, -8][n % 5]) / 2 * 2 }
+    many.times do |n|
+      left, right = cuts[n], cuts[n + 1]
+      sprite = Sprite.new(viewport)
+      sprite.bitmap = Bitmap.new(right - left + 12, tall)
+      rows = tall / 2
+      rows.times do |row|   # Cut at a slant, one way and then the other
+        from, to = [n, n + 1].map { |edge| edge == 0 || edge == many ? 0 : (edge.odd? ? row : rows - 1 - row) * 2 }
+        ink = DeckDither.mix(colors[2], row == 0 ? Color.new(255, 255, 255) : Color.new(40, 10, 24), row == 0 ? 0.5 : row == rows - 1 ? 0.45 : n % 2 * 0.15)
+        sprite.bitmap.fill_rect(from, row * 2, right - left + to - from, 2, ink)
+      end
+      sprite.z = z + 4
+      away = (n - (many - 1) / 2.0) / many
+      @deck_shards.push({ :sprite => sprite, :x => x + 12 + left, :y => top, :go => [away * 3.4, -1.0 - n * 7 % 5 * 0.4], :age => -(n * 5 % 4) })
+    end
+    owner = @battler.battle.scene.sprites["pokemon_#{@battler.index}"]
+    owner.deck_flare if owner && !owner.disposed? && owner.respond_to?(:deck_flare)
+  rescue StandardError => e
+    DeckUI.note_error("HP bar", e)
+  end
+
+  alias_method :deck_update_before_break, :update if !method_defined?(:deck_update_before_break)
+  def update(*args)
+    deck_update_before_break(*args)
+    return if !@deck_shards || @deck_shards.empty?
+    @deck_shards.delete_if do |one|
+      sprite = one[:sprite]
+      one[:age] += 1
+      if one[:age] > 0
+        one[:go][1] += 0.26
+        one[:x] += one[:go][0]
+        one[:y] += one[:go][1]
+      end
+      sprite.x, sprite.y = one[:x].round / 2 * 2, one[:y].round / 2 * 2
+      sprite.opacity = 255 * ((34 - one[:age]) / 12.0).clamp(0, 1)
+      sprite.color = Color.new(255, 255, 255, one[:age] < 4 ? 190 : 0)
+      next false if one[:age] < 34
+      drop_shard(one)
+      true
+    end
+  end
+
+  def drop_shard(one)
+    return if one[:sprite].disposed?
+    one[:sprite].bitmap.dispose if one[:sprite].bitmap
+    one[:sprite].dispose
+  end
+
+  alias_method :deck_dispose_before_break, :dispose if !method_defined?(:deck_dispose_before_break)
+  def dispose
+    @deck_shards.each { |one| drop_shard(one) } if @deck_shards
+    @deck_shards = nil
+    deck_dispose_before_break
+  end
+end
+
+class DeckAuraSprite
+  FLARE = 34 unless const_defined?(:FLARE, false)
+
+  def flare; @flare = FLARE; end
+
+  # Everything in white for a moment, and back to its colors
+  alias_method :deck_update_before_flare, :update if !method_defined?(:deck_update_before_flare)
+  def update(shown)
+    deck_update_before_flare(shown)
+    return if !@flare || !@back || !@rim
+    @flare -= 1
+    part = [@flare, 0].max / FLARE.to_f
+    [[@back, @far], [@rim, @near]].each do |sprite, color|
+      sprite.color = DeckDither.mix(color, Color.new(255, 255, 255), part)
+      sprite.opacity += (255 - sprite.opacity) * part
+    end
+    if @flare <= 0
+      @flare = nil
+      @back.color = Color.new(@far.red, @far.green, @far.blue, 255)
+      rim = DeckDither.mix(@near, Color.new(255, 255, 255), @near == @far ? 0.45 : 0.25)
+      @rim.color = Color.new(rim.red, rim.green, rim.blue, 255)
+    end
+  end
+end
+
+#--- What happens around one Pokémon
+
+# When an animation moves or hides an Avatar, its aura goes along in the same frame
+class DeckAuraSprite
+  def along
+    return if !@back || @back.disposed? || !@rim || @rim.disposed?
+    [@back, @rim].each do |one|
+      one.visible = @owner.visible && @owner.opacity > 0
+      one.x, one.y = place
+    end
+  end
+
+  # Where its owner is drawn: one in battle says where it stands, without the hop or the knock it's in
+  def place
+    extra = [:@spriteXExtra, :@spriteYExtra].map { |name| @owner.instance_variable_get(name).to_i }
+    return [@owner.x + extra[0], @owner.y + extra[1]]
+  end
+end
+
+class PokemonBattlerSprite
+  %w[visible x y].each do |name|
+    before = :"deck_#{name}_before_along="
+    alias_method before, :"#{name}=" if !method_defined?(before)
+    define_method(:"#{name}=") do |value|
+      send(before, value)
+      @deck_aura.along if @deck_aura
+    end
+  end
+
+  # Its colors as an Avatar, as numbers
+  def deck_aura_inks
+    return DeckAura.colors_of(@pkmn.types).map { |color| [color.red, color.green, color.blue].map(&:to_i) }
+  end
+
+  def deck_flare
+    return if !@deck_aura || !DeckBattleLife.on?
+    @deck_aura.flare
+    deck_ring(16, 2.6, 24)
+  rescue StandardError => e
+    DeckUI.note_error("Aura flare", e)
+  end
+
+  # Out from its body, all around, in both colors
+  def deck_ring(many, fast, life)
+    inks = deck_aura_inks
+    rows = deck_body
+    left, right = rows.flat_map(&:last).minmax
+    x, y = @spriteX - ox + (left + right) / 2, @spriteY - oy + (rows[0][0] + rows[-1][0]) / 2
+    @deck_specks ||= []
+    many.times do |i|
+      turn = i * 6.283 / many
+      go = fast * (i.even? ? 1 : 0.75)
+      @deck_specks.push(DeckSpecks.make(viewport, i % 4 == 0 ? :gleam : i.even? ? :spark : :star, inks[i % 2], x + Math.cos(turn) * (right - left) * 0.36, y + Math.sin(turn) * (rows[-1][0] - rows[0][0]) * 0.36, z + 2,
+                                        :go => [Math.cos(turn) * go, Math.sin(turn) * go], :life => life + i % 3 * 4))
+    end
+  end
+
+  # One frame of an Avatar going: it becomes light, and the light goes up
+  def deck_leave(frame)
+    inks = deck_aura_inks
+    @deck_aura.flare if frame == 0
+    part = (frame / 14.0).clamp(0, 1)
+    self.color = Color.new(*inks[0].map { |ink| ink + (255 - ink) * 0.45 }, 255 * part)
+    deck_ring(24, 3.8, 30) if frame == 14
+    if frame.between?(10, 40)
+      3.times do |i|
+        spot = deck_spot(0.0, 1.0)
+        @deck_specks.push(DeckSpecks.make(viewport, i == 0 ? :spark : i == 1 ? :grain : :gleam, inks[(frame + i) % 2], spot[0], spot[1], z + 2,
+                                          :go => [0, -1.0 - Random.rand * 1.6], :sway => 3, :life => 34 + rand(12)))
+      end
+    end
+    self.opacity = 255 * (1 - ((frame - 14) / 24.0)).clamp(0, 1)
+  end
+
+  #--- Dust where it dropped
+
+  def deck_dropped(*_animation)
+    rows = deck_body
+    left, right = rows[rows.length / 2..-1].flat_map(&:last).minmax
+    low = [@spriteY + 2, Graphics.height - 100].min
+    @deck_specks ||= []
+    many = ((right - left) / 9).clamp(9, 16)
+    many.times do |i|
+      side = (i / (many - 1.0) - 0.5) * 2
+      x = @spriteX - ox + (left + right) / 2 + side * (right - left) * 0.42
+      @deck_specks.push(DeckSpecks.make(viewport, i % 3 == 1 ? :puff : :smoke, i % 2 == 0 ? [232, 222, 200] : [206, 192, 164], x, low - i % 3 * 5, z + 2, :go => [side * 1.8, -0.5 - i % 3 * 0.35], :life => 32 + i % 3 * 5, :wait => i % 4 * 2, :high => 230))
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Knockout", e)
+  end
+
+  #--- Light going back into the Ball
+
+  def deck_drawn_in(*_animation)
+    color = @deck_ball_color
+    return if !color
+    rows = deck_body
+    @deck_specks ||= []
+    x, y = @spriteX, @spriteY - 30
+    left, right = rows.flat_map(&:last).minmax
+    far_x, far_y = (right - left) * 0.5 + 34, (rows[-1][0] - rows[0][0]) * 0.5 + 30
+    middle = @spriteY - oy + (rows[0][0] + rows[-1][0]) / 2
+    pale = color.map { |part| part + (255 - part) / 3 }
+    26.times do |i|   # From all around it, into the Ball
+      turn = i * 2.4
+      from_x, from_y = x + Math.cos(turn) * far_x, middle + Math.sin(turn) * far_y
+      long = 18 + i % 3 * 3
+      @deck_specks.push(DeckSpecks.make(viewport, i % 3 == 0 ? :gleam : i.even? ? :spark : :star, i % 2 == 0 ? pale : color, from_x, from_y, z + 2,
+                                        :go => [(x - from_x) / long.to_f, (y - from_y) / long.to_f], :life => long + 2, :wait => i % 13 * 2))
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Recall", e)
+  end
+
+  #--- A slash, for a critical hit
+
+  SLASH = 11 unless const_defined?(:SLASH, false)
+
+  def deck_slash
+    rows = deck_body
+    left, right = rows.flat_map(&:last).minmax
+    DeckCozy.gone(@deck_cut)
+    @deck_cut = Sprite.new(viewport)
+    @deck_cut.x = (@spriteX - ox + (left + right) / 2 - 72).round / 2 * 2
+    @deck_cut.y = (@spriteY - oy + (rows[0][0] + rows[-1][0]) / 2 - 52).round / 2 * 2
+    @deck_cut.y = [@deck_cut.y, Graphics.height - 96 - 110].min
+    @deck_cut.z = z + 3
+    @deck_cut_age = 0
+  rescue StandardError => e
+    DeckUI.note_error("Critical hit", e)
+  end
+
+  # It runs from the upper right to the lower left, thick in the middle
+  def deck_cut_picture(step)
+    return DeckCozy.picture([:slash, step], 144, 104) do |bmp|
+      head, tail = [(step + 1) / 5.0, 1].min, [(step - 4) / 7.0, 0].max
+      72.times do |column|
+        far = 1 - column / 71.0
+        next if far > head || far < tail
+        part = (far - tail) / [head - tail, 0.01].max
+        thick = (Math.sin(part * Math::PI)**0.7 * 4.2 * (1 - tail * 0.7)).round
+        next if thick < 1
+        row = 4 + far * 42 + Math.sin(far * Math::PI) * 5
+        bmp.fill_rect(column * 2, (row - thick).round * 2, 2, (thick * 2 + 2) * 2, Color.new(255, 226, 120))
+        bmp.fill_rect(column * 2, (row - thick + 1).round * 2, 2, [thick * 2 - 1, 1].max * 2, Color.new(255, 255, 255))
+      end
+    end
+  end
+
+  #--- Its type's color, while its Ability shows
+
+  GLOW = 30 unless const_defined?(:GLOW, false)
+
+  def deck_glow; @deck_glow = 0; end
+
+  alias_method :deck_update_before_ten, :update if !method_defined?(:deck_update_before_ten)
+  def update(*args)
+    deck_update_before_ten(*args)
+    if @deck_cut
+      if @deck_cut_age >= SLASH
+        DeckCozy.gone(@deck_cut)
+        @deck_cut = nil
+      else
+        @deck_cut.bitmap = deck_cut_picture(@deck_cut_age)
+        @deck_cut_age += 1
+      end
+    end
+    if @deck_glow
+      @deck_glow += 1
+      ink = DeckAura.color_of(@pkmn.types[0])
+      self.color = Color.new(ink.red, ink.green, ink.blue, @deck_glow >= GLOW ? 0 : 165 * Math.sin(@deck_glow * Math::PI / GLOW))
+      @deck_glow = nil if @deck_glow >= GLOW
+    end
+  rescue StandardError => e
+    @deck_cut = @deck_glow = nil
+    DeckUI.note_error("Battle flourishes", e)
+  end
+
+  alias_method :deck_dispose_before_ten, :dispose if !method_defined?(:deck_dispose_before_ten)
+  def dispose
+    DeckCozy.gone(@deck_cut)
+    @deck_cut = nil
+    deck_dispose_before_ten
+  end
+end
+
+class BattlerFaintAnimation
+  alias_method :deck_processes_before_dust, :createProcesses if !method_defined?(:deck_processes_before_dust)
+  def createProcesses
+    deck_processes_before_dust
+    sprite = @sprites["pokemon_#{@idxBattler}"]
+    return if !DeckBattleLife.on? || !sprite.respond_to?(:deck_dropped) || !sprite.pkmn || !sprite.bitmap || sprite.pkmn.afraid?
+    # As its feet go through the ground, which is right at the start of the drop
+    low = PokeBattle_SceneConstants.pbBattlerPosition(@idxBattler, @battle.pbSideSize(@idxBattler))[1] + 8
+    long = [(low - sprite.y + sprite.height) / 8, 10].max
+    @pictureEx[0].setCallback([@pictureEx[0].totalDuration - long + 2, 0].max, [sprite, :deck_dropped])
+  end
+end
+
+class BattlerRecallAnimation
+  alias_method :deck_processes_before_light, :createProcesses if !method_defined?(:deck_processes_before_light)
+  def createProcesses
+    deck_processes_before_light
+    sprite = @sprites["pokemon_#{@idxBattler}"]
+    return if !DeckBattleLife.on? || !sprite.respond_to?(:deck_drawn_in) || !sprite.pkmn || !sprite.bitmap
+    color = getBattlerColorFromPokeBall(sprite.pkmn.poke_ball)
+    sprite.deck_ball_color = [color.red, color.green, color.blue].map { |part| (255 - (255 - part) * 1.6).to_i.clamp(0, 255) }
+    @pictureEx[0].setCallback(4, [sprite, :deck_drawn_in])
+  end
+end
+
+#--- The scene: an Avatar's end, critical hits, weather coming in, and the Ability banner
+
+module DeckSweep
+  # What comes in from the side: look, colors, how fast across and down, how many
+  KINDS = {
+    "Rain" => [%i[streak drop streak], [[104, 156, 236], [196, 222, 250]], [15, 14], 200], "HeavyRain" => [%i[streak drop streak], [[78, 130, 220], [180, 210, 248]], [18, 17], 260],
+    "Hail" => [%i[flake dot flake], [[255, 255, 255], [196, 222, 252]], [11, 6], 130], "IceAge" => [%i[flake dot flake], [[255, 255, 255], [160, 206, 250]], [13, 6], 170],
+    "Sandstorm" => [%i[line puff line dash], [[214, 172, 96], [240, 212, 146]], [19, 1], 190], "Wind" => [%i[line line dash], [[255, 255, 255], [196, 228, 244]], [20, 0], 80],
+    "StarStorm" => [%i[gleam star], [[250, 236, 150], [255, 255, 255]], [12, 7], 80]
+  }.freeze unless const_defined?(:KINDS, false)
+  # And light, for the sun and the moon
+  LIGHTS = { "Sunny" => [255, 206, 110], "HarshSun" => [255, 150, 70], "Moonglow" => [150, 180, 255] }.freeze unless const_defined?(:LIGHTS, false)
+
+  def self.band(ink)
+    return DeckCozy.picture([:sweep, ink], 260, 384) do |bmp|
+      130.times do |column|
+        strong = (Math.sin(column * Math::PI / 129)**2 * 90).to_i / 10 * 10
+        next if strong == 0
+        192.times.each_slice(8) { |rows| bmp.fill_rect(column * 2, rows[0] * 2, 2, 16, Color.new(*ink, strong)) }
+      end
+    end
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_weather_before_sweep, :pbStartWeather if !method_defined?(:deck_weather_before_sweep)
+  def pbStartWeather(user, weather, *rest, **more)
+    @scene.deck_fresh_weather = true if weather != @field.weather && @scene.respond_to?(:deck_fresh_weather=)
+    return deck_weather_before_sweep(user, weather, *rest, **more)
+  ensure
+    @scene.deck_fresh_weather = nil if @scene.respond_to?(:deck_fresh_weather=)
+  end
+end
+
+class PokeBattle_Scene
+  attr_accessor :deck_fresh_weather
+
+  alias_method :deck_faint_before_light, :pbFaintBattler if !method_defined?(:deck_faint_before_light)
+  def pbFaintBattler(battler)
+    sprite = @sprites["pokemon_#{battler.index}"]
+    return deck_faint_before_light(battler) if !DeckBattleLife.on? || !battler.boss? || !sprite || sprite.disposed? || !sprite.visible || !sprite.instance_variable_get(:@deck_aura)
+    begin
+      @briefMessage = false
+      deck_hold(sprite)
+      cry = GameData::Species.cry_filename_from_pokemon(sprite.pkmn)
+      pbSEPlay(cry, 100, 75) if cry
+      box = DataBoxDisappearAnimation.new(@sprites, @viewport, battler.index)
+      shadow = @sprites["shadow_#{battler.index}"]
+      62.times do |frame|
+        sprite.deck_leave(frame)
+        pbSEPlay("Pkmn faint") if frame == 14
+        shadow.opacity -= 12 if shadow && !shadow.disposed?
+        box.update
+        pbUpdate
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Avatar's end", e)
+    ensure
+      box.dispose if box
+      if !sprite.disposed?   # As the game leaves it
+        sprite.visible = false
+        sprite.opacity = 255
+        sprite.color = Color.new(0, 0, 0, 0)
+      end
+      if shadow && !shadow.disposed?
+        shadow.visible = false
+        shadow.opacity = 255
+      end
+      data = @sprites["dataBox_#{battler.index}"]
+      data.visible = false if data && !data.disposed?
+    end
+  end
+
+  alias_method :deck_hit_before_slash, :pbHitAndHPLossAnimation if !method_defined?(:deck_hit_before_slash)
+  def pbHitAndHPLossAnimation(targets, *rest, **more)
+    if DeckBattleLife.on?
+      targets.each do |battler, *_|
+        sprite = @sprites["pokemon_#{battler.index}"]
+        sprite.deck_slash if (battler.damageState.critical rescue false) && sprite.respond_to?(:deck_slash) && !sprite.disposed? && sprite.visible && sprite.bitmap
+      end
+    end
+    return deck_hit_before_slash(targets, *rest, **more)
+  end
+
+  alias_method :deck_common_before_sweep, :pbCommonAnimation if !method_defined?(:deck_common_before_sweep)
+  def pbCommonAnimation(name, *rest)
+    if @deck_fresh_weather && (DeckSweep::KINDS[name] || DeckSweep::LIGHTS[name])
+      @deck_fresh_weather = nil
+      deck_sweep(name) if DeckBattleLife.on?
+    end
+    return deck_common_before_sweep(name, *rest)
+  end
+
+  # A front of it, from the left
+  def deck_sweep(name)
+    looks, inks, go, many = DeckSweep::KINDS[name]
+    @deck_air ||= []
+    if looks
+      many.times do |i|
+        slant = go[1] / go[0].to_f   # Started high enough to reach every part of the screen
+        @deck_air.push(DeckSpecks.make(@viewport, looks[i % looks.length], inks[i % 2], -16 - rand(60), rand((300 + 540 * slant).to_i) - 540 * slant, 145, :go => [go[0] + rand(4), go[1] + rand(3)], :life => 44, :wait => i * 24 / many, :high => 245))
+      end
+    else
+      @deck_band = Sprite.new(@viewport)
+      @deck_band.bitmap = DeckSweep.band(DeckSweep::LIGHTS[name])
+      @deck_band.blend_type = 1
+      @deck_band.z = 145
+      @deck_band.x = -260
+    end
+    30.times { pbUpdate }
+  rescue StandardError => e
+    DeckUI.note_error("Weather", e)
+  end
+
+  alias_method :deck_ability_before_glint, :pbShowAbilitySplash if !method_defined?(:deck_ability_before_glint)
+  def pbShowAbilitySplash(battler, *rest)
+    result = deck_ability_before_glint(battler, *rest)
+    if DeckBattleLife.on?
+      begin
+        @deck_shine_on = @sprites["abilityBar_#{battler.index % 2}"]
+        @deck_shine_age = 0
+        sprite = @sprites["pokemon_#{battler.index}"]
+        sprite.deck_glow if sprite.respond_to?(:deck_glow) && !sprite.disposed? && sprite.visible && sprite.opacity == 255 && sprite.pkmn
+      rescue StandardError => e
+        DeckUI.note_error("Ability", e)
+      end
+    end
+    return result
+  end
+
+  alias_method :deck_frame_before_ten, :pbFrameUpdate if !method_defined?(:deck_frame_before_ten)
+  def pbFrameUpdate(*args)
+    deck_frame_before_ten(*args)
+    DeckSpecks.step(@deck_air) if @deck_air && !@deck_air.empty?
+    if @deck_band && !@deck_band.disposed?
+      @deck_band.x += 16
+      if @deck_band.x > Graphics.width
+        @deck_band.dispose
+        @deck_band = nil
+      end
+    end
+    deck_shine if @deck_shine_on
+  rescue StandardError => e
+    @deck_air = @deck_shine_on = @deck_band = nil
+    DeckUI.note_error("Battle air", e)
+  end
+
+  # Across the banner, never past its ends
+  def deck_shine
+    bar = @deck_shine_on
+    @deck_shine_age += 1
+    far = @deck_shine_age * 14 - 28
+    if bar.disposed? || !bar.visible || far > 200
+      DeckCozy.gone(@deck_glint)
+      return @deck_glint = @deck_shine_on = nil
+    end
+    return if far < 6
+    if !@deck_glint
+      @deck_glint = Sprite.new(@viewport)
+      @deck_glint.bitmap = DeckCozy.picture(:banner_glint, 52, 58) do |bmp|
+        29.times { |row| [[0, 60], [3, 120], [6, 60]].each { |more, light| bmp.fill_rect((14 - row / 2 + more) * 2, row * 2, more == 3 ? 6 : 6, 2, Color.new(255, 255, 255, light)) } }
+      end
+      @deck_glint.z = bar.z + 1
+    end
+    @deck_glint.x = (bar.x + far).round / 2 * 2
+    @deck_glint.y = bar.y + 2
+  end
+end
+
+#--- The map: mist where a waterfall comes down, and a small rainbow in it on fair days
+
+module DeckMist
+  class << self
+    def clear
+      DeckSpecks.clear(@all)
+      (@bows || {}).each_value { |bow| DeckCozy.gone(bow) }
+      (@hazes || {}).each_value { |pair| pair.each { |one| DeckCozy.gone(one) } }
+      @all = @bows = @hazes = @map = nil
+    end
+
+    # Where each one lands: [left tile, right tile, row]. Each map is looked through once
+    def falls
+      map = $game_map
+      return @falls if @map == map.map_id
+      clear
+      @map = map.map_id
+      @falls = []
+      autos = (1..7).select { |i| map.autotile_names[i - 1].to_s =~ /\Awaterfall/i && map.autotile_names[i - 1].to_s !~ /crest/i }
+      return @falls if autos.empty?
+      data = map.data
+      wet = lambda { |x, y| y < map.height && (0..2).any? { |layer| (id = data[x, y, layer].to_i) < 384 && autos.include?(id / 48) } }
+      (0...map.height).each do |y|
+        x = 0
+        while x < map.width
+          if wet.call(x, y) && !wet.call(x, y + 1)
+            from = x
+            x += 1 while x + 1 < map.width && wet.call(x + 1, y) && !wet.call(x + 1, y + 1)
+            @falls.push([from, x, y])
+          end
+          x += 1
+        end
+      end
+      return @falls
+    end
+
+    def update(far_x, far_y)
+      list = falls
+      return if list.empty?
+      @all ||= []
+      @bows ||= {}
+      @hazes ||= {}
+      DeckSpecks.step(@all, far_x, far_y)
+      left, top = DeckLife.camera
+      list.each_with_index do |(from, to, row), i|
+        x, y, wide = from * 32 - left, (row + 1) * 32 - top, (to - from + 1) * 32
+        if x > Graphics.width + 40 || x + wide < -40 || !y.between?(-20, Graphics.height + 60)
+          DeckCozy.gone(@bows.delete(i))
+          @hazes.delete(i).each { |one| DeckCozy.gone(one) } if @hazes[i]
+          next
+        end
+        haze(i, x, y, wide)
+        if (Graphics.frame_count + i * 3) % 9 == 0 && @all.length < 50
+          @all.push(DeckSpecks.make(Spriteset_Map.viewport, :foam, [240, 248, 255], x + 6 + rand(wide - 12), y - 6 - rand(10), 5, :go => [0, -0.5 - Random.rand * 0.4], :sway => 2, :life => 26 + rand(12), :high => 170))
+        end
+        rainbow(i, x + wide / 2, y)
+      end
+    end
+
+    # Two soft layers over where the water lands, each going its own way
+    def haze(i, x, y, wide)
+      pair = @hazes[i]
+      pair = @hazes[i] = [0, 1].map { |n| DeckCozy.sprite(cloud(wide, n), 4) } if !pair || pair[0].disposed?
+      pair.each_with_index do |one, n|
+        beat = Graphics.frame_count / (n == 0 ? 46.0 : 61.0) + i
+        one.x = (x - 12 + Math.sin(beat) * 6 * (n == 0 ? 1 : -1)).round / 2 * 2
+        one.y = (y - 34 + Math.cos(beat * 1.3) * 2).round / 2 * 2
+        wanted = 200 + 45 * Math.sin(beat * 1.7 + n * 2)
+        one.opacity += (wanted - one.opacity).clamp(-6, 6)
+      end
+    end
+
+    def cloud(wide, n)
+      return DeckCozy.picture([:mist, wide, n], wide + 24, 48) do |bmp|
+        columns = (wide + 24) / 2
+        columns.times do |column|
+          edge = [[column, columns - 1 - column].min / 9.0, 1].min   # Thinner at the ends
+          tall = (8 + 3 * Math.sin(column / 3.1 + n * 2) + 2 * Math.sin(column / 1.7 + n)) * edge
+          24.times do |row|
+            up = 17 - row
+            part = up >= 0 ? 1 - up / [tall, 0.1].max : 1 + up / (5.0 * edge + 0.1)
+            light = (part.clamp(0, 1) * 4).ceil * 24 * edge
+            bmp.fill_rect(column * 2, row * 2, 2, 2, Color.new(240, 248, 255, light)) if light >= 8
+          end
+        end
+      end
+    end
+
+    def rainbow(i, x, y)
+      fair = DeckCozy.outdoor? && DeckLife.fair? && DeckNight.level($game_map) <= 0
+      bow = @bows[i]
+      return if !fair && !bow
+      bow = @bows[i] = DeckCozy.sprite(picture, 3) if !bow || bow.disposed?
+      bow.x = (x - 46).round / 2 * 2
+      bow.y = (y - 44).round / 2 * 2
+      wanted = fair ? 84 + 26 * Math.sin(Graphics.frame_count / 70.0 + i) : 0
+      bow.opacity += (wanted - bow.opacity).clamp(-2, 2)
+    end
+
+    def picture
+      return DeckCozy.picture(:mist_bow, 92, 46) do |bmp|
+        inks = [[240, 110, 110], [246, 178, 96], [246, 232, 120], [130, 214, 130], [120, 170, 240], [170, 130, 226]]
+        23.times do |row|
+          46.times do |column|
+            away = Math.sqrt((column - 22.5)**2 + (row - 22.5)**2)
+            band = (22.5 - away).floor
+            next if !band.between?(0, 5)
+            low = [(22 - row) / 7.0, 1].min   # Its feet are lost in the mist
+            bmp.fill_rect(column * 2, row * 2, 2, 2, Color.new(*inks[band], 255 * low))
+          end
+        end
+      end
+    end
+  end
+end
+
+#--- Moths around the lamps, in the paved cities where there are no fireflies
+
+module DeckMoths
+  class << self
+    def clear
+      (@all || {}).each_value { |list| list.each { |one| DeckCozy.gone(one[:sprite]) } }
+      @all = @map = nil
+    end
+
+    def lamps
+      map = $game_map
+      return @lamps if @map == map.map_id
+      clear
+      @map = map.map_id
+      @lamps = []
+      ground = GameData::MapMetadata.try_get(map.map_id)&.battle_environment
+      return @lamps if ground || !map.tileset_name.to_s.start_with?("Outside") || DeckStrip.kind(map.map_id, map.name.to_s) != :town
+      data = map.data
+      map.height.times { |y| map.width.times { |x| 3.times { |layer| spot = DeckLights::LAMPS[data[x, y, layer].to_i - 384] and @lamps.push([x * 32 + spot[0], y * 32 + spot[1]]) } } }
+      return @lamps
+    end
+
+    def picture(open)
+      return DeckCozy.picture([:moth, open], 6, 4) do |bmp|
+        light, body = Color.new(250, 240, 210), Color.new(176, 150, 116)
+        bmp.fill_rect(2, 0, 2, 4, body)
+        [0, 4].each { |x| bmp.fill_rect(x, 0, 2, 2, light) } if open
+        [0, 4].each { |x| bmp.fill_rect(x, 2, 2, 2, light) } if !open
+      end
+    end
+
+    def update(_far_x, _far_y)
+      list = lamps
+      return if list.empty?
+      dark = DeckNight.level($game_map) > 0.5 && DeckLife.fair?
+      @all ||= {}
+      return if !dark && @all.empty?
+      left, top = DeckLife.camera
+      time = Graphics.frame_count
+      list.each_with_index do |(x, y), i|
+        here = dark && (x - left).between?(-50, Graphics.width + 50) && (y - top).between?(-50, Graphics.height + 50)
+        if !here
+          @all.delete(i).each { |one| DeckCozy.gone(one[:sprite]) } if @all[i]
+          next
+        end
+        @all[i] ||= Array.new(3 + i % 2) { |n| { :sprite => DeckCozy.sprite(picture(true), 5, DeckNight.view), :seed => rand(1000), :way => n.even? ? 1 : -1, :far => 14 + n * 5 } }
+        @all[i].each do |one|
+          beat = time + one[:seed]
+          turn = beat / 17.0 * one[:way] + Math.sin(beat / 23.0) * 0.9
+          far = one[:far] + Math.sin(beat / 11.0) * 5   # In and out, never the same round
+          one[:sprite].x = (x - left + Math.cos(turn) * far * 1.25).round / 2 * 2
+          one[:sprite].y = (y - top + Math.sin(turn) * far * 0.8 + Math.sin(beat / 5.0) * 2).round / 2 * 2
+          one[:sprite].bitmap = picture(beat / 3 % 2 == 0)
+          one[:sprite].opacity += 8 if one[:sprite].opacity < 240
+        end
+      end
+    end
+  end
+end
+
+module DeckCozy
+  class << self
+    more = PARTS + %i[DeckMist DeckMoths]
+    remove_const(:PARTS)
+    PARTS = more.uniq.freeze
+  end
+end
+
+#--- Dynamite: a fuse, and then pieces of rock
+
+module DeckBlast
+  class << self
+    def fuse(event)
+      34.times do |frame|
+        x, y = event.screen_x, event.screen_y
+        if frame % 2 == 0
+          DeckSpots.add(frame % 6 == 0 ? :gleam : :grain, [255, 206, 90], x + 10 - frame / 4, y - 30 + frame / 3, 941,
+                        :go => [Random.rand * 2.4 - 1.2, -1.6 - Random.rand], :fall => 0.14, :life => 14)
+          DeckSpots.add(:smoke, [150, 146, 150], x + 8 - frame / 4, y - 34 + frame / 3, 940, :go => [0.2, -0.8], :life => 26, :high => 130) if frame % 8 == 0
+        end
+        Graphics.update
+        Input.update
+        pbUpdateSceneMap
+      end
+    end
+
+    def burst(event)
+      x, y = event.screen_x, event.screen_y
+      ink = DeckCozy.outdoor? ? [172, 148, 116] : [158, 146, 138]
+      14.times do |i|
+        turn = Math::PI * (1.08 + 0.84 * i / 13.0)
+        fast = 3.0 + i * 5 % 4 * 0.6
+        DeckSpots.add(:rock, ink, x + Math.cos(turn) * 8, y - 16, 942, :go => [Math.cos(turn) * fast, Math.sin(turn) * fast], :fall => 0.24, :life => 46, :floor => y + 4 + i % 4 * 5)
+      end
+      12.times do |i|
+        side = (i / 11.0 - 0.5) * 2
+        DeckSpots.add(:puff, DeckDust.color, x + side * 14, y - 6 - i % 3 * 8, 941, :go => [side * 1.5, -0.5 - i % 3 * 0.3], :life => 34 + i % 4 * 3, :high => 245)
+      end
+      $game_screen.start_shake(4, 20, 10)
+    end
+  end
+end
+
+alias deck_explode_before_blast explodeRock if !defined?(deck_explode_before_blast)
+def explodeRock(*args)
+  begin
+    event = get_self
+    if DeckMoment.on? && event
+      DeckBlast.fuse(event)
+      DeckBlast.burst(event)
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Dynamite", e)
+  end
+  return deck_explode_before_blast(*args)
 end
