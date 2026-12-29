@@ -56285,25 +56285,50 @@ class PokemonBag_Scene
 end
 
 #===============================================================================
-# Repels: when one wears off, Yes uses another of the same kind right away. The game's
-# own question, which opens the Bag, comes when there are only other kinds.
+# Repels: when one wears off, the next one in the Bag is used by itself, with a small note in the
+# corner. The game's own message comes when the last one is gone. Using a Repel from the Bag while
+# one is working turns it off.
 #===============================================================================
 alias deck_repel_before_again pbRepel if !defined?(deck_repel_before_again)
 def pbRepel(item, steps)
-  result = deck_repel_before_again(item, steps)
-  $PokemonGlobal.instance_variable_set(:@deck_repel, item) if result == 3
-  return result
+  if $PokemonGlobal.repel > 0
+    $PokemonGlobal.repel = 0 if pbConfirmMessage(_INTL("A Repel is already working. Turn it off?"))
+    return 0   # Either way, this one stays in the Bag
+  end
+  return deck_repel_before_again(item, steps)
 end
 
 module DeckRepel
+  LASTS = { :REPEL => 100, :SUPERREPEL => 200, :MAXREPEL => 250 }.freeze unless const_defined?(:LASTS, false)
+
   def self.step
     return if $PokemonGlobal.repel != 1 || $game_player.terrain_tag.ice
-    kind = $PokemonGlobal.instance_variable_get(:@deck_repel)
-    left = kind ? $PokemonBag.pbQuantity(kind) : 0
-    return if left == 0
-    $PokemonGlobal.repel = 0
-    name = GameData::Item.get(kind).name
-    pbUseItem($PokemonBag, kind) if pbConfirmMessage(_INTL("The {1} wore off! Use another? You have {2}.", name, left))
+    kind = LASTS.keys.find { |one| GameData::Item.exists?(one) && $PokemonBag.pbQuantity(one) > 0 }
+    return if !kind || !$PokemonBag.pbDeleteItem(kind)
+    $PokemonGlobal.repel = LASTS[kind] + 1   # The game takes this step off right after
+    DeckToast.add(card(GameData::Item.get(kind)), {}) if DeckToast.on?
+  end
+
+  def self.card(item)
+    title = _INTL("Used another {1}", item.name)
+    left = $PokemonBag.pbQuantity(item.id)
+    words = left > 0 ? _INTL("{1} left in your Bag", left) : _INTL("That was your last one")
+    probe = Bitmap.new(8, 8)
+    pbSetSystemFont(probe)
+    wide = probe.text_size(title).width
+    pbSetSmallFont(probe)
+    wide = ([wide, probe.text_size(words).width].max + 80) / 2 * 2
+    probe.dispose
+    bmp = Bitmap.new(wide, 54)
+    DeckToast.back(bmp)
+    icon = Bitmap.new(GameData::Item.icon_filename(item.id))
+    bmp.blt(8, 3, icon, Rect.new(0, 0, 48, 48))
+    icon.dispose
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 62, 2, wide - 70, title)
+    pbSetSmallFont(bmp)
+    DeckStyle.write(bmp, 62, 27, wide - 70, words, :soft)
+    return bmp
   end
 end
 

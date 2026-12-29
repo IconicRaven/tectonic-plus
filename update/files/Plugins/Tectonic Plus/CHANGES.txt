@@ -1,3 +1,7 @@
+Version 1.3.37
+- Repels: when one wears off, the next one in your Bag is used by itself. A small note says how many are left.
+- Use a Repel from the Bag while one is working to turn it off.
+
 Version 1.3.36
 - Battle: "Lv." always shows by the level, even next to the longest names, like Dududunsparce.
 - Fixed a thin line under a name that scrolls in battle.
