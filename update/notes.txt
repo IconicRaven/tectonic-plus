@@ -1,3 +1,15 @@
+Version 1.3.35
+- Text fits now, instead of scrolling by. Longer texts got more room, a second line or fewer words, in every menu.
+- MoveDex: what a move does has the whole width under the list, so you read all of it at once.
+- A move's page opens on Details, as wide as the screen.
+- Quest Log: a quest's story has the whole width, with who, where, reward and date under it.
+- Summary: all of an Ability and all of a move, with no second page. Tribes are on the Personality page now.
+- Learning a fifth move: a line for each move, and all of what the picked one does.
+- Move Tutors: what a move does has the whole width.
+- MasterDex: a long place has its own line on the Area page.
+- Battle: the longest names keep still in their boxes, and the battle info list fits two more lines.
+- Shop, donations, Town Map, achievements and titles: shorter words and more room.
+
 Version 1.3.34
 - Bag: press Y and pick On Your Pokémon to see everything your Pokémon are holding, in your party and every box. A takes one back.
 - Balls: the last Ball you threw is already picked, in the next battle too, and A throws it right away. A Master Ball still asks first.

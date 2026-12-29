@@ -1794,7 +1794,7 @@ module DeckUI
 
   ART_CHOICES = [
     [:area, "By Area", "Changes to match wherever you are."],
-    [:lead, "By Lead Pokémon", "Matches the type of the first Pokémon in your party."],
+    [:lead, "By Lead", "Matches the type of the first Pokémon in your party."],
     [:meadow, "Meadow", "Green hills and wildflowers. Changes with the time of day."],
     [:forest, "Forest", "Tall trees, mushrooms and fireflies."],
     [:blossom, "Blossoms", "Trees in full bloom. Changes with the time of day."],
@@ -1855,7 +1855,7 @@ module DeckUI
     [:silk, "Silk", "Violet folds, always flowing."],
     [:warp, "Warp", "Streaks of light rushing past."],
     [:mosaic, "Mosaic", "Glass tiles catching the light."],
-    [0, "Rock", "Layers of warm brown rock and falling dust."],
+    [0, "Rock", "Warm brown rock and falling dust."],
     [1, "Slate", "Layers of cool blue rock and falling dust."],
     [2, "Off", "Plain black on both sides."]
   ] unless const_defined?(:ART_CHOICES, false)
@@ -9342,8 +9342,15 @@ class PokemonSummary_Scene
     place = _INTL("a faraway place") if nil_or_empty?(place)
     met = DeckStyle.on? && !rental ? DeckCharm.met_when(@pokemon) : nil
     DeckStyle.write(bmp, 218, met ? 184 : 188, 276, _INTL("Obtained at level {1} in", @pokemon.obtain_level), :soft)
-    DeckStyle.write(bmp, 218, met ? 206 : 216, 276, place, :accent)
-    DeckStyle.write(bmp, 218, 228, 276, met, :soft) if met
+    pbSetSmallFont(bmp)
+    lines = bmp.text_size(place).width > 276 ? DeckStyle.wrap(bmp, place, 276) : [place]
+    pbSetSystemFont(bmp)
+    if lines.length > 1   # Two lines for a long one, in place of when
+      lines.first(2).each_with_index { |line, i| DeckStyle.write(bmp, 218, 206 + i * 24, 276, line, :accent) }
+    else
+      DeckStyle.write(bmp, 218, met ? 206 : 216, 276, place, :accent)
+      DeckStyle.write(bmp, 218, 228, 276, met, :soft) if met
+    end
     bmp.fill_rect(216, 258, 280, 2, DeckTheme[:line])
     draw_fact(bmp, 262, _INTL("Exp. Points"), @pokemon.exp.to_s_formatted)
     return if @pokemon.level >= GameData::GrowthRate.max_level
@@ -11043,7 +11050,7 @@ class PokemonPokedex_Scene
     end
     entry = (@dexlist || []).find { |one| one[:species] == data.species } rescue nil
     number = entry ? entry[:index] - (entry[:shift] ? 1 : 0) : 0
-    DeckStyle.write(bmp, 112, 286, 150, data.real_name)
+    DeckStyle.write(bmp, [112, 268 - bmp.text_size(data.real_name).width].min / 2 * 2, 286, 180, data.real_name)   # A long one starts a little sooner
     DeckStyle.write(bmp, 112, 308, 150, number > 0 ? format("No. %03d", number) : "No. ???", :soft)
     DeckStyle.type_row(bmp, 112, 340, [data.type1, data.type2].compact.uniq)
     bmp.fill_rect(270, 294, 2, 72, DeckTheme[:line])
@@ -11593,7 +11600,9 @@ class PokemonPokedexInfo_Scene
         found = places_of(before.species)
         list += [[nil, "#{before.real_name.upcase.tr("É", "E")} FOUND IN"]] + found.map { |place| split_place(place) } if !found.empty?
       end
-      list
+      bmp = @sprites["overlay"].bitmap
+      pbSetSmallFont(bmp)
+      list.flat_map { |how, place| how && how != "" && bmp.text_size(how).width + bmp.text_size(place).width > 296 ? [["", place], [how, ""]] : [[how, place]] }
     end
   end
 
@@ -12334,7 +12343,7 @@ class QuestList_Scene
     @quests = [log.active_quests, log.completed_quests, log.failed_quests]
     @fresh = @quests.flatten.select(&:new)   # So the mark stays until this closes
     @tab = 0
-    open_sheet([[8, 40], [52, 196], [252, 124]])
+    open_sheet([[8, 40], [52, 158], [214, 162]])
   end
 
   def deck_pbEndScene; close_sheet; end
@@ -12356,29 +12365,29 @@ class QuestList_Scene
       words = ["No quests right now", "No finished quests yet", "No failed quests"][@tab]
       return DeckStyle.write(bmp, 20, 132, 472, words, :soft, 1)
     end
-    list[@above, DECK_SHOWN].each_with_index { |quest, i| draw_card(bmp, quest, 57 + i * 62, @above + i == @here) }
-    scroll_bar(bmp, 60, 180, list.length, DECK_SHOWN)
+    list[@above, DECK_SHOWN].each_with_index { |quest, i| draw_card(bmp, quest, 56 + i * 50, @above + i == @here) }
+    scroll_bar(bmp, 58, 146, list.length, DECK_SHOWN)
     draw_rest(bmp, list[@here])
     list[@here].new = false
   end
 
   def draw_card(bmp, quest, y, chosen)
-    DeckStyle.box(bmp, 10, y, 486, 60, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
-    bmp.fill_rect(16, y + 10, 4, 40, DeckTheme[:accent]) if quest.story
+    DeckStyle.box(bmp, 10, y, 486, 49, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
+    bmp.fill_rect(16, y + 8, 4, 33, DeckTheme[:accent]) if quest.story
     name = $quest_data.getName(quest.id)
-    DeckStyle.write(bmp, 28, y + 2, 290, name)
+    DeckStyle.write(bmp, 28, y - 3, 340, name)
     if @fresh.include?(quest)
-      DeckUI.tiny_text(bmp, 36 + [bmp.text_size(name).width, 290].min, y + 15, "NEW", DeckTheme[:good])
+      DeckUI.tiny_text(bmp, 36 + [bmp.text_size(name).width, 340].min, y + 9, "NEW", DeckTheme[:good])
     end
     pbSetSmallFont(bmp)
     place = known($quest_data.getStageLocation(quest.id, quest.stage)).to_s
     step = $quest_data.getStageDescription(quest.id, quest.stage).to_s
-    room = [bmp.text_size(place).width + 4, 220].min
-    if DeckStyle.on? && bmp.text_size(step).width > 460 - room - 12   # Both don't fit: what to do has the row, and where is with the rest below
-      DeckStyle.write(bmp, 28, y + 28, 460, step, :soft)
+    room = bmp.text_size(place).width + 4
+    if bmp.text_size(step).width > 460 - room - 12   # Both don't fit: what to do has the row, and where is with the rest below
+      DeckStyle.write(bmp, 28, y + 19, 460, step, :soft)
     else
-      DeckStyle.write(bmp, 28, y + 28, 460 - room - 12, step, :soft)
-      DeckStyle.write(bmp, 488 - room, y + 28, room, place, :accent, 2)
+      DeckStyle.write(bmp, 28, y + 19, 460 - room - 12, step, :soft)
+      DeckStyle.write(bmp, 488 - room, y + 19, room, place, :accent, 2)
     end
     pbSetSystemFont(bmp)
   end
@@ -12606,7 +12615,7 @@ class PokemonMart_Scene
     top = DeckStyle.item_head(bmp, @adapter.getDisplayName(item), @adapter.getDescription(item))
     draw_icon(bmp, item, 408, 84) if top >= 108
     # The description has the panel down to the buy box, and "In Bag" is in the box
-    DeckStyle.write_marked(bmp, 320, top + 36, 178, 296 - top - 36, @adapter.getDescription(item), true)
+    DeckStyle.write_marked(bmp, 320, top + 28, 178, 304 - top - 28, @adapter.getDescription(item), true)
     price = @adapter.getPrice(item)
     buying = @count ? true : false
     DeckStyle.box(bmp, 316, 302, 184, 68, DeckTheme[buying ? :edge : :slot], DeckTheme[buying ? :lit : :slot])
@@ -12693,7 +12702,7 @@ module DeckStyle
 
   # The name of an item and a line under it. Higher up if there's a lot to say about it
   def item_head(bmp, name, words)
-    top = count_lines(bmp, words, 178) > 6 ? 56 : 108
+    top = count_lines(bmp, words, 178) > 6 ? 52 : 108
     lines = wrap(bmp, name, 184)
     if lines.length > 1 && on?   # A long name gets two lines, its description starting under them
       lines = [lines[0], lines[1..-1].join(" ")]
@@ -12706,24 +12715,36 @@ module DeckStyle
     return top
   end
 
-  def move_box(bmp, data)
-    words = addBattleKeywordHighlighting(data.description)
-    lines = count_lines(bmp, words, 168)
-    up, step = lines > 6 ? [8, 22] : [0, 24]   # A little more room for the longer ones. The rest of them scrolls
-    write(bmp, 8, 54 - up / 4, 182, data.name, data.is_signature? ? :accent : :text, 1)
-    type_badge(bmp, 31, 92 - up, data.type)
-    category_badge(bmp, 103, 92 - up, data.category)
-    bmp.fill_rect(16, 128 - up, 166, 2, DeckTheme[:line])
+  # A move's name, type, kind and numbers. `more` adds what else there is to know, where there's room
+  def move_box(bmp, data, more = false)
+    names = bmp.text_size(data.name).width > 182 ? wrap(bmp, data.name, 182) : [data.name]
+    names.each_with_index { |name, i| write(bmp, 8, 54 + i * 24, 182, name, data.is_signature? ? :accent : :text, 1) }
+    down = names.length > 1 ? 20 : 0
+    type_badge(bmp, 31, 86 + down, data.type)
+    category_badge(bmp, 103, 86 + down, data.category)
+    bmp.fill_rect(16, 120 + down, 166, 2, DeckTheme[:line])
+    target = GameData::Target.get(data.target)
     facts = [[_INTL("Power"), data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage],
              [_INTL("Accuracy"), data.accuracy == 0 ? "---" : "#{data.accuracy}%"], ["PP", data.total_pp],
-             [_INTL("Target"), GameData::Target.get(data.target).get_targeting_label]]
-    pbSetSmallFont(bmp)
-    facts.each_with_index do |(name, value), i|
-      pair(bmp, 16, 130 - up + i * step, 166, name, value)
+             [_INTL("Target"), target.get_targeting_label]]
+    if more
+      facts.push([_INTL("Priority"), data.priorityLabel])
+      facts.push([_INTL("Tag"), data.tagLabel]) if data.tagLabel
+      who = [[target.show_foe_targeting?, "Foes"], [target.show_ally_targeting?, "Allies"], [target.show_user_targeting?, "User"]].select(&:first).map(&:last)
+      facts.push([_INTL("Can hit"), who.length == 3 ? _INTL("Everyone") : who.join(", ")]) if !who.empty?
     end
-    y = 134 - up + step * 4
-    bmp.fill_rect(16, y, 166, 2, DeckTheme[:line])
-    write_marked(bmp, 16, y + 4, 168, 370 - y, words)
+    pbSetSmallFont(bmp)
+    y = 126 + down
+    step = more || names.length > 1 ? 26 : 32
+    facts.each do |name, value|
+      if DeckUI.tiny_width(name.to_s.upcase) + 8 + bmp.text_size(value.to_s).width > 166   # Under its label when they don't fit side by side
+        write(bmp, 16, y, 166, name, :soft)
+        write(bmp, 16, y + 22, 166, value, :text, 2)
+        y += 22
+      else pair(bmp, 16, y, 166, name, value)
+      end
+      y += step
+    end
   end
 
   def category_badge(bmp, x, y, category); stamp(bmp, x, y, "category", category, 64, 28); end
@@ -12731,7 +12752,7 @@ end
 
 class MoveDex_Scene
   include DeckSearches
-  DECK_SHOWN = 9 unless const_defined?(:DECK_SHOWN, false)
+  DECK_SHOWN = 6 unless const_defined?(:DECK_SHOWN, false)
 
   %w[pbStartScene pbRefresh pbDexSearch].each do |name|
     game_way = instance_method(name)
@@ -12755,7 +12776,7 @@ class MoveDex_Scene
     @sprites["overlay"] = BitmapSprite.new(Graphics.width, Graphics.height, @viewport)
     @sprites["overlay"].z = 1
     back.fill_rect(back.rect, DeckTheme[:page])
-    [[4, 8, 504, 40], [4, 52, 190, 324], [198, 52, 310, 324]].each { |box| DeckStyle.box(back, *box, DeckTheme[:edge], DeckTheme[:box]) }
+    [[4, 8, 504, 40], [4, 52, 190, 204], [198, 52, 310, 204], [4, 260, 504, 116]].each { |box| DeckStyle.box(back, *box, DeckTheme[:edge], DeckTheme[:box]) }
     @moveList = generateMoveList
     pbRefresh
     navigateMoveDex
@@ -12771,23 +12792,24 @@ class MoveDex_Scene
     else DeckStyle.write(bmp, 260, 12, 234, @searchResults ? "#{@moveList.length} found" : "#{@moveList.length} moves", :text, 2)
     end
     @selected_move = nil
-    return DeckStyle.write(bmp, 206, 196, 294, _INTL("None"), :soft, 1) if @moveList.empty?
+    return DeckStyle.write(bmp, 206, 138, 294, _INTL("None"), :soft, 1) if @moveList.empty?
     here = @scroll.clamp(0, @moveList.length - 1)
     @selected_move = @moveList[here][:move]
     @above = @above.clamp(here - DECK_SHOWN + 1, here).clamp(0, [@moveList.length - DECK_SHOWN, 0].max)
     @moveList[@above, DECK_SHOWN].each_with_index do |entry, i|
-      y = 57 + i * 35
+      y = 55 + i * 33
       chosen = @above + i == here
-      DeckStyle.box(bmp, 204, y, 292, 34, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      DeckStyle.type_badge(bmp, 210, y + 3, entry[:data].type)
-      DeckStyle.write(bmp, 284, y + 1, 206, entry[:data].name, chosen ? :dark : entry[:data].is_signature? ? :accent : :text)
+      DeckStyle.box(bmp, 204, y, 292, 33, DeckTheme[:edge], DeckTheme[:edge]) if chosen
+      DeckStyle.type_badge(bmp, 210, y + 2, entry[:data].type)
+      DeckStyle.write(bmp, 284, y, 206, entry[:data].name, chosen ? :dark : entry[:data].is_signature? ? :accent : :text)
     end
     if @moveList.length > DECK_SHOWN
-      bmp.fill_rect(501, 60, 2, 308, DeckTheme[:slot])
-      size = [308 * DECK_SHOWN / @moveList.length, 16].max / 2 * 2
-      bmp.fill_rect(501, 60 + (308 - size) * @above / (@moveList.length - DECK_SHOWN) / 2 * 2, 2, size, DeckTheme[:soft])
+      bmp.fill_rect(501, 60, 2, 188, DeckTheme[:slot])
+      size = [188 * DECK_SHOWN / @moveList.length, 16].max / 2 * 2
+      bmp.fill_rect(501, 60 + (188 - size) * @above / (@moveList.length - DECK_SHOWN) / 2 * 2, 2, size, DeckTheme[:soft])
     end
     DeckStyle.move_box(bmp, @moveList[here][:data])
+    DeckStyle.write_marked(bmp, 18, 264, 478, 110, addBattleKeywordHighlighting(@moveList[here][:data].description))
     pbSetSystemFont(bmp)
   end
 
@@ -12821,7 +12843,8 @@ end
 
 class MoveDex_Entry_Scene
   DECK_TABS = ["BY LEVEL", "BY OTHER", "SUPER-EFFECTIVE", "DETAILS", "WATCH"] unless const_defined?(:DECK_TABS, false)
-  DECK_LINES = 8 unless const_defined?(:DECK_LINES, false)
+  DECK_LINES = 5 unless const_defined?(:DECK_LINES, false)
+  PAGE_ORDER = [4, 1, 2, 3, 5].freeze unless const_defined?(:PAGE_ORDER, false)   # Details, who learns it (two pages), matchups, watch
 
   class << self; attr_accessor :left_at; end   # Where it was when a Pokemon was looked up
 
@@ -12837,7 +12860,7 @@ class MoveDex_Entry_Scene
   def deck_pbStartScene(movedexlist, index)
     @movedexlist = movedexlist
     @index = index
-    @page = 1
+    @page = 4
     @scroll = 0
     @party = $Trainer.party.map(&:species)
     @owned = []
@@ -12895,7 +12918,7 @@ class MoveDex_Entry_Scene
     back = @sprites["background"].bitmap
     back.clear
     back.fill_rect(back.rect, DeckTheme[:page])
-    boxes = watching ? [[4, 52, 504, 324]] : [[4, 52, 190, 324], [198, 52, 310, 324]]
+    boxes = watching || @page == 4 ? [[4, 52, 504, 324]] : [[4, 52, 190, 324], [198, 52, 310, 324]]
     ([[4, 8, 504, 40]] + boxes).each { |box| DeckStyle.box(back, *box, DeckTheme[:edge], DeckTheme[:box]) }
     @grid.visible = @page < 3
     @sprites["pokemon_0"].visible = @sprites["pokemon_1"].visible = watching
@@ -12903,19 +12926,20 @@ class MoveDex_Entry_Scene
     bmp.clear
     pbSetSystemFont(bmp)
     set_stage(back, bmp) if watching   # What's around the picture hides what goes outside it
-    names = DeckStyle.on? ? ["LEVEL UP", "OTHER", "MATCHUPS", "DETAILS", "WATCH"] : DECK_TABS   # Short enough for regular letters
+    names = ["DETAILS", "LEVEL UP", "OTHER", "MATCHUPS", "WATCH"]
     spots = DeckUI.tab_spots(names, 10, 98)
     names.each_with_index do |name, i|
       x, wide = spots[i]
-      DeckStyle.box(bmp, x + 1, 14, wide - 2, 28, DeckTheme[:edge], DeckTheme[:edge]) if i == @page - 1
-      DeckUI.tiny_text(bmp, (x + (wide - DeckUI.tiny_width(name)) / 2) / 2 * 2, 23, name, DeckTheme[i == @page - 1 ? :dark : :soft])
+      DeckStyle.box(bmp, x + 1, 14, wide - 2, 28, DeckTheme[:edge], DeckTheme[:edge]) if PAGE_ORDER[i] == @page
+      DeckUI.tiny_text(bmp, (x + (wide - DeckUI.tiny_width(name)) / 2) / 2 * 2, 23, name, DeckTheme[PAGE_ORDER[i] == @page ? :dark : :soft])
     end
     if watching
       DeckStyle.write(bmp, 18, 344, 474, @moveData.name, :text, 1)
+    elsif @page == 4 then draw_details(bmp)
     else
-      DeckStyle.move_box(bmp, @moveData)
+      DeckStyle.move_box(bmp, @moveData, true)
       pbSetSystemFont(bmp)
-      [:draw_learners, :draw_learners, :draw_matchups, :draw_details][@page - 1].then { |part| send(part, bmp) }
+      [:draw_learners, :draw_learners, :draw_matchups][@page - 1].then { |part| send(part, bmp) }
     end
     pbSetSystemFont(bmp)
   end
@@ -12967,42 +12991,55 @@ class MoveDex_Entry_Scene
     lines = found.flat_map do |text|
       name = text[/<u>(.*?)<\/u>/, 1]
       plain = text.gsub(/<[^>]*>/, "")
-      DeckStyle.wrap(bmp, plain, 288).each_with_index.map { |words, i| [words, i == 0 && name ? name : ""] }
+      DeckStyle.wrap(bmp, plain, 466).each_with_index.map { |words, i| [words, i == 0 && name ? name : ""] }
     end
     pbSetSystemFont(bmp)
     return (@detail_lines = [@move, lines])
   end
 
   def draw_details(bmp)
-    target = GameData::Target.get(@moveData.target)
-    who = [[target.show_foe_targeting?, "Foes"], [target.show_ally_targeting?, "Allies"], [target.show_user_targeting?, "User"]]
-    facts = [["Priority", @moveData.priorityLabel], ["Tag", @moveData.tagLabel || "---"],
-             ["Can hit", who.select(&:first).map(&:last).join(", ")]]
+    data = @moveData
+    DeckStyle.write(bmp, 18, 54, 330, data.name, data.is_signature? ? :accent : :text)
+    DeckStyle.type_badge(bmp, 360, 56, data.type)
+    DeckStyle.category_badge(bmp, 432, 56, data.category)
+    target = GameData::Target.get(data.target)
+    who = [[target.show_foe_targeting?, "Foes"], [target.show_ally_targeting?, "Allies"], [target.show_user_targeting?, "User"]].select(&:first).map(&:last)
+    left = [[_INTL("Power"), data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage],
+            [_INTL("Accuracy"), data.accuracy == 0 ? "---" : "#{data.accuracy}%"], ["PP", data.total_pp], [_INTL("Priority"), data.priorityLabel]]
+    right = [[_INTL("Target"), target.get_targeting_label], [_INTL("Can hit"), who.empty? ? "---" : who.length == 3 ? _INTL("Everyone") : who.join(", ")], [_INTL("Tag"), data.tagLabel || "---"]]
     pbSetSmallFont(bmp)
-    facts.each_with_index do |(name, value), i|
-      DeckStyle.write(bmp, 210, 55 + i * 24, 120, name, :soft)
-      DeckStyle.write(bmp, 320, 55 + i * 24, 176, value.to_s.empty? ? "---" : value, :text, 2)
-    end
-    line(bmp, 134)
+    left.each_with_index { |(name, value), i| DeckStyle.write(bmp, 18, 86 + i * 24, 170, name, :soft); DeckStyle.write(bmp, 18, 86 + i * 24, 170, value, :text, 2) }
+    right.each_with_index { |(name, value), i| DeckStyle.write(bmp, 216, 86 + i * 24, 280, name, :soft); DeckStyle.write(bmp, 216, 86 + i * 24, 280, value, :text, 2) }
+    bmp.fill_rect(16, 186, 480, 2, DeckTheme[:line])
+    words = addBattleKeywordHighlighting(data.description)
+    count = DeckStyle.count_lines(bmp, data.description, 478)
+    DeckStyle.write_marked(bmp, 18, 190, 478, count * 24, words)
     lines = detail_lines[1]
+    return if lines.empty?
+    top = 190 + count * 24 + 4
+    bmp.fill_rect(16, top, 480, 2, DeckTheme[:line])
+    top += 2
     pbSetSmallFont(bmp)
-    return DeckStyle.write(bmp, 210, 226, 286, "There's nothing more to know", :faint, 1) if lines.empty?
-    @scroll = @scroll.clamp(0, [lines.length - DECK_LINES, 0].max)
-    lines[@scroll, DECK_LINES].each_with_index do |(words, name), i|
-      y = 142 + i * 28
-      DeckStyle.write(bmp, 210, y, 290, words)
-      next if name.empty? || !words.start_with?(name)
+    room = (374 - top) / 22
+    halves = lines.all? { |text, _name| bmp.text_size(text).width <= 230 }   # Short ones, like a table, side by side
+    @fits = halves ? room * 2 : room
+    @scroll = @scroll.clamp(0, [lines.length - @fits, 0].max)
+    lines[@scroll, @fits].each_with_index do |(text, name), i|
+      x = halves && i >= room ? 262 : 18
+      y = top + i % room * 22
+      DeckStyle.write(bmp, x, y, halves ? 232 : 478, text)
+      next if name.empty? || !text.start_with?(name)
       wide = bmp.text_size(name).width
-      bmp.clear_rect(210, y, wide, 28)
-      DeckStyle.write(bmp, 210, y, wide + 2, name, :accent)
+      bmp.clear_rect(x, y, wide, 24)
+      DeckStyle.write(bmp, x, y, wide + 2, name, :accent)
     end
-    return if lines.length <= DECK_LINES
-    size = [228 * DECK_LINES / lines.length, 16].max / 2 * 2
-    bmp.fill_rect(501, 142, 2, 228, DeckTheme[:slot])
-    bmp.fill_rect(501, 142 + (228 - size) * @scroll / (lines.length - DECK_LINES) / 2 * 2, 2, size, DeckTheme[:soft])
+    return if lines.length <= @fits
+    tall = 372 - top
+    size = [tall * @fits / lines.length, 16].max / 2 * 2
+    bmp.fill_rect(501, top, 2, tall, DeckTheme[:slot])
+    bmp.fill_rect(501, top + (tall - size) * @scroll / (lines.length - @fits) / 2 * 2, 2, size, DeckTheme[:soft])
   end
 
-  # The page itself goes over the picture here, with a hole in it
   def set_stage(back, bmp)
     @animations ||= pbLoadBattleAnimations
     bmp.blt(0, 0, back, back.rect)
@@ -13052,7 +13089,7 @@ class MoveDex_Entry_Scene
           pbPlayCloseMenuSE
           break
         elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
-          @page = (@page - 1 + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % DECK_TABS.length + 1
+          @page = PAGE_ORDER[(PAGE_ORDER.index(@page) + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % PAGE_ORDER.length]
           @scroll = 0
           pbSEPlay("GUI summary change page")
           fill_grid
@@ -13068,7 +13105,7 @@ class MoveDex_Entry_Scene
           watch(Input.trigger?(Input::ACTION))
         elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
           step = Input.repeat?(Input::UP) ? -1 : 1
-          @page == 4 && detail_lines[1].length > DECK_LINES ? scroll_details(step) : next_move(step)
+          @page == 4 && detail_lines[1].length > (@fits || DECK_LINES) ? scroll_details(step) : next_move(step)
         end
       end
     end
@@ -13077,7 +13114,7 @@ class MoveDex_Entry_Scene
   end
 
   def scroll_details(step)
-    there = (@scroll + step).clamp(0, detail_lines[1].length - DECK_LINES)
+    there = (@scroll + step).clamp(0, detail_lines[1].length - (@fits || DECK_LINES))
     return if there == @scroll
     @scroll = there
     pbPlayCursorSE
@@ -13247,6 +13284,10 @@ class DeckDataBox < PokemonDataBox
       pbSetSmallFont(bmp)
       level = "Lv#{@battler.level}" if long + bmp.text_size(level).width + 30 > box_wide
     end
+    pbSetSystemFont(bmp) if @side < 3
+    long = bmp.text_size(@battler.name).width + ([0, 1].include?(@battler.displayGender) ? 20 : 0) + (@battler.shiny? ? 18 : 0)
+    pbSetSmallFont(bmp)
+    level = @battler.level.to_s if long + bmp.text_size(level).width + 26 > box_wide   # The longest names leave room for just the number
     wide = bmp.text_size(level).width + 2
     DeckStyle.write(bmp, box_wide - 12 - wide, @plan[:name] + (@side < 3 && !DeckStyle.on? ? 3 : 0), wide, level, :soft, 2)
     room = box_wide - 24 - wide
@@ -13782,7 +13823,7 @@ class DeckBattleInfo < BattleInfoDisplay
     order = @turnOrder[battler.index].to_s
     wide = order.empty? ? 0 : bmp.text_size(order).width + 4
     DeckStyle.write(bmp, 242 - wide, y + 17, wide, order, :accent, 2) if wide > 0
-    DeckStyle.write(bmp, 78, y + 1, 166, battler.name)
+    DeckStyle.write(bmp, [78, 246 - bmp.text_size(battler.name).width].min / 2 * 2, y + 1, 180, battler.name)
     bmp.fill_rect(78, y + 32, 162 - (wide > 0 ? 24 : 0), 8, DeckTheme[:box])
     part = battler.hp / battler.totalhp.to_f
     return if battler.hp <= 0
@@ -13797,7 +13838,7 @@ class DeckBattleInfo < BattleInfoDisplay
       @moving = true
       list = (list + [""]).rotate(@turn % (list.length + 1))
     end
-    list.first(room).each_with_index { |words, i| DeckStyle.write(bmp, x, y - 3 + i * 25, wide, words) }
+    list.first(room).each_with_index { |words, i| DeckStyle.write(bmp, x, y - 3 + i * 22, wide, words) }
   end
 
   def draw_one(bmp, battler)
@@ -13820,13 +13861,13 @@ class DeckBattleInfo < BattleInfoDisplay
       color = step > 0 ? :good : step < 0 ? :low : :faint
       times = battler.statMultiplierAtStep(step).round(2)
       step = (step / 2.0).round(2) if step != 0 && battler.boss? && AVATAR_DILUTED_STAT_STEPS
-      DeckStyle.write(bmp, 18, y + 4, 96, _INTL(title))
+      DeckStyle.write(bmp, 14, y + 4, 104, _INTL(title))
       DeckStyle.write(bmp, 112, y + 4, 44, step > 0 ? "+#{step}" : step, color, 1)
       DeckStyle.write(bmp, 160, y + 4, 56, times, color, 1)
       DeckStyle.write(bmp, 216, y + 4, 56, %i[ACCURACY EVASION].include?(stat) ? 100 : battler.getFinalStat(stat), :text, 2)
     end
     DeckUI.tiny_text(bmp, 300, 62, "EFFECTS", DeckTheme[:accent])
-    draw_list(bmp, 300, 79, 198, 11, effects_on(battler))
+    draw_list(bmp, 294, 79, 210, 13, effects_on(battler).flat_map { |words| DeckStyle.effect_lines(bmp, words, 210) })
   end
 
   def effects_on(battler)
@@ -13866,7 +13907,14 @@ module DeckSplash
       room = 168
     end
     x = right ? 244 - room : 12
+    pbSetSystemFont(bmp)
+    top, words = "Primeval", words.to_s.sub("Primeval ", "") if words.to_s.start_with?("Primeval ") && bmp.text_size(words.to_s).width > room   # An Avatar's, on both lines
     pbSetSmallFont(bmp)
+    if icon && bmp.text_size(top.to_s).width > room   # Over the icon's clear edge
+      room += 10
+      x -= 10 if right
+      top = top.to_s.sub(/'s\z/, "") if bmp.text_size(top.to_s).width > room
+    end
     DeckStyle.write(bmp, x, 3, room, top, :soft, right ? 2 : 0)
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, x, 24, room, words, :accent, right ? 2 : 0)
@@ -15228,8 +15276,9 @@ class DeckRegionMap < PokemonRegionMap_Scene
     y = 6 if DeckStyle.on?
     if DeckStyle.on? && (totem && @shown_totems || !details.to_s.empty?)
       pbSetSmallFont(bmp)
-      DeckStyle.write(bmp, 338, 6, 158, totem && @shown_totems ? _INTL(totem) : details, totem && @shown_totems ? :good : :soft)
-      y = 34
+      lines = DeckStyle.wrap(bmp, totem && @shown_totems ? _INTL(totem) : details, 158)
+      lines.each_with_index { |line, i| DeckStyle.write(bmp, 338, 6 + i * 22, 158, line, totem && @shown_totems ? :good : :soft) }
+      y = 12 + lines.length * 22
     elsif DeckStyle.on?
     elsif totem && @shown_totems
       pbSetSmallFont(bmp)
@@ -15243,7 +15292,7 @@ class DeckRegionMap < PokemonRegionMap_Scene
     bmp.fill_rect(338, y, 158, 2, DeckTheme[:line])
     been = maps.select { |id| $PokemonGlobal.visitedMaps[id] || id == $game_map.map_id }
     if been.empty? && !maps.empty?
-      DeckStyle.write_marked(bmp, 338, y + 14, 160, 60, "You haven't been here yet.")
+      DeckStyle.write_marked(bmp, 338, y + 14, 160, 90, "You haven't been here yet.")
       return pbSetSystemFont(bmp)
     end
     y = draw_wild(bmp, wild_in(been), y + 12)
@@ -15397,11 +15446,11 @@ class DeckMoveLearner < MoveLearner_Scene
     end
     back = @sprites["background"].bitmap
     back.fill_rect(back.rect, DeckTheme[:page])
-    [[4, 8, 170, 368], [178, 8, 330, 40], [178, 52, 330, 152], [178, 208, 330, 168]].each do |box|
+    [[4, 8, 170, 196], [178, 8, 330, 40], [178, 52, 330, 152], [4, 208, 504, 168]].each do |box|
       DeckStyle.box(back, *box, DeckTheme[:edge], DeckTheme[:box])
     end
-    picture = DeckStyle.portrait(pokemon, 150, 136)
-    back.blt((89 - picture.width / 2) / 2 * 2, DeckStyle.middle_y(picture, 0, 14, 152), picture, picture.rect) if picture   # In the middle of its space
+    picture = DeckStyle.portrait(pokemon, 150, 130)
+    back.blt((89 - picture.width / 2) / 2 * 2, DeckStyle.middle_y(picture, 0, 14, 146), picture, picture.rect) if picture   # In the middle of its space
     picture.dispose if picture
     @sprites["msgwindow"] = Window_AdvancedTextPokemon.new("")
     @sprites["msgwindow"].visible = false
@@ -15430,19 +15479,13 @@ class DeckMoveLearner < MoveLearner_Scene
     bmp.clear
     pbSetSystemFont(bmp)
     # Who's learning: no list of what it knows, since the next screen shows that. What helps pick a move instead
-    bmp.fill_rect(16, 156, 146, 2, DeckTheme[:line])
-    DeckStyle.write_name(bmp, 16, 158, 148, @pokemon, :accent)
-    DeckStyle.write(bmp, 16, 186, 148, _INTL("Lv. {1}", @pokemon.level), :soft)
-    @pokemon.types.uniq.first(2).each_with_index { |type, i| DeckStyle.type_badge(bmp, 16 + i * 72, 220, type) }
-    bmp.fill_rect(16, 256, 146, 2, DeckTheme[:line])
-    [[_INTL("Attack"), @pokemon.attack, 0], [_INTL("Sp. Atk"), @pokemon.spatk, 1], [_INTL("Speed"), @pokemon.speed, nil]].each_with_index do |(name, value, tab), i|
-      y = 260 + i * 28
-      lit = tab == @tabSelected   # The stat this kind of move uses
-      DeckStyle.write(bmp, 16, y, 100, name, lit ? :text : :soft)
-      DeckStyle.write(bmp, 112, y, 50, value, lit ? :good : :text, 2)
+    bmp.fill_rect(16, 150, 146, 2, DeckTheme[:line])
+    if bmp.text_size(@pokemon.name).width + 22 > 150 then DeckStyle.write(bmp, 10, 151, 164, @pokemon.name, :accent)
+    else DeckStyle.write_name(bmp, 16, 151, 150, @pokemon, :accent)
     end
-    ability = @pokemon.ability ? @pokemon.ability.name : ""
-    DeckStyle.roll_text(bmp, 16, 342, 148, ability, :soft)   # Whole, scrolling, never shortened
+    name, value = [[_INTL("Attack"), @pokemon.attack], [_INTL("Sp. Atk"), @pokemon.spatk], [_INTL("Speed"), @pokemon.speed]][@tabSelected]   # The stat this kind of move uses
+    DeckStyle.write(bmp, 16, 175, 100, name, :soft)
+    DeckStyle.write(bmp, 112, 175, 50, value, @tabSelected < 2 ? :good : :text, 2)
     ["PHYSICAL", "SPECIAL", "STATUS"].each_with_index do |name, i|
       x = 184 + i * 106
       chosen = i == @tabSelected
@@ -15460,17 +15503,17 @@ class DeckMoveLearner < MoveLearner_Scene
       bmp.fill_rect(501, 60, 2, 136, DeckTheme[:slot])
       bmp.fill_rect(501, 60 + (136 - size) * @above / (list.length - SHOWN) / 2 * 2, 2, size, DeckTheme[:soft])
     end
-    DeckStyle.move_details(bmp, GameData::Move.get(list[@here]), 214, 188, 308, true)
+    DeckStyle.move_details(bmp, GameData::Move.get(list[@here]), 214, 16, 480, true)
   end
 
   # The power is green for moves that get stronger from its own type
   def draw_row(bmp, data, y, chosen)
     DeckStyle.box(bmp, 184, y, 312, 34, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-    DeckStyle.type_badge(bmp, 189, y + 3, data.type)
-    DeckStyle.write_fit(bmp, 260, y + 1, 188, data.name, chosen ? :dark : data.is_signature? ? :accent : :text)
+    DeckStyle.type_badge(bmp, 187, y + 3, data.type)
+    DeckStyle.write(bmp, 256, y + 1, 204, data.name, chosen ? :dark : data.is_signature? ? :accent : :text)
     pbSetSmallFont(bmp)
     power = data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage
-    DeckStyle.write(bmp, 452, y + 4, 38, power, chosen ? :dark : own_type?(data) ? :good : :soft, 2)
+    DeckStyle.write(bmp, 450, y + 4, 44, power, chosen ? :dark : own_type?(data) ? :good : :soft, 2)
     pbSetSystemFont(bmp)
   end
 
@@ -17248,7 +17291,7 @@ module DeckToast
     named = probe.text_size(item.name).width
     extra = probe.text_size(many).width
     probe.dispose
-    wide = [[60 + named + 20 + extra + 14, 200].max, 320].min / 2 * 2
+    wide = [[60 + named + 20 + extra + 14, 200].max, 344].min / 2 * 2
     bmp = Bitmap.new(wide, 54)
     back(bmp)
     icon = Bitmap.new(GameData::Item.icon_filename(item.id))
@@ -19718,6 +19761,7 @@ module DeckSpelling
     "UB Containment Key" => "UB Cell Key", "Technique Booster" => "Tech Booster",
     "The Most Dangerous Experiment" => "Dangerous Experiment", "An Inconvenienced Ranger" => "A Troubled Ranger", "Bounty: M. Aromatisse Avatar" => "Bounty: M. Aromatisse",
     "Bounty: Monkey Trio Avatars" => "Bounty: Monkey Trio", "Bounty: Beartic Avatar" => "Bounty: Beartic", "Bounty: Crobat Avatar" => "Bounty: Crobat",
+    "No Inheritance Needed" => "No Inheritance", "Former Champions of Makya" => "Champions of Makya", "Former Champion Praveen" => "Champion Praveen",
     "Please Leave a Message at the Tone" => "Leave a Message", "I'm Not Trapped Here With You" => "Trapped With Me"
   }.freeze unless const_defined?(:SHORT, false)
   LONG = /#{SHORT.keys.sort_by { |name| -name.length }.map { |name| Regexp.escape(name) }.join("|")}/ unless const_defined?(:LONG, false)
@@ -19751,6 +19795,28 @@ module DeckSpelling
 
   # Right words in the wrong place
   PHRASES = {
+    "The user throws away up to 1000 scattered coins to bless its side, blocking random added effects and healing for 1/16th HP each turn. Lasts one turn per 100 coins." => "Up to 1000 coins bless the user's side, blocking random added effects and healing 1/16th HP a turn. Lasts a turn per 100 coins.",
+    "The user sends up to two barrages of fire, each hitting two to five times. If two barrages were sent," => "The user fires up to two barrages, each hitting two to five times. After two barrages,",
+    "The user perfectly predicts the target's future location, then strikes. Lands without fail." => "The user predicts where the target will be, then strikes. Never misses.",
+    "The user flies high up into the air at supersonic speed, charging and becoming hidden. It greatly increases in power the faster the user is." => "The user flies up at supersonic speed, charging and becoming hidden. The faster the user, the stronger the hit.",
+    "The user insults the target using a compliment. Their Attack and Sp. Atk are raised by three steps, but they hurt themselves in confusion." => "A backhanded compliment. The target's Attack and Sp. Atk rise by three steps, but it hurts itself in confusion.",
+    "Foes that become frostbitten are severely so. This Pokémon's Flying-type moves have a 30% chance to severely frostbite." => "Foes that become frostbitten are severely so. This Pokémon's Flying-type moves have a 30% chance to do it.",
+    "The user bounces up high, charging and becoming invulnerable, then drops on the foe on the second turn. It has a 30% chance to numb." => "The user bounces up high, becoming invulnerable, then drops on the foe on the second turn. 30% chance to numb.",
+    "The user vanishes somewhere, charging and becoming invulnerable, then strikes on the second turn. Skips and destroys protections." => "The user vanishes, becoming invulnerable, then strikes on the second turn. Skips and destroys protections.",
+    "The user slams into the opposing side with its heavy body. The heavier the user is compared to the target, the greater the damage." => "The user slams the foes with its heavy body. The heavier it is than the target, the greater the damage.",
+    "Eko has waited for years to find someone capable of destroying a particularly powerful avatar. They gave you a key to get into its prison, and told you not to ask too many questions. Put an end to the thing's performance." => "Eko has waited years for someone who could destroy a powerful avatar. They gave you the key to its prison, and told you not to ask too many questions. Put an end to the thing's performance.",
+    "Helena told you that Makya's gym challenge was partially created to find exceptional trainers. Having found one, she's eager to put you to work. Take her key, find this vicious avatar, and show it a former Chasm boss's gratitude." => "Makya's gym challenge was partly made to find exceptional trainers, Helena says, and she's found one. Take her key, find this vicious avatar, and show it a former Chasm boss's gratitude.",
+    "Rafael claims that the gym leaders' real purpose is to watch over the prisons of devastatingly powerful avatars. All he wants is for you to go in and end his work. Strike down the darkness writhing within its tomb." => "Rafael says the gym leaders' real purpose is to guard the prisons of devastating avatars. He wants you to go in and end his work. Strike down the darkness writhing within its tomb.",
+    "Zoé told you that her mentor abandoned her and Bence, but left behind instructions. If they found a trainer of her caliber, they were to send them to destroy a pair of dire avatars. End the beasts' illustrious stories here and now." => "Zoé's mentor left her and Bence with instructions: send a trainer of her caliber to destroy a pair of dire avatars. End the beasts' illustrious stories here and now.",
+    "Samorn told you that she helped Team Chasm create impenetrable crypts to imprison avatars within, utilizing the power of the Regis. Now, it's time to get rid of one of those avatars for good. She's given you the means to get in and cut it down to size." => "Samorn helped Team Chasm build crypts to imprison avatars, with the power of the Regis. Now it's time to be rid of one for good. She's given you the means to get in and cut it down to size.",
+    "An elderly lady notices your strength and status, and figures you may have a legendary Pokémon. She only wishes to see it and admire it. How about humoring her request? I'm sure there is something powerful in this region that you could find." => "An elderly lady thinks you may have a legendary Pokémon, and only wishes to see and admire it. How about humoring her? There must be something powerful in this region.",
+    "At the end of a turn, have a Weather, a Room, and a Screen (on your side) active at the same time." => "End a turn with a Weather, a Room, and a Screen on your side, all at once.",
+    "Capture a legendary Pokémon in a regular Poké Ball (thrown normally or created by the Ball Launcher.)" => "Capture a legendary Pokémon in a plain Poké Ball. The Ball Launcher's count too.",
+    "Complete a full attempt of the Battle Monument (5 battles won) with a Team whose members share no tribes in common." => "Win all 5 Battle Monument battles with a team that shares no tribes.",
+    "Complete a full attempt of the Battle Monument (5 battles won) with a Team whose members were all introduced in the same generation (Pokémon introduced in Tectonic count as a generation.)" => "Win all 5 Battle Monument battles with a team from one generation. Tectonic is one too.",
+    "Capture at least one Pokémon in a Premier Ball, a Cherish Ball, and a Royal Ball." => "Capture Pokémon in a Premier Ball, a Cherish Ball, and a Royal Ball.",
+    "Capture at least one Pokémon in a Potion Ball, a Slice Ball, a Leech Ball, and a Disable Ball." => "Capture Pokémon in a Potion Ball, a Slice Ball, a Leech Ball, and a Disable Ball.",
+    "with the Tarot Amulet activated" => "with the Tarot Amulet",
     "Are you sure ?" => "Are you sure?", "Cant load this save file" => "Can't load this save file", "Despite that, its" => "Despite that, it's",
     "Does though know" => "Does thou know",  "I ache Trainer" => "I ache, Trainer", "I did a mistake" => "I made a mistake",
     "I guess its" => "I guess it's", "I know this asking" => "I know this is asking", "I'm assuming its" => "I'm assuming it's", "It's pain becomes" => "Its pain becomes",
@@ -19797,6 +19863,7 @@ module DeckSpelling
   def correct(text)
     text = short_name(text)
     text = text.gsub(PHRASE) { |from| PHRASES[from] }
+    text = text.sub(/\APerfect ([^,]+), the \w+ gym leaders?, at/, 'Perfect \1 at') if text.start_with?("Perfect ")
     text = text.gsub(WORD) { |from| like(from, WORDS[from.downcase]) }
     return text.gsub(POKEMON) { |from| pokemon(from) }
   end
@@ -20885,7 +20952,8 @@ class DeckDonateSheet
         draw_icon(bmp, item, x + 28, y + 23)
         pbSetSmallFont(bmp) if @columns > 1   # All of them in the same size
         low = y + (@columns > 1 ? 11 : 7)
-        DeckStyle.write(bmp, x + 60, low, wide - 122, name)
+        lines = @columns > 1 && bmp.text_size(name).width > wide - 122 ? DeckStyle.wrap(bmp, name, wide - 116).first(2) : [name]   # A long name on two lines
+        lines.each_with_index { |line, n| DeckStyle.write(bmp, x + 60, lines.length > 1 ? y + n * 21 : low, wide - 116, line) }
         DeckStyle.write(bmp, x + wide - 62, low, 50, "x#{count}", :accent, 2)
       else
         pbSetSmallFont(bmp)
@@ -20936,8 +21004,8 @@ class DeckDonatePage
   include DeckItemPictures
   include DeckReader
 
-  NOTES = [["EXTRAS", "Listed for each kind in the MasterDex."], ["NO LUCK?", "Still a Berry Juice."],
-           ["EXP", "Returned as candies."], ["SHINY", "Brings a Gleam Powder."], ["NOT ACCEPTED", "Eggs, your starters and one-time Legendaries."], ["REMEMBER", "There's no way back!"]].freeze unless const_defined?(:NOTES, false)
+  NOTES = [["EXTRAS", "On each kind's MasterDex page."], ["NO LUCK?", "A Berry Juice."],
+           ["EXP", "Back as candies."], ["SHINY", "A Gleam Powder."], ["NOT ACCEPTED", "Eggs, starters, one-time Legendaries."]].freeze unless const_defined?(:NOTES, false)
 
   def main
     open_sheet([[8, 40], [4, 52, 284, 324], [292, 52, 216, 324]])
@@ -21760,7 +21828,7 @@ module DeckJourney
     case one[:kind]
     when :start   then "The journey begins"
     when :joined  then "#{one[:pokemon].name} joined you"
-    when :shiny   then "A shiny #{one[:pokemon].speciesName}!"
+    when :shiny   then "Shiny #{one[:pokemon].speciesName}!"
     when :legend  then "Met #{one[:pokemon].speciesName}"
     when :evolve  then "#{one[:name]} evolved"
     when :prime   then "#{one[:name]} went Prime"
@@ -22273,7 +22341,7 @@ class DeckTeamsPage
   end
 
   def rename(one)
-    name = pbEnterBoxName("What should this team be called?", 0, 12, one[:name])
+    name = pbEnterBoxName("What's this team called?", 0, 12, one[:name])
     one[:name] = name if !name.strip.empty?
   end
 
@@ -27171,7 +27239,7 @@ class QuestList_Scene
     deck_card_before_tracking(bmp, quest, y, chosen)
     return if !tracked?(quest)
     words = "TRACKED"
-    DeckUI.tiny_text(bmp, 488 - DeckUI.tiny_width(words), y + 10, words, DeckTheme[:good])
+    DeckUI.tiny_text(bmp, 488 - DeckUI.tiny_width(words), y + 9, words, DeckTheme[:good])
   end
 
   def deck_hints
@@ -30792,8 +30860,8 @@ class QuestList_Scene
       end
       return DeckEmpty.draw(bmp, 20, 52, 472, 196, title, words)
     end
-    list[@above, DECK_SHOWN].each_with_index { |quest, i| draw_card(bmp, quest, 57 + i * 62, @above + i == @here) }
-    scroll_bar(bmp, 60, 180, list.length, DECK_SHOWN)
+    list[@above, DECK_SHOWN].each_with_index { |quest, i| draw_card(bmp, quest, 56 + i * 50, @above + i == @here) }
+    scroll_bar(bmp, 58, 146, list.length, DECK_SHOWN)
     draw_rest(bmp, list[@here])
     list[@here].new = false
   end
@@ -30812,29 +30880,29 @@ class QuestList_Scene
   end
 
   def draw_rest(bmp, quest)
-    DeckStyle.write_marked(bmp, 18, 257, 246, 114, $quest_data.getQuestDescription(quest.id, quest.stage))
-    bmp.fill_rect(270, 262, 2, 104, DeckTheme[:line])
-    when_words = %w[STARTED FINISHED FAILED][list_tab]
-    facts = [["FROM", known($quest_data.getQuestGiver(quest.id))], ["IN", known(quest.location)],
-             [when_words, quest.time.respond_to?(:strftime) ? quest.time.strftime("%b %-d, %Y") : "???"],
-             ["REWARD", known($quest_data.getQuestReward(quest.id))]]
-    if DeckStyle.on? && quest.time.respond_to?(:strftime) && quest.time.year == Time.now.year
-      facts[2][1] = quest.time.strftime("%b %-d")   # This year goes without saying, so its label fits too
-    end
+    DeckStyle.write_marked(bmp, 18, 214, 478, 112, $quest_data.getQuestDescription(quest.id, quest.stage))
+    day = quest.time.respond_to?(:strftime) ? quest.time.strftime(quest.time.year == Time.now.year ? "%b %-d" : "%b %-d, %Y") : "???"
     place = known($quest_data.getStageLocation(quest.id, quest.stage)).to_s
     pbSetSmallFont(bmp)
-    room = [bmp.text_size(place).width + 4, 220].min
-    if bmp.text_size($quest_data.getStageDescription(quest.id, quest.stage).to_s).width > 460 - room - 12   # It had no room on the card
-      lines = bmp.text_size(place).width > 216 - DeckUI.tiny_width("GO TO") - 8 ? DeckStyle.wrap(bmp, place, 216) : nil
-      facts.delete_at(2) if lines && lines.length > 1   # Two rows for where to go, in place of the day it began
-      facts = (lines ? lines.map { |line| [nil, line] } : [["GO TO", place]]) + facts
-      going = lines ? lines.length : 1
-    end
-    step = facts.length > 4 ? 22 : 28
-    facts.each_with_index do |(label, words), i|
-      y = 256 + i * step
-      next DeckStyle.write(bmp, 282, y, 216, words, :accent) if !label
-      DeckStyle.pair(bmp, 282, y, 216, label, words, i < going.to_i ? :accent : :text)
+    facts = [["FROM", known($quest_data.getQuestGiver(quest.id))], ["REWARD", known($quest_data.getQuestReward(quest.id))],
+             ["IN", known(quest.location)], [%w[STARTED FINISHED FAILED][list_tab], day]]
+    facts[2] = ["GO TO", place, :accent] if bmp.text_size($quest_data.getStageDescription(quest.id, quest.stage).to_s).width > 460 - bmp.text_size(place).width - 16   # It had no room on the card
+    y = 328
+    bmp.fill_rect(16, y, 480, 2, DeckTheme[:line])
+    until facts.empty?   # Two to a row while they fit
+      one, two = facts[0], facts[1]
+      size = proc { |fact| DeckUI.tiny_width(fact[0]) + 12 + bmp.text_size(fact[1].to_s).width }
+      together = two && size.call(one) + size.call(two) + 16 <= 478
+      DeckUI.tiny_text(bmp, 18, y + 12, one[0], DeckTheme[:soft])
+      DeckStyle.write(bmp, 18 + DeckUI.tiny_width(one[0]) + 10, y, 468 - DeckUI.tiny_width(one[0]), one[1], one[2] || :text)
+      if together
+        x = [496 - size.call(two), [262, 18 + size.call(one) + 14].max].min / 2 * 2
+        DeckUI.tiny_text(bmp, x, y + 12, two[0], DeckTheme[:soft])
+        DeckStyle.write(bmp, x + DeckUI.tiny_width(two[0]) + 10, y, 500 - x - DeckUI.tiny_width(two[0]) - 10, two[1], two[2] || :text)
+      end
+      facts.shift(together ? 2 : 1)
+      y += 22
+      break if y > 352
     end
     pbSetSystemFont(bmp)
   end
@@ -31532,7 +31600,7 @@ class PokemonSummary_Scene
              ["Sp. Atk", @pokemon.spatk, :SPECIAL_ATTACK], ["Sp. Def", @pokemon.spdef, :SPECIAL_DEFENSE], ["Speed", @pokemon.speed, :SPEED]]
     most = [stats.map { |stat| stat[1] }.max, 1].max
     prime = DeckPrime.of(@pokemon)
-    step = 24
+    step = 22
     if prime && DeckStyle.on?   # Whose stats: that one's own little picture, as there can be more than one to pick
       DeckUI.tiny_text(bmp, 218, 64, "STATS", DeckTheme[:accent])
       DeckPrime.mini_icon(bmp, 218 + DeckUI.tiny_width("STATS") + 4, 50, prime, @pokemon)
@@ -31559,28 +31627,10 @@ class PokemonSummary_Scene
     pbSetSystemFont(bmp)
     top = 80 + step * 6
     bmp.fill_rect(216, top, 280, 2, DeckTheme[:line])
-    box = top + 2
-    tall = 374 - box
     ability = @pokemon.ability
-    tribes = @pokemon.tribes
-    tribe_words = if tribes.empty? then _INTL("None")
-                  elsif tribes.length == GameData::Tribe.legal_tribes_count then _INTL("All")
-                  else tribes.map { |tribe| getTribeName(tribe) }.join(", ")
-                  end
-    DeckPages.show(bmp, 216, box, 280, tall, [:ability, :tribes], proc do |page|
-      if page == :ability
-        if ability
-          DeckStyle.write_ability(bmp, 218, box, 262, ability.name, :accent)
-          words = addBattleKeywordHighlighting(ability.description, :isAbility => true)
-          DeckStyle.write_marked(bmp, 218, box + 30, 262, tall - 30, words)
-        else
-          DeckStyle.write(bmp, 218, box, 262, _INTL("No ability"), :soft)
-        end
-      else
-        DeckUI.tiny_text(bmp, 218, box + 8, "TRIBES", DeckTheme[:accent])
-        DeckStyle.write_marked(bmp, 218, box + 24, 262, tall - 24, tribe_words)
-      end
-    end)
+    return DeckStyle.write(bmp, 218, top + 2, 276, _INTL("No ability"), :soft) if !ability
+    DeckStyle.write_ability(bmp, 218, top + 2, 276, ability.name, :accent)
+    DeckStyle.write_marked(bmp, 218, top + 30, 278, 374 - top - 30, addBattleKeywordHighlighting(ability.description, :isAbility => true))
   end
 end
 
@@ -32184,7 +32234,7 @@ class DeckStorageScene
     end
     icon = icon_of(pokemon)
     bmp.blt(12, 288, icon, Rect.new(0, 0, icon.height, icon.height))
-    DeckStyle.write(bmp, 80, 293, 158, pokemon.name)   # The whole width to the line: the gender sign is by the types
+    DeckStyle.write(bmp, [80, 242 - bmp.text_size(pokemon.name).width].min / 2 * 2, 293, 180, pokemon.name)   # The whole width to the line: the gender sign is by the types
     return DeckStyle.write(bmp, 250, 317, 246, _INTL("Egg"), :soft) if pokemon.egg?
     DeckStyle.hp_bar(bmp, 12, 358, 64, pokemon.hp, pokemon.totalhp)
     status = pokemon.getStatusImageIndex(true)
@@ -32680,9 +32730,9 @@ class DeckButtonsScene
   ROWS = [
     [:A, "Confirm", "Choose things, talk to people and move through text."],
     [:B, "Back", "Cancel, go back, or close a menu."],
-    [:X, "Info / Run", "More about what's picked: MasterDex, move info, cries. While walking, hold it to run."],
+    [:X, "Info / Run", "More about what's picked, like its MasterDex page. Hold it to run."],
     [:Y, "Tools / Party", "Sort, search and more in lists. While walking, opens your party."],
-    [:L1, "Page Up / Field Report", "Jump up a page or tab. While walking, shows where you are, your quest and which way it is."],
+    [:L1, "Page Up / Field Report", "Jump up a page or tab. While walking, where you are and your quest."],
     [:R1, "Page Down / DexNav", "Jump down a page or tab. While walking, opens the DexNav."],
     [:L2, "Town Map", "While walking, opens the Town Map."],
     [:R2, "Bag", "While walking, opens your Bag."],
@@ -32924,12 +32974,12 @@ class PokemonPokedex_Scene
     end
     entry = (@dexlist || []).find { |one| one[:species] == data.species } rescue nil
     number = entry ? entry[:index] - (entry[:shift] ? 1 : 0) : 0
-    DeckStyle.write(bmp, 112, 286, 150, data.real_name)
+    DeckStyle.write(bmp, [112, 268 - bmp.text_size(data.real_name).width].min / 2 * 2, 286, 180, data.real_name)   # A long one starts a little sooner
     DeckStyle.write(bmp, 112, 308, 150, number > 0 ? format("No. %03d", number) : "No. ???", :soft)
     DeckStyle.type_row(bmp, 112, 340, [data.type1, data.type2].compact.uniq)
     bmp.fill_rect(270, 294, 2, 72, DeckTheme[:line])
     pbSetSmallFont(bmp)
-    lines = [[_INTL("{1} Pokémon", data.category), :soft]]
+    lines = [[data.category, :soft]]
     data.abilities.compact.uniq.each do |one|
       DeckStyle.wrap(bmp, GameData::Ability.get(one).name, 216).each { |line| lines.push([line, :accent]) }
     end
@@ -33226,7 +33276,7 @@ class DeckStorageScene
     icon = deck_evo_icon(into)
     bmp.blt(430, 300, icon, Rect.new(0, 0, icon.height, icon.height)) if icon
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 254, 292, 172, GameData::Species.get(into).name, :accent)
+    DeckStyle.write(bmp, 254, 292, 178, GameData::Species.get(into).name, :accent)
     pbSetSmallFont(bmp)
     words = deck_evo_words(method, parameter)
     need = words[/\ALv (\d+)/, 1]
@@ -37916,7 +37966,7 @@ class DeckGuideBook
     bmp = @page.bitmap
     pbSetSystemFont(bmp)
     lines = lines_of(bmp, text, 476)
-    fit = 11
+    fit = 13
     top = 0
     DeckUI::HINTS[:guide_read] = (lines.length > fit ? [[:DPAD, "Scroll"]] : []) + [[:B, "Back"]]
     DeckUI.during(:guide_read) do
@@ -37927,7 +37977,7 @@ class DeckGuideBook
         pbSetSystemFont(bmp)
         DeckStyle.write(bmp, 18, 12, 476, heading, :accent)
         DeckStyle.box(bmp, 4, 52, 504, 328, DeckTheme[:edge], DeckTheme[:box])
-        lines[top, fit].each_with_index { |line, i| DeckStyle.write(bmp, 18, 60 + i * 28, 476, line, :text) }
+        lines[top, fit].each_with_index { |line, i| DeckStyle.write(bmp, 18, 56 + i * 24, 476, line, :text) }
         if lines.length > fit
           size = [312 * fit / lines.length, 12].max / 2 * 2
           bmp.fill_rect(500, 60, 2, 312, DeckTheme[:slot])
@@ -39735,7 +39785,7 @@ class AchievementsListScene
     shown = DeckCharm.title
     entries = DeckCharm.title_goals.map do |name, got, words, far|
       words += " " + _INTL("{1} so far.", far) if far
-      words += " " + _INTL("Earns the title {1}.", name)
+      words += " " + _INTL("Title: {1}.", name)
       { :data => DeckCharm::TitleData.new(name, words, false), :done => got, :title => name, :shown => shown == name }
     end
     return groups + [["TITLES", entries, "Tectonic+"]]
@@ -40196,10 +40246,17 @@ class PokemonSummary_Scene
       icon.dispose
     end
     level = DeckUI.level_words(@pokemon)
-    level = "Lv. #{@pokemon.level}" if bmp.text_size(level).width > 108   # The cap is on the other pages
+    signed = (@pokemon.male? || @pokemon.female?) && !@pokemon.egg?
+    long = bmp.text_size(@pokemon.name).width + (signed ? 22 : 0) + (@pokemon.shiny? ? 18 : 0) > 172
+    level = "Lv. #{@pokemon.level}" if long || bmp.text_size(level).width > 108   # The cap is on the other pages
     DeckStyle.write(bmp, 80, 56, 108, level, DeckUI.level_color(@pokemon))
     DeckStyle.write(bmp, 80, 80, 108, "#{@pokemon.hp}/#{@pokemon.totalhp}", :text)
-    DeckStyle.write_name(bmp, 16, 110, 172, @pokemon)   # The whole width, so a name never gets cut short
+    if long   # Its signs go by its level
+      DeckStyle.write(bmp, 14, 110, 178, @pokemon.name)
+      DeckStyle.write(bmp, 172, 56, 18, @pokemon.male? ? "♂" : "♀", @pokemon.male? ? :male : :female) if signed
+      DeckStyle.write_star(bmp, 170, 88, @pokemon) if @pokemon.shiny?
+    else DeckStyle.write_name(bmp, 16, 110, 172, @pokemon)   # The whole width, so a name never gets cut short
+    end
     DeckStyle.type_row(bmp, 102, 138, @pokemon.types.uniq.first(2), true)
     bmp.fill_rect(16, 166, 172, 2, DeckTheme[:line])
     y = 170
@@ -40248,7 +40305,8 @@ class PokemonSummary_Scene
     @deck_chip = nil
     return deck_moves_before_move_side(bmp) if !deck_move_side?
     moves = shown_moves
-    tall = moves.length > 4 ? 44 : 46   # Two lines each, like HGSS: the name, then its type and PP
+    return draw_five_moves(bmp, moves) if moves.length > 4
+    tall = 44   # Two lines each, like HGSS: the name, then its type and PP
     full = DeckStyle.full_types?   # Full names, the new move's fading chip too
     moves.each_with_index do |move, i|
       y = 58 + i * tall
@@ -40272,12 +40330,33 @@ class PokemonSummary_Scene
       pp_ink = chosen && !moving ? :dark : move.pp == 0 ? :low : move.pp * 4 <= move.total_pp ? :half : :soft
       DeckStyle.write(bmp, 300, tag_y - 8, 192, pp, pp_ink, 2)
     end
-    top = 58 + moves.length * tall + 4
+    draw_picked_words(bmp, moves, 58 + moves.length * tall + 2)
+  end
+
+  # What the picked move does, down to the bottom
+  def draw_picked_words(bmp, moves, top)
     bmp.fill_rect(216, top, 280, 2, DeckTheme[:line])
     data = GameData::Move.get(moves[@picked].id)
     pbSetSmallFont(bmp)
-    DeckStyle.write_marked(bmp, 218, top + 6, 278, 374 - top - 6, addBattleKeywordHighlighting(data.description))
+    DeckStyle.write_marked(bmp, 214, top + 4, 286, 374 - top - 4, addBattleKeywordHighlighting(data.description))
     pbSetSystemFont(bmp)
+  end
+
+  # Four and the new one: a line each, so there's room for all of what the picked one does
+  def draw_five_moves(bmp, moves)
+    moves.each_with_index do |move, i|
+      y = 57 + i * 32
+      chosen = i == @picked
+      DeckStyle.box(bmp, 210, y, 292, 31, DeckTheme[:edge], DeckTheme[:edge]) if chosen
+      bmp.fill_rect(214, y + 5, 6, 20, GameData::Type.get(move.type).color || DeckTheme[:soft])
+      pbSetSmallFont(bmp)
+      pp = move.equal?(@new_move) ? _INTL("New") : "#{move.pp}/#{move.total_pp}"
+      room = bmp.text_size(pp).width
+      DeckStyle.write(bmp, 496 - room, y + 2, room + 2, pp, chosen ? :dark : move.equal?(@new_move) ? :gold : move.pp == 0 ? :low : :soft, 2)
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, 226, y - 1, 264 - room, move.name, chosen ? :dark : move.equal?(@new_move) ? :gold : :text)
+    end
+    draw_picked_words(bmp, moves, 57 + moves.length * 32 + 2)
   end
 end
 
@@ -40844,8 +40923,8 @@ class PokemonPokedexInfo_Scene
       DeckStyle.box(bmp, 184, y, 314, 30, DeckTheme[:edge], DeckTheme[:edge]) if chosen
       ink = chosen ? :dark : move.is_signature? ? :accent : :text
       if @part == 0
-        DeckStyle.write(bmp, 254, y - 1, 202, move.name, ink)
-        DeckStyle.write(bmp, 190, y - 1, 64, lead, chosen ? :dark : :soft)   # Same letters and line as the name, so "Evo" and "Lv. 4" line up with it
+        DeckStyle.write(bmp, 257, y - 1, 202, move.name, ink)
+        DeckStyle.write(bmp, 188, y - 1, 72, lead, chosen ? :dark : :soft)   # Same letters and line as the name, so "Evo" and "Lv. 4" line up with it
       else
         DeckStyle.write(bmp, 190, y - 1, 264, move.name, ink)
       end
@@ -41003,7 +41082,7 @@ class DeckStorageScene
       moves.each_with_index do |move, i|
         y = 288 + i * 21   # Inside the panel, below its top line
         bmp.fill_rect(254, y + 9, 4, 14, GameData::Type.get(move.type).color || DeckTheme[:soft])
-        DeckStyle.write(bmp, 264, y, 232, move.name, :text)
+        DeckStyle.write(bmp, 262, y, 238, move.name, :text)
       end
       pbSetSystemFont(bmp)
       return
@@ -41360,14 +41439,9 @@ module DeckStyle
     signs += 18 if pokemon.shiny?
     named = bmp.text_size(pokemon.name).width
     return write_name(bmp, 16, 214, pokemon.shiny? ? 158 : 176, pokemon) if named + signs <= 176
-    room = 176 - signs - 4   # The name scrolls in full-size letters, with its signs right after it as always
-    roll_text(bmp, 16, 214, room, pokemon.name)
-    x = 16 + room + 4
-    if pokemon.male? || pokemon.female?
-      write(bmp, x, 214, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female)
-      x += 18
-    end
-    write_star(bmp, x, 222, pokemon) if pokemon.shiny?
+    write(bmp, 16, 214, 178, pokemon.name)   # The signs go in the picture's top corner, and the name has the row
+    write(bmp, 172, 54, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female) if signs % 18 == 4 || signs == 22
+    write_star(bmp, 170, signs > 20 ? 84 : 62, pokemon) if pokemon.shiny?
   end
 end
 
@@ -43912,12 +43986,8 @@ class PokemonPokedex_Scene
     return if !data
     bmp = @sprites["overlay"].bitmap
     pbSetSystemFont(bmp)
-    if bmp.text_size(data.real_name).width > 150
-      bmp.clear_rect(112, 286, 150, 24)
-      DeckStyle.roll_text(bmp, 112, 286, 150, data.real_name)
-    end
     pbSetSmallFont(bmp)
-    kind = _INTL("{1} Pokémon", data.category)
+    kind = data.category.to_s
     if bmp.text_size(kind).width > 216
       lines = [[kind, :soft]]
       data.abilities.compact.uniq.each { |one| DeckStyle.wrap(bmp, GameData::Ability.get(one).name, 216).each { |line| lines.push([line, :accent]) } }
@@ -44898,7 +44968,7 @@ module DeckCharm
                  goal.call(_INTL("Chain Master"), chain, 50, _INTL("Reach a Focus Search chain of 50.")),
                  goal.call(_INTL("Chain Elite"), chain, 100, _INTL("Reach a Focus Search chain of 100.")),
                  goal.call(_INTL("Chain Legend"), chain, 200, _INTL("Reach a Focus Search chain of 200.")),
-                 goal.call(_INTL("Chain Specialist"), masters, 5, _INTL("Reach a chain of 30 with 5 kinds of Pokémon.")))
+                 goal.call(_INTL("Chain Specialist"), masters, 5, _INTL("Chain 30 in a row with 5 kinds of Pokémon.")))
       at = list.index { |one| one[0] == _INTL("Good Friend") } || list.length
       list.insert(at, goal.call(_INTL("Photographer"), photo_count, 10, _INTL("Take 10 photos.")))
       return list
@@ -56275,5 +56345,42 @@ class TilingCardsPokemonMenu_Scene
     return deck_items_before_swap
   ensure
     scene.singleton_class.send(:remove_method, :pbShowCommands) if scene && scene.singleton_methods(false).include?(:pbShowCommands)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.35: NOTHING SCROLLS. Every line fits where it is: longer ones got more room, a
+# second line or fewer words, each on its own screen
+#===============================================================================
+module DeckStyle
+  class << self
+    # What's going on with someone in a battle: "Ability: Rough Skin", under one another when it's long
+    def effect_lines(bmp, words, wide)
+      pbSetSmallFont(bmp)
+      return [words] if bmp.text_size(words.to_s).width <= wide
+      words = words.to_s.sub(/ (Turns|Count|Charges):/, ":")
+      return [words] if bmp.text_size(words).width <= wide
+      head, rest = words.split(": ", 2)
+      return ["#{head}:", rest] if rest && rest != "" && [rest, "#{head}:"].all? { |part| bmp.text_size(part).width <= wide }
+      return wrap(bmp, words.to_s, wide)
+    end
+  end
+end
+
+class PokemonSummary_Scene
+  # Its tribes, below what it likes and doesn't
+  alias_method :deck_personality_before_tribes, :draw_personality if !method_defined?(:deck_personality_before_tribes)
+  def draw_personality(bmp)
+    deck_personality_before_tribes(bmp)
+    return if @pokemon.egg?
+    tribes = @pokemon.tribes
+    words = if tribes.empty? then _INTL("None")
+            elsif tribes.length == GameData::Tribe.legal_tribes_count then _INTL("All")
+            else tribes.map { |tribe| getTribeName(tribe) }.join(", ")
+            end
+    bmp.fill_rect(216, 284, 280, 2, DeckTheme[:line])
+    DeckUI.tiny_text(bmp, 218, 294, tribes.length == 1 ? "TRIBE" : "TRIBES", DeckTheme[:accent])
+    DeckStyle.write_marked(bmp, 218, 308, 278, 64, words)
+    pbSetSystemFont(bmp)
   end
 end
