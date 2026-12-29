@@ -13128,6 +13128,8 @@ module DeckStyle
   end
 
   # Ends at the given place
+  def digits_wide(words); return words.each_char.sum { |digit| digits[digit][1] }; end
+
   def write_digits(bmp, x, y, words)
     words.reverse.each_char do |digit|
       picture, wide = digits[digit]
@@ -13164,10 +13166,10 @@ class DeckDataBox < PokemonDataBox
     plan = case side
            when 1 then { :name => 1, :bar => 36, :step => 12, :low => 50, :tall => own ? 78 : 84 }
            when 2 then { :name => -1, :bar => 31, :step => 11, :low => 42, :tall => 62 }
-           else { :name => 0, :bar => 25, :step => 10, :low => 34, :tall => 54 }
+           else { :name => -2, :bar => 25, :step => 10, :low => 34, :tall => 54 }
            end
     if DeckUI.setting(:outline) > 0   # Room for the lines around stamps
-      plan.update([nil, own ? {} : { :tall => 88 }, { :bar => 28, :low => 40 }, { :bar => 22, :low => 34, :tall => 56 }][side])
+      plan.update([nil, own ? {} : { :tall => 88 }, { :bar => 28, :low => 40 }, { :name => -4, :bar => 24, :low => 36, :tall => 56 }][side])
     end
     plan[:bars] = bars
     plan[:low] += (bars - 1) * plan[:step]
@@ -13237,7 +13239,14 @@ class DeckDataBox < PokemonDataBox
 
   def draw_name(bmp)
     pbSetSmallFont(bmp)
-    level = @narrow ? "Lv#{@battler.level}" : "Lv. #{@battler.level}"
+    level = "Lv. #{@battler.level}"
+    if @narrow   # A long name in the narrower box gives up the dot and the gap, the others read like every other box
+      signs = ([0, 1].include?(@battler.displayGender) ? 16 : 0) + (@battler.shiny? ? 18 : 0)
+      pbSetSystemFont(bmp) if @side < 3
+      long = bmp.text_size(@battler.name).width + signs
+      pbSetSmallFont(bmp)
+      level = "Lv#{@battler.level}" if long + bmp.text_size(level).width + 30 > box_wide
+    end
     wide = bmp.text_size(level).width + 2
     DeckStyle.write(bmp, box_wide - 12 - wide, @plan[:name] + (@side < 3 && !DeckStyle.on? ? 3 : 0), wide, level, :soft, 2)
     room = box_wide - 24 - wide
@@ -13935,10 +13944,16 @@ class DeckTurnsLeft < TurnCountReminder
     SpriteWrapper.instance_method(:initialize).bind(self).call(viewport)
     @turnCount = turns
     self.bitmap = Bitmap.new(186, 40)
+    self.z = 145
     refresh
   end
 
-  %w[x y z opacity visible color].each do |name|
+  # Over even the tallest Pokémon, which used to hide it
+  def z=(value)
+    SpriteWrapper.instance_method(:z=).bind(self).call([value.to_i, 145].max)
+  end
+
+  %w[x y opacity visible color].each do |name|
     plain = SpriteWrapper.instance_method(:"#{name}=")
     define_method(:"#{name}=") { |value| plain.bind(self).call(value) }
   end
@@ -22553,8 +22568,8 @@ module DeckTrade
     def owner_of(list)
       id, name, gender, language = list
       good = id.is_a?(Integer) && id.between?(0, 2**32 - 1) && name.is_a?(String) && name.length <= 24 && name !~ /[[:cntrl:]]/ &&
-             gender.is_a?(Integer) && gender.between?(0, 2) && language.is_a?(Integer) && language.between?(0, 20)
-      raise Broken, "bad owner" if !good
+             gender.is_a?(Integer) && gender.between?(0, 3) && language.is_a?(Integer) && language.between?(0, 20)
+      raise Broken, "bad owner" if !good   # 3 is someone who looks like a Pokémon
       return Pokemon::Owner.new(id, DeckTrade.harmless(name), gender, language)
     end
 
@@ -23861,9 +23876,9 @@ class DeckBattlePicker
     pbSetSmallFont(bmp)
     @theirs.each_with_index do |one, i|
       y = 74 + i * 42
-      draw_small(bmp, one, 296, y)
-      DeckStyle.write(bmp, 362, y + 5, @level ? 136 : 86, one.name)
-      level(bmp, one, 498, y) if !@level
+      draw_small(bmp, one, 288, y)
+      DeckStyle.write(bmp, 350, @level ? y + 5 : y - 3, 156, one.name)
+      level(bmp, one, 350, y) if !@level
     end
     good = @enough.call(@picked)
     words = good ? "#{@picked.length} of yours will battle, in this order." : @format[1] == 1 ? "Pick at least one that can fight." : "Pick at least #{@format[1]} that can fight."
@@ -23883,14 +23898,12 @@ class DeckBattlePicker
     else DeckStyle.box(bmp, 14, y + 8, 24, 24, DeckTheme[:line], DeckTheme[:box])
     end
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 110, y + 5, 120, one.name, place ? :text : :faint)
-    level(bmp, one, 278, y) if !@level
+    DeckStyle.write(bmp, 110, @level ? y + 5 : y - 3, 168, one.name, place ? :text : :faint)
+    level(bmp, one, 110, y) if !@level
   end
 
-  def level(bmp, one, right, y)
-    words = "LV. #{one.level}"
-    DeckUI.tiny_text(bmp, right - DeckUI.tiny_width(words), y + 16, words, DeckTheme[:soft])
-  end
+  # Below the name, so that neither runs into the other
+  def level(bmp, one, x, y); DeckStyle.write(bmp, x, y + 15, 120, "Lv. #{one.level}", :soft); end
 
   def draw_small(bmp, one, x, y, shown = 255)
     icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(one))
@@ -29853,8 +29866,12 @@ module DeckOnlineUpdate
     end
     files.each do |path, _size, _crc|
       mkdirs(File.dirname(path))
-      File.delete(path) if File.exist?(path)
-      File.rename(STAGING + path, path)
+      begin
+        File.rename(STAGING + path, path)   # Straight over the old one, so there's always a whole file there
+      rescue StandardError
+        File.delete(path) if File.exist?(path)
+        File.rename(STAGING + path, path)
+      end
     end
     return true
   rescue StandardError => e
@@ -33360,16 +33377,39 @@ end
 # Tectonic+ 1.1.6: your Pokémon's HP numbers have room above the EXP bar
 #===============================================================================
 class DeckDataBox
+  # The box with nothing in it, kept while its color stays the same
+  def bare_box
+    look = [fill.to_s, DeckTheme[:edge].to_s, DeckUI.setting(:shading), DeckUI.setting(:soft)]
+    return @bare if @bare && !@bare.disposed? && @bare_look == look
+    @bare&.dispose
+    @bare_look = look
+    @bare = Bitmap.new(bitmap.width, bitmap.height)
+    DeckStyle.box(@bare, 0, 0, box_wide, @plan[:tall], DeckTheme[:edge], fill)
+    return @bare
+  end
+
+  alias_method :deck_dispose_before_bare, :dispose if !method_defined?(:deck_dispose_before_bare)
+  def dispose
+    @bare&.dispose
+    @bare = nil
+    deck_dispose_before_bare
+  end
+
   def refreshHP
     return if !@battler.pokemon
     draw_bars
     return if !@showHP || @shown == hp.to_i
     @shown = hp.to_i
+    room = [DeckStyle.digits_wide("#{@battler.totalhp}/#{@battler.totalhp}"), DeckStyle.digits_wide("888/888"), 78].max + 6
     lift = @side == 1 && @showExp ? 4 : 0   # Clear of the EXP bar under them
     y = @plan[:low] - (@side == 1 ? 4 : 5) - lift
     tall = @side == 1 ? 22 : 20
     top = [y + 2, @plan[:bar] + (@side == 1 ? 10 : 8)].max
-    bitmap.fill_rect(box_wide - 90, top, 80, y + tall - 2 - top + lift, fill)
+    under = lift > 0 ? lift : 6   # Down to the feet of the numbers, or a little of the last one stays
+    left = (box_wide - 10 - room) / 2 * 2
+    deep = y + tall - 2 - top + under
+    bitmap.fill_rect(left, top, room, deep, fill)
+    bitmap.blt(left, top, bare_box, Rect.new(left, top, room, deep))   # With the box's own shading
     DeckStyle.write_digits(bitmap, box_wide - 12, y, "#{@shown}/#{@battler.totalhp}")
   end
 end
@@ -55733,5 +55773,153 @@ class Scene_Map
     result = deck_dispose_before_few(*args)
     DeckAuraSprite.keep_few   # Nobody's using them right now
     return result
+  end
+end
+
+#===============================================================================
+# The credits: Tectonic+ is named with who made it, the empty mod template that
+# comes with Tectonic isn't, headings are gold, and long names stay on the screen
+#===============================================================================
+module DeckCredits
+  MAKER = "IconicRaven"
+  ROW   = 32
+  SIDE  = 8        # Kept free at both edges
+  GAP   = 20       # From the middle to a name on either side
+
+  # The people behind each part, as lines like Tectonic's own
+  def self.parts
+    lines = ["Tectonic+", MAKER, ""]
+    PluginManager.plugins.each do |name|
+      next if name == "Tectonic Plus" || name == "YOUR MOD NAME HERE"
+      people = Array(PluginManager.credits(name)).map(&:to_s).reject { |one| one.strip.empty? }
+      next if people.empty?
+      number = PluginManager.version(name).to_s
+      lines << (number.empty? ? name : "#{name} v.#{number}")
+      people.length >= 5 ? lines.concat([people[0]] + people[1..].each_slice(2).map { |two| two.join("<s>") }) : lines.concat(people)
+      lines << ""
+    end
+    lines
+  end
+
+  # [words, words or nil, heading?] for each row, with a name that's too long for its half on a row of its own
+  def self.rows(text, bmp)
+    half = Graphics.width / 2 - GAP - SIDE
+    fits = proc { |words| bmp.text_size(words).width <= half }
+    rows = []
+    text.split("\n").each do |line|
+      left, right = line.split("<s>").map(&:strip)
+      if left.to_s.empty? && right.to_s.empty?
+        rows << nil
+      elsif right.to_s.empty?
+        heading = rows.last.nil? && !left.end_with?(".")   # The last words are a sentence
+        pieces(left, bmp).each { |words| rows << [words, nil, heading] }
+      elsif fits.call(left) && fits.call(right)
+        rows << [left, right, false]
+      else
+        rows << [left, nil, false] << [right, nil, false]
+      end
+    end
+    rows
+  end
+
+  # A line for the whole width, in two or more rows when it needs them
+  def self.pieces(line, bmp)
+    room = Graphics.width - SIDE * 2
+    line.split(" ").each_with_object([]) do |word, made|
+      longer = made.empty? ? word : "#{made.last} #{word}"
+      made.empty? || bmp.text_size(longer).width > room ? made << word : made[-1] = longer
+    end
+  end
+
+  def self.write(bmp, x, y, words, heading)
+    wide = bmp.text_size(words).width + 4
+    bmp.font.color = Color.new(0, 0, 0, 110)
+    bmp.draw_text(x + 2, y + 4, wide, ROW, words)
+    bmp.font.color = Scene_Credits::TEXT_OUTLINE_COLOR
+    [-2, 0, 2].each { |dx| [-2, 0, 2].each { |dy| bmp.draw_text(x + dx, y + dy, wide, ROW, words) if dx != 0 || dy != 0 } }
+    bmp.font.color = heading ? Color.new(255, 216, 104) : Scene_Credits::TEXT_BASE_COLOR
+    bmp.draw_text(x, y, wide, ROW, words)
+  end
+
+  def self.row(bmp, y, row)
+    return if !row
+    middle = Graphics.width / 2
+    if row[1]
+      write(bmp, middle - GAP - bmp.text_size(row[0]).width, y, row[0], false)
+      write(bmp, middle + GAP, y, row[1], false)
+    else
+      write(bmp, middle - bmp.text_size(row[0]).width / 2, y, row[0], row[2])
+    end
+  end
+end
+
+if defined?(Scene_Credits) && !Scene_Credits.method_defined?(:deck_credits_main)
+  class Scene_Credits
+    alias_method :deck_credits_main, :main
+    def main
+      @counter = 0.0
+      @bg_index = 0
+      @bitmap_height = Graphics.height
+      @trim = Graphics.height / 10
+      @realOY = -(Graphics.height - @trim)
+      view = Viewport.new(0, @trim, Graphics.width, Graphics.height - @trim * 2)
+      view.z = 99999
+      @background_sprite = IconSprite.new(0, 0)
+      @background_sprite.setBitmap("Graphics/Titles/" + BACKGROUNDS_LIST[0])
+      @credit_sprites = []
+      begin
+        measure = Bitmap.new(8, 8)
+        pbSetSystemFont(measure)
+        parts = DeckCredits.parts.join("\n")
+        rows = DeckCredits.rows(CHASM_CREDITs.sub("{INSERTS_PLUGIN_CREDITS_DO_NOT_REMOVE}") { parts }, measure)
+        measure.dispose
+        each_page = @bitmap_height / DeckCredits::ROW
+        @total_height = rows.length * DeckCredits::ROW
+        rows.each_slice(each_page).each_with_index do |page, i|
+          bmp = Bitmap.new(Graphics.width, @bitmap_height)
+          pbSetSystemFont(bmp)
+          page.each_with_index { |row, j| DeckCredits.row(bmp, j * DeckCredits::ROW, row) }
+          sprite = Sprite.new(view)
+          sprite.bitmap = bmp
+          sprite.z = 9998
+          sprite.oy = @realOY - @bitmap_height * i
+          @credit_sprites << sprite
+        end
+      rescue StandardError => e
+        DeckUI.note_error("Credits", e)
+        @credit_sprites.each { |s| s.bitmap&.dispose; s.dispose }
+        @background_sprite.dispose
+        view.dispose
+        return deck_credits_main
+      end
+      before = $game_system.getPlayingBGM
+      pbMEStop
+      pbBGSStop
+      pbSEStop
+      pbBGMFade(2.0)
+      pbBGMPlay(BGM)
+      Graphics.transition(20)
+      loop do
+        Graphics.update
+        Input.update
+        update
+        break if $scene != self
+      end
+      pbBGMFade(2.0)
+      Graphics.freeze
+      Graphics.transition(20, "fadetoblack")
+      @background_sprite.dispose
+      @credit_sprites.each { |s| s.bitmap&.dispose; s.dispose }
+      view.dispose
+      $PokemonGlobal.creditsPlayed = true if $PokemonGlobal
+      pbBGMPlay(before)
+    end
+  end
+end
+
+# Tectonic's own slip: this kind of Ability is told how much HP there was and is
+module BattleHandlers
+  def self.triggerAbilityOnHPDropped(ability, user, battle, old_fraction, new_fraction)
+    AbilityOnHPDropped.trigger(ability, user, battle, old_fraction, new_fraction)
   end
 end

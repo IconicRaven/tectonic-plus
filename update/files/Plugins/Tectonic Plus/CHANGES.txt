@@ -1,3 +1,13 @@
+Version 1.3.31
+- Fixed bits of the old HP number staying behind the new one when a Pokémon lost or gained HP.
+- Fixed trading nearby: it stopped with an error for anyone whose Appearance is a wild Pokémon.
+- Before a nearby battle, names and levels no longer run into each other on the page where you pick your team.
+- Triple battles: letters like "g" and "y" in a Pokémon's name are no longer cut off by its HP bar.
+- The "Turns Left" sign is no longer hidden behind tall Pokémon.
+- An Avatar's level reads "Lv. 70" like everyone else's, whenever there's room for it.
+- The end credits name who made Tectonic+, keep every name on the screen, and show each heading in gold.
+- Updating puts each new file straight over the old one, so a power loss in the middle can't leave a file missing.
+
 Version 1.3.30
 - Areas with Avatars open faster, most of all The Shelf. Their auras are kept instead of drawn again each time.
 - In battle, a move you can't choose, for example because of Taunt, is grey in the menu.
