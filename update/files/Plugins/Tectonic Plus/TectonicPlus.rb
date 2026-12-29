@@ -40237,60 +40237,8 @@ class PokemonSummary_Scene
   def draw_basics(bmp)
     return deck_basics_before_move_side(bmp) if !deck_move_side?
     move = shown_moves[@picked]
-    data = GameData::Move.get(move.id)
-    icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(@pokemon)) rescue nil
-    if icon
-      size = icon.height
-      bmp.blt(12, 52, icon, Rect.new(0, 0, size, size))
-      icon.dispose
-    end
-    level = DeckUI.level_words(@pokemon)
-    signed = (@pokemon.male? || @pokemon.female?) && !@pokemon.egg?
-    long = bmp.text_size(@pokemon.name).width + (signed ? 22 : 0) + (@pokemon.shiny? ? 18 : 0) > 172
-    level = "Lv. #{@pokemon.level}" if long || bmp.text_size(level).width > 108   # The cap is on the other pages
-    DeckStyle.write(bmp, 80, 56, 108, level, DeckUI.level_color(@pokemon))
-    DeckStyle.write(bmp, 80, 80, 108, "#{@pokemon.hp}/#{@pokemon.totalhp}", :text)
-    if long   # Its signs go by its level
-      DeckStyle.write(bmp, 14, 110, 178, @pokemon.name)
-      DeckStyle.write(bmp, 172, 56, 18, @pokemon.male? ? "♂" : "♀", @pokemon.male? ? :male : :female) if signed
-      DeckStyle.write_star(bmp, 170, 88, @pokemon) if @pokemon.shiny?
-    else DeckStyle.write_name(bmp, 16, 110, 172, @pokemon)   # The whole width, so a name never gets cut short
-    end
-    DeckStyle.type_row(bmp, 102, 138, @pokemon.types.uniq.first(2), true)
-    bmp.fill_rect(16, 166, 172, 2, DeckTheme[:line])
-    y = 170
-    DeckStyle.write(bmp, 16, y, 172, _INTL("Category"), :soft)
-    DeckStyle.category_badge(bmp, 128, y + 2, data.category)
-    rows = [[_INTL("Power"), data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s],
-            [_INTL("Accuracy"), data.accuracy == 0 ? "---" : "#{data.accuracy}%"]]
-    rows.push([_INTL("PP"), move.total_pp > 0 ? "#{move.pp}/#{move.total_pp}" : "---"]) if !move.equal?(@new_move)
-    rows.push([_INTL("Priority"), data.priorityLabel]) if data.priority != 0
-    rows.each do |label, value|
-      y += 24
-      DeckStyle.write(bmp, 16, y, 172, label, :soft)
-      DeckStyle.write(bmp, 16, y, 172, value, :text, 2)
-    end
-    y += 28
-    bmp.fill_rect(16, y, 172, 2, DeckTheme[:line])
-    target = GameData::Target.get(data.target)
-    who = [[target.show_foe_targeting?, _INTL("Foe")], [target.show_ally_targeting?, _INTL("Ally")],
-           [target.show_user_targeting?, _INTL("User")]].select(&:first).map(&:last)
-    words = target.get_targeting_label
-    words += ": #{who.join(", ")}" if !who.empty? && who != [words]
-    facts = [[_INTL("Target"), words]]
-    facts.push([_INTL("Tag"), data.tagLabel]) if data.tagLabel
-    facts.each do |label, value|
-      y += 4
-      if bmp.text_size("#{label}  #{value}").width <= 176   # Short: on the label's row
-        DeckStyle.write(bmp, 16, y, 172, label, :soft)
-        DeckStyle.write(bmp, 16, y, 172, value, :text, 2)
-        y += 24
-      else   # Long: under its label, on as many lines as it needs
-        DeckStyle.write(bmp, 16, y, 172, label, :soft)
-        DeckStyle.wrap(bmp, value, 172).each { |line| y += 22; DeckStyle.write(bmp, 16, y, 172, line) }
-        y += 24
-      end
-    end
+    pp = move.equal?(@new_move) ? nil : move.total_pp > 0 ? "#{move.pp}/#{move.total_pp}" : "---"
+    DeckStyle.move_side(bmp, @pokemon, GameData::Move.get(move.id), pp)
   end
 
   def deck_move_side?
@@ -40346,14 +40294,17 @@ class PokemonSummary_Scene
     moves.each_with_index do |move, i|
       y = 57 + i * 32
       chosen = i == @picked
-      DeckStyle.box(bmp, 210, y, 292, 31, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      bmp.fill_rect(214, y + 5, 6, 20, GameData::Type.get(move.type).color || DeckTheme[:soft])
+      fresh = move.equal?(@new_move)
+      data = GameData::Move.get(move.id)
+      DeckStyle.box(bmp, 204, y, 298, 31, DeckTheme[:edge], DeckTheme[:edge]) if chosen
+      DeckStyle.short_type(bmp, 206, y + 8, move.type)
+      # Its power: the PP is on the left for the picked one, and leaves the longest names no room
+      words = fresh ? _INTL("New") : data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s
+      DeckStyle.write(bmp, 248, y - 1, 204, move.name, chosen ? :dark : fresh ? :gold : :text)
       pbSetSmallFont(bmp)
-      pp = move.equal?(@new_move) ? _INTL("New") : "#{move.pp}/#{move.total_pp}"
-      room = bmp.text_size(pp).width
-      DeckStyle.write(bmp, 496 - room, y + 2, room + 2, pp, chosen ? :dark : move.equal?(@new_move) ? :gold : move.pp == 0 ? :low : :soft, 2)
+      room = bmp.text_size(words).width
+      DeckStyle.write(bmp, 500 - room, y + 2, room + 2, words, chosen ? :dark : fresh ? :gold : :soft, 2)
       pbSetSystemFont(bmp)
-      DeckStyle.write(bmp, 226, y - 1, 264 - room, move.name, chosen ? :dark : move.equal?(@new_move) ? :gold : :text)
     end
     draw_picked_words(bmp, moves, 57 + moves.length * 32 + 2)
   end
@@ -40919,8 +40870,9 @@ class PokemonPokedexInfo_Scene
       DeckStyle.box(bmp, 184, y, 314, 30, DeckTheme[:edge], DeckTheme[:edge]) if chosen
       ink = chosen ? :dark : move.is_signature? ? :accent : :text
       if @part == 0
-        DeckStyle.write(bmp, 257, y - 1, 202, move.name, ink)
-        DeckStyle.write(bmp, 188, y - 1, 72, lead, chosen ? :dark : :soft)   # Same letters and line as the name, so "Evo" and "Lv. 4" line up with it
+        number = lead.to_s.sub("Lv. ", "")   # "Level-Up Moves" is above, so the number is enough
+        DeckStyle.write(bmp, 190, y - 1, 44, number, chosen ? :dark : :soft, 2)   # In a column of their own, lined up on the right
+        DeckStyle.write(bmp, 246, y - 1, 208, move.name, ink)
       else
         DeckStyle.write(bmp, 190, y - 1, 264, move.name, ink)
       end
@@ -56648,5 +56600,142 @@ class PokeBattle_Move
     pbReceiveItem(item, 2)
     DeckDrops.note(id)
     return true
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.41: LEARNING A MOVE LOOKS LIKE FORGETTING ONE. The Move Relearner, mentoring and
+# every other place that teaches moves have the Summary's layout: the Pokémon and the picked
+# move's facts on the left, the moves with all of what the picked one does on the right
+#===============================================================================
+module DeckStyle
+  class << self
+    # The left side: who it is, and a move's facts, one to a row
+    def move_side(bmp, pokemon, data, pp = nil, stat = nil)
+      icon = Bitmap.new(GameData::Species.icon_filename_from_pokemon(pokemon)) rescue nil
+      if icon
+        size = icon.height
+        bmp.blt(12, 52, icon, Rect.new(0, 0, size, size))
+        icon.dispose
+      end
+      level = DeckUI.level_words(pokemon)
+      signed = (pokemon.male? || pokemon.female?) && !pokemon.egg?
+      long = bmp.text_size(pokemon.name).width + (signed ? 22 : 0) + (pokemon.shiny? ? 18 : 0) > 172
+      level = "Lv. #{pokemon.level}" if long || bmp.text_size(level).width > 108   # The cap is on the other pages
+      write(bmp, 80, 56, 108, level, DeckUI.level_color(pokemon))
+      if stat   # What matters for a kind of move, in place of the HP
+        write(bmp, 80, 80, 108, stat[0], :soft)
+        write(bmp, 80 + bmp.text_size(stat[0] + "  ").width, 80, 60, stat[1], :text)
+      else write(bmp, 80, 80, 108, "#{pokemon.hp}/#{pokemon.totalhp}", :text)
+      end
+      if long   # Its signs go by its level
+        write(bmp, 14, 110, 178, pokemon.name)
+        write(bmp, 172, 56, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female) if signed
+        write_star(bmp, 170, 88, pokemon) if pokemon.shiny?
+      else write_name(bmp, 16, 110, 172, pokemon)   # The whole width, so a name never gets cut short
+      end
+      type_row(bmp, 102, 138, pokemon.types.uniq.first(2), true)
+      bmp.fill_rect(16, 166, 172, 2, DeckTheme[:line])
+      return if !data
+      y = 170
+      type_badge(bmp, 27, y + 2, data.type)   # Its type and its kind, side by side
+      category_badge(bmp, 99, y + 2, data.category)
+      rows = [[_INTL("Power"), data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s],
+              [_INTL("Accuracy"), data.accuracy == 0 ? "---" : "#{data.accuracy}%"]]
+      rows.push([_INTL("PP"), pp]) if pp
+      rows.push([_INTL("Priority"), data.priorityLabel]) if data.priority != 0
+      rows.each do |label, value|
+        y += 24
+        write(bmp, 16, y, 172, label, :soft)
+        write(bmp, 16, y, 172, value, :text, 2)
+      end
+      y += 28
+      bmp.fill_rect(16, y, 172, 2, DeckTheme[:line])
+      target = GameData::Target.get(data.target)
+      who = [[target.show_foe_targeting?, _INTL("Foe")], [target.show_ally_targeting?, _INTL("Ally")],
+             [target.show_user_targeting?, _INTL("User")]].select(&:first).map(&:last)
+      words = target.get_targeting_label
+      words += ": #{who.join(", ")}" if !who.empty? && who != [words]
+      facts = [[_INTL("Target"), words]]
+      facts.push([_INTL("Tag"), data.tagLabel]) if data.tagLabel
+      facts.each do |label, value|
+        y += 4
+        if bmp.text_size("#{label}  #{value}").width <= 176   # Short: on the label's row
+          write(bmp, 16, y, 172, label, :soft)
+          write(bmp, 16, y, 172, value, :text, 2)
+          y += 24
+        else   # Long: under its label, on as many lines as it needs
+          write(bmp, 16, y, 172, label, :soft)
+          wrap(bmp, value, 172).each { |line| y += 22; write(bmp, 16, y, 172, line) }
+          y += 24
+        end
+      end
+    end
+  end
+end
+
+class DeckMoveLearner
+  SHOWN_NOW = 5 unless const_defined?(:SHOWN_NOW, false)
+  KINDS = %w[PHYSICAL SPECIAL STATUS].freeze unless const_defined?(:KINDS, false)
+
+  alias_method :deck_start_before_side, :pbStartScene if !method_defined?(:deck_start_before_side)
+  def pbStartScene(pokemon, movesProc)
+    @deck_side = DeckStyle.on? && DeckUI.chicago?
+    deck_start_before_side(pokemon, movesProc)
+  end
+
+  def draw_boxes
+    return if @deck_boxed
+    @deck_boxed = true
+    back = @sprites["background"].bitmap
+    back.clear
+    back.fill_rect(back.rect, DeckTheme[:page])
+    [[4, 8, 504, 40], [4, 52, 190, 324], [198, 52, 310, 324]].each { |box| DeckStyle.box(back, *box, DeckTheme[:edge], DeckTheme[:box]) }
+  end
+
+  alias_method :deck_moves_before_side, :draw_moves if !method_defined?(:deck_moves_before_side)
+  def draw_moves
+    return deck_moves_before_side if !@deck_side
+    draw_boxes
+    bmp = @sprites["overlay"].bitmap
+    bmp.clear
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 18, 12, 150, _INTL("Learn"), :accent)
+    KINDS.each_with_index do |name, i|
+      x = 178 + i * 108
+      chosen = i == @tabSelected
+      DeckStyle.box(bmp, x, 14, 106, 28, DeckTheme[:edge], DeckTheme[:edge]) if chosen
+      DeckUI.tiny_text(bmp, (x + 53 - DeckUI.tiny_width(name) / 2) / 2 * 2, 23, name, DeckTheme[chosen ? :dark : @moves[i].empty? ? :faint : :soft])
+    end
+    pbSetSystemFont(bmp)
+    list = @moves[@tabSelected]
+    data = list.empty? ? nil : GameData::Move.get(list[@here])
+    stat = [["Atk", @pokemon.attack], ["SpA", @pokemon.spatk], ["Spe", @pokemon.speed]][@tabSelected]   # The one this kind of move uses
+    DeckStyle.move_side(bmp, @pokemon, data, data && data.total_pp.to_s, stat)
+    pbSetSystemFont(bmp)
+    return DeckStyle.write(bmp, 206, 196, 294, _INTL("None"), :soft, 1) if !data
+    @above = @above.clamp(@here - SHOWN_NOW + 1, @here).clamp(0, [list.length - SHOWN_NOW, 0].max)
+    list[@above, SHOWN_NOW].each_with_index { |id, i| draw_line(bmp, GameData::Move.get(id), 57 + i * 32, @above + i == @here) }
+    if list.length > SHOWN_NOW
+      size = [152 * SHOWN_NOW / list.length, 16].max / 2 * 2
+      bmp.fill_rect(502, 60, 2, 152, DeckTheme[:slot])
+      bmp.fill_rect(502, 60 + (152 - size) * @above / (list.length - SHOWN_NOW) / 2 * 2, 2, size, DeckTheme[:soft])
+    end
+    bmp.fill_rect(210, 219, 286, 2, DeckTheme[:line])
+    pbSetSmallFont(bmp)
+    DeckStyle.write_marked(bmp, 212, 223, 288, 151, addBattleKeywordHighlighting(data.description))
+    pbSetSystemFont(bmp)
+  end
+
+  # Type, name, and how strong it is: green when it gets stronger from its own type. Status moves have their PP
+  def draw_line(bmp, data, y, chosen)
+    DeckStyle.box(bmp, 204, y, 295, 31, DeckTheme[:edge], DeckTheme[:edge]) if chosen
+    DeckStyle.short_type(bmp, 206, y + 8, data.type)
+    DeckStyle.write(bmp, 248, y - 1, 204, data.name, chosen ? :dark : data.is_signature? ? :accent : :text)
+    words = @tabSelected == 2 ? data.total_pp.to_s : data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s
+    pbSetSmallFont(bmp)
+    wide = bmp.text_size(words).width + 2
+    DeckStyle.write(bmp, 496 - wide, y + 2, wide, words, chosen ? :dark : @tabSelected < 2 && own_type?(data) ? :good : :soft, 2)
+    pbSetSystemFont(bmp)
   end
 end

@@ -1,3 +1,8 @@
+Version 1.3.41
+- Learning moves looks like forgetting one now: the Move Relearner, mentoring and the other places that teach moves show the facts on the left, five moves, and all of what the picked one does.
+- Every move in those lists, and when picking one to forget, has its 3-letter type tag.
+- MasterDex: the level-up moves show just the level, with room before the name.
+
 Version 1.3.40
 - Wild Pokémon drop the item they're holding when you defeat them.
 - Moves that steal, like Thief, get two of it from a wild Pokémon.
