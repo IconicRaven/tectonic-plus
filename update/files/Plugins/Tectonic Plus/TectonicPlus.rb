@@ -56828,7 +56828,7 @@ module DeckPlusDocs
       [:focus, "Focus Search", "Choose it in the DexNav on a Pokémon you've caught. Where it lives, it's the only one you'll meet. A longer chain means better odds of a shiny."],
       [:area, "Area Stars", "Every area has up to three: catch everyone, perfect every trainer and find every item. Finished areas have a star on the Town Map."],
       [:report, "Field Report", "[L1] while walking shows where you are, your quest and what's left in the area."],
-      [:quick, "Your Items", "In the Bag, [VIEW] registers up to four items, and while walking, [VIEW] gets them out. In a Pokémon Center, the item PC can find any item you own, and sell your extras."],
+      [:quick, "Your Items", "In the Bag, [VIEW] registers up to four items, and while walking, [VIEW] gets them out. In a Pokémon Center, the item PC can restock, sell extras and find any item you own."],
       [:world, "A Living World", "Lamps light up at night, rain leaves puddles, and the light changes with the time of day."]]],
     ["Your Pokémon", "Catching them, raising them and walking with them.", [
       [:card, "Catch Card", "A new Pokémon's Ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
@@ -57251,9 +57251,9 @@ def pbPCItemStorage
   store = $PokemonGlobal.pcItemStorage
   loop do
     command = pbShowCommandsWithHelp(window,
-                                     [_INTL("Withdraw Item"), _INTL("Deposit Item"), _INTL("Toss Item"), _INTL("Sell Extras"), _INTL("Find an Item"), _INTL("Exit")],
+                                     [_INTL("Withdraw Item"), _INTL("Deposit Item"), _INTL("Toss Item"), _INTL("Restock"), _INTL("Sell Extras"), _INTL("Find an Item"), _INTL("Exit")],
                                      [_INTL("Take out items from storage."), _INTL("Store items in the safe."), _INTL("Throw away items stored in the safe."),
-                                      _INTL("Sell what's only for selling, and copies past six."), _INTL("See where any item is, even on your Pokémon."), _INTL("Do nothing.")], -1, command)
+                                      _INTL("Buy what you're low on, as many as you like to have."), _INTL("Sell what's only for selling, and copies past six."), _INTL("See where any item is, even on your Pokémon."), _INTL("Do nothing.")], -1, command)
     case command
     when 0, 2
       if store.empty?
@@ -57265,11 +57265,149 @@ def pbPCItemStorage
         end
       end
     when 1 then pbFadeOutIn { PokemonBagScreen.new(PokemonBag_Scene.new, $PokemonBag).pbDepositItemScreen }
-    when 3 then DeckExtras.all.empty? ? pbMessage(_INTL("There's nothing extra in your Bag.")) : pbFadeOutIn { DeckExtrasPage.new.main }
-    when 4 then pbFadeOutIn { DeckFindPage.new.main }
+    when 3 then pbFadeOutIn { DeckRestockPage.new.main }
+    when 4 then DeckExtras.all.empty? ? pbMessage(_INTL("There's nothing extra in your Bag.")) : pbFadeOutIn { DeckExtrasPage.new.main }
+    when 5 then pbFadeOutIn { DeckFindPage.new.main }
     else break
     end
   end
   pbDisposeMessageWindow(window)
   pbSEPlay("Door enter", 60, 115)
+end
+
+#===============================================================================
+# Tectonic+ 1.3.48: RESTOCK, in the item PC. You set how many you like to have of what the shop and the
+# vending machine in a Pokémon Center sell, and it buys the ones missing, for the same prices
+#===============================================================================
+class PokemonGlobalMetadata
+  def deck_restock; return @deck_restock ||= {}; end
+end
+
+module DeckRestock
+  DRINKS = %i[FRESHWATER SODAPOP LEMONADE MOOMOOMILK].freeze unless const_defined?(:DRINKS, false)
+  MOST = 99 unless const_defined?(:MOST, false)
+
+  module_function
+
+  # [item, price], the way the shop and the vending machine have them today
+  def stock
+    Interpreter.new.send(:setPokeMartPrices)   # Its prices are set the way an event does it
+    shop = PokemonMartAdapter.new
+    return (DRINKS + martStock).select { |id| GameData::Item.exists?(id) }.map { |id| [id, shop.getPrice(id)] }.select { |_id, price| price > 0 }
+  ensure
+    $game_temp.clear_mart_prices
+  end
+
+  def wanted(id); return $PokemonGlobal.deck_restock[id] || 0; end
+
+  def want(id, number)
+    number > 0 ? $PokemonGlobal.deck_restock[id] = number : $PokemonGlobal.deck_restock.delete(id)
+  end
+
+  def missing(id); return [wanted(id) - $PokemonBag.pbQuantity(id), 0].max; end
+end
+
+class DeckRestockPage
+  include DeckSheet
+  include DeckItemPictures
+  include DeckReader
+  ROWS = 5 unless const_defined?(:ROWS, false)
+  TALL = 54 unless const_defined?(:TALL, false)
+  LEFT = %w[...# ..## .### #### .### ..## ...#].freeze unless const_defined?(:LEFT, false)
+  RIGHT = LEFT.map(&:reverse).freeze unless const_defined?(:RIGHT, false)
+
+  def main
+    @list = DeckRestock.stock
+    open_sheet([[8, 40], [52, 272], [328, 48]])
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE) then buy
+        elsif Input.repeat?(Input::LEFT) then change(-1, Input.trigger?(Input::LEFT))
+        elsif Input.repeat?(Input::RIGHT) then change(1, Input.trigger?(Input::RIGHT))
+        elsif Input.repeat?(Input::JUMPUP) then change(-10, false)
+        elsif Input.repeat?(Input::JUMPDOWN) then change(10, false)
+        else go_through(@list.length, ROWS)
+        end
+      end
+    end
+    close_sheet
+  ensure
+    drop_icons
+  end
+
+  def deck_hints; return [[:DPAD, "Amount"], [:L1, ""], [:R1, "By 10"], [:A, "Restock"], [:B, "Back"]]; end
+  def needed; return @list.map { |id, price| [id, DeckRestock.missing(id), price] }.select { |one| one[1] > 0 }; end
+
+  # From 0 it goes around to the most, unless the button's held
+  def change(step, around)
+    id = @list[@here][0]
+    now = DeckRestock.wanted(id)
+    there = now + step
+    there = there.between?(0, DeckRestock::MOST) || !around ? there.clamp(0, DeckRestock::MOST) : there % (DeckRestock::MOST + 1)
+    return if there == now
+    DeckRestock.want(id, there)
+    pbPlayCursorSE
+    draw_sheet
+  end
+
+  def buy
+    list = needed
+    if list.empty?
+      pbPlayBuzzerSE
+      return pbMessage($PokemonGlobal.deck_restock.empty? ? _INTL("First, choose how many you like to have.") : _INTL("You already have all of them."))
+    end
+    pbPlayDecisionSE
+    number = list.sum { |one| one[1] }
+    cost = list.sum { |_id, count, price| count * price }
+    if cost > $Trainer.money
+      return pbMessage(_INTL("That's {1}, and you have {2}.", DeckExtras.money(cost), DeckExtras.money($Trainer.money)))
+    end
+    return if !pbConfirmMessage(number == 1 ? _INTL("Buy it for {1}?", DeckExtras.money(cost)) : _INTL("Buy these {1} items for {2}?", number, DeckExtras.money(cost)))
+    free = 0
+    paid = 0
+    list.each do |id, count, price|
+      next if !$PokemonBag.pbCanStore?(id, count) || !$PokemonBag.pbStoreItem(id, count)
+      paid += count * price
+      free += count / 10 if GameData::Item.get(id).is_poke_ball?   # As in the shop
+    end
+    $Trainer.money -= paid
+    free = 0 if free > 0 && !$PokemonBag.pbStoreItem(:PREMIERBALL, free)
+    pbSEPlay("Mart buy item") rescue nil
+    draw_sheet
+    words = paid < cost ? _INTL("The Bag had no room for some of them.") : _INTL("You're all stocked up.")
+    words += " " + (free == 1 ? _INTL("You got a free Premier Ball, too.") : _INTL("You got {1} free Premier Balls, too.", free)) if free > 0
+    pbMessage(words)
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 250, _INTL("Restock"), :accent)
+    DeckStyle.write(bmp, 270, 12, 224, DeckExtras.money($Trainer.money), :soft, 2)
+    @list[@above, ROWS].each_with_index do |(id, price), i|
+      y = 54 + i * TALL
+      here = @above + i == @here
+      want = DeckRestock.wanted(id)
+      DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+      draw_icon(bmp, id, 46, y + TALL / 2)
+      DeckStyle.write(bmp, 78, y + 2, 250, GameData::Item.get(id).name, here ? :here : :text)
+      have = _INTL("{1} in Bag", $PokemonBag.pbQuantity(id).to_s_formatted)
+      DeckStyle.write(bmp, 78, y + 26, 250, "#{DeckExtras.money(price)}, #{have}", :soft)
+      if here
+        DeckUI.paint(bmp, LEFT, 344, y + 20, 2, DeckTheme[:accent], nil)
+        DeckUI.paint(bmp, RIGHT, 484, y + 20, 2, DeckTheme[:accent], nil)
+      end
+      DeckStyle.write(bmp, 356, y + 14, 124, want == 0 ? _INTL("None") : _INTL("Keep {1}", want), here ? :here : want == 0 ? :faint : :text, 1)
+    end
+    scroll_bar(bmp, 56, 264, @list.length, ROWS)
+    list = needed
+    number = list.sum { |one| one[1] }
+    cost = list.sum { |_id, count, each| count * each }
+    DeckStyle.write(bmp, 18, 340, 260, number == 0 ? _INTL("Nothing to buy") : number == 1 ? _INTL("1 to buy") : _INTL("{1} to buy", number), :soft)
+    DeckStyle.write(bmp, 280, 340, 214, DeckExtras.money(cost), cost > $Trainer.money ? :low : :accent, 2) if cost > 0
+  end
 end

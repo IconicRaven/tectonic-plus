@@ -1,3 +1,5 @@
+Version 1.3.48
+- The item PC in Pokémon Centers can Restock. Choose how many you like to have of each drink from the vending machine and each item from the shop, and it buys the ones you're missing in one go, for the same prices. It remembers your amounts for next time.
 Version 1.3.47
 - The item PC in Pokémon Centers has two new choices. Sell Extras sells what's only good for selling, and copies past six of what Pokémon hold, all at once and for what a shop pays. You pick what to keep, and it always keeps one Big Pearl, since someone wants one. Find an Item shows where everything you own is: in the Bag, in the item PC, or on a Pokémon, and can take it back from there.
 - In menus, B moves messages along, as it does everywhere else.
