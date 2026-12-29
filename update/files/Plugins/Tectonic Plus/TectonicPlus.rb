@@ -55923,3 +55923,113 @@ module BattleHandlers
     AbilityOnHPDropped.trigger(ability, user, battle, old_fraction, new_fraction)
   end
 end
+
+#===============================================================================
+# The weather in a battle, on a tag below the other side's boxes: a picture, its
+# name and the turns it has left. The number has the menu's color on its last turn, and there's
+# none when it lasts for the whole battle.
+#===============================================================================
+class DeckWeatherTag < Sprite
+  SUN   = %w[....#.... .#.....#. ...###... ..#####.. #.#####.# ..#####.. ...###... .#.....#. ....#....]
+  DROP  = %w[....#.... ....#.... ...###... ...###... ..#####.. ..#####.. ..#####.. ..#####.. ...###...]
+  SAND  = %w[......... .#####... .......#. ..#####.. #........ .######.. ........# ..####... .........]
+  FLAKE = %w[....#.... .#..#..#. ..#.#.#.. ...###... ######### ...###... ..#.#.#.. .#..#..#. ....#....]
+  WIND  = %w[....##... ......#.. ######... ......... ########. ........# ####..##. ....#.... ..##.....]
+  RING  = %w[...###... .##...##. .#.....#. #.......# #.......# #.......# .#.....#. .##...##. ...###...]
+  DISC  = %w[...###... .#######. .#######. ######### ######### ######### .#######. .#######. ...###...]
+  MOON  = %w[...###... ..###.... .###..... .###..... .###..... .###..... .####...# ..######. ...####..]
+  STAR  = %w[....#.... ....#.... ...###... ######### .#######. ..#####.. ..#####.. .###.###. .#.....#.]
+  # The picture, and its color in dark and light menus
+  LOOKS = { :Sunshine => [SUN, [255, 200, 64], [206, 136, 0]], :HarshSun => [SUN, [255, 136, 72], [208, 84, 20]],
+            :Rainstorm => [DROP, [104, 176, 255], [44, 112, 208]], :HeavyRain => [DROP, [72, 136, 248], [28, 80, 184]],
+            :Sandstorm => [SAND, [222, 188, 120], [150, 110, 40]], :StrongWinds => [WIND, [150, 220, 176], [40, 130, 84]],
+            :Hail => [FLAKE, [160, 226, 248], [36, 136, 176]], :IceAge => [FLAKE, [120, 200, 255], [28, 104, 184]],
+            :Eclipse => [DISC, [176, 148, 224], [96, 64, 152]], :RingEclipse => [RING, [240, 160, 96], [190, 96, 24]],
+            :Moonglow => [MOON, [240, 228, 160], [140, 116, 32]], :BloodMoon => [MOON, [240, 100, 100], [188, 40, 48]],
+            :StarStorm => [STAR, [250, 226, 120], [168, 124, 8]] }.freeze
+
+  TALL = 28
+
+  def initialize(viewport, battle)
+    super(viewport)
+    @battle = battle
+    self.z = 144
+    self.bitmap = Bitmap.new(260, TALL)
+    self.visible = false
+  end
+
+  def dispose
+    return if disposed?
+    bitmap&.dispose
+    super
+  end
+
+  # Its place stays the same for the whole battle: below the boxes, or on the right when three of them leave no room
+  def place(boxes, sign)
+    foes = boxes.select { |box| box.is_a?(DeckDataBox) && !box.disposed? && box.instance_variable_get(:@battler)&.opposes? }
+    under = foes.map { |box| box.home + box.getHeight }.max || 0
+    @right = under > 150
+    @home = @right ? Graphics.width - 4 - @wide : 4
+    self.y = @right ? (sign ? 44 : 4) : [under + 2, 4].max / 2 * 2
+  end
+
+  def follow(boxes, sign)
+    field = @battle.field
+    now = field.weather == :None || @battle.decision != 0 ? nil : [field.weather, field.weatherDuration, @battle.pbWeather == :None, DeckTheme.key]
+    if now && now != @shown
+      draw(*now)
+      place(boxes, sign)
+      self.x = off if !@shown || !visible
+      @shown = now
+      self.visible = true
+    end
+    return if !@shown
+    place(boxes, sign) if now
+    goal = now ? @home : off
+    self.x = still? ? goal : x + step(goal - x)
+    return if now || x != goal
+    self.visible = false
+    @shown = nil
+  end
+
+  def still?; return DeckUI.setting(:motion) == 1; end
+  def off;    return @right ? Graphics.width : -@wide; end
+  def step(far); return far == 0 ? 0 : (far.abs / 4).clamp(2, 16) / 2 * 2 * (far <=> 0); end
+
+  def draw(weather, turns, held, _key)
+    bmp = bitmap
+    bmp.clear
+    pbSetSmallFont(bmp)
+    name = GameData::BattleWeather.get(weather).name
+    count = turns > 0 ? turns.to_s : nil
+    space = bmp.text_size(name).width
+    @wide = (34 + space + (count ? 8 + bmp.text_size(count).width : 0) + 14) / 2 * 2
+    DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[:edge], DeckTheme[:box])
+    rows, dark, light = LOOKS[weather] || [DISC, [200, 200, 210], [90, 96, 116]]
+    ink = held ? DeckTheme[:faint] : Color.new(*($Options.dark_mode == 0 ? dark : light))
+    DeckUI.paint(bmp, rows, 8, 4, 2, ink, nil)
+    DeckStyle.write(bmp, 34, 1, space + 8, name, held ? :faint : :text)   # Grey while an Ability holds it back
+    DeckStyle.write(bmp, 42 + space, 1, 60, count, held ? :faint : turns == 1 ? :accent : :soft) if count
+  end
+end
+
+class PokeBattle_Scene
+  alias_method :deck_frame_before_tag, :pbFrameUpdate if !method_defined?(:deck_frame_before_tag)
+  def pbFrameUpdate(*args)
+    deck_frame_before_tag(*args)
+    deck_weather_tag
+  end
+
+  def deck_weather_tag
+    return if @deck_tag_broken || !DeckStyle.on? || !@battle || !@sprites["dataBox_1"]
+    tag = @sprites["deck_weather"]
+    return if !tag && @battle.field.weather == :None
+    tag = @sprites["deck_weather"] = DeckWeatherTag.new(@viewport, @battle) if !tag || tag.disposed?
+    sign = @sprites["turnCountReminder"]
+    tag.follow(@battle.battlers.compact.map { |b| @sprites["dataBox_#{b.index}"] }, sign && sign.visible)
+  rescue StandardError => e
+    @deck_tag_broken = true
+    @sprites["deck_weather"]&.visible = false
+    DeckUI.note_error("Weather tag", e)
+  end
+end
