@@ -1,3 +1,6 @@
+Version 1.3.44
+- Guides, Tectonic+: the new features are sorted into five topics, with everything added since the list was first written. The last ten versions' changes are together under Latest Changes.
+
 Version 1.3.43
 - Save & Quit to Menu: the last area's ground no longer covers the title screen.
 - The Controller setting is back, at the top of Settings > Controls: Steam Deck, Xbox, PS5, Switch or Keyboard. It follows what you pick when a new game starts.

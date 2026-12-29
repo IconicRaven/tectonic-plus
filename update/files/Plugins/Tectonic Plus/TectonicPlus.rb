@@ -56797,3 +56797,60 @@ class PokemonLoad_Scene
     return deck_start_before_tiles(*args)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.3.44: WHAT'S NEW, BY TOPIC. Guides, Tectonic+: five topics with six features each, so
+# nothing scrolls, and the last versions' changes together under one more. Each feature has a key
+# for the picture it gets later
+#===============================================================================
+module DeckPlusDocs
+  TOPICS = [
+    ["Exploring", "Finding Pokémon, trainers and items, and keeping track of every area.", [
+      [:dexnav, "DexNav", "[R1] while walking shows the area's Pokémon, trainers and items, and what's left to find. All Areas opens the same pages for anywhere you've been."],
+      [:focus, "Focus Search", "Choose it in the DexNav on a Pokémon you've caught. Where it lives, it's the only one you'll meet. A longer chain means better odds of a shiny."],
+      [:area, "Area Stars", "Every area has up to three: catch everyone, perfect every trainer and find every item. Finished areas have a star on the Town Map."],
+      [:report, "Field Report", "[L1] while walking shows where you are, your quest and what's left in the area."],
+      [:quick, "Registered Items", "In the Bag, [VIEW] registers up to four items. While walking, [VIEW] shows them, and [A] uses one."],
+      [:world, "A Living World", "Lamps light up at night, rain leaves puddles, and the light changes with the time of day."]]],
+    ["Your Pokémon", "Catching them, raising them and walking with them.", [
+      [:card, "Catch Card", "A new Pokémon's Ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
+      [:prime, "Prime Pokémon", :prime],
+      [:level, "Level", "It's in a Pokémon's menu, in the party and the PC. Pick a level, and your stored Exp. and Exp. Candies take it there."],
+      [:levels, "Level-Up Panel", "After a battle, everyone's levels, stats and new moves are on one page. If there's no room for a move, it asks next."],
+      [:learn, "Learning Moves", "Moves show their type, power and what they do before you pick one, wherever moves are taught or forgotten."],
+      [:follow, "Walking Together", "Talk to the Pokémon walking with you. It remembers where you met, and notices the weather, a win or a hurt friend."]]],
+    ["Battles", "Help when you want it, and a second chance.", [
+      [:retry, "Try Again", "Lost to a trainer? Try Again starts the battle over, with your team, Bag and money as they were."],
+      [:hints, "Matchup Hints", "When you choose a move, it says how well it works on the other Pokémon."],
+      [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
+      [:drops, "Dropped Items", "A wild Pokémon drops what it's holding when it's defeated. Moves like Thief get two. The same item again and again drops less often."],
+      [:shiny, "Shiny Pokémon", "Your Pokémon hold back against a wild shiny one, so your attacks never knock it out. Every one you meet goes in your Shiny Record."],
+      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi. Press [X] on your Trainer Card, or use Cable Club in a Pokémon Center's PC."]]],
+    ["PC & Collections", "Your boxes, and everything there is to finish.", [
+      [:several, "Quick Swap and More", "The PC opens in Quick Swap: [A] picks up and puts down at once. [Y] changes how you pick, like Pick Several to move many together."],
+      [:tags, "Tags", "Mark Pokémon with your own colored tags, under Edit in their menu. Search finds a tag in every box, and a Protected one can't be donated."],
+      [:teams, "My Teams", "In the PC, save up to six parties and switch to any of them at once. Everyone gets back what they held."],
+      [:donate, "Donations", "In the PC, press [Y] and choose Donate, then pick as many as you like. They bring you gifts, and a shiny one always brings a Gleam Powder."],
+      [:next, "Collections", "In the Start menu: everything there is to catch, find and finish. Next Up shows the three things you're closest to."],
+      [:medals, "Achievements", "New ones for all of Tectonic+. They raise your Trainer Level, which has rewards, and earn titles for your Trainer Card."]]],
+    ["Make It Yours", "How the game looks and plays, and what you'll remember.", [
+      [:looks, "Colors", "Settings, under Display, changes the color of every menu. It can also follow your first Pokémon or the area you're in."],
+      [:screen, "Screen Types", "Settings, under Display, can make it look like an old TV or handheld, from the Game Boy to the PSP."],
+      [:sides, "Side Art", "It follows the time and the weather, and shows both teams in battles. Change it in Settings."],
+      [:fast, "Speed and Controls", "Fast-Forward speeds up walking, battles and messages. It's in Settings, and so are the buttons for the controller you play with."],
+      [:style, "Your Look", "Change your hair, clothes and colors any time, in Settings, under Game."],
+      [:album, "Memories", "[RS] takes a photo. Your Photo Album, Your Journey and Today's Adventure are under Records."]]]
+  ].freeze unless const_defined?(:TOPICS, false)
+
+  module_function
+
+  def main(_tab = 0)
+    chapters = TOPICS.map do |name, about, list|
+      [_INTL(name), _INTL(about), list.map { |_key, title, words| [_INTL(title), words == :prime ? DeckBattleGuide::MORE[:prime][1] : _INTL(words)] }]
+    end
+    text = File.read(DeckNotes::FOLDER + "CHANGES.txt") rescue ""
+    versions = DeckNotes.sections(text).first(10).map { |found, changes| [_INTL("Version {1}", found), changes] }
+    chapters.push([_INTL("Latest Changes"), _INTL("Tectonic+ {1}, made from Pokémon Tectonic {2}. What changed in the last ten versions.", DeckNotes.version, Settings::GAME_VERSION), versions])
+    pbFadeOutIn { DeckGuideBook.new(_INTL("Tectonic+ {1}", DeckNotes.version), chapters).main }
+  end
+end
