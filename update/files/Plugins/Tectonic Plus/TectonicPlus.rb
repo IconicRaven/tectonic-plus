@@ -56409,3 +56409,22 @@ class PokemonSummary_Scene
     pbSetSystemFont(bmp)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.3.38: every item has a picture. The ones still in the game got their own, in
+# Graphics/Items. Items Tectonic took out show a plain box where there was a question mark
+#===============================================================================
+module GameData
+  class Item
+    class << self
+      alias_method :deck_icon_before_box, :icon_filename if !method_defined?(:deck_icon_before_box)
+      def icon_filename(item)
+        file = deck_icon_before_box(item)
+        return file if !file.to_s.end_with?("Items/000")
+        id = GameData::Item.try_get(item)&.id
+        return "Graphics/Items/REPEL" if [:SUPERREPEL, :MAXREPEL].include?(id)
+        return pbResolveBitmap("Graphics/Items/ITEMBOX") ? "Graphics/Items/ITEMBOX" : file
+      end
+    end
+  end
+end
