@@ -1,3 +1,12 @@
+Version 1.3.39
+- Every list and grid goes around now: Up on the first row goes to the last. Collections and the Photo Album used to stop.
+- Colors read better in every theme, in Dark and Light: greys, greens, reds and golds, and the words on the card you're on. HP bars are brighter in Light mode.
+- Level-up panel: long names, levels and big Exp. numbers no longer run into each other.
+- Nearby trades: long player names fit on the trade screen.
+- Ending a link, or setting a page of settings back, starts on No.
+- Fixed a slow build-up of memory from opening MasterDex entries.
+- Fixed a few more typos in what people say.
+
 Version 1.3.38
 - Every item has a picture now. The Space-time Shard and White Bough have their own, instead of a question mark.
 

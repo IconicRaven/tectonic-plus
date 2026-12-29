@@ -7875,7 +7875,7 @@ module DeckStyle
     bmp.fill_rect(x, y, wide, 8, DeckTheme[:hollow])
     bmp.fill_rect(x + 2, y + 2, wide - 4, 4, DeckStyle[:line])
     return if hp <= 0
-    color = hp <= total / 4 ? :low : hp <= total / 2 ? :half : :good
+    color = hp <= total / 4 ? :bar_low : hp <= total / 2 ? :bar_half : :bar_good
     return if wide < 8 || total.to_f <= 0   # No room for a bar, or nothing to measure against
     # Always as full as it is. It only moves when the HP really changes
     bmp.fill_rect(x + 2, y + 2, [((wide - 4) * hp / total.to_f / 2).round * 2, 2].max.clamp(2, wide - 4), 4, DeckStyle[color])
@@ -13386,7 +13386,7 @@ class DeckDataBox < PokemonDataBox
       wide = length_of(hp - floor, share)
       next if wide == 0
       part = hp / @battler.totalhp.to_f * @numHPBars
-      color = part <= i + 0.25 ? :low : part <= i + 0.5 ? :half : :good
+      color = part <= i + 0.25 ? :bar_low : part <= i + 0.5 ? :bar_half : :bar_good
       color = :faint if @battler.boss? && AVATAR_OVERKILL_RESISTANCE >= 0.25 && @numHPBars - i > @battler.avatarPhase
       bitmap.fill_rect(14, y + 2, wide, tall - 4, DeckTheme[color])
       over = length_of(hp - @battler.totalhp - floor, share)   # More than it should have
@@ -13823,7 +13823,7 @@ class DeckBattleInfo < BattleInfoDisplay
     bmp.fill_rect(78, y + 32, 162 - (wide > 0 ? 24 : 0), 8, DeckTheme[:box])
     part = battler.hp / battler.totalhp.to_f
     return if battler.hp <= 0
-    bmp.fill_rect(80, y + 34, [((wide > 0 ? 67 : 79) * [part, 1].min).round * 2, 2].max, 4, DeckTheme[part <= 0.25 ? :low : part <= 0.5 ? :half : :good])
+    bmp.fill_rect(80, y + 34, [((wide > 0 ? 67 : 79) * [part, 1].min).round * 2, 2].max, 4, DeckTheme[part <= 0.25 ? :bar_low : part <= 0.5 ? :bar_half : :bar_good])
   end
 
   # With more than fits, it moves along a line at a time
@@ -15752,10 +15752,8 @@ class DeckAlbum
 
   def move
     there = @here
-    if Input.repeat?(Input::UP) then there -= ACROSS
-    elsif Input.repeat?(Input::DOWN)
-      there += ACROSS
-      there = @photos.length - 1 if there >= @photos.length && @here / ACROSS < (@photos.length - 1) / ACROSS
+    if Input.repeat?(Input::UP) then there = DeckWrap.row(@here, -1, ACROSS, @photos.length)
+    elsif Input.repeat?(Input::DOWN) then there = DeckWrap.row(@here, 1, ACROSS, @photos.length)
     elsif Input.repeat?(Input::LEFT) then there -= 1
     elsif Input.repeat?(Input::RIGHT) then there += 1
     end
@@ -16450,7 +16448,7 @@ class DeckPrimeScreen
     return "Unlocks are kept" if own?
     return "#{DeckPrime.name(evo[3])} comes first" if evo[3] && @choice == 0
     return "Needs #{evo[1] == :Item ? "a " : ""}#{DeckPrime.needs(evo)}".sub(/a ([AEIOU])/, 'an \\1') if !open?
-    return "Gets its ability" if @choice != 0 && @prime != species && DeckPrime::KEEPS_ABILITY.include?(GameData::Species.get(species).species)
+    return "Gets its Ability" if @choice != 0 && @prime != species && DeckPrime::KEEPS_ABILITY.include?(GameData::Species.get(species).species)
     return "It has these stats now" if @prime == species
     return "Uses the #{GameData::Item.get(evo[2]).name}" if species == @with
     return "Uses an Origin Ore" if evo[1] == :Originize && !DeckPrime.unlocked(@pokemon).include?(species)
@@ -18090,7 +18088,9 @@ class PokemonTrade_Scene
       pbSetSystemFont(bmp)
       DeckStyle.write(bmp, x + 72, 12, 144, pokemon.name)
       pbSetSmallFont(bmp)
-      DeckStyle.write(bmp, x + 72, 36, 144, "from #{trader}", :soft)
+      words = "from #{trader}"
+      words = trader.to_s if bmp.text_size(words).width > 144   # The longest names go without it
+      DeckStyle.write(bmp, x + 72, 36, 148, words, :soft)
     end
     pbSetSystemFont(bmp)
     DeckUI.paint(bmp, DECK_ARROW, 248, 28, 2, DeckTheme[:accent], nil)
@@ -19786,7 +19786,7 @@ module DeckSpelling
     "ressurection" => "resurrection", "saftey" => "safety", "seaweater" => "seawater", "seperated" => "separated", "setttings" => "settings", "smores" => "s'mores",
     "solice" => "solace", "supressed" => "suppressed", "surpressed" => "suppressed", "tomatos" => "tomatoes", "unpleasent" => "unpleasant", "untangible" => "intangible",
     "useable" => "usable", "wallopped" => "walloped", "whalloped" => "walloped", "wonderous" => "wondrous", "wtih" => "with", "xenith" => "zenith",
-    "your's" => "yours", "youself" => "yourself"
+    "your's" => "yours", "youself" => "yourself", "howdown" => "hoedown", "justs" => "just", "outshown" => "outshone", "moreso" => "more so"
   } unless const_defined?(:WORDS, false)
 
   # Right words in the wrong place
@@ -19829,7 +19829,8 @@ module DeckSpelling
     "smirk on it's face" => "smirk on its face", "south east of" => "southeast of", "spanish translator" => "Spanish translator", "such a wond'rous horde" => "such a wond'rous hoard",
     "the Biberal" => "the Bibarel", "the The" => "The", "the the " => "the ", "these sort of" => "these sorts of", "those sort of" => "those sorts of", "told me go out" => "told me to go out", "turns !" => "turns!", "try take on" => "try to take on",
     "upstuck" => "stuck-up", "useless against avatars.." => "useless against avatars...", "when you have 4 or less" => "when you have 4 or fewer", "with with" => "with", "avatar of" => "Avatar of", "exp was stored in" => "Exp. was stored in", "yes?." => "yes?", "you're wallet" => "your wallet",
-    "my teammember's" => "my teammates", "her home town" => "her hometown", "kind of person any more" => "kind of person anymore"
+    "my teammember's" => "my teammates", "always always" => "always", "Does though knowst" => "Dost thou know", "made her name in in" => "made her name in", "absolutely love to go serfing" => "absolutely love to go surfing",
+    "her home town" => "her hometown", "kind of person any more" => "kind of person anymore"
   } unless const_defined?(:PHRASES, false)
 
   WORD = /(?<![\p{L}\\'’])(?:#{WORDS.keys.map { |word| Regexp.escape(word) }.join("|")})(?![\p{L}'’])/i unless const_defined?(:WORD, false)
@@ -20212,7 +20213,7 @@ class DeckStorageScene
   def put_down
     box = @area == :party ? -1 : @storage.currentBox
     refused = if !@targets then "There isn't enough room here."
-              elsif box >= 0 && @storage[box].isDonationBox? then _INTL("You cannot mass-move Pokémon into a Donation Box.")
+              elsif box >= 0 && @storage[box].isDonationBox? then _INTL("You can't move a group of Pokémon into a Donation Box.")
               elsif box >= 0 && @storage.party.each_with_index.none? { |pokemon, i| pokemon && pokemon.able? && !@carried.include?([-1, i]) }
                 _INTL("Cannot move all able Pokémon out of your party.")
               end
@@ -20286,7 +20287,7 @@ module DeckAbout
     :prime => ["Pokémon that are ready to evolve can stay as they are, with an evolution's stats.", "Pokémon only get an evolution's stats by evolving."],
     :banner => ["New achievements show in a banner, without stopping you.", "New achievements stop you for a text box."],
     :level_panel => ["Levels, stats and new moves of everyone on one page.", "A message for everyone's Exp., level, stats and moves."],
-    :catch_card => ["One card for a new Pokémon: its ability, its item, and if it joins you, goes to the PC or is donated.", "A text box for each thing about a new Pokémon."],
+    :catch_card => ["One card for a new Pokémon: its Ability, its item, and if it joins you, goes to the PC or is donated.", "A text box for each thing about a new Pokémon."],
     :area_card => ["A little party when you earn an Area star.", "Nothing special when you've finished an area."],
     "Damage Numbers" => ["The damage of every attack shows over the Pokémon.", "Only the HP bar shows the damage."],
     "Battle Effects" => ["Every move has its whole animation.", "Every move has its animation, twice as fast.", "Moves have no animations."],
@@ -21047,7 +21048,7 @@ class DeckBattleGuide
   FOLDER = "Plugins/Tectonic Plus/Guide" unless const_defined?(:FOLDER, false)
 
   ENTRIES = [
-    [:card, "Catch Card", "A new Pokémon's ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
+    [:card, "Catch Card", "A new Pokémon's Ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
     [:levels, "Level-Up Panel", "After a battle, everyone's levels, stats and new moves are on one page. If there's no room for a move, it asks next."],
     [:journey, "Your Journey", "Your badges, evolutions, team and photos, from today back to day one. It's under Records."],
     [:donate, "Donations", "In the PC, press [X] and choose Donate, then pick as many as you like. A shiny one always brings a Gleam Powder."],
@@ -28260,7 +28261,7 @@ class DeckBattleGuide
   MORE = {
     :prime => ["Prime Pokémon", [
       "When a Pokémon is ready to evolve, you choose: Evolve, Stay as Prime, or Not Now.",
-      "A Prime Pokémon keeps everything that's its own: its look, its types, its ability, its moves and the moves it learns later. Only its base stats change, to those of the evolution you picked. In battle it counts as fully evolved.",
+      "A Prime Pokémon keeps everything that's its own: its look, its types, its Ability, its moves and the moves it learns later. Only its base stats change, to those of the evolution you picked. In battle it counts as fully evolved.",
       "Take Eevee. Use a Fire Stone on it and choose Stay as Prime, and it stays an Eevee with Flareon's stats. The stone is used up, but Flareon stays unlocked for good. A Water Stone later unlocks Vaporeon too, and at Lv. 40 it can take Giganteon's stats. Choose Evolve or Prime in its menu to switch between everything it has unlocked, or go back to Eevee's own stats. Switching costs nothing.",
       "Pokémon that evolve more than once go one step at a time. A Prime Mareep has Flaaffy's stats, and at the level Flaaffy would evolve, it can take Ampharos's.",
       "It can still evolve for real from the same menu. Holding an Everstone or an Eviolite stops it from asking. Battles with other players always use everyone's own stats. Prime can be turned off in Settings, under Game."]]
@@ -33831,8 +33832,8 @@ module DeckTiles
           break
         elsif Input.repeat?(Input::LEFT) && cols > 1 && here % cols > 0 then here -= 1
         elsif Input.repeat?(Input::RIGHT) && cols > 1 && here % cols < cols - 1 && here + 1 < shown.length then here += 1
-        elsif Input.repeat?(Input::UP) then here = here - cols >= 0 ? here - cols : here
-        elsif Input.repeat?(Input::DOWN) then here = here + cols < shown.length ? here + cols : here
+        elsif Input.repeat?(Input::UP) then here = DeckWrap.row(here, -1, cols, shown.length)
+        elsif Input.repeat?(Input::DOWN) then here = DeckWrap.row(here, 1, cols, shown.length)
         end
         if here != was
           first = here / cols if here / cols < first
@@ -35444,8 +35445,8 @@ module DeckCollections
           elsif !items.empty?
             if Input.repeat?(Input::LEFT) then here = here % cols > 0 ? here - 1 : [here + cols - 1, items.length - 1].min
             elsif Input.repeat?(Input::RIGHT) then here = here % cols < cols - 1 && here + 1 < items.length ? here + 1 : here - here % cols
-            elsif Input.repeat?(Input::UP) then here = here - cols >= 0 ? here - cols : here
-            elsif Input.repeat?(Input::DOWN) then here = here + cols < items.length ? here + cols : (here / cols < (items.length - 1) / cols ? items.length - 1 : here)
+            elsif Input.repeat?(Input::UP) then here = DeckWrap.row(here, -1, cols, items.length)
+            elsif Input.repeat?(Input::DOWN) then here = DeckWrap.row(here, 1, cols, items.length)
             end
           end
           next if before == [here, tab]
@@ -37267,8 +37268,8 @@ module DeckRegionGrid
           hints(page)
         elsif Input.repeat?(Input::LEFT) then here = here % COLS > 0 ? here - 1 : [here + COLS - 1, list.length - 1].min
         elsif Input.repeat?(Input::RIGHT) then here = here % COLS < COLS - 1 && here + 1 < list.length ? here + 1 : here - here % COLS
-        elsif Input.repeat?(Input::UP) then here = here - COLS >= 0 ? here - COLS : here
-        elsif Input.repeat?(Input::DOWN) then here = here + COLS < list.length ? here + COLS : (here / COLS < (list.length - 1) / COLS ? list.length - 1 : here)
+        elsif Input.repeat?(Input::UP) then here = DeckWrap.row(here, -1, COLS, list.length)
+        elsif Input.repeat?(Input::DOWN) then here = DeckWrap.row(here, 1, COLS, list.length)
         end
         next if before == [page, here] && !Input.trigger?(Input::USE)
         pbPlayCursorSE if before[0] == page && before[1] != here
@@ -38190,7 +38191,9 @@ module DeckLink
       bmp.fill_rect(bmp.rect, DeckTheme[:page])
       pbSetSystemFont(bmp)
       DeckStyle.box(bmp, 4, 8, 504, 40, DeckTheme[:edge], DeckTheme[:box])
-      DeckStyle.write(bmp, 18, 12, 300, _INTL("Linked with {1}", @name), :accent)
+      words = _INTL("Linked with {1}", @name)
+      words = @name.to_s if bmp.text_size(words).width > 300
+      DeckStyle.write(bmp, 18, 12, 300, words, :accent)
       DeckStyle.write(bmp, 300, 12, 194, "Lv. #{@theirs[:level]}", :text, 2)
       DeckStyle.box(bmp, 4, 52, 504, 180, DeckTheme[:edge], DeckTheme[:box])
       CHOICES.each_with_index do |(_key, name), i|
@@ -41025,10 +41028,25 @@ class DeckLevelPanel
     bmp.blt(10, y - 8, icon, Rect.new(0, 0, icon.height, icon.height - 2))
     pbSetSystemFont(bmp)
     rose = row[:levels] > 0
-    DeckStyle.write(bmp, 80, y, 160, pokemon.name)
-    DeckStyle.write(bmp, 242, y, 116, rose ? "Lv. #{row[:level]} > #{pokemon.level}" : "Lv. #{pokemon.level}", rose ? :good : :soft)
+    named = bmp.text_size(pokemon.name).width
+    level = rose ? "Lv. #{row[:level]} > #{pokemon.level}" : "Lv. #{pokemon.level}"
+    leveled = bmp.text_size(level).width
     pbSetSmallFont(bmp)
-    DeckStyle.write(bmp, 356, y, 138, row[:gained] > 0 ? "+#{separate_comma(row[:gained])} Exp." : "", :soft, 2)
+    gained = row[:gained] > 0 ? "+#{separate_comma(row[:gained])} Exp." : ""
+    room = 414 - 20   # A gap on both sides of the level
+    gained = gained.sub(" Exp.", "") if named + leveled + bmp.text_size(gained).width > room   # The longest names and biggest numbers: fewer words
+    more = bmp.text_size(gained).width
+    pbSetSystemFont(bmp)
+    if named + leveled + more > room
+      level = "Lv. #{pokemon.level}"
+      leveled = bmp.text_size(level).width
+    end
+    DeckStyle.write(bmp, 80, y, named + 2, pokemon.name)
+    x = [242, 80 + named + 10].max   # Lined up with the other rows when it can be
+    x = [x, 494 - more - 10 - leveled].min
+    DeckStyle.write(bmp, x, y, leveled + 2, level, rose ? :good : :soft)
+    pbSetSmallFont(bmp)
+    DeckStyle.write(bmp, 494 - more - 2, y, more + 2, gained, :soft, 2)
     if !rose   # How far it is to the next level
       rate = pokemon.growth_rate
       low, high = rate.minimum_exp_for_level(pokemon.level), rate.minimum_exp_for_level(pokemon.level + 1)
@@ -42811,7 +42829,7 @@ end
 #===============================================================================
 module DeckOrder
   DECLINE = /\A(no|nah|nope|not\b|maybe later|i'?m good|i'?m not interested|no thanks|hold up|hold on|just a moment|one moment|give me a (minute|moment|sec)|let me (think|prep|prepare)|wait|don'?t\b|do not\b|later|cancel)/i unless const_defined?(:DECLINE, false)
-  SERIOUS = /(are you (really )?sure|forever|for good|permanent|never|can'?t (get|take|undo|be undone)|cannot be undone|delete|overwrite|save over|release|donate|ends your chain|gone|disconnect)/i unless const_defined?(:SERIOUS, false)
+  SERIOUS = /(are you (really )?sure|forever|for good|permanent|never|can'?t (get|take|undo|be undone)|cannot be undone|delete|overwrite|save over|release|donate|ends your chain|gone|disconnect|end the link|back to how a new game)/i unless const_defined?(:SERIOUS, false)
 
   class << self
     attr_accessor :serious
@@ -43784,8 +43802,8 @@ module DeckShinyGrid
           pbSEPlay("GUI summary change page")
         elsif Input.repeat?(Input::LEFT) then here = here % G::COLS > 0 ? here - 1 : [here + G::COLS - 1, list.length - 1].min
         elsif Input.repeat?(Input::RIGHT) then here = here % G::COLS < G::COLS - 1 && here + 1 < list.length ? here + 1 : here - here % G::COLS
-        elsif Input.repeat?(Input::UP) then here = here - G::COLS >= 0 ? here - G::COLS : here
-        elsif Input.repeat?(Input::DOWN) then here = here + G::COLS < list.length ? here + G::COLS : (here / G::COLS < (list.length - 1) / G::COLS ? list.length - 1 : here)
+        elsif Input.repeat?(Input::UP) then here = DeckWrap.row(here, -1, G::COLS, list.length)
+        elsif Input.repeat?(Input::DOWN) then here = DeckWrap.row(here, 1, G::COLS, list.length)
         end
         next if before == [page, here]
         pbPlayCursorSE if before[0] == page
@@ -46699,12 +46717,13 @@ class DeckCollectionsTwo
         if @pane == 0
           spots = pickable
           at = (spots.index(@left) || 0) + step
-          next if at < 0 || at >= spots.length
+          at = DeckWrap.row(at - step, step, 1, spots.length)
+          next if spots[at] == @left
           @left = spots[at]
           @right = @right_top = 0
         else
-          moved = @right + step
-          next if moved < 0 || moved >= list.length
+          moved = DeckWrap.row(@right, step, 1, list.length)
+          next if moved == @right
           @right = moved
         end
         pbPlayCursorSE
@@ -46944,8 +46963,8 @@ module DeckShinyGrid
           pbSEPlay("GUI summary change page")
         elsif Input.repeat?(Input::LEFT) then here = here % G::COLS > 0 ? here - 1 : [here + G::COLS - 1, list.length - 1].min
         elsif Input.repeat?(Input::RIGHT) then here = here % G::COLS < G::COLS - 1 && here + 1 < list.length ? here + 1 : here - here % G::COLS
-        elsif Input.repeat?(Input::UP) then here = here - G::COLS >= 0 ? here - G::COLS : here
-        elsif Input.repeat?(Input::DOWN) then here = here + G::COLS < list.length ? here + G::COLS : (here / G::COLS < (list.length - 1) / G::COLS ? list.length - 1 : here)
+        elsif Input.repeat?(Input::UP) then here = DeckWrap.row(here, -1, G::COLS, list.length)
+        elsif Input.repeat?(Input::DOWN) then here = DeckWrap.row(here, 1, G::COLS, list.length)
         end
         next if before == [page, here]
         pbPlayCursorSE if before[0] == page
@@ -56425,6 +56444,86 @@ module GameData
         return "Graphics/Items/REPEL" if [:SUPERREPEL, :MAXREPEL].include?(id)
         return pbResolveBitmap("Graphics/Items/ITEMBOX") ? "Graphics/Items/ITEMBOX" : file
       end
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.39: ONE WAY TO MOVE. Up on the first row goes to the last, and Down on the last to
+# the first, in every list and grid. Holding the button stops at the end, as it always has
+#===============================================================================
+module DeckWrap
+  def self.row(here, step, cols, count)
+    return here if count < 1
+    there = here + step * cols
+    return there if there.between?(0, count - 1)
+    last_row = (count - 1) / cols
+    return count - 1 if step > 0 && here / cols < last_row   # A last row that isn't full
+    return here if !Input.trigger?(Input::UP) && !Input.trigger?(Input::DOWN)
+    return step > 0 ? here % cols : [last_row * cols + here % cols, count - 1].min
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.39: COLORS THAT READ ON EVERY BOX. The box you're on is tinted a little less, with
+# the same frame around it, so grey words on it are as easy to read as anywhere. Grey, green, red
+# and gold letters move just far enough to read on every kind of box, in every theme
+#===============================================================================
+module DeckTheme
+  class << self
+    alias_method :deck_make_before_every_box, :make if !method_defined?(:deck_make_before_every_box)
+    def make(light, theme, soft = false)
+      colors = deck_make_before_every_box(light, theme, soft)
+      # HP bars aren't letters: they keep the bright green, yellow and red
+      { :bar_good => [44, 168, 84], :bar_half => [222, 158, 24], :bar_low => [214, 62, 56] }.each do |name, bright|
+        colors[name] = light ? Color.new(*bright) : colors[name.to_s.sub("bar_", "").to_sym]
+      end
+      rgb = proc { |color| [color.red, color.green, color.blue] }
+      blend = proc { |a, b, part| Color.new(*rgb.call(a).zip(rgb.call(b)).map { |x, y| (x + (y - x) * part).round }) }
+      far = light ? Color.new(0, 0, 0) : Color.new(255, 255, 255)
+      reach = proc do |color, back, want|   # As little as it takes
+        steps = (0..20).find { |i| contrast(rgb.call(blend.call(color, far, i * 0.03)), rgb.call(back)) >= want } || 20
+        blend.call(color, far, steps * 0.03)
+      end
+      box, slot = colors[:box], colors[:slot]
+      { :soft => 5.2, :good => 4.5, :low => 4.5, :half => 4.5, :male => 4.5, :female => 4.5, :accent => 4.5, :faint => light ? 2.7 : 2.6 }.each do |name, want|
+        colors[name] = reach.call(colors[name], slot, want) if colors[name].is_a?(Color)
+      end
+      lit = colors[:lit]
+      if lit.is_a?(Color)
+        part = (0..12).find { |i| contrast(rgb.call(colors[:soft]), rgb.call(blend.call(lit, box, i * 0.07))) >= 4.5 } || 12
+        colors[:lit] = blend.call(lit, box, part * 0.07)
+      end
+      return colors
+    end
+  end
+end
+
+# Menus that closed leave nothing behind: only the newest arrows and pages are remembered, and
+# the pictures of the older ones are let go of
+module DeckLively
+  class << self
+    alias_method :deck_arrow_before_few, :arrow if !method_defined?(:deck_arrow_before_few)
+    def arrow(*args)
+      result = deck_arrow_before_few(*args)
+      while @arrows && @arrows.length > 4
+        one = @arrows.shift
+        one[:under].dispose if one[:under] && !one[:under].disposed?
+      end
+      return result
+    end
+  end
+end
+
+module DeckPages
+  class << self
+    alias_method :deck_show_before_few, :show if !method_defined?(:deck_show_before_few)
+    def show(*args)
+      before = @list.dup
+      result = deck_show_before_few(*args)
+      @list.shift while @list.length > 8
+      (before - @list).each { |one| one[:back].dispose if one[:back] && !one[:back].disposed? }
+      return result
     end
   end
 end
