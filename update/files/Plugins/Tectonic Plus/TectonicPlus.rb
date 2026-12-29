@@ -56828,7 +56828,7 @@ module DeckPlusDocs
       [:focus, "Focus Search", "Choose it in the DexNav on a Pokémon you've caught. Where it lives, it's the only one you'll meet. A longer chain means better odds of a shiny."],
       [:area, "Area Stars", "Every area has up to three: catch everyone, perfect every trainer and find every item. Finished areas have a star on the Town Map."],
       [:report, "Field Report", "[L1] while walking shows where you are, your quest and what's left in the area."],
-      [:quick, "Registered Items", "In the Bag, [VIEW] registers up to four items. While walking, [VIEW] shows them, and [A] uses one."],
+      [:quick, "Your Items", "In the Bag, [VIEW] registers up to four items, and while walking, [VIEW] gets them out. In a Pokémon Center, the item PC can find any item you own, and sell your extras."],
       [:world, "A Living World", "Lamps light up at night, rain leaves puddles, and the light changes with the time of day."]]],
     ["Your Pokémon", "Catching them, raising them and walking with them.", [
       [:card, "Catch Card", "A new Pokémon's Ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
@@ -56959,4 +56959,317 @@ end
 class EnumOption
   alias_method :deck_get_before_none, :get if !method_defined?(:deck_get_before_none)
   def get; return deck_get_before_none || 0; end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.47: B MOVES TEXT ALONG IN MENUS TOO, as it does everywhere else
+#===============================================================================
+if defined?(UIHelper) && !UIHelper.const_defined?(:DECK_B, false)
+  UIHelper::DECK_B = true
+  UIHelper.define_singleton_method(:pbDisplay) do |window, text, brief, &block|
+    DeckUI.during(:message) do
+      shown = window.visible
+      window.letterbyletter = true
+      window.text = text + "\1"
+      window.visible = true
+      pbBottomLeftLines(window, 2)
+      loop do
+        Graphics.update
+        Input.update
+        block ? block.call : window.update
+        next if window.busy?
+        break if brief || ((Input.trigger?(Input::USE) || Input.trigger?(Input::BACK)) && window.resume)
+      end
+      window.visible = shown
+      Input.update if !brief   # The same press doesn't also leave the menu
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.47: THE ITEM PC DOES MORE. Sell Extras sells what's only good for selling, and copies
+# past the six a whole team could hold, all at once and for what a shop pays. Find an Item lists all
+# you own, in the Bag, in the item PC and on every Pokémon, and gets it from there
+#===============================================================================
+module DeckExtras
+  JUST_FOR_SALE = 15 unless const_defined?(:JUST_FOR_SALE, false)   # The Sell Items pocket
+  HELD = [11, 12, 13].freeze unless const_defined?(:HELD, false)    # Herbs, clothing and other held items
+  TEAM = 6 unless const_defined?(:TEAM, false)
+  WANTED = { :BIGPEARL => 1 }.freeze unless const_defined?(:WANTED, false)   # Someone asks for one
+
+  module_function
+
+  # [item, how many, what for each], the most money first
+  def all
+    found = []
+    ([JUST_FOR_SALE] + HELD).each do |pocket|
+      $PokemonBag.pockets[pocket].map(&:first).uniq.each do |id|
+        item = GameData::Item.try_get(id)
+        number = $PokemonBag.pbQuantity(id)   # A full stack starts another, so all of them
+        next if !item || item.is_important? || item.flags.include?("Mail") || item.price < 2
+        spare = number - (HELD.include?(pocket) ? TEAM : WANTED[item.id] || 0)
+        found.push([item.id, spare, item.price / 2]) if spare > 0
+      end
+    end
+    return found.sort_by { |id, number, price| [-number * price, GameData::Item.get(id).name] }
+  end
+
+  def money(amount); return "$" + amount.to_i.to_s_formatted; end
+
+  # Everything there is, by name: [item, Pokémon or :bag or :pc, box or how many]
+  def places
+    list = DeckHeldPage.all
+    { :bag => $PokemonBag.pockets.compact.flatten(1), :pc => $PokemonGlobal.pcItemStorage ? $PokemonGlobal.pcItemStorage.items : [] }.each do |where, stacks|
+      counts = Hash.new(0)
+      stacks.each { |id, number| counts[id] += number if number }
+      counts.each { |id, number| list.push([id, where, number]) if number > 0 }
+    end
+    order = { :bag => 0, :pc => 1 }
+    list = list.select { |id, _where, _more| GameData::Item.try_get(id) }
+    return list.each_with_index.sort_by { |(id, where, _more), i| [GameData::Item.get(id).name.downcase, order[where] || 2, i] }.map(&:first)
+  end
+end
+
+class DeckExtrasPage
+  include DeckSheet
+  include DeckItemPictures
+  include DeckReader
+  ROWS = 6 unless const_defined?(:ROWS, false)
+  TALL = 44 unless const_defined?(:TALL, false)
+  CHECK = %w[......## .....### #...###. ##.###.. .####... ..##....].freeze unless const_defined?(:CHECK, false)
+
+  def main
+    @list = DeckExtras.all
+    @kept = []   # What's not for sale after all
+    open_sheet([[8, 40], [52, 272], [328, 48]])
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE) then keep
+        elsif Input.trigger?(Input::SPECIAL) then break if sell
+        elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
+          go_to((@here + (Input.repeat?(Input::LEFT) ? -ROWS : ROWS)).clamp(0, @list.length - 1), @list.length, ROWS)
+        else go_through(@list.length, ROWS)
+        end
+      end
+    end
+    close_sheet
+  ensure
+    drop_icons
+  end
+
+  def deck_hints; return [[:A, @list && @kept.include?(@list[@here][0]) ? "Sell It" : "Keep It"], [:Y, "Sell"], [:B, "Back"]]; end
+  def chosen; return @list.reject { |id, _number, _price| @kept.include?(id) }; end
+  def total; return chosen.sum { |_id, number, price| number * price }; end
+
+  def keep
+    pbPlayDecisionSE
+    id = @list[@here][0]
+    @kept.include?(id) ? @kept.delete(id) : @kept.push(id)
+    draw_sheet
+  end
+
+  def sell
+    going = chosen
+    return pbPlayBuzzerSE && false if going.empty?
+    number = going.sum { |one| one[1] }
+    earned = total
+    return false if !pbConfirmMessageSerious(number == 1 ? _INTL("Sell it for {1}?", DeckExtras.money(earned)) : _INTL("Sell these {1} items for {2}?", number.to_s_formatted, DeckExtras.money(earned)))
+    before = $Trainer.money
+    going.each { |id, count, price| $Trainer.money += count * price if $PokemonBag.pbDeleteItem(id, count) }
+    pbSEPlay("Mart buy item") rescue nil
+    pbMessage(_INTL("Sold for {1}. You have {2} now.", DeckExtras.money($Trainer.money - before), DeckExtras.money($Trainer.money)))
+    return true
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 250, _INTL("Sell Extras"), :accent)
+    DeckStyle.write(bmp, 270, 12, 224, DeckExtras.money($Trainer.money), :soft, 2)
+    @list[@above, ROWS].each_with_index do |(id, number, price), i|
+      y = 54 + i * TALL
+      here = @above + i == @here
+      kept = @kept.include?(id)
+      DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+      bmp.fill_rect(26, y + 12, 20, 20, DeckTheme[:slot])
+      DeckUI.paint(bmp, CHECK, 28, y + 16, 2, DeckTheme[:accent], nil) if !kept
+      draw_icon(bmp, id, 74, y + TALL / 2)
+      earns = DeckExtras.money(number * price)
+      count = "x#{number}"
+      right = [494 - bmp.text_size(earns).width - 18, 398].min / 2 * 2
+      left = right - bmp.text_size(count).width - 6
+      DeckStyle.write(bmp, 102, y + 9, left - 114, GameData::Item.get(id).name, kept ? :faint : here ? :here : :text)
+      DeckStyle.write(bmp, left, y + 9, right - left, count, kept ? :faint : :soft, 2)
+      DeckStyle.write(bmp, right + 6, y + 9, 488 - right, earns, kept ? :faint : :text, 2)
+    end
+    scroll_bar(bmp, 56, 264, @list.length, ROWS)
+    DeckStyle.write(bmp, 18, 340, 200, _INTL("Total"), :soft)
+    DeckStyle.write(bmp, 250, 340, 244, DeckExtras.money(total), :accent, 2)
+  end
+end
+
+class DeckFindPage < DeckHeldPage
+  def main
+    @everything = @list = DeckExtras.places
+    @words = ""
+    open_sheet([[8, 40], [52, 234], [290, 86]])
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          if @words != ""   # First back to all of them
+            pbPlayCancelSE
+            look_for("")
+            next
+          end
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE) then pick
+        elsif Input.trigger?(Input::ACTION) then search
+        elsif Input.repeat?(Input::JUMPUP) || Input.repeat?(Input::JUMPDOWN) then letter(Input.repeat?(Input::JUMPUP) ? -1 : 1)
+        elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT) then page(Input.repeat?(Input::LEFT) ? -1 : 1)
+        else go_through(@list.length, ROWS)
+        end
+      end
+    end
+    close_sheet
+  ensure
+    drop_icons
+    @faces.each_value(&:dispose) if @faces
+  end
+
+  def deck_hints
+    hints = [[:L1, ""], [:R1, "Letter"], [:X, "Search"], [:B, @words == "" ? "Back" : "Show All"]]
+    hints.insert(2, [:A, "Select"]) if @list && @list[@here] && @list[@here][1] != :bag
+    return hints
+  end
+
+  def name_at(i); return GameData::Item.get(@list[i][0]).name; end
+
+  # To the first item with another letter
+  def letter(step)
+    return if @list.length < 2
+    now = name_at(@here)[0].upcase
+    if step > 0 then there = (@here...@list.length).find { |i| name_at(i)[0].upcase != now } || 0
+    else
+      first = (0..@here).find { |i| name_at(i)[0].upcase == now }
+      last = name_at((first < @here ? first : first - 1) % @list.length)[0].upcase
+      there = @list.index { |id, _where, _more| GameData::Item.get(id).name[0].upcase == last }
+    end
+    go_to(there, @list.length, ROWS)
+  end
+
+  def search
+    pbPlayDecisionSE
+    words = pbEnterText(_INTL("Search for which item?"), 0, 20, @words).to_s.strip
+    look_for(words)
+  end
+
+  def look_for(words)
+    @words = words
+    plain = words.downcase
+    @list = plain == "" ? @everything : @everything.select { |id, _where, _more| GameData::Item.get(id).name.downcase.include?(plain) }
+    @here = @above = 0
+    draw_sheet
+  end
+
+  def pick
+    return pbPlayBuzzerSE if @list.empty? || @list[@here][1] == :bag
+    id, where, number = @list[@here]
+    return super if where != :pc
+    pbPlayDecisionSE
+    if DeckTiles.choose([_INTL("Take Out"), _INTL("Cancel")], 0, GameData::Item.get(id).name) { pbUpdateSpriteHash(@sprites) } == 0
+      if !$PokemonBag.pbCanStore?(id, number)
+        pbMessage(_INTL("The Bag is full."))
+      else
+        $PokemonGlobal.pcItemStorage.pbDeleteItem(id, number)
+        $PokemonBag.pbStoreItem(id, number)
+        again
+        pbMessage(number == 1 ? _INTL("It's in your Bag now.") : _INTL("They're in your Bag now."))
+      end
+    end
+    draw_sheet
+  end
+
+  def take(item, one)
+    super
+    again
+  end
+
+  # The list as it is now, at the same place
+  def again
+    here = @here
+    @everything = DeckExtras.places
+    look_for(@words)
+    @here = here.clamp(0, [@list.length - 1, 0].max)
+    @above = (@here - ROWS / 2).clamp(0, [@list.length - ROWS, 0].max)
+    draw_sheet
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 330, @words.to_s == "" ? _INTL("Find an Item") : "\"#{@words}\"", :accent)
+    DeckStyle.write(bmp, 354, 12, 140, @list.length == 1 ? _INTL("1 found") : _INTL("{1} found", @list.length), :soft, 2)
+    return DeckStyle.write(bmp, 16, 150, 480, _INTL("You don't have anything like that."), :soft, 1) if @list.empty?
+    @list[@above, ROWS].each_with_index do |(id, where, more), i|
+      y = 54 + i * TALL
+      here = @above + i == @here
+      DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+      draw_icon(bmp, id, 46, y + TALL / 2)
+      item = GameData::Item.get(id)
+      DeckStyle.write(bmp, 78, y - 1, 344, item.name, here ? :here : :text)
+      place = case where
+              when :bag then _INTL("Bag, {1}", PokemonBag.pocketNames[item.pocket])
+              when :pc then _INTL("Item PC")
+              else _INTL("{1}, {2}", where.name, more < 0 ? _INTL("your party") : $PokemonStorage[more].getName(more))
+              end
+      DeckStyle.write(bmp, 78, y + 19, 344, place, here ? :accent : :soft)
+      if where.is_a?(Symbol)
+        DeckStyle.write(bmp, 424, y + 9, 70, "x#{more}", :soft, 2) if more > 1
+      else
+        icon = face(where)
+        bmp.blt(432, y + 1, icon, Rect.new(0, (icon.height - 44) / 2 + 6, [icon.height, 64].min, 44))
+      end
+    end
+    scroll_bar(bmp, 56, 226, @list.length, ROWS)
+    DeckStyle.write_block(bmp, 20, 294, 472, 78, GameData::Item.get(@list[@here][0]).description, true)
+  end
+end
+
+alias deck_item_pc_before_more pbPCItemStorage if !defined?(deck_item_pc_before_more)
+def pbPCItemStorage
+  return deck_item_pc_before_more if !DeckStyle.on?
+  pbSEPlay("Door enter", 60, 130)
+  window = pbCreateMessageWindow
+  command = 0
+  $PokemonGlobal.pcItemStorage = PCItemStorage.new if !$PokemonGlobal.pcItemStorage
+  store = $PokemonGlobal.pcItemStorage
+  loop do
+    command = pbShowCommandsWithHelp(window,
+                                     [_INTL("Withdraw Item"), _INTL("Deposit Item"), _INTL("Toss Item"), _INTL("Sell Extras"), _INTL("Find an Item"), _INTL("Exit")],
+                                     [_INTL("Take out items from storage."), _INTL("Store items in the safe."), _INTL("Throw away items stored in the safe."),
+                                      _INTL("Sell what's only for selling, and copies past six."), _INTL("See where any item is, even on your Pokémon."), _INTL("Do nothing.")], -1, command)
+    case command
+    when 0, 2
+      if store.empty?
+        pbMessage(_INTL("There are no items."))
+      else
+        pbFadeOutIn do
+          screen = PokemonBagScreen.new(command == 0 ? WithdrawItemScene.new : TossItemScene.new, $PokemonBag)
+          command == 0 ? screen.pbWithdrawItemScreen : screen.pbTossItemScreen
+        end
+      end
+    when 1 then pbFadeOutIn { PokemonBagScreen.new(PokemonBag_Scene.new, $PokemonBag).pbDepositItemScreen }
+    when 3 then DeckExtras.all.empty? ? pbMessage(_INTL("There's nothing extra in your Bag.")) : pbFadeOutIn { DeckExtrasPage.new.main }
+    when 4 then pbFadeOutIn { DeckFindPage.new.main }
+    else break
+    end
+  end
+  pbDisposeMessageWindow(window)
+  pbSEPlay("Door enter", 60, 115)
 end
