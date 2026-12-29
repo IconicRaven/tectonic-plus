@@ -13284,10 +13284,6 @@ class DeckDataBox < PokemonDataBox
       pbSetSmallFont(bmp)
       level = "Lv#{@battler.level}" if long + bmp.text_size(level).width + 30 > box_wide
     end
-    pbSetSystemFont(bmp) if @side < 3
-    long = bmp.text_size(@battler.name).width + ([0, 1].include?(@battler.displayGender) ? 20 : 0) + (@battler.shiny? ? 18 : 0)
-    pbSetSmallFont(bmp)
-    level = @battler.level.to_s if long + bmp.text_size(level).width + 26 > box_wide   # The longest names leave room for just the number
     wide = bmp.text_size(level).width + 2
     DeckStyle.write(bmp, box_wide - 12 - wide, @plan[:name] + (@side < 3 && !DeckStyle.on? ? 3 : 0), wide, level, :soft, 2)
     room = box_wide - 24 - wide
@@ -41843,12 +41839,16 @@ module DeckMarquee
       @last_bmp = bmp
       forget(bmp, x, y, wide)
       tall = [ink_height(bmp), 34].min   # No taller than its letters, or it wipes the top of the row below
+      y = DeckSnap.even(y)   # Where pictures go: cleared and painted on the same rows
+      over = [-y, 0].max   # What's above the picture's top edge isn't kept, or it leaves a gap along the bottom
+      tall -= over
+      y += over
       back = Bitmap.new(wide, tall)
       back.blt(0, 0, bmp, Rect.new(x, y, wide, tall))
       size = bmp.text_size(text).width + 8
       strip = Bitmap.new(size, tall)
       strip.font.name, strip.font.size, strip.font.bold = bmp.font.name, bmp.font.size, bmp.font.bold
-      draw.call(strip, 0, 0, size, text, color)
+      draw.call(strip, 0, -over, size, text, color)
       roll = { :bmp => bmp, :x => x, :y => y, :wide => wide, :back => back, :strip => strip,
                :room => [size - 8 - wide, 0].max, :start => started || now, :at => -1, :screen => nil, :text => text }   # Its screen is the one it's first shown on: a screen draws before it opens
       @rolls.push(roll)
@@ -46985,7 +46985,7 @@ module DeckStyle
       end
       draw = lambda do |strip, _sx, _sy, _sw, words, ink|
         @deck_in_strip = true
-        deck_write_before_whole(strip, 0, 0, strip.width, words, ink, 0)
+        deck_write_before_whole(strip, 0, _sy, strip.width, words, ink, 0)
         @deck_in_strip = false
       end
       return DeckMarquee.add(bmp, x, y, wide, text, color, draw)

@@ -1,3 +1,7 @@
+Version 1.3.36
+- Battle: "Lv." always shows by the level, even next to the longest names, like Dududunsparce.
+- Fixed a thin line under a name that scrolls in battle.
+
 Version 1.3.35
 - Text fits now, instead of scrolling by. Longer texts got more room, a second line or fewer words, in every menu.
 - MoveDex: what a move does has the whole width under the list, so you read all of it at once.
