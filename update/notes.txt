@@ -1,3 +1,9 @@
+Version 1.3.34
+- Bag: press Y and pick On Your Pokémon to see everything your Pokémon are holding, in your party and every box. A takes one back.
+- Balls: the last Ball you threw is already picked, in the next battle too, and A throws it right away. A Master Ball still asks first.
+- Repels: when one wears off, Yes uses another of the same kind without opening the Bag.
+- Party: Move or Swap, in the Item menu, swaps two Pokémon's items when both are holding one.
+
 Version 1.3.33
 - PC: Quick Swap no longer asks about held items. The Pokémon just moves and keeps what it's holding.
 

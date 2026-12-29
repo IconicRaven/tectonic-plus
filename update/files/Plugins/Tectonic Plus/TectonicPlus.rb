@@ -56044,3 +56044,236 @@ class PokemonStorageScreen
     return deck_ask_items_before_quick(*args)
   end
 end
+
+#===============================================================================
+# HELD ITEMS: everything your Pokémon are holding, in the party and in every box, on
+# one page. It's the last choice in the Bag's list of pockets. A takes one back.
+#===============================================================================
+class DeckHeldPage
+  include DeckSheet
+  include DeckItemPictures
+  include DeckReader
+  ROWS = 5
+  TALL = 46
+
+  # [item, whose, box or -1 for the party], by the item's name
+  def self.all
+    list = $Trainer.party.compact.flat_map { |one| one.items.map { |item| [item, one, -1] } }
+    $PokemonStorage.boxes.each_with_index do |box, b|
+      next if box.isDonationBox?
+      box.pokemon.each { |one| one.items.each { |item| list.push([item, one, b]) } if one }
+    end
+    return list.each_with_index.sort_by { |(item, _one, box), i| [GameData::Item.get(item).name, box, i] }.map(&:first)
+  end
+
+  def main
+    @list = DeckHeldPage.all
+    open_sheet([[8, 40], [52, 234], [290, 86]])
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE) then pick
+        elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT) then page(Input.repeat?(Input::LEFT) ? -1 : 1)
+        else go_through(@list.length, ROWS)
+        end
+      end
+    end
+    close_sheet
+  ensure
+    drop_icons
+    @faces.each_value(&:dispose) if @faces
+  end
+
+  def deck_hints; return (@list.empty? ? [] : [[:A, "Select"]]) + [[:B, "Back"]]; end
+
+  def page(step)
+    return if @list.length < 2
+    go_to((@here + step * ROWS).clamp(0, @list.length - 1), @list.length, ROWS)
+  end
+
+  def pick
+    return pbPlayBuzzerSE if @list.empty?
+    pbPlayDecisionSE
+    item, one, _box = @list[@here]
+    case DeckTiles.choose([_INTL("Take"), _INTL("Summary")], 0, GameData::Item.get(item).name) { pbUpdateSpriteHash(@sprites) }
+    when 0 then take(item, one)
+    when 1
+      pbFadeOutIn do
+        scene = PokemonSummary_Scene.new
+        PokemonSummaryScreen.new(scene, true).pbStartScreen([one], 0)
+      end
+    end
+    draw_sheet
+  end
+
+  def take(item, one)
+    return showNoTeamEditingMessage if !teamEditingAllowed?
+    return pbMessage(_INTL("The Bag is full.")) if !$PokemonBag.pbCanStore?(item) || !$PokemonBag.pbStoreItem(item)
+    one.removeItem(item)
+    @list.delete_at(@here)
+    @here = [@here, @list.length - 1].min.clamp(0, 99_999)
+    @above = @above.clamp(0, [@list.length - ROWS, 0].max)
+    draw_sheet
+    pbMessage(_INTL("Took the {1} from {2}.", GameData::Item.get(item).name, one.name))
+  end
+
+  def face(one)
+    @faces ||= {}
+    return @faces[one] ||= Bitmap.new(GameData::Species.icon_filename_from_pokemon(one))
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 300, _INTL("Held by Your Pokémon"), :accent)
+    DeckStyle.write(bmp, 324, 12, 170, @list.length == 1 ? _INTL("1 item") : _INTL("{1} items", @list.length), :soft, 2)
+    return DeckStyle.write(bmp, 16, 150, 480, _INTL("Nobody is holding anything."), :soft, 1) if @list.empty?
+    @list[@above, ROWS].each_with_index do |(item, one, box), i|
+      y = 54 + i * TALL
+      chosen = @above + i == @here
+      DeckPoint.mid(bmp, 8, y + TALL / 2) if chosen
+      draw_icon(bmp, item, 46, y + TALL / 2)
+      DeckStyle.write(bmp, 78, y - 1, 344, GameData::Item.get(item).name, chosen ? :here : :text)
+      place = box < 0 ? _INTL("your party") : $PokemonStorage[box].getName(box)
+      DeckStyle.write(bmp, 78, y + 19, 344, _INTL("{1}, {2}", one.name, place), chosen ? :accent : :soft)
+      icon = face(one)
+      bmp.blt(432, y + 1, icon, Rect.new(0, (icon.height - 44) / 2 + 6, [icon.height, 64].min, 44))
+    end
+    scroll_bar(bmp, 56, 226, @list.length, ROWS)
+    DeckStyle.write_block(bmp, 20, 294, 472, 78, GameData::Item.get(@list[@here][0]).description, true)
+  end
+end
+
+class PokemonBag_Scene
+  alias_method :deck_pockets_before_held, :deck_pick_pocket if !method_defined?(:deck_pockets_before_held)
+  def deck_pick_pocket
+    return deck_pockets_before_held if @choosing || DeckCatch.open?
+    found = (1..PokemonBag.numPockets).reject { |pocket| entries(pocket).empty? }
+    names = found.map { |pocket| PokemonBag.pocketNames[pocket] } + [_INTL("On Your Pokémon")]
+    pbPlayDecisionSE
+    top = [(Graphics.height - DeckTiles.height_for(names, _INTL("Pockets"))) / 4 * 2, 8].max
+    choice = DeckTiles.choose(names, found.index(@pocket) || 0, _INTL("Pockets"), 494, top) { pbUpdate }
+    return draw_bag if choice.nil? || choice < 0
+    if found[choice]
+      @pocket = found[choice]
+      @top = 0
+      @bag.lastpocket = @pocket
+    else
+      search, $deck_bag_scene = $deck_bag_scene, nil   # Its X button is the Bag's search
+      begin
+        DeckHeldPage.new.main
+      ensure
+        $deck_bag_scene = search
+      end
+    end
+    draw_bag
+  end
+end
+
+#===============================================================================
+# Balls: the Ball you threw last is the one that's picked, in the next battle too, and
+# A throws it with no Use in between. A Master Ball still asks.
+#===============================================================================
+class PokeBattle_Scene
+  alias_method :deck_items_before_ball, :pbItemMenu if !method_defined?(:deck_items_before_ball)
+  def pbItemMenu(*args, &block)
+    deck_point_at_ball if DeckStyle.on?
+    deck_items_before_ball(*args) do |item, *rest|
+      used = block.call(item, *rest)
+      $PokemonGlobal.instance_variable_set(:@deck_ball, item) if used && GameData::Item.get(item).is_poke_ball?
+      used
+    end
+  end
+
+  def deck_point_at_ball
+    ball = $PokemonGlobal.instance_variable_get(:@deck_ball)
+    return if !ball || !GameData::Item.exists?(ball) || $PokemonBag.pbQuantity(ball) == 0
+    pocket = GameData::Item.get(ball).pocket
+    usable = $PokemonBag.pockets[pocket].select { |item, _number| GameData::Item.get(item).battle_use.to_i > 0 }
+    spot = usable.index { |item, _number| item == ball }
+    return if !spot
+    @bagLastPocket = pocket
+    @bagChoices = (@bagChoices || $PokemonBag.getAllChoices).clone
+    @bagChoices[pocket] = spot
+  rescue StandardError => e
+    DeckUI.note_error("Last Ball", e)
+  end
+end
+
+class PokemonBag_Scene
+  alias_method :deck_commands_before_throw, :pbShowCommands if !method_defined?(:deck_commands_before_throw)
+  def pbShowCommands(help, commands, index = 0)
+    if @deck && DeckCatch.open? && commands[0] == _INTL("Use") && commands.include?(_INTL("Chance"))
+      item = entries[place_in_pocket]
+      return 0 if item && item[0] != :MASTERBALL
+    end
+    return deck_commands_before_throw(help, commands, index)
+  end
+end
+
+#===============================================================================
+# Repels: when one wears off, Yes uses another of the same kind right away. The game's
+# own question, which opens the Bag, comes when there are only other kinds.
+#===============================================================================
+alias deck_repel_before_again pbRepel if !defined?(deck_repel_before_again)
+def pbRepel(item, steps)
+  result = deck_repel_before_again(item, steps)
+  $PokemonGlobal.instance_variable_set(:@deck_repel, item) if result == 3
+  return result
+end
+
+module DeckRepel
+  def self.step
+    return if $PokemonGlobal.repel != 1 || $game_player.terrain_tag.ice
+    kind = $PokemonGlobal.instance_variable_get(:@deck_repel)
+    left = kind ? $PokemonBag.pbQuantity(kind) : 0
+    return if left == 0
+    $PokemonGlobal.repel = 0
+    name = GameData::Item.get(kind).name
+    pbUseItem($PokemonBag, kind) if pbConfirmMessage(_INTL("The {1} wore off! Use another? You have {2}.", name, left))
+  end
+end
+
+steps = Events.onStepTaken.instance_variable_get(:@callbacks)   # Before the game's own, which then has nothing to ask
+steps.unshift(proc { DeckRepel.step }) if steps
+
+#===============================================================================
+# Swapping held items: Move, in a Pokémon's Item menu, swaps the two when the other one
+# is holding something as well. It used to put that one's item in the Bag.
+#===============================================================================
+alias deck_give_before_swap pbGiveItemToPokemon if !defined?(deck_give_before_swap)
+def pbGiveItemToPokemon(item, pkmn, scene, fromBag = true)
+  if !fromBag && scene.is_a?(TilingCardsPokemonMenu_Scene) && pkmn && !pkmn.egg? && pkmn.hasItem? && !pkmn.canHaveMultipleItems?
+    giver = scene.instance_variable_get(:@pkmn)
+    theirs = pkmn.firstItem
+    if theirs == item
+      scene.pbDisplay(_INTL("They're both holding the same item."))
+      return false
+    end
+    return false if !pkmn.canHaveItem?(item, true) || !giver.canHaveItem?(theirs, true)
+    pkmn.setItems([item])
+    giver.setItems([item, theirs])   # The menu takes the first one away once this says it went well
+    scene.pbDisplay(_INTL("{1} got the {2}, and {3} got the {4}.", pkmn.name, getItemName(item), giver.name, getItemName(theirs)))
+    return true
+  end
+  return deck_give_before_swap(item, pkmn, scene, fromBag)
+end
+
+class TilingCardsPokemonMenu_Scene
+  alias_method :deck_items_before_swap, :itemCommandMenu if !method_defined?(:deck_items_before_swap)
+  def itemCommandMenu
+    scene = @partyScene
+    if DeckStyle.on? && @party.length > 1
+      scene.define_singleton_method(:pbShowCommands) do |help, commands, *rest|
+        singleton_class.send(:remove_method, :pbShowCommands)
+        next pbShowCommands(help, commands.map { |one| one == _INTL("Move") ? _INTL("Move or Swap") : one }, *rest)
+      end
+    end
+    return deck_items_before_swap
+  ensure
+    scene.singleton_class.send(:remove_method, :pbShowCommands) if scene && scene.singleton_methods(false).include?(:pbShowCommands)
+  end
+end
