@@ -1,5 +1,5 @@
-version 1.3.45
-Data/PluginScripts.rxdata	2309646	721964238
+version 1.3.46
+Data/PluginScripts.rxdata	2311467	3931140676
 Graphics/Items/ITEMBOX.png	422	145580604
 Graphics/Items/SPACETIMESHARD.png	525	1860780408
 Graphics/Items/TERRAINSEALANT.png	434	1388530960
@@ -20,7 +20,7 @@ Graphics/Pictures/Town Map/Region Maps/Map_Makya.png	31811	4177305756
 Graphics/Pokemon/Back shiny/RAPIDASH.png	3763	2874320194
 Graphics/Pokemon/Front shiny/RAPIDASH.png	3100	1801089178
 Graphics/Pokemon/Icons shiny/RAPIDASH.png	2824	1804310030
-Plugins/Tectonic Plus/CHANGES.txt	87264	1345650308
+Plugins/Tectonic Plus/CHANGES.txt	87736	2948203172
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
 Plugins/Tectonic Plus/Examples/area_card_0.png	8198	2757380141
@@ -144,7 +144,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	2514763	670104429
+Plugins/Tectonic Plus/TectonicPlus.rb	2520674	650620839
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844
@@ -173,5 +173,5 @@ Plugins/Tectonic Plus/Title/plate_7.png	8211	2091225651
 Plugins/Tectonic Plus/Title/plate_8.png	7321	2640614584
 Plugins/Tectonic Plus/Title/plate_9.png	3255	4288915458
 Plugins/Tectonic Plus/Title/splash.png	3334	167410691
-Plugins/Tectonic Plus/meta.txt	100	3303659383
+Plugins/Tectonic Plus/meta.txt	100	3977683419
 Plugins/Tectonic Plus/screen.frag	12570	3989000312

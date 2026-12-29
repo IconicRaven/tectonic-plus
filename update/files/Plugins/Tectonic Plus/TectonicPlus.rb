@@ -4082,10 +4082,10 @@ module DeckOptions
     when :title_color
       return new_only(choice(key, "Title Color", "How a Pokémon's title stands out when it's sent out: in the title's own color, your menu's color, or plain.", DeckOptions::TITLE_COLORS))
     when :clock_24
-      return greyed(choice(key, "24-Hour Clock", "Show the time as 17:30 instead of 5:30 PM.", %w[Off On])) { DeckUI.setting(:clock) == 0 ? nil : "Turn on Clock & Battery to use this." }
+      return greyed(choice(key, "24-Hour Clock", "Show the time as 17:30 instead of 5:30 PM.", %w[Off On])) { DeckUI.setting(:clock) == 0 ? nil : "Turn on Clock to use this." }
     when :clock_color
       return greyed(DeckCycleOption.new("Clock & Battery Color", "The color of the time, the fast-forward mark and the battery percent. The percent glows green while charging. It always stands out from the bar.", DeckUI::CLOCK_COLORS.map(&:first),
-                                        proc { DeckUI.setting(key) }, proc { |value| DeckUI.set(key, value) })) { DeckUI.setting(:clock) == 0 ? nil : "Turn on Clock & Battery to use this." }
+                                        proc { DeckUI.setting(key) }, proc { |value| DeckUI.set(key, value) })) { DeckUI.setting(:clock) == 0 ? nil : "Turn on Clock to use this." }
     when :clock
       return choice(key, "Clock & Battery", "Whether to show the time at the top left, and the battery at the top right.", %w[On Off])
     when :filter
@@ -18837,25 +18837,21 @@ class DeckSaves
       bmp.fill_rect(6, y + 2, 38, TALL - 8, DeckTheme[:slot])
     end
     DeckStyle.write(bmp, 6, y + 34, 38, place + 1, here ? :dark : :soft, 1)
-    words = date_of(save[:date])
-    words = "LAST PLAYED  #{words}" if place == @newest
-    DeckUI.tiny_text(bmp, wide - 8 - DeckUI.tiny_width(words), y + 12, words, DeckTheme[place == @newest ? :accent : :soft])
     return DeckStyle.write(bmp, 58, y + 34, 400, "This save can't be read", :soft) if !save[:name]
-    DeckStyle.write(bmp, 58, y + 18, 168, save[:place])
-    pbSetSmallFont(bmp)
-    taken = bmp.text_size(save[:time]).width + 4   # The time in full, and the name has the rest
-    DeckStyle.write(bmp, 58, y + 42, 162 - taken, save[:name], :soft)
-    DeckStyle.write(bmp, 226 - taken, y + 42, taken, save[:time], :soft, 2)
-    pbSetSystemFont(bmp)
-    8.times { |i| DeckUI.paint(bmp, BADGE, 60 + i * 20, y + 76, 2, DeckTheme[i < save[:badges] ? :edge : :line], nil) }
+    DeckStyle.write(bmp, 58, y + 4, wide - 66, save[:place])   # A line each, so nothing has to scroll
+    DeckStyle.write(bmp, 58, y + 26, 172, save[:name], :soft)
+    DeckStyle.write(bmp, 58, y + 48, 172, date_of(save[:date]), place == @newest ? :accent : :soft)   # The one played last is in color
+    hours, minutes = save[:time].split(":")
+    DeckStyle.write(bmp, 58, y + 70, 92, hours.length > 2 ? "#{hours}h" : "#{hours}h #{minutes}m", :soft)
+    8.times { |i| DeckUI.paint(bmp, BADGE, 152 + i * 10, y + 80, 2, DeckTheme[i < save[:badges] ? :edge : :line], nil) }
     if save[:version] != Settings::GAME_VERSION.to_s && save[:version] != ""
       words = "V#{save[:version]}"
       DeckUI.tiny_text(bmp, wide - 8 - DeckUI.tiny_width(words), y + 86, words, DeckTheme[:faint])
     end
-    save[:party].each_with_index { |pkmn, i| draw_icon(bmp, pkmn, [place, i], 230 + i * 42 - (@count > SHOWN ? i : 0), y + 24) }
+    save[:party].each_with_index { |pkmn, i| draw_icon(bmp, pkmn, [place, i], 230 + i * 42 - (@count > SHOWN ? i : 0), y + 30) }
   end
 
-  BADGE = %w[..##.. .####. ###### ###### .####. ..##..] unless const_defined?(:BADGE, false)
+  BADGE = %w[.##. #### #### .##.] unless const_defined?(:BADGE, false)
 
   def draw_icon(bmp, pkmn, key, x, y)
     @icons[key] ||= Bitmap.new(GameData::Species.icon_filename_from_pokemon(pkmn))
@@ -18868,8 +18864,9 @@ class DeckSaves
   def date_of(date)
     return "" if !date
     days = (Time.new(*Time.now.to_a[3, 3].reverse) - Time.new(*date.to_a[3, 3].reverse)).fdiv(86_400).round
-    day = days == 0 ? "TODAY" : days == 1 ? "YESTERDAY" : date.year == Time.now.year ? date.strftime("%b %-d").upcase : date.strftime("%b %-d %Y").upcase
-    return days > 1 ? day : "#{day} #{date.strftime("%-I:%M %p")}"
+    return "Today #{date.strftime("%-I:%M %p")}" if days <= 0
+    return "Yesterday" if days == 1
+    return date.strftime(date.year == Time.now.year ? "%B %-d" : "%b %-d, %Y")
   end
 
   def dispose
@@ -26264,7 +26261,7 @@ module DeckTips
   WORDS = {
     :settings => "New: A star marks the recommended choice. The basics are on each page, and the rest under More Settings at the bottom.",
     :pc       => "New: R2 shows a Pokémon's details, gifts, tags, moves or origin. Tags are in the menu of every Pokémon, and Search > Tag finds them in every box.",
-    :party    => "New: Level in a Pokémon's menu uses stored Exp. and Exp. Candies to reach the level you pick. X moves Pokémon around.",
+    :party    => "New: Level Up in a Pokémon's menu uses stored Exp. and Exp. Candies to reach the level you pick. X moves Pokémon around.",
     :journey  => "New: Press Y to sort Your Journey. Your Trainer Level is on your Trainer Card, in the start menu under your name.",
     :album    => "New: Press Y to see your photos by place. On a photo, Y hides or shows where and when it was taken.",
     :map      => "A star marks every place where you've earned all the Area stars.",
@@ -32936,7 +32933,7 @@ end
 
 # The words that name X and Y, where they traded places
 module DeckTips
-  words = WORDS.merge(:party => "New: Level in a Pokémon's menu uses stored Exp. and Exp. Candies to reach the level you pick. Y moves Pokémon around.",
+  words = WORDS.merge(:party => "New: Level Up in a Pokémon's menu uses stored Exp. and Exp. Candies to reach the level you pick. Y moves Pokémon around.",
                       :pc => "New: R2 shows a Pokémon's details, gifts, tags, moves, evolutions or origin. Tags are in Edit, and Search > Tag finds them in every box.")
   remove_const(:WORDS)
   WORDS = words.freeze
@@ -56836,7 +56833,7 @@ module DeckPlusDocs
     ["Your Pokémon", "Catching them, raising them and walking with them.", [
       [:card, "Catch Card", "A new Pokémon's Ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
       [:prime, "Prime Pokémon", :prime],
-      [:level, "Level", "It's in a Pokémon's menu, in the party and the PC. Pick a level, and your stored Exp. and Exp. Candies take it there."],
+      [:level, "Level Up", "It's in a Pokémon's menu, in the party and the PC. Pick a level, and your stored Exp. and Exp. Candies take it there."],
       [:levels, "Level-Up Panel", "After a battle, everyone's levels, stats and new moves are on one page. If there's no room for a move, it asks next."],
       [:learn, "Learning Moves", "Moves show their type, power and what they do before you pick one, wherever moves are taught or forgotten."],
       [:follow, "Walking Together", "Talk to the Pokémon walking with you. It remembers where you met, and notices the weather, a win or a hurt friend."]]],
@@ -56874,4 +56871,92 @@ module DeckPlusDocs
     chapters.push([_INTL("Latest Changes"), _INTL("Tectonic+ {1}, made from Pokémon Tectonic {2}. What changed in the last ten versions.", DeckNotes.version, Settings::GAME_VERSION), versions])
     pbFadeOutIn { DeckGuideBook.new(_INTL("Tectonic+ {1}", DeckNotes.version), chapters).main }
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.46: ONE MAP AT A TIME. However a map comes up (Continue, Load, New Game), the tiles
+# of any other one go first, so the last area can't show through it
+#===============================================================================
+class Scene_Map
+  alias_method :deck_create_before_one_map, :createSpritesets if !method_defined?(:deck_create_before_one_map)
+  def createSpritesets(*args)
+    ObjectSpace.each_object(TilemapRenderer).to_a.each { |tiles| tiles.dispose if !tiles.equal?(@map_renderer) && !tiles.disposed? }
+    return deck_create_before_one_map(*args)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.46: WHAT YOUR POKEMON FEELS STAYS OVER IT. The little bubble was put on the ground
+# where it came up, so running left it behind. Now it goes along with who it belongs to
+#===============================================================================
+class AnimationSprite
+  attr_accessor :deck_who
+  FEELINGS = [3, FollowerSettings::Emo_Happy, FollowerSettings::Emo_Normal, FollowerSettings::Emo_Sad, FollowerSettings::Emo_Hate, FollowerSettings::Emo_Poison,
+              FollowerSettings::Emo_Sing, FollowerSettings::Emo_Love, FollowerSettings::Emo_Confused, 11].uniq.freeze unless const_defined?(:FEELINGS, false)
+
+  alias_method :deck_coords_before_along, :setCoords if !method_defined?(:deck_coords_before_along)
+  def setCoords
+    return deck_coords_before_along if !@deck_who
+    self.x = @deck_who.screen_x
+    self.y = @deck_who.screen_y
+  end
+end
+
+class Spriteset_Map
+  alias_method :deck_animation_before_along, :addUserAnimation if !method_defined?(:deck_animation_before_along)
+  def addUserAnimation(kind, x, y, *rest)
+    one = deck_animation_before_along(kind, x, y, *rest)
+    if one.is_a?(AnimationSprite) && AnimationSprite::FEELINGS.include?(kind)
+      who = [DeckCharm.follower ? DeckCharm.follower[0] : nil, $game_player].compact.find { |each| each.x == x && each.y == y }
+      one.deck_who = who if who && who.map
+    end
+    return one
+  rescue StandardError => e
+    DeckUI.note_error("Feelings", e)
+    return one
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.46: WHERE THINGS ARE NOW. Tectonic's guide and tips still told of buttons, pages and
+# menus that have moved
+#===============================================================================
+module DeckUI
+  TEXT.update(
+    "There's a shortcut key to instantly mount the bicycle while walking." => "Register the Bicycle in your Bag with [VIEW], and [VIEW] gets it out while walking.",
+    "Check the Info menu to see the active steps and their effects on the battlers." => "Press [X] in battle to see the active steps and their effects on everyone.",
+    "Tectonic introduced many options that let you customize the game speed, especially in battles." => "You can choose how fast the game goes, especially in battles.",
+    "Make sure to go over all the options to determine what you want to enable." => "Fast-Forward and faster battles are in <imp>Settings</imp>.",
+    "Just press the Evolve button in your party screen." => "Just choose Evolve in its menu, in your party.",
+    "If you wish, you can turn this off in the options." => "If you wish, you can turn this off in <imp>Settings</imp>, under Game.",
+    "The 5th and 6th pages of a MasterDex entry show that Pokémon's type matchups. Open the MasterDex in battle to check matchups if you're not sure." =>
+      "The Types page of a MasterDex entry shows that Pokémon's type matchups. Not sure in a battle? Press [X] for Info, and [X] again for the MasterDex.",
+    "Check your Pokémon's stats by looking at the second page of their summary screen, accessible through the Pokémon menu in the pause menu." =>
+      "Your Pokémon's stats are on the Skills page of its Summary. Open your party with [Y] while walking, or from the Start menu.",
+    "Style Points are numbers which you can customize to change your Pokémon's stats. Style Points show as blue numbers on the stat page of the summary." =>
+      "Style Points are numbers which you can customize to change your Pokémon's stats. They're on the Skills page of its Summary.",
+    "You can check the current stat steps of each Pokémon on the battlefield using the Info button. It lists the numerical step as well as resultant multiplier." =>
+      "Press [X] in battle for Info. It shows the current stat steps of everyone on the battlefield, and what they multiply the stats by.",
+    "Wild Pokémon can be found holding items. These items sometimes have held effects, but often don't." =>
+      "Wild Pokémon can be found holding items, and drop them when defeated. These items sometimes have held effects, but often don't."
+  )
+end
+
+alias deck_masterdex_guide battleGuideMasterdexHash if !defined?(deck_masterdex_guide)
+def battleGuideMasterdexHash
+  return deck_masterdex_guide if !DeckStyle.on? || $Options.language != 0
+  return {
+    "What is the MasterDex?" => "An advanced encyclopedia about the 900+ Pokémon available in this game. It's under Collections in the Start menu.",
+    "One Pokémon" => "Press [X] on a Pokémon's Summary to open its MasterDex entry. In battle, press [X] for Info, and [X] again.",
+    "Its Pages" => "Press [L1] or [R1] to turn the pages: Info, Stats, Types, Moves, Evolves and Area. [L2] and [R2] go to the last or next Pokémon.",
+    "Searching" => "Press [Y] in the MasterDex to search. There are dozens of searches to try!",
+    "Combining Searches" => "Search again while looking at what you found, and it looks only through those.",
+    "Forms and Shinies" => "On an entry, Up and Down go through its forms, [X] shows it shiny, and [A] plays its cry."
+  }
+end
+
+# A save from before a setting existed has nothing for it: then it's the first choice
+class EnumOption
+  alias_method :deck_get_before_none, :get if !method_defined?(:deck_get_before_none)
+  def get; return deck_get_before_none || 0; end
 end

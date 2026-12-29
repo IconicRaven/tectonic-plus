@@ -1,3 +1,9 @@
+Version 1.3.46
+- Quitting and playing again: the last area can no longer show through the new one, whichever way you get there.
+- The bubble over the Pokémon walking with you goes along with it when you run.
+- Save files: the area, name, date and time each have a line, so nothing scrolls.
+- The Battle Guide, tips and settings name the buttons, pages and menus Tectonic+ has now. Tips used to say the Bicycle was on Y, and the MasterDex pages described its old layout.
+
 Version 1.3.45
 - The opening tells new players about the DexNav, Prime and Try Again, and that the rest is in Guides. Its first messages are shorter, a page each, and no longer call Guides the Documents menu.
 
