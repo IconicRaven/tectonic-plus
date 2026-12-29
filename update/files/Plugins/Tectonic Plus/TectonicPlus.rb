@@ -19010,6 +19010,9 @@ class DeckIntro
     :found => [[[:PSYDUCK, -62, true], [:XATU, 62]]],
     :battle => [[[:LUCARIO, -76, true], [:MACHAMP, 76]]],
     :books => [[[:SLOWKING, 0]]],
+    :search => [[[:GROWLITHE, 0]]],
+    :prime => [[[:EEVEE, 0]]],
+    :again => [[[:MAGIKARP, 0]]],
     :looks => [[[:POKEMONTRAINER_Masculine, -96], [:POKEMONTRAINER_Feminine, 0], [:POKEMONTRAINER_Androgynous, 96]]],
     :ring => [[[:player, -84, true]], :call],
     :listen => [[[:player, -84, true], [:PROFESSOR_Tamarind, 84, false, 130]], :call],
@@ -19031,13 +19034,28 @@ class DeckIntro
   # What's said, what there is to see, and whose words they are
   LINES = [
     [/features to help/, :world, :tips], [/What Next\?/, :lost, :tips], [/in the <imp>(?:Game State|Quest Log)/, :found, :tips], [/Battle Guide/, :battle, :tips],
-    [/in the <imp>Documents/, :books, :tips], [/what do you look like/, :looks, :tips], [/Ring ring/, :ring, :phone], [/arrange for a ship/, :professor, :professor],
+    [/under <imp>Guides/, :books, :tips], [/the DexNav/, :search, :tips], [/stay as Prime/, :prime, :tips], [/try again right away/, :again, :tips],
+    [/in Guides, under/, :again, :tips], [/what do you look like/, :looks, :tips], [/Ring ring/, :ring, :phone], [/arrange for a ship/, :professor, :professor],
     [/What was your name/, :professor, :professor], [/So you're/, :professor, :professor], [/what is your name, then/, :professor, :professor],
     [/Mavis's youngest/, :professor, :professor], [/patronage/, :professor, :professor], [/Click\./, :alone, nil],
     [/Mom isn't happy/, :mom, :thoughts], [/your brother's got it/, :brother, :thoughts], [/Not if you become/, :rivals, :thoughts],
     [/<imp>Zain<\/imp>/, :zain, :thoughts], [/Professor owes/, :favor, :thoughts], [/leaving tonight/, :leaving, :thoughts], [/Eight badges/, :badges, :thoughts],
     [/Get there before/, :race, :thoughts], [/better than him/, :heir, :thoughts], [/already behind/, :behind, :thoughts], [/It's time/, :go, :thoughts]
   ] unless const_defined?(:LINES, false)
+  # Tectonic's, a page each, with the names its menus have now
+  SHORTER = [
+    [/features to help/, "Pokémon Tectonic has features to help you find your way in its open world."],
+    [/What Next\?.*feature tells/m, "If you get lost, <imp>What Next?</imp> tells you how to go on with the story."],
+    [/found in the <imp>(?:Game State|Quest Log)/, "It's in the <imp>Quest Log</imp>."],
+    [/Battle Guide.*explains/m, "The <imp>Battle Guide</imp> explains how battles work, and what's new in Tectonic."],
+    [/found in the <imp>Documents/, "It's under <imp>Guides</imp> in the Start menu."]
+  ].freeze unless const_defined?(:SHORTER, false)
+  # Tectonic+'s own, after what the game says about itself. Only what matters in the first hour
+  NEWS = [
+    "[R1] opens the DexNav. It shows what's left to find in every area.",
+    "A Pokémon ready to evolve can stay as Prime instead, and still get stronger.",
+    "If you lose to a trainer, you can try again right away. There's much more in Guides, under Tectonic+."
+  ].freeze unless const_defined?(:NEWS, false)
   # The name over the words, its color (none is the theme's) and whether it's on the right, like the one who has it
   SPEAKERS = {
     :tips => ["Getting Started", nil, false], :phone => ["Phone", nil, false], :you => ["You", nil, false],
@@ -19523,7 +19541,10 @@ if !DeckIntro.const_defined?(:HOOKED, false)
   Object.send(:define_method, :pbMessage) do |message, commands = nil, *rest, &block|
     next deck_intro_message.bind(self).call(message, commands, *rest, &block) if !DeckIntro.now
     look = commands && commands.length == 4 && message =~ DeckIntro::LOOK
+    DeckIntro::NEWS.each { |line| pbMessage(DeckUI.iconize(_INTL(line))) } if look   # The last thing before it's about you
     message = "So, what do you look like? You can change everything about this later, too." if look
+    shorter = DeckIntro::SHORTER.find { |line, _words| message =~ line } if !commands
+    message = _INTL(shorter[1]) if shorter
     DeckIntro.now.say(message)
     if !look && !commands
       parts = DeckIntro.pages(message)

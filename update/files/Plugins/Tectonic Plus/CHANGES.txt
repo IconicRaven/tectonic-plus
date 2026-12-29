@@ -1,3 +1,6 @@
+Version 1.3.45
+- The opening tells new players about the DexNav, Prime and Try Again, and that the rest is in Guides. Its first messages are shorter, a page each, and no longer call Guides the Documents menu.
+
 Version 1.3.44
 - Guides, Tectonic+: the new features are sorted into five topics, with everything added since the list was first written. The last ten versions' changes are together under Latest Changes.
 
