@@ -9878,7 +9878,7 @@ class DeckDexNav
       return pbSetSystemFont(bmp)
     end
     picture = portrait_of(data)
-    bmp.blt((58 - picture.width / 2) / 2 * 2, 368 - picture.height, picture, picture.rect) if picture
+    bmp.blt((58 - picture.width / 2) / 2 * 2, (330 - picture.height / 2) / 2 * 2, picture, picture.rect) if picture
     name = data.real_name
     name += " (#{data.form_name})" if data.form != 0 && !nil_or_empty?(data.form_name)
     DeckStyle.write(bmp, 112, 296, 150, name)
@@ -19813,7 +19813,7 @@ module DeckSpelling
     "Capture at least one Pokémon in a Premier Ball, a Cherish Ball, and a Royal Ball." => "Capture Pokémon in a Premier Ball, a Cherish Ball, and a Royal Ball.",
     "Capture at least one Pokémon in a Potion Ball, a Slice Ball, a Leech Ball, and a Disable Ball." => "Capture Pokémon in a Potion Ball, a Slice Ball, a Leech Ball, and a Disable Ball.",
     "with the Tarot Amulet activated" => "with the Tarot Amulet",
-    "Are you sure ?" => "Are you sure?", "Cant load this save file" => "Can't load this save file", "Despite that, its" => "Despite that, it's",
+    "Items stolen from wild Pokémon are stored." => "Steals two from wild Pokémon.", "Are you sure ?" => "Are you sure?", "Cant load this save file" => "Can't load this save file", "Despite that, its" => "Despite that, it's",
     "Does though know" => "Does thou know",  "I ache Trainer" => "I ache, Trainer", "I did a mistake" => "I made a mistake",
     "I guess its" => "I guess it's", "I know this asking" => "I know this is asking", "I'm assuming its" => "I'm assuming it's", "It's pain becomes" => "Its pain becomes",
     "Its an item" => "It's an item", "Its full of bait" => "It's full of bait", "Its so comfy" => "It's so comfy", "Lets go, lets go" => "Let's go, let's go",
@@ -40747,11 +40747,8 @@ class DeckCatchCard
     return deck_facts_with_item(bmp) if !DeckStyle.on?
     ability = @pokemon.ability
     pbSetSystemFont(bmp)
-    label = _INTL("Ability")
-    DeckStyle.write(bmp, 200, 56, 296, label, :accent)   # Label and name on one line, so the description has six
     if ability
-      left = 200 + bmp.text_size(label + "  ").width
-      DeckStyle.write_ability(bmp, left, 56, 496 - left, ability.name)
+      DeckStyle.write_ability(bmp, 200, 56, 296, ability.name, :accent)   # Its name is the heading, like in the Summary and the MasterDex
       pbSetSmallFont(bmp)
       DeckStyle.write_marked(bmp, 200, 82, 296, 132, ability.description)
     end
@@ -44025,8 +44022,8 @@ end
 module DeckStyle
   module_function
 
-  def half_portrait(data, most_wide, most_tall)
-    source = GameData::Species.front_sprite_bitmap(data.species, data.form)
+  def half_portrait(data, most_wide, most_tall, shiny = false)
+    source = shiny ? GameData::Species.front_sprite_bitmap(data.species, data.form, 0, true) : GameData::Species.front_sprite_bitmap(data.species, data.form)
     return nil if !source
     size = source.bitmap.height
     across = source.bitmap.width
@@ -56525,5 +56522,131 @@ module DeckPages
       (before - @list).each { |one| one[:back].dispose if one[:back] && !one[:back].disposed? }
       return result
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.40: the DexNav's big picture is the battle sprite at exactly half size, like the
+# MasterDex's: every dot is kept, so nothing is squashed
+#===============================================================================
+class DeckDexNav
+  alias_method :deck_portrait_before_half, :portrait_of if !method_defined?(:deck_portrait_before_half)
+  def portrait_of(data)
+    key = [data.id, :half, DeckDexNav.shiny ? true : false]
+    @portraits[key] = DeckStyle.half_portrait(data, 96, 80, key[2]) || deck_portrait_before_half(data) if !@portraits.key?(key)
+    return @portraits[key]
+  end
+end
+
+#===============================================================================
+# WILD POKEMON DROP WHAT THEY HOLD, once they're defeated. Moves that steal, like Thief, get two.
+# Getting the same thing over and over makes it rarer: from the third in 20 wild battles it drops
+# half the time, from the fourth a quarter of it, and stealing gets one. Never from Avatars
+#===============================================================================
+module DeckDrops
+  WINDOW = 20 unless const_defined?(:WINDOW, false)   # Wild battles won that count
+
+  module_function
+
+  # What the last wild battles gave, the newest last: nil for nothing
+  def recent
+    list = $PokemonGlobal.instance_variable_get(:@deck_drops)
+    list = $PokemonGlobal.instance_variable_set(:@deck_drops, []) if !list.is_a?(Array)
+    return list
+  end
+
+  def note(item)
+    recent.push(item)
+    recent.shift while recent.length > WINDOW
+  end
+
+  def times(item); return recent.count(item); end
+
+  def drops?(item)
+    seen = times(item)
+    return true if seen < 2
+    return Random.rand(100) < (seen == 2 ? 50 : 25)
+  end
+
+  def wild?(battle)
+    return battle.wildBattle? && !battle.bossBattle? && battle.internalBattle && !battle.autoTesting && $PokemonGlobal && $PokemonBag ? true : false
+  end
+
+  # Everyone who fainted lets go of what they still had. What was eaten, used up or stolen is gone
+  def after(battle)
+    return if !wild?(battle) || ![1, 4].include?(battle.decision)
+    got = false
+    battle.pbParty(1).each_with_index do |pokemon, i|
+      next if !pokemon || !pokemon.fainted?
+      (battle.initialItems[1][i] || []).each do |item|
+        next if battle.recycleItems[1][i] == item && !pokemon.items.include?(item)
+        data = GameData::Item.try_get(item)
+        next if !data || data.super || !drops?(data.id)
+        give(battle, pokemon, data)
+        note(data.id)
+        got = true
+      end
+    end
+    note(nil) if !got
+  end
+
+  def give(battle, pokemon, data)
+    known = $PokemonBag.pbQuantity(data.id) > 0
+    if known   # Something you already have only takes a line
+      return if !$PokemonBag.pbStoreItem(data.id, 1)
+      pbSEPlay("GUI party switch") rescue nil
+      battle.pbDisplayPaused(_INTL("{1} dropped its {2}! You put it in your Bag.", pokemon.name, data.name))
+    else
+      battle.pbDisplayPaused(_INTL("{1} dropped its {2}!", pokemon.name, data.name))
+      pbReceiveItem(data.id)
+    end
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_end_before_drops, :pbEndOfBattle if !method_defined?(:deck_end_before_drops)
+  def pbEndOfBattle(*args)
+    begin
+      DeckDrops.after(self)
+    rescue StandardError => e
+      DeckUI.note_error("Wild drops", e)
+    end
+    return deck_end_before_drops(*args)
+  end
+end
+
+# The moves that steal. Abilities that do it go on getting one
+[:PokeBattle_Move_StealsItem, :PokeBattle_Move_StealsBerryGem].each do |name|
+  next if !Object.const_defined?(name)
+  Object.const_get(name).class_eval do
+    alias_method :deck_hits_before_two, :pbEffectAfterAllHits if !method_defined?(:deck_hits_before_two)
+    def pbEffectAfterAllHits(user, target)
+      @deck_two = true
+      return deck_hits_before_two(user, target)
+    ensure
+      @deck_two = false
+    end
+  end
+end
+
+class PokeBattle_Move
+  alias_method :deck_steal_before_two, :stealItem if !method_defined?(:deck_steal_before_two)
+  def stealItem(stealer, victim, item, **more)
+    yours = !stealer.opposes? && victim.shouldStoreStolenItem?(item) && DeckDrops.wild?(@battle)
+    return deck_steal_before_two(stealer, victim, item, **more) if !yours || !canStealItem?(stealer, victim, item) || @battle.stolenItemTurnsToDust?(item)
+    id = GameData::Item.get(item).id
+    two = @deck_two && DeckDrops.times(id) < 2
+    if !two
+      done = deck_steal_before_two(stealer, victim, item, **more)
+      DeckDrops.note(id) if done
+      return done
+    end
+    name = getItemName(item)
+    victim.removeItem(item)
+    @battle.pbDisplay(_INTL("{1} stole {2}'s {3}, and found another one!", stealer.pbThis, victim.pbThis(true), name))
+    victim.setInitialItems(nil)
+    pbReceiveItem(item, 2)
+    DeckDrops.note(id)
+    return true
   end
 end

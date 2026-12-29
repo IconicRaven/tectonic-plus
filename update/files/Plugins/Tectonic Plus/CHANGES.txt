@@ -1,3 +1,10 @@
+Version 1.3.40
+- Wild Pokémon drop the item they're holding when you defeat them.
+- Moves that steal, like Thief, get two of it from a wild Pokémon.
+- Getting the same item again and again makes it rarer for a while. Avatars don't drop anything.
+- DexNav: the big picture at the bottom isn't squashed anymore.
+- New Pokémon card: the Ability's name is in your theme's color, so it stands out from what it does.
+
 Version 1.3.39
 - Every list and grid goes around now: Up on the first row goes to the last. Collections and the Photo Album used to stop.
 - Colors read better in every theme, in Dark and Light: greys, greens, reds and golds, and the words on the card you're on. HP bars are brighter in Light mode.
