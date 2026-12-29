@@ -4003,8 +4003,8 @@ module DeckOptions
       option = DeckCycleOption.new("Controller", "Which buttons to show. Switch also moves them to where they are on a Switch: #{DeckUI::ICONS[:A]} #{DeckUI::ICONS[:B]} #{DeckUI::ICONS[:X]} #{DeckUI::ICONS[:Y]}", ["Steam Deck", "Xbox", "PS5", "Switch", "Keyboard"],
                                  proc { DeckUI.setting(key) }, proc { |value| DeckUI.play_with(value) })
       buttons = %i[A B X Y].map { |name| DeckUI::ICONS[name] }.join(" ")
-      words = ["Shows the Steam Deck's buttons: #{buttons}", "Shows an Xbox controller's buttons: #{buttons}", "Shows a PS5 controller's buttons: #{buttons}",
-               "Shows a Switch controller's buttons. A and B trade places, and so do X and Y.", "Shows keys: #{buttons} Names can be typed."]
+      words = ["The Deck's own buttons: #{buttons}", "Xbox buttons: #{buttons}", "PS5 and PS4 buttons: #{buttons}",
+               "Switch buttons. A and B trade places, and so do X and Y.", "Keys: #{buttons} Names can be typed."]
       option.define_singleton_method(:description) { words[get || 0] }
       return option
     when :title_look
@@ -30565,7 +30565,7 @@ class DeckSettings
 
   HUB_WORDS = { "Pinned" => "The settings you pin with Y, and profiles.",
                 "Display" => "Style, colors, screen type, side art, clock and outlines.",
-                "Controls" => "Fast-forward, the right stick, the button guide and how you move.",
+                "Controls" => "What you play with, fast-forward, the right stick and how you move.",
                 "Battle" => "Battle help, the teams beside battles, and animations.",
                 "Game" => "Saving, Welcome Back, the Field Report, Prime Pokémon and language.",
                 "Messages" => "Text speed, talking, and how much is said in battles and after them.",
@@ -32869,7 +32869,7 @@ class DeckStorageScene
 end
 
 #===============================================================================
-# Tectonic+ 1.1.1: ONE RULE FOR X AND Y, AND ONLY THE DECK'S BUTTONS
+# Tectonic+ 1.1.1: ONE RULE FOR X AND Y
 # X shows more about what's picked: the MasterDex, info, a cry, the Showcase. Y is the list's
 # own tools: Search, Sort, Mode, Move, Pin. Where a screen had them the other way, they trade
 # places, along with the button bar and the words that name them.
@@ -32897,13 +32897,6 @@ module DeckUI
       hints = hints.map { |button, text| [button == :X ? :Y : button == :Y ? :X : button, text] }
       return hints.sort_by { |button, _text| ORDER[button] || 5 }
     end
-
-    # The Deck's buttons, always
-    alias_method :deck_setting_before_deck_only, :setting if !method_defined?(:deck_setting_before_deck_only)
-    def setting(key)
-      return 0 if key == :pad
-      return deck_setting_before_deck_only(key)
-    end
   end
 
   {
@@ -32917,10 +32910,7 @@ end
 
 module DeckOptions
   remove_const(:GONE) if const_defined?(:GONE, false)
-  GONE = [:style, :help, :opens, :fast_split, :frame, :textskin, :pad].freeze
-  pages = NEW_PAGES.map { |title, *parts| [title, *parts.map { |part| part[1].is_a?(Array) ? [part[0], part[1] - [:pad]] : part - [:pad] }] }
-  remove_const(:NEW_PAGES)
-  NEW_PAGES = pages.freeze
+  GONE = [:style, :help, :opens, :fast_split, :frame, :textskin].freeze
 end
 
 # The words that name X and Y, where they traded places
@@ -44760,7 +44750,8 @@ if DeckUI.ours?(Object.new, :showItemDescriptionMessage)
   Object.send(:define_method, :showItemDescriptionMessage) do |item|
     data = GameData::Item.get(item)
     DeckPickIcon.wanted = data.id
-    pbMessage(_INTL("\\l[4]<b>{1}</b>\n{2}", data.name, data.description))
+    name = shadowc3tag(DeckTheme[:accent], DeckTheme[:box]) + data.name + "</c3>"   # Apart from the words under it, in any theme
+    pbMessage(_INTL("\\l[4]<b>{1}</b>\n{2}", name, data.description))
   end
 end
 
@@ -56792,5 +56783,17 @@ class DeckMoveLearner
     wide = bmp.text_size(words).width + 2
     DeckStyle.write(bmp, 496 - wide, y + 2, wide, words, chosen ? :dark : @tabSelected < 2 && own_type?(data) ? :good : :soft, 2)
     pbSetSystemFont(bmp)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.43: THE MAP GOES AWAY. After Save & Quit to Menu the ground of the last area stayed
+# in front of the title's scenery: the game takes down the people and the weather, but not the tiles
+#===============================================================================
+class PokemonLoad_Scene
+  alias_method :deck_start_before_tiles, :pbStartScene if !method_defined?(:deck_start_before_tiles)
+  def pbStartScene(*args)
+    ObjectSpace.each_object(TilemapRenderer).to_a.each { |tiles| tiles.dispose if !tiles.disposed? }
+    return deck_start_before_tiles(*args)
   end
 end
