@@ -56033,3 +56033,14 @@ class PokeBattle_Scene
     DeckUI.note_error("Weather tag", e)
   end
 end
+
+#===============================================================================
+# The PC's Quick Swap moves Pokémon with no questions: what they hold stays with them
+#===============================================================================
+class PokemonStorageScreen
+  alias_method :deck_ask_items_before_quick, :promptToTakeItems if !method_defined?(:deck_ask_items_before_quick)
+  def promptToTakeItems(*args)
+    return if @scene.respond_to?(:cursormode) && @scene.cursormode == :QuickSwap
+    return deck_ask_items_before_quick(*args)
+  end
+end
