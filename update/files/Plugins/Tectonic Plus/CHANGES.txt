@@ -1,3 +1,6 @@
+Version 1.3.42
+- Avatars on the map: no more line blinking above them as they step, wide ones have their whole glow, and coming near one is smoother.
+
 Version 1.3.41
 - Learning moves looks like forgetting one now: the Move Relearner, mentoring and the other places that teach moves show the facts on the left, five moves, and all of what the picked one does.
 - Every move in those lists, and when picking one to forget, has its 3-letter type tag.

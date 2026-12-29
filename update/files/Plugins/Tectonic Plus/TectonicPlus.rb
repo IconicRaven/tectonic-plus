@@ -54739,15 +54739,15 @@ class DeckAuraSprite
   def self.kept(name)
     list = (@kept ||= {})
     found = list.delete(name)
-    found = nil if found && ([found[:edge]] + found[:steps]).any? { |bmp| !bmp || bmp.disposed? }
-    list[name] = found || { :edge => nil, :steps => [] }   # The latest is last
+    found = nil if found && ([found[:sheet], found[:edge]] + found[:steps]).any? { |bmp| !bmp || bmp.disposed? }
+    list[name] = found || { :sheet => nil, :edge => nil, :steps => [] }   # The latest is last
     return list[name]
   end
 
   def self.keep_few
     while @kept && @kept.length > KEPT
       _name, old = @kept.shift
-      ([old[:edge]] + old[:steps]).each { |bmp| DeckCozy.gone(bmp) }
+      ([old[:sheet], old[:edge]] + old[:steps]).each { |bmp| DeckCozy.gone(bmp) }
     end
   end
 
@@ -54761,7 +54761,8 @@ class DeckAuraSprite
   def dispose
     [@back, @rim].each { |one| DeckCozy.gone(one) }
     (@steps + [@edge]).each { |bmp| DeckCozy.gone(bmp) } if !@name
-    @back = @rim = @edge = nil
+    @drawn[:sheet].dispose if @drawn && !@drawn[:sheet].disposed?
+    @back = @rim = @edge = @drawn = nil
     @steps = []
   end
 
@@ -54773,29 +54774,80 @@ class DeckAuraSprite
       @of = picture
       if @name
         mine = DeckAuraSprite.kept(@name)
-        mine[:edge] ||= DeckAura.edge(picture, @dot, @room)
-        @edge, @steps = mine[:edge], mine[:steps]
+        mine[:sheet] ||= spread(picture)
+        mine[:edge] ||= DeckAura.edge(mine[:sheet], @dot, @room)
+        @sheet, @edge, @steps = mine[:sheet], mine[:edge], mine[:steps]
       else
         @edge = DeckAura.edge(picture, @dot, @room)
       end
       @back = make(@far)
       @rim = make(DeckDither.mix(@near, Color.new(255, 255, 255), @near == @far ? 0.45 : 0.25))   # Two colors are told apart better with less white
     end
-    if @edge.disposed? || @steps.any?(&:disposed?)   # Someone else's turn came up
+    if @edge.disposed? || @steps.any?(&:disposed?) || (@name && (!@sheet || @sheet.disposed?))   # Someone else's turn came up
       dispose
       @of = nil
       return
     end
     need = DeckAura.moving? ? DeckAura::STEPS : 1
-    @steps.push(DeckAura.flames(picture, @steps.length, @dot, @room)) if @steps.empty? || (@steps.length < need && @beat % 4 == 0)   # One now and then, not all at once
+    if @name
+      draw_some if @steps.length < need
+    elsif @steps.empty? || (@steps.length < need && @beat % 4 == 0)   # One now and then, not all at once
+      @steps.push(DeckAura.flames(picture, @steps.length, @dot, @room))
+    end
     @beat += 1
     part = @owner.opacity / 255.0
     breath = DeckAura.moving? ? Math.sin(@beat / 13.0) : 0
-    follow(@back, @steps[DeckAura.moving? ? @beat / 5 % @steps.length : 0], shown, part * (178 + 40 * breath), 2)
+    follow(@back, @steps[DeckAura.moving? && !@steps.empty? ? @beat / 5 % @steps.length : 0], shown && !@steps.empty?, part * (178 + 40 * breath), 2)
     follow(@rim, @edge, shown, part * (228 + 27 * breath), 1)
   end
 
   def started?; return !@back.nil?; end
+
+  # A sheet's flames (the same as DeckAura.flames), a few strips at a time, so walking up to an Avatar
+  # never stops the game
+  STRIPS = 40 unless const_defined?(:STRIPS, false)
+  def draw_some
+    dot = @dot
+    if !@drawn
+      shape = Bitmap.new(@sheet.width, @sheet.height)
+      [[0, -1], [0, -2], [0, -3], [-1, 0], [1, 0], [-2, -1], [2, -1], [-1, -2], [1, -2]].each { |x, y| shape.blt(x * dot, y * dot, @sheet, @sheet.rect) }
+      wide, tall = @sheet.width / 4, @sheet.height / 4   # The empty room between the poses has nothing to copy
+      rows = (0...@sheet.height).step(dot).select { |row| (row % tall).between?(MARGIN, tall - MARGIN - 1) }
+      columns = (0...@sheet.width).step(dot).select { |column| (column % wide).between?(MARGIN, wide - MARGIN - 1) }
+      @drawn = { :sheet => shape, :left => rows.map { |row| [:row, row] } + columns.map { |column| [:column, column] } }
+      return
+    end
+    turn = @steps.length * Math::PI * 2 / DeckAura::STEPS
+    shape = @drawn[:sheet]
+    since = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    STRIPS.times do |i|
+      break if @drawn[:left].empty? || (i > 3 && Process.clock_gettime(Process::CLOCK_MONOTONIC) - since > 0.005)
+      kind, at = @drawn[:left].shift
+      if kind == :row
+        line = Rect.new(0, at, @sheet.width, dot)
+        shape.blt(-(2.4 + Math.sin(at / dot / 3.1 + turn) * 1.4).round * dot, at - dot, @sheet, line)
+        shape.blt((2.4 + Math.sin(at / dot / 4.3 + turn + 2) * 1.4).round * dot, at - dot, @sheet, line)
+      else
+        up = (4.2 + 2.2 * Math.sin(at / dot / 2.3 + turn) + 1.4 * Math.sin(at / dot / 1.1 - turn)).round
+        shape.blt(at, -up * dot, @sheet, Rect.new(at, 0, dot, @sheet.height)) if up > 2
+      end
+    end
+    return if !@drawn[:left].empty?
+    @steps.push(shape)
+    @drawn = nil
+  end
+
+  # The four by four poses with room around each one. Side by side, the glow of one's feet showed up
+  # as a line over the head of the pose below it, and wide ones had theirs cut off
+  MARGIN = 20 unless const_defined?(:MARGIN, false)
+  def spread(picture)
+    wide, tall = picture.width / 4, picture.height / 4
+    sheet = Bitmap.new((wide + MARGIN * 2) * 4, (tall + MARGIN * 2) * 4)
+    4.times do |row|
+      4.times { |column| sheet.blt(column * (wide + MARGIN * 2) + MARGIN, row * (tall + MARGIN * 2) + MARGIN, picture, Rect.new(column * wide, row * tall, wide, tall)) }
+    end
+    return sheet
+  end
 
   def make(color)
     one = Sprite.new(@owner.viewport)
@@ -54813,8 +54865,11 @@ class DeckAuraSprite
       one.src_rect.set(0, 0, picture.width, picture.height)
       one.ox, one.oy = @owner.ox + @room, @owner.oy + @room
     else   # One picture out of a sheet
-      one.src_rect.set(from.x, from.y, from.width, from.height)
-      one.ox, one.oy = @owner.ox, @owner.oy
+      wide, tall = @of.width / 4, @of.height / 4
+      column, row = from.x / wide, from.y / tall
+      cut = from.height < tall   # Standing in something: nothing below that
+      one.src_rect.set(from.x + column * MARGIN * 2, from.y + row * MARGIN * 2, from.width + MARGIN * 2, from.height + (cut ? MARGIN : MARGIN * 2))
+      one.ox, one.oy = @owner.ox + MARGIN, @owner.oy + MARGIN
     end
     one.x, one.y = place
     one.z = @owner.z - (whole ? 1 : 0)
