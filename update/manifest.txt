@@ -1,5 +1,5 @@
 version 1.3.50
-Data/PluginScripts.rxdata	2317129	983404875
+Data/PluginScripts.rxdata	2317158	3573467227
 Graphics/Items/ITEMBOX.png	422	145580604
 Graphics/Items/SPACETIMESHARD.png	525	1860780408
 Graphics/Items/TERRAINSEALANT.png	434	1388530960
@@ -144,7 +144,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	2540518	4227757098
+Plugins/Tectonic Plus/TectonicPlus.rb	2540578	4063983136
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844

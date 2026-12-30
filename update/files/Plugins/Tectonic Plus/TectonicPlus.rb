@@ -57219,7 +57219,7 @@ class DeckItemDex
 
   # Every item there really is, once each
   def self.every
-    @every ||= GameData::Item.enum_for(:each).select { |item| item.legal? && item.id != : }.uniq(&:id)   # That one's for testing
+    @every ||= GameData::Item.enum_for(:each).select { |item| item.legal? && item.real_name != "Test Item" }.uniq(&:id)   # That one's for testing
   end
 
   def initialize(at_pc = false)
