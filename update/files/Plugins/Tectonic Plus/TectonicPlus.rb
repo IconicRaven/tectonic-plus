@@ -57301,6 +57301,9 @@ class DeckItemDex
           @set.map! { 0 }
           gather
           draw_sheet
+        elsif Input.trigger?(Input::USE) && !@list.empty?
+          pbPlayDecisionSE
+          pbFadeOutIn { DeckItemSpotsPage.new(@list[@here]).main }
         elsif !@only && Input.trigger?(Input::ACTION) then search
         elsif !@only && Input.trigger?(Input::SPECIAL) then choose_filters
         elsif Input.repeat?(Input::JUMPUP) || Input.repeat?(Input::JUMPDOWN) then turn(Input.repeat?(Input::JUMPUP) ? -1 : 1)
@@ -57317,8 +57320,9 @@ class DeckItemDex
   def plain?; return @words == "" && @set.all? { |one| one == 0 }; end
 
   def deck_hints
-    return [[:B, "Back"]] if @only
-    return [[:L1, ""], [:R1, "Group"], [:X, "Search"], [:Y, "Filters"], [:B, plain? ? "Back" : "Show All"]]
+    find = @list && !@list.empty? ? [[:A, "Where to Find"]] : []
+    return find + [[:B, "Back"]] if @only
+    return find + [[:L1, ""], [:R1, "Group"], [:X, "Search"], [:Y, "Filters"], [:B, plain? ? "Back" : "Show All"]]
   end
 
   # The items that show, in their groups. Two with one name are the same item, on and off
@@ -57900,5 +57904,218 @@ module DeckPlus
     def ranked
       return deck_ranked_before_drops + [[1, _INTL("Scavenger"), seen_set(:dropped).length, [50, 150, 300], _INTL("Get a drop from {1} kinds of wild Pokémon.")]]
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.54: WHERE TO FIND IT, from the ItemDex with A: areas, shops, wild Pokémon, donations and
+# rewards. Only places you've been to and Pokémon you've seen are named
+#===============================================================================
+module DeckItemSpots
+  # maps:what's for sale there
+  SHOPS = <<-ROWS.freeze unless const_defined?(:SHOPS, false)
+    82:TMSUNSHINE/TMRAINSTORM/TMSANDSTORM/TMHAIL/TMMOONGLOW/TMECLIPSE
+    273:TMSPIKES/TMFLAMESPIKES/TMFROSTSPIKES/TMPOISONSPIKES
+    258:HELIXFOSSIL/DOMEFOSSIL/OLDAMBER/ROOTFOSSIL/CLAWFOSSIL/SKULLFOSSIL/ARMORFOSSIL/COVERFOSSIL/PLUMEFOSSIL/JAWFOSSIL/SAILFOSSIL/FOSSILIZEDBIRD/FOSSILIZEDFISH/FOSSILIZEDDRAKE/FOSSILIZEDDINO
+    238:DYNAMITESTICK/ORIGINORE/GRASSTOKEN/WATERTOKEN/FIRETOKEN/DIAMONDTIARA/RUSTEDSHIELD/RUSTEDSWORD/GRISEOUSCORE
+    204:TMMEGAPUNCH/TMHYPERVOICE/TMINFERNOIMPACT/TMFLAMETHROWER/TMLIQUIDATION/TMBUBBLEBLASTER/TMLEAFBLADE/TMENERGYBALL/TMELECTROSLASH/TMTHUNDERBOLT/TMGLACIALRAM/TMICEBEAM/TMCROSSCHOP/TMADRENALASH/TMPOISONJAB/TMMIASMA/TMTRAMPLE/TMEARTHPOWER/TMSTRAFE/TMCOLDFRONT/TMPSYCHOSCISSION/TMNEURALPULSE/TMXSCISSOR/TMBUGBUZZ/TMADAMANTINEPRESS/TMPOWERGEM/TMWAILINGBLOW/TMSHADOWBALL/TMDRAGONHAMMER/TMDRAGONPULSE/TMCRUNCH/TMDARKALLURE/TMMETEORMASH/TMFLASHCANNON/TMPLAYROUGH/TMMOONBLAST
+    426:TMFRENZYPLANT/TMBLASTBURN/TMHYDROCANNON/TMROCKWRECKER/TMMETEORASSAULT/TMRAILCANNON/TMEXPLOSION/TMMEMENTO/TMFINALGAMBIT/TMAIMTRUE/TMSTEALTHROCK
+    229:TMRETREAT/TMVOLTSWITCH/TMPSYCHESWITCH/TMUTURN/TMFLIPTURN/TMPARTINGSHOT
+    290:TMBRICKBREAK/TMSEISMICWAVE/TMRAZINGVINES/TMSKYFALL
+    83:TMPOISONGAS/TMIGNITE/TMCHILL/TMNUMB/TMWATERLOG/TMLEECHSEED/TMCONFUSERAY
+    56:TMRECOVER/TMSLACKOFF/TMROOST/TMTAKESHELTER/TMSYNTHESIS/TMSHOREUP/TMSWEETSELENE
+    201:HEATROCK/DAMPROCK/SMOOTHROCK/ICYROCK/MIRROREDROCK/PINPOINTROCK/LIGHTCLAY/FLOATSTONE/BIGROOT/LUCKYEGG/GALARICAWREATH/ALOLANWREATH
+    200:POWERLOCK/ENERGYLOCK/FLAMEORB/FROSTORB/POISONORB/UTILITYUMBRELLA/BLACKSLUDGE/GRIPCLAW/REDCARD/EJECTBUTTON/EJECTPACK/AIRBALLOON/EXPERTBELT/EVIOLITE/METRONOME/MUSCLEBAND/WISEGLASSES/SCOPELENS/WIDELENS/LAGGINGTAIL/SEVENLEAGUEBOOTS/HEAVYDUTYBOOTS/FOCUSSASH/SHEDSHELL/STICKYBARB/IRONBALL/ADRENALINEORB/WEAKNESSPOLICY/REINFORCINGROD/LOADEDDICE/PROXYFIST/COVERTCLOAK/COURAGEBADGE/CLEARAMULET
+    422:CHOICEBAND/CHOICESPECS/CHOICESCARF/LUMBERAXE/LEFTOVERS/WATERBALLOON/SHELLBELL/ASSAULTVEST/STRIKEVEST/LIFEORB/THROATSPRAY/WHETSTONE/PROTEINSHAKE/STRESSBALL/PINWHEEL/INSOLES/WHITENINGPASTE/FLASHBULB/ROCKYHELMET/HIVISJACKET/AMULETCOIN
+    188:KNIGHTHELMET/NINJASCARF
+    426:FIREGEM/WATERGEM/ELECTRICGEM/GRASSGEM/ICEGEM/FIGHTINGGEM/POISONGEM/GROUNDGEM/FLYINGGEM/PSYCHICGEM/BUGGEM/ROCKGEM/GHOSTGEM/DRAGONGEM/DARKGEM/STEELGEM/NORMALGEM/FAIRYGEM
+    6:SLICEBALL/LEECHBALL/DISABLEBALL/POTIONBALL/HEALBALL
+    283:GREATBALL/REPEATBALL/NESTBALL/TIMERBALL/QUICKBALL/FRIENDBALL
+    267:ULTRABALL/DREAMBALL/FASTBALL/HEAVYBALL/LUXURYBALL/ROYALBALL/BEASTBALL
+    177:FIRESTONE/THUNDERSTONE/WATERSTONE/LEAFSTONE/ICESTONE/DAWNSTONE/DUSKSTONE/SHINYSTONE/SUNSTONE/MOONSTONE
+    266:CADOBERRY/SITRUSBERRY/LUMBERRY/LEPPABERRY/RAWSTBERRY/ASPEARBERRY/PECHABERRY/PERSIMBERRY/CHERIBERRY/BELUEBERRY/CHESTOBERRY/SPELONBERRY
+    426:LIECHIBERRY/GANLONBERRY/SALACBERRY/PETAYABERRY/APICOTBERRY/LANSATBERRY/STARFBERRY/MICLEBERRY/CUSTAPBERRY/JABOCABERRY/ROWAPBERRY/KEEBERRY/MARANGABERRY
+    289:EXPCANDYXS/EXPCANDYS/EXPCANDYM/EXPCANDYL/EXPCANDYXL
+    423:AGILITYHERB/STRENGTHHERB/INTELLECTHERB/WHITEHERB/BLACKHERB/POWERHERB/ENERGYHERB/SKILLHERB/LUCKHERB/MIRRORHERB/PARADOXHERB/MENTALHERB
+    8:SILKSCARF/BLACKBELT/SHARPBEAK/POISONBARB/SOFTSAND/HARDSTONE/SILVERPOWDER/SPELLTAG/METALCOAT/CHARCOAL/MYSTICWATER/MIRACLESEED/MAGNET/TWISTEDSPOON/NEVERMELTICE/DRAGONFANG/BLACKGLASSES/FAIRYFEATHER
+    6:BIGMALASADA/BERRYJUICE
+    203:EEVEETICKET/SWEETHEART
+    224:SWEETAPPLE/TARTAPPLE/SYRUPYAPPLE/MOOMOOMILK
+    329:VANILLATULUMBA
+    128:EXPCANDYXL/MASTERBALL/GLEAMPOWDER/RELICCROWN/BOXLINK/SWEETTOOTH
+  ROWS
+  CLERK = %i[POKEBALL ABILITYCAPSULE REPEL].freeze unless const_defined?(:CLERK, false)
+  VIP = %i[REPEATBALL ROYALBALL LUXURYBALL SITRUSBERRY EXPCANDYXS].freeze unless const_defined?(:VIP, false)
+
+  # The rest, by hand: what, how, and the map if there is one
+  NOTES = { :NOBLEFEATHER => ["Floral Maze", "Held by wild Pokémon there, 35%", 333], :PREMIERBALL => ["Pokémon Centers", "Free with ten of one kind of Ball"],
+            :CARNATIONSIGIL => ["Two Sigil Halves", "Put them together"], :ALLOYEDBLADE => ["Alloyed Lump", "Made from it"], :ALLOYEDWIRE => ["Alloyed Blade", "Made from it"],
+            :TMHONECLAWS => ["Glacial Labyrinth", "On the ground", 379], :TMHONESIGHT => ["Glacial Labyrinth", "On the ground", 379],
+            :REDORB => ["A Primal Avatar", "Beat it"], :BLUEORB => ["A Primal Avatar", "Beat it"], :CUPOFCOFFEE => ["Reading Ribombee Café", "For sale", 19] }.freeze unless const_defined?(:NOTES, false)
+
+  module_function
+
+  def note_on(id)
+    what, how, map = NOTES[id]
+    return nil if !what
+    return :new if map && !been?(map)
+    return [_INTL(what), _INTL(how), false, map ? map_of(map) : nil]
+  end
+
+  def shops
+    return @shops ||= SHOPS.split.map { |row| maps, items = row.split(":"); [maps.split(",").map(&:to_i), items.split("/").map(&:to_sym)] }
+  end
+
+  def been?(map); return $PokemonGlobal.visitedMaps[map] ? true : false; end
+
+  # item => [[data, wild percent, donation percent]]
+  def carriers
+    return @carriers if @carriers
+    all = Hash.new { |hash, id| hash[id] = [] }
+    kinds = DeckDrops.met | DeckCollections.dex.map { |id| GameData::Species.get(id) }
+    met = DeckDrops.met.to_h { |data| [data.id, true] }
+    kinds.each do |data|
+      wild = met[data.id] ? DeckDrops.wild_list(data).to_h : {}
+      gifts = DeckDonate.one_of_a_kind?(data) ? {} : DeckDonate.own(data).to_h
+      (wild.keys | gifts.keys).each { |id| all[id].push([data, wild[id], gifts[id]]) }
+    end
+    return @carriers = all
+  end
+
+  # [[what, how, done, what A does], ...] and whether there's more somewhere new
+  def of(id)
+    rows = []
+    more = false
+    DeckItems.areas.each do |name, finds|
+      finds.each do |find|
+        next if !find.items.include?(id)
+        next more = true if !been?(find.map)
+        found = DeckItems.found?(find) && (find.items.length == 1 || DeckItems.item_of(find) == id)
+        next if !found && find.ends.any? { |signs| signs.all? { |sign| DeckItems.shown?(sign) } }   # Its chance has gone by
+        inside = DeckTrainers.name_of(find.map)
+        how = _INTL(DeckItems::WHERE[find.kind])
+        rows.push([inside, inside == name ? how : name.length > 20 ? _INTL("In {1}", name) : _INTL("{1}, {2}", how, name), found, map_of(find.map)])
+      end
+    end
+    rows = rows.each_with_index.sort_by { |row, i| [row[2] ? 1 : 0, i] }.map(&:first)
+    sold = []
+    sold.push([_INTL("Pokémon Centers"), _INTL("From the clerk"), false, nil]) if CLERK.include?(id)
+    sold.push([_INTL("Pokémon Centers"), _INTL("From the clerk, with the VIP Card"), false, nil]) if VIP.include?(id) && vipCardActive?
+    sold.push([_INTL("Vending Machines"), _INTL("In Pokémon Centers, too"), false, nil]) if DeckRestock::DRINKS.include?(id)
+    shops.each do |maps, items|
+      next if !items.include?(id)
+      map = maps.find { |one| been?(one) }
+      next more = true if !map
+      sold.push([DeckTrainers.name_of(map), DeckItems.inside?(map) ? _INTL("For sale, {1}", DeckItems.area_name(map)) : _INTL("For sale"), false, map_of(map)])
+    end
+    living = []
+    carriers[id].each do |data, wild, gift|
+      next more = true if !$Trainer.seen?(data.species)
+      how = [wild && _INTL("Wild {1}%", wild), gift && _INTL("Donated {1}%", gift)].compact.join(", ")
+      living.push([data.name, how, false, dex_of(data), data, wild.to_f, gift.to_f])
+    end
+    living = living.sort_by { |row| [-row[5], -row[6], row[0]] }.uniq { |row| [row[0], row[1]] }
+    extra = note_on(id)
+    more = true if extra == :new
+    list = (extra.is_a?(Array) ? [extra] : []) + sold + rows + rewards(id) + living
+    list.push([_INTL("Your Journey"), _INTL("You get it along the way"), DeckItemDex.had?(id), nil]) if list.empty? && !more && GameData::Item.get(id).is_important?
+    return list, more
+  end
+
+  def map_of(map)
+    return nil if !(getDisplayedPositionOfGameMap(map) rescue nil) && !(map = DeckItems.area_map(map))
+    return [:map, DeckCollections.show_on_map(map)]
+  end
+
+  def dex_of(data); return [:dex, proc { pbFadeOutIn { openSingleDexScreen(data.id) } }]; end
+
+  def rewards(id)
+    rows = []
+    DeckTrainerLevel::REWARDS.each do |at, gifts|
+      next if gifts.none? { |gift, *_rest| gift == id || gift == :egg && DeckTrainerLevel::EGGS.include?(id) || gift == :token && %i[GRASSTOKEN WATERTOKEN FIRETOKEN].include?(id) }
+      rows.push([_INTL("Trainer Level {1}", at), _INTL("A reward"), DeckTrainerLevel.claimed >= at, nil])
+    end
+    steps = DeckDonate.steps.select { |step| DeckDonate.reward(step).any? { |item, _many| item == id } }
+    steps.first(2).each { |step| rows.push([_INTL("{1} Pokémon donated", step), _INTL("From the Donation Log"), DeckDonate.claimed?(step), nil]) }
+    DeckDonate::GIFTS.each { |rarity, item| rows.push([_INTL("Donating"), _INTL("From a Pokémon that's {1}", rarity.downcase), false, nil]) if item == id }
+    ($PokEstate.getAwardsCompletionState rescue []).select { |one| one[:reward][0] == id }.first(3).each do |one|
+      words = one[:description].to_s.sub(/\Aall species in /i, "Everyone in ")
+      rows.push([words[0, 1].upcase + words[1..-1].to_s, _INTL("From the Dex Rewards"), $PokEstate.awardGranted?(one[:id]), nil])
+    end
+    rows.push([_INTL("Focus Search"), _INTL("A long enough chain"), false, nil]) if DeckChain::MILESTONES.any? { |_at, item, _many| item == id }
+    rows.push([_INTL("Daily Wish"), _INTL("From a Pokémon Center's PC"), false, nil]) if (DeckWish::ITEMS + DeckWish::LUCK).any? { |item, *_rest| item == id } || %i[EXPCANDYS EXPCANDYM EXPCANDYL].include?(id)
+    rows.push([_INTL("Daily Find"), _INTL("Today, from the clerk"), DeckFind.sold?, nil]) if DeckRewards.curator? && DeckFind.item && DeckFind.item.id == id
+    return rows
+  rescue StandardError => e
+    DeckUI.note_error("Item rewards", e)
+    return rows
+  end
+end
+
+class DeckItemSpotsPage
+  include DeckSheet
+  include DeckItemPictures
+  include DeckReader
+  ROWS = 6 unless const_defined?(:ROWS, false)
+  TALL = 52 unless const_defined?(:TALL, false)
+
+  def initialize(id)
+    @id = id
+    @list, @more = DeckItemSpots.of(id)
+    @list.push([_INTL("Somewhere New"), _INTL("You haven't seen it yet"), false, nil]) if @more
+  end
+
+  def main
+    open_sheet([[8, 40], [52, 324]])
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE)
+          next pbPlayBuzzerSE if !way
+          pbPlayDecisionSE
+          way[1].call
+          Input.update
+        elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
+          go_to((@here + (Input.repeat?(Input::LEFT) ? -ROWS : ROWS)).clamp(0, [@list.length - 1, 0].max), @list.length, ROWS)
+        else go_through(@list.length, ROWS)
+        end
+      end
+    end
+    close_sheet
+  ensure
+    drop_icons
+    @faces.each_value { |face| face.dispose if face } if @faces
+  end
+
+  # What A opens, though not in the middle of a battle
+  def way; return $game_temp.in_battle ? nil : @list[@here] && @list[@here][3]; end
+  def deck_hints; return (way ? [[:A, way[0] == :map ? "Town Map" : "MasterDex"]] : []) + [[:B, "Back"]]; end
+
+  def face(data)
+    @faces ||= {}
+    return @faces[data.id] ||= (Bitmap.new(GameData::Species.icon_filename(data.species, data.form)) rescue nil)
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 300, GameData::Item.get(@id).name, :accent)
+    DeckStyle.write(bmp, 324, 12, 170, _INTL("Where to Find"), :soft, 2)
+    return DeckStyle.write(bmp, 16, 196, 480, _INTL("Nobody knows where this one is."), :soft, 1) if @list.empty?
+    @list[@above, ROWS].each_with_index do |(name, how, done, _way, data), i|
+      y = 58 + i * TALL
+      here = @above + i == @here
+      DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+      wide = data ? 390 : 436
+      DeckStyle.write(bmp, 28, y + 2, wide, name, here ? :here : :text)
+      DeckStyle.write(bmp, 28, y + 24, wide, how, here ? :accent : :soft)
+      DeckUI.paint(bmp, DeckItemDex::CHECK, 472, y + 20, 2, DeckTheme[:good], nil) if done
+      icon = data && face(data)
+      bmp.blt(430, y, icon, Rect.new(0, (icon.height - 48) / 2 + 4, [icon.height, 64].min, 48)) if icon
+    end
+    scroll_bar(bmp, 58, 312, @list.length, ROWS)
   end
 end
