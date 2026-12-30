@@ -22868,6 +22868,20 @@ module DeckTrade
       return book[:open].any? { |note| same?(pokemon, note[:mine]) }
     end
 
+    # What someone over a level cap goes down to in a trade: ten under it. nil when they're not over
+    def lowered(level, cap); return cap > 0 && level > cap ? [cap - 10, 1].max : nil; end
+
+    # Brings one that's over your level cap down. Its moves and evolution stay, and it's as hurt as it was
+    def under_cap(pokemon)
+      down = lowered(pokemon.level, getLevelCap)
+      return false if !down
+      part = pokemon.hp / [pokemon.totalhp, 1].max.to_f
+      pokemon.level = down
+      pokemon.calc_stats
+      pokemon.hp = part <= 0 ? 0 : (pokemon.totalhp * part).round.clamp(1, pokemon.totalhp)
+      return true
+    end
+
     def mark_of(pokemon); return [pokemon.personalID, pokemon.owner.id]; end
     def same?(pokemon, mark); return pokemon && mark_of(pokemon) == mark; end
 
@@ -23147,6 +23161,7 @@ module DeckTrade
 
     def finish(note)
       pokemon = Parcel.unpack(Plain.load(note[:parcel]))
+      DeckTrade.under_cap(pokemon)
       old = DeckTrade.swap(note[:mine], pokemon)
       $PokemonStorage.pbStoreCaught(pokemon) if !old
       DeckTrade.book[:open].delete(note)
@@ -23170,9 +23185,11 @@ module DeckTrade
       return stopped if !message
       parcel = message[1]
       theirs = Parcel.unpack(parcel)
-      over = getLevelCap > 0 && theirs.level > getLevelCap   # Your level cap holds for what comes to you too
-      say(_INTL("{1} is Level {2}, over your level cap of {3}, so it can't come to you.", theirs.name, theirs.level, getLevelCap)) if over
-      agreed = over ? false : look_over(mine, theirs)
+      before = theirs.level
+      if DeckTrade.under_cap(theirs)   # Your level cap holds for what comes to you too
+        say(_INTL("{1} is Level {2}, over your level cap of {3}. If you trade, it goes down to Level {4}.", theirs.name, before, getLevelCap, theirs.level))
+      end
+      agreed = look_over(mine, theirs)
       @link.send(:answer, agreed)
       message = hear(_INTL("Waiting for {1} to decide...", @name), [:answer])
       return stopped if !message
@@ -23208,9 +23225,16 @@ module DeckTrade
         end
         pokemon = $Trainer.party[chosen]
         reason = why_not(pokemon)
-        return pokemon if !reason
-        say(reason)
+        return pokemon if !reason && fine_lowered?(pokemon)
+        say(reason) if reason
       end
+    end
+
+    # Someone over the other player's level cap goes down for them, so you're asked first
+    def fine_lowered?(pokemon)
+      down = DeckTrade.lowered(pokemon.level, @cap)
+      return true if !down
+      return pbConfirmMessage(_INTL("{1} is Level {2}, but {3}'s level cap is {4}. It'll go down to Level {5} for {3}. Offer it?", pokemon.name, pokemon.level, @name, @cap, down))
     end
 
     def why_not(pokemon)
@@ -23219,7 +23243,6 @@ module DeckTrade
       return _INTL("{1} is fused with another Pokémon. Separate them first.", pokemon.name) if pokemon.fused
       return _INTL("That one can't be traded.") if pokemon.boss
       return _INTL("You need at least one other Pokémon in your party that isn't an Egg.") if others == 0
-      return _INTL("{1} is Level {2}. {3}'s Pokémon can only go up to Level {4} right now.", pokemon.name, pokemon.level, @name, @cap) if @cap > 0 && pokemon.level > @cap
       return nil
     end
 
@@ -38844,7 +38867,7 @@ module DeckTrade
         pbFadeOutIn do
           scene = PokemonStorageScene.new
           scene.deck_new = proc { |one| new_to_them?(one) }
-          scene.deck_dim = proc { |one| !why_not(one).nil? }   # Over their level cap, or anything else that can't go: dimmed
+          scene.deck_dim = proc { |one| !why_not(one).nil? }   # Anyone who can't go: dimmed
           screen = PokemonStorageScreen.new(scene, $PokemonStorage)
           chosen = screen.pbStartScreen(4)
         end
@@ -38854,11 +38877,11 @@ module DeckTrade
           next
         end
         reason = why_not(pokemon)
-        if !reason
+        if !reason && fine_lowered?(pokemon)
           @last_given = pokemon
           return pokemon
         end
-        say(reason)
+        say(reason) if reason
       end
     end
 
@@ -38878,11 +38901,11 @@ module DeckTrade
         end
         pokemon = $Trainer.party[chosen]
         reason = why_not(pokemon)
-        if !reason
+        if !reason && fine_lowered?(pokemon)
           @last_given = pokemon
           return pokemon
         end
-        say(reason)
+        say(reason) if reason
       end
     end
 
@@ -38893,7 +38916,6 @@ module DeckTrade
       return _INTL("{1} is still in a trade that was cut off. Meet that person again to settle it.", pokemon.name) if DeckTrade.held?(pokemon)
       return _INTL("{1} is fused with another Pokémon. Separate them first.", pokemon.name) if pokemon.fused
       return _INTL("That one can't be traded.") if pokemon.boss
-      return _INTL("{1} is Level {2}. {3}'s Pokémon can only go up to Level {4} right now.", pokemon.name, pokemon.level, @name, @cap) if @cap > 0 && pokemon.level > @cap
       return nil
     end
   end
@@ -56902,7 +56924,7 @@ module DeckPlusDocs
       [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
       [:drops, "Dropped Items", "A defeated wild Pokémon drops what it's holding, or may leave something small behind. Moves like Thief get two. The same item again and again drops less often."],
       [:shiny, "Shiny Pokémon", "Your Pokémon hold back against a wild shiny one, so your attacks never knock it out. Every one you meet goes in your Shiny Record."],
-      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi. Press [X] on your Trainer Card, or use Cable Club in a Pokémon Center's PC."]]],
+      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi. Press [X] on your Trainer Card, or use Cable Club in a Pokémon Center's PC. A traded Pokémon over your level cap goes down to ten levels under it."]]],
     ["PC & Collections", "Your boxes, and everything there is to finish.", [
       [:several, "Quick Swap and More", "The PC opens in Quick Swap: [A] picks up and puts down at once. [Y] changes how you pick, like Pick Several to move many together."],
       [:tags, "Tags", "Mark Pokémon with your own colored tags, under Edit in their menu. Search finds a tag in every box, and a Protected one can't be donated."],

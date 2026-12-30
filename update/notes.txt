@@ -1,3 +1,5 @@
+Version 1.3.62
+- When you trade with another player, a Pokémon over the other player's level cap can go now. It goes down to ten levels under their cap, and both of you are told before the trade.
 Version 1.3.61
 - Shiny Mewtwo is light blue like shiny Mew, with a deep blue tail and belly.
 Version 1.3.60
