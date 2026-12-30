@@ -35656,7 +35656,7 @@ class DeckCommandMenu
   end
 end
 
-DeckUI::HINTS[:command] = [[:A, "Select"], [:X, "Info"]]
+DeckUI::HINTS[:command] = [[:A, "Select"], [:X, "Info"], [:Y, "Effects"]]
 
 class PokeBattle_Scene
   alias_method :deck_command_ex_before_grid, :pbCommandMenuEx if !method_defined?(:deck_command_ex_before_grid)
@@ -35697,6 +35697,9 @@ class PokeBattle_Scene
         pbPlayDecisionSE
         ret = 4
         break
+      elsif Input.trigger?(Input::SPECIAL) && @deck_screens   # Y: the other side of the HP boxes
+        pbPlayCursorSE
+        @deck_screens.turned = !@deck_screens.turned
       elsif Input.trigger?(Input::BACK)
         if mode == 1
           pbPlayCancelSE
@@ -56230,48 +56233,6 @@ module BattleHandlers
 end
 
 #===============================================================================
-# The tags in a battle: DeckScreens fills them in and puts them in their place
-#===============================================================================
-class DeckWeatherTag < Sprite
-  SUN   = %w[....#.... .#.....#. ...###... ..#####.. #.#####.# ..#####.. ...###... .#.....#. ....#....]
-  DROP  = %w[....#.... ....#.... ...###... ...###... ..#####.. ..#####.. ..#####.. ..#####.. ...###...]
-  SAND  = %w[......... .#####... .......#. ..#####.. #........ .######.. ........# ..####... .........]
-  FLAKE = %w[....#.... .#..#..#. ..#.#.#.. ...###... ######### ...###... ..#.#.#.. .#..#..#. ....#....]
-  WIND  = %w[....##... ......#.. ######... ......... ########. ........# ####..##. ....#.... ..##.....]
-  RING  = %w[...###... .##...##. .#.....#. #.......# #.......# #.......# .#.....#. .##...##. ...###...]
-  DISC  = %w[...###... .#######. .#######. ######### ######### ######### .#######. .#######. ...###...]
-  MOON  = %w[...###... ..###.... .###..... .###..... .###..... .###..... .####...# ..######. ...####..]
-  STAR  = %w[....#.... ....#.... ...###... ######### .#######. ..#####.. ..#####.. .###.###. .#.....#.]
-  # The picture, and its color in dark and light menus
-  LOOKS = { :Sunshine => [SUN, [255, 200, 64], [206, 136, 0]], :HarshSun => [SUN, [255, 136, 72], [208, 84, 20]],
-            :Rainstorm => [DROP, [104, 176, 255], [44, 112, 208]], :HeavyRain => [DROP, [72, 136, 248], [28, 80, 184]],
-            :Sandstorm => [SAND, [222, 188, 120], [150, 110, 40]], :StrongWinds => [WIND, [150, 220, 176], [40, 130, 84]],
-            :Hail => [FLAKE, [160, 226, 248], [36, 136, 176]], :IceAge => [FLAKE, [120, 200, 255], [28, 104, 184]],
-            :Eclipse => [DISC, [176, 148, 224], [96, 64, 152]], :RingEclipse => [RING, [240, 160, 96], [190, 96, 24]],
-            :Moonglow => [MOON, [240, 228, 160], [140, 116, 32]], :BloodMoon => [MOON, [240, 100, 100], [188, 40, 48]],
-            :StarStorm => [STAR, [250, 226, 120], [168, 124, 8]] }.freeze
-
-  TALL = 28
-
-  def initialize(viewport, battle)
-    super(viewport)
-    @battle = battle
-    self.z = 144
-    self.bitmap = Bitmap.new(260, TALL)
-    self.visible = false
-  end
-
-  def dispose
-    return if disposed?
-    bitmap&.dispose
-    super
-  end
-
-  def still?; return DeckUI.setting(:motion) == 1; end
-  def step(far); return far == 0 ? 0 : (far.abs / 4).clamp(2, 16) / 2 * 2 * (far <=> 0); end
-end
-
-#===============================================================================
 # The PC's Quick Swap moves Pokémon with no questions: what they hold stays with them
 #===============================================================================
 class PokemonStorageScreen
@@ -60209,86 +60170,256 @@ class PokeBattle_Move
 end
 
 #===============================================================================
-# The weather, a room and screens like Reflect have a small tag each on the left: a picture and the
-# turns left. A new one says its name first. Yours are in a row of their own, below the rest. A room
-# also shimmers along the edges of the battle, and blinks on its last turn
+# The weather, rooms and screens like Reflect. [Y] at the Fight menu turns the HP boxes over: the
+# foe's side lists the weather, the room and its screens, and yours lists yours. On something's last
+# turn it's also said beside its side for a moment. A room shimmers along the edges of the battle too
 #===============================================================================
-class DeckScreenTag < DeckWeatherTag
-  WALL = %w[######### #...#...# #...#...# ######### #.#...#.# #.#...#.# ######### #...#...# #########]
-  LAMP = %w[######### #.......# #...#...# #.#.#.#.# #..###..# #.#.#.#.# #...#...# #.......# #########]
-  VEIL = %w[.##..##.. ##.##.##. #..##..## .......## .##..##.. ##.##.##. #..##..## ......... .........]
-  PUSH = %w[..#...... .#....... #...#.... #..##.... #.####### #..##.... #...#.... .#....... ..#......]
-  ROOM = %w[######### ##.....## #.#...#.# #..###..# #..#.#..# #..###..# #.#...#.# ##.....## #########]
-  HALO = %w[..#####.. .#.....#. .#.....#. ..#####.. ......... ...###... ..#####.. .#######. .#######.]
-  SCREENS = { :Reflect => [WALL, [120, 176, 255], [40, 100, 200]], :LightScreen => [LAMP, [255, 214, 92], [180, 128, 0]], :AuroraVeil => [VEIL, [120, 232, 200], [20, 132, 104]],
-              :RepulsionField => [PUSH, [220, 150, 255], [136, 60, 190]], :Sanctuary => [HALO, [255, 240, 190], [150, 116, 32]] }.freeze
+module DeckEffects
+  SUN   = %w[....#.... .#.....#. ...###... ..#####.. #.#####.# ..#####.. ...###... .#.....#. ....#....]
+  DROP  = %w[....#.... ...###... ...###... ..#####.. .#######. .#######. .#######. ..#####.. ...###...]
+  SAND  = %w[......... .#####... .......#. ..#####.. #........ .######.. ........# ..####... .........]
+  FLAKE = %w[....#.... .#..#..#. ..#.#.#.. ...###... ######### ...###... ..#.#.#.. .#..#..#. ....#....]
+  WIND  = %w[....##... ......#.. ######... ......... ########. ........# ####..##. ....#.... ..##.....]
+  RING  = %w[...###... .##...##. .#.....#. #.......# #.......# #.......# .#.....#. .##...##. ...###...]
+  DISC  = %w[...###... .#######. .#######. ######### ######### ######### .#######. .#######. ...###...]
+  MOON  = %w[...###... ..###.... .###..... .###..... .###..... .###..... .####...# ..######. ...####..]
+  STAR  = %w[....#.... ....#.... ...###... ######### .#######. ..#####.. ..#####.. .###.###. .#.....#.]
+  # The picture, and its color in dark and light menus
+  LOOKS = { :Sunshine => [SUN, [255, 200, 64], [206, 136, 0]], :HarshSun => [SUN, [255, 136, 72], [208, 84, 20]],
+            :Rainstorm => [DROP, [104, 176, 255], [44, 112, 208]], :HeavyRain => [DROP, [72, 136, 248], [28, 80, 184]],
+            :Sandstorm => [SAND, [222, 188, 120], [150, 110, 40]], :StrongWinds => [WIND, [150, 220, 176], [40, 130, 84]],
+            :Hail => [FLAKE, [160, 226, 248], [36, 136, 176]], :IceAge => [FLAKE, [120, 200, 255], [28, 104, 184]],
+            :Eclipse => [DISC, [176, 148, 224], [96, 64, 152]], :RingEclipse => [RING, [240, 160, 96], [190, 96, 24]],
+            :Moonglow => [MOON, [240, 228, 160], [140, 116, 32]], :BloodMoon => [MOON, [240, 100, 100], [188, 40, 48]],
+            :StarStorm => [STAR, [250, 226, 120], [168, 124, 8]] }.freeze
+  BULB   = %w[..#####.. .#.....#. #..#.#..# #..#.#..# .#..#..#. ..#.#.#.. ..#####.. ..#####.. ...###...]
+  SHIELD = %w[.#######. ######### ##.....## ##.....## ##.....## .##...##. .##...##. ..##.##.. ...###...]
+  VEIL   = %w[#..#..#.. .#..#..#. .#..#..#. ..#..#..# ..#..#..# .#..#..#. #..#..#.. #..#..#.. .#..#..#.]
+  WAVES  = %w[#...#.... .#...#... ..#...#.. ..#....#. ..#....#. ..#....#. ..#...#.. .#...#... #...#....]
+  TEMPLE = %w[....#.... ..#####.. ######### ......... .#.#.#.#. .#.#.#.#. .#.#.#.#. ......... #########]
+  PIECE  = %w[...##.... ...##.... ########. ########. ######### ######### ########. ###..###. ###..###.]
+  SWAP   = %w[.....#... .....##.. ########. .....##.. ..#..#... .##...... .######## .##...... ..#......]
+  MAGNET = %w[###...### ###...### ......... ###...### ###...### ###...### .#######. .#######. ..#####..]
+  EYE    = %w[......... ..#####.. .#.....#. #..###..# #..###..# #..###..# .#.....#. ..#####.. .........]
+  HEART  = %w[......... .##...##. ####.#### ######### ######### .#######. ..#####.. ...###... ....#....]
+  ANVIL  = %w[######### .######## ..######. ....###.. ....###.. ...#####. ..####### ..####### .........]
+  SCREENS = { :Reflect => [SHIELD, [120, 176, 255], [40, 100, 200]], :LightScreen => [BULB, [255, 214, 92], [180, 128, 0]], :AuroraVeil => [VEIL, [120, 232, 200], [20, 132, 104]],
+              :RepulsionField => [WAVES, [220, 150, 255], [136, 60, 190]], :Sanctuary => [TEMPLE, [255, 240, 190], [150, 116, 32]] }.freeze
+  SPIKES = %w[......... ..#...#.. ..#...#.. .###.###. .###.###. .###.###. ######### ######### .........]
+  ROCKS  = %w[......... ...##.... ..####... ..####.#. .######## ######### ######.## .####.... .........]
+  WEB    = %w[#...#...# .#..#..#. ..#####.. ..#.#.#.. ######### ..#.#.#.. ..#####.. .#..#..#. #...#...#]
+  BOLT   = %w[....####. ...####.. ..####... .######.. ...####.. ..###.... .###..... .##...... #........]
+  PULL   = %w[..#####.. ..#####.. ......... ..#####.. ..#####.. ######### .#######. ...###... ....#....]
+  FEATHER = %w[......### ....####. ...#####. ..#####.. .#####... .####.... .##...... #........ .........]
+  GUARD  = %w[.#######. ######### ######### ######### ######### .#######. .#######. ..#####.. ...###...]
+  GEM    = %w[....#.... ...###... ..#####.. .#######. ######### .#######. ..#####.. ...###... ....#....]
+  # The rest on the field and on a side: a picture and its color
+  MORE = { :Gravity => [PULL, [190, 160, 255]], :WarpingCore => [PULL, [255, 130, 130]], :Tailwind => [WIND, [150, 220, 255]], :EmpoweredTailwind => [WIND, [255, 214, 92]],
+           :Spikes => [SPIKES, [206, 210, 224]], :PoisonSpikes => [SPIKES, [206, 120, 240]], :FlameSpikes => [SPIKES, [255, 140, 70]], :FrostSpikes => [SPIKES, [140, 226, 255]],
+           :StealthRock => [ROCKS, [214, 180, 120]], :ErodedRock => [ROCKS, [190, 170, 150]], :StickyWeb => [WEB, [230, 232, 240]], :LiveWire => [BOLT, [255, 220, 80]],
+           :FeatherWard => [FEATHER, [170, 200, 255]], :FeathersDropped => [FEATHER, [170, 200, 255]], :Safeguard => [GUARD, [120, 230, 180]], :Mist => [GUARD, [210, 224, 240]],
+           :LuckyChant => [GUARD, [255, 170, 210]], :NaturalProtection => [GUARD, [140, 214, 100]], :Rainbow => [VEIL, [255, 160, 200]], :SeaOfFire => [WAVES, [255, 130, 60]] }.freeze
+  # When these run out something happens, so they have no last turn to say
+  COMES = %i[IceSculptureTurns WishingWell].freeze
+  ROOMS = { :PuzzleRoom => PIECE, :OddRoom => SWAP, :PolarizedRoom => MAGNET, :InsightRoom => EYE, :EmotionRoom => HEART, :WillfulRoom => ANVIL }.freeze
 
-  NAMED = 2.2   # Seconds a new one shows its name
+  module_function
 
-  attr_reader :side, :effect, :wide
-
-  # A weather's effect is its name with a place in front: [:weather, :Rainstorm]
-  def initialize(viewport, battle, side, effect)
-    super(viewport, battle)
-    @side, @effect = side, effect
-    @since = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    @named = true
-    pbSetSmallFont(bitmap)
-    @space = bitmap.text_size(words).width
+  # A weather is [:weather, :Rainstorm], and the rest are the names of their effects
+  def name(effect)
+    return GameData::BattleWeather.get(effect[1]).name if effect.is_a?(Array)
+    return _INTL("Items Suppressed") if effect == :EmpoweredEmbargo
+    return _INTL(GameData::BattleEffect.get(effect).real_name.sub(/ Turns\z/, ""))
   end
 
-  def words
-    return GameData::BattleWeather.get(@effect[1]).name if @effect.is_a?(Array)
-    name = @effect == :RepulsionField ? _INTL("Repulsion") : GameData::BattleEffect.get(@effect).real_name
-    return name if @side != 1
-    return @effect == :LightScreen ? _INTL("Foe L. Screen") : _INTL("Foe {1}", name)   # All of them fit beside your boxes
+  # A name too long for its room is in the narrow letters, like a move's
+  def write(bmp, x, y, room, words, ink)
+    return DeckStyle.write(bmp, x, y, room, words, ink) if bmp.text_size(words).width <= room || !Font.exist?(DeckUI::CHICAGO[2])
+    usual = bmp.font.name
+    bmp.font.name = DeckUI::CHICAGO[2]
+    bmp.font.color = DeckTheme[ink]
+    bmp.draw_text(x, y + 2, room, 32, words)
+    bmp.font.name = usual
   end
 
-  def look
-    return LOOKS[@effect[1]] || [DISC, [200, 200, 210], [90, 96, 116]] if @effect.is_a?(Array)
-    return SCREENS[@effect] if SCREENS[@effect]
-    ink = DeckScreens::ROOMS[@effect] || [190, 160, 255]
-    return [ROOM, ink, ink.map { |one| one * 3 / 5 }]
-  end
-
-  # What it says now. No turns for one that lasts the whole battle, and held is grey
-  def say(turns, held)
-    @named = false if @named && Process.clock_gettime(Process::CLOCK_MONOTONIC) - @since > NAMED
-    count = turns > 0 ? turns.to_s : nil
-    if count != @count || !@goal || @was_named != @named
-      @count, @was_named = count, @named
-      more = count ? bitmap.text_size(count).width : 0
-      @goal = (@named ? 34 + @space + (count ? 6 + more : 0) + 8 : count ? 30 + more + 8 : 34) / 2 * 2
-      @wide = @goal if !@wide || still? || @wide < @goal
+  def paint(bmp, effect, x, y, how)
+    rows, dark, light = effect.is_a?(Array) ? LOOKS[effect[1]] || [DISC, [200, 200, 210], [90, 96, 116]] : SCREENS[effect]
+    if !rows && MORE[effect]
+      rows, dark = MORE[effect]
+      light = dark.map { |one| one / 2 }
+    elsif !rows && !ROOMS[effect]
+      rows, dark, light = GEM, [170, 200, 230], [80, 104, 134]
+    elsif !rows
+      rows, dark = ROOMS[effect] || PIECE, DeckScreens::ROOMS[effect] || [190, 160, 255]
+      light = dark.map { |one| one * 3 / 5 }
     end
-    @wide = [@wide - [(@wide - @goal) / 4 * 2, 4].max, @goal].max if @wide > @goal
-    key = [@wide, @named, count, turns == 1, held, DeckTheme.key]
-    return if key == @shown
-    @shown = key
+    ink = how == :last ? DeckTheme[:dark] : how == :held ? DeckTheme[:faint] : Color.new(*($Options.dark_mode == 0 ? dark : light))
+    DeckUI.paint(bmp, rows, x, y, 2, ink, nil)
+  end
+end
+
+# What's in its last turn, in gold beside its side, one at a time
+class DeckLastTurn < Sprite
+  STAYS = 2.6
+  TALL = 52
+
+  def initialize(viewport, side)
+    super(viewport)
+    @side = side
+    self.z = 144
+    self.bitmap = Bitmap.new(240, TALL)
+    self.visible = false
+    @said = []
+    @waits = []
+  end
+
+  def dispose
+    return if disposed?
+    bitmap.dispose if bitmap
+    super
+  end
+
+  def still?; return DeckUI.setting(:motion) == 1; end
+
+  # The lists are [effect, turns, held, words], the field's first. With :quiet nothing new is said
+  def follow(field, own, quiet, top, right)
+    @field = field.map(&:first)
+    list = (field + own).reject { |effect, *_rest| DeckEffects::COMES.include?(effect) }
+    ends = list.select { |_effect, turns, held| turns == 1 && !held }.map(&:first)
+    @said &= ends
+    @waits &= ends
+    (ends - @said).each { |effect| @waits.push(effect) }
+    @said |= ends
+    @since += 1 if @since
+    over = !@now || !ends.include?(@now) || @since > STAYS * 40 || quiet == :off
+    if over && @now
+      self.opacity -= still? ? 255 : 40
+      return if opacity > 0
+      self.visible = false
+      @now = @since = nil
+    end
+    if !@now && !quiet && !@waits.empty?
+      @now = @waits.shift
+      @since = 0
+      draw(list.assoc(@now)[0])
+      @from = right ? Graphics.width : -@wide
+      self.x = @from
+      self.visible = true
+      self.opacity = 255
+    end
+    return if !@now
+    goal = right ? Graphics.width - 4 - @wide : 4
+    far = goal - x
+    self.x = still? || far.abs < 3 ? goal : x + (far.abs / 4).clamp(2, 20) / 2 * 2 * (far <=> 0)
+    self.y = @side == 1 ? top : 286 - TALL
+  end
+
+  def draw(effect)
     bmp = bitmap
     bmp.clear
-    # Red around the foe's and green around yours, as one alone could be anyone's
-    DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[@side == 1 ? :low : @side == 0 ? :good : :edge], DeckTheme[:box])
-    rows, dark, light = look
-    DeckUI.paint(bmp, rows, 8, 4, 2, held ? DeckTheme[:faint] : Color.new(*($Options.dark_mode == 0 ? dark : light)), nil)
-    DeckStyle.write(bmp, 34, 1, @space + 8, words, held ? :faint : :text) if @named
-    DeckStyle.write(bmp, @named ? 40 + @space : 30, 1, 60, count, held ? :faint : turns == 1 ? :accent : :soft) if count
+    pbSetSmallFont(bmp)
+    first = @field.include?(effect) ? _INTL("Last turn of") : @side == 1 ? _INTL("Last turn of foe's") : _INTL("Last turn of your")
+    name = DeckEffects.name(effect)
+    @wide = [[bmp.text_size(first).width + 24, bmp.text_size(name).width + 50].max, 240].min / 2 * 2
+    DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 12, 0, @wide - 20, first, :text)
+    bmp.fill_rect(4, 26, @wide - 8, 22, DeckTheme[:edge])
+    DeckEffects.paint(bmp, effect, 12, 28, :last)
+    DeckStyle.write(bmp, 38, 22, @wide - 44, name, :dark)
   end
+end
 
-  def go(left, top, right)
-    if !visible   # In from the edge
-      self.x = right ? Graphics.width : -@wide
-      self.y = top
-      self.visible = true
+# The other side of one side's HP boxes
+class DeckBoxBack
+  FRAMES = 5
+  LINE = 24
+  MOST = 11
+
+  attr_reader :boxes
+
+  # The other side's boxes start at :limit
+  def initialize(view, side, boxes, groups, limit)
+    @boxes = boxes
+    left = boxes.map(&:x).min
+    top = boxes.map(&:home).min
+    right = boxes.map { |box| box.x + box.bitmap.width }.max
+    right = [right, limit - 2].min if side == 1   # A long list of theirs reaches down to yours
+    low = boxes.map { |box| box.home + box.getHeight }.max
+    groups = groups.reject(&:empty?)
+    many = groups.sum(&:length)
+    if many > MOST   # Info has them all
+      rest = many - MOST + 1
+      many = MOST
+      groups = groups.dup
+      groups[-1] = groups[-1].first([groups[-1].length - rest, 0].max) + [[:more, 0, true, "", _INTL("{1} more in Info", rest)]]
     end
-    self.opacity = 255
-    self.x = still? ? left : x + step(left - x)
-    self.y = still? ? top : y + step(top - y)
+    tall = [low - top, [many, 1].max * LINE + 8 + (groups.length > 1 ? 4 : 0)].max / 2 * 2
+    middle = side == 1 ? top + tall / 2 : low - tall / 2
+    @front = Sprite.new(view)   # A picture of the boxes, for the turn
+    @front.bitmap = Bitmap.new(boxes.map { |box| box.bitmap.width }.max, low - top)
+    boxes.each { |box| @front.bitmap.blt(box.x - left, box.home - top, box.bitmap, box.bitmap.rect) }
+    @front.x, @front.y, @front.oy = left, (top + low) / 2, (low - top) / 2
+    @back = Sprite.new(view)
+    @back.bitmap = Bitmap.new(right - left, tall)
+    @back.x, @back.y, @back.oy = left, middle, tall / 2
+    @front.z = @back.z = 168
+    draw(groups, many)
+    @at = 0
+    @goal = FRAMES * 2
+    @at = @goal if DeckUI.setting(:motion) == 1
+    pose
   end
 
-  def gone?
-    self.opacity -= still? ? 255 : 36
-    return opacity <= 0
+  def dispose
+    [@front, @back].each do |one|
+      next if one.disposed?
+      one.bitmap.dispose if one.bitmap
+      one.dispose
+    end
+    @boxes.each { |box| box.opacity = 255 if !box.disposed? }
+  end
+
+  def close; @goal = 0; @at = 0 if DeckUI.setting(:motion) == 1; end
+  def closed?; return @goal == 0 && @at == 0; end
+
+  def update
+    @at += @goal <=> @at
+    pose
+  end
+
+  def pose
+    @boxes.each { |box| box.opacity = 0 if !box.disposed? }
+    part = @at / FRAMES.to_f - 1   # From -1, the boxes, to 1, their other side
+    @front.visible = part < 0
+    @back.visible = part > 0
+    @front.zoom_y = [-part, 0.02].max
+    @back.zoom_y = [part, 0.02].max
+  end
+
+  def draw(groups, many)
+    bmp = @back.bitmap
+    pbSetSmallFont(bmp)
+    DeckStyle.box(bmp, 0, 0, bmp.width, bmp.height, DeckTheme[:edge], DeckTheme[:box])
+    return DeckStyle.write(bmp, 14, 6, bmp.width - 20, _INTL("No effects"), :faint) if many == 0
+    y = 4
+    gap = ((bmp.height - 8 - (groups.length > 1 ? 4 : 0)) / many).clamp(LINE, 28) / 2 * 2
+    groups.each_with_index do |list, i|
+      if i > 0   # The field's above the line, and the foe's below it
+        bmp.fill_rect(10, y + 1, bmp.width - 20, 2, DeckTheme[:edge])
+        y += 4
+      end
+      list.each do |effect, turns, held, count, words|
+        how = turns == 1 && !held ? :last : held ? :held : nil
+        ink = how == :last ? :dark : how == :held ? :faint : :text
+        bmp.fill_rect(4, y, bmp.width - 8, gap - 2, DeckTheme[:edge]) if how == :last
+        up = y + (gap - 2 - 18) / 2 / 2 * 2
+        DeckEffects.paint(bmp, effect, 12, up, how) if !words
+        room = bmp.text_size(count).width
+        DeckEffects.write(bmp, 36, up - 6, bmp.width - 52 - room, words || DeckEffects.name(effect), ink)
+        DeckStyle.write(bmp, bmp.width - 12 - room, up - 6, room + 8, count, ink) if !count.empty?
+        y += gap
+      end
+    end
   end
 end
 
@@ -60300,69 +60431,86 @@ class DeckScreens
 
   def initialize(view, battle)
     @view, @battle = view, battle
-    @tags = []
     @beat = 0
+    @calls = [1, 0].map { |side| [side, DeckLastTurn.new(view, side)] }.to_h
   end
 
   def dispose
-    @tags.each(&:dispose)
-    @tags = []
+    @calls.each_value(&:dispose)
+    (@backs || []).each(&:dispose)
+    @backs = nil
     @edge.dispose if @edge && !@edge.disposed?
     @edge = nil
   end
 
-  # What's up on a side, and the turns it has left
-  def up(holder, &wanted)
+  # All there is somewhere, the way Info picks it: [effect, turns, held, words]. Without turns it stays
+  def up(holder)
     list = []
-    holder.eachEffect(true) { |effect, value, data| list.push([effect, value]) if value.is_a?(Integer) && value > 0 && wanted.call(data) }
-    return list
+    holder.eachEffect(true) do |effect, value, data|
+      next if !data.info_displayed || value == 0
+      number = value.is_a?(Integer)
+      turns = number && data.ticks_down_eor?(@battle, value) ? value : 0
+      list.push([effect, turns, false, !number ? "" : turns > 0 || data.is_room? ? value.to_s : "x#{value}"])
+    end
+    first = DeckEffects::SCREENS.keys + DeckEffects::ROOMS.keys
+    return list.sort_by.with_index { |one, i| [first.include?(one[0]) ? 0 : one[1] > 0 ? 1 : 2, i] }
   end
 
   def update(boxes, sign)
     @beat += 1
     if @beat % 6 == 1   # Not looked up every frame
       over = @battle.decision != 0
-      @sides = @battle.sides.map { |side| over ? [] : up(side, &:is_screen?) }
-      @room = over ? nil : up(@battle.field, &:is_room?).first
+      @sides = @battle.sides.map { |side| over ? [] : up(side) }
+      @field = over ? [] : up(@battle.field)
+      @room = @field.find { |effect, *_rest| GameData::BattleEffect.get(effect).is_room? }
+      @room = [@room[0], @room[3].to_i] if @room
     end
-    tags(boxes, sign)
+    @boxes = boxes.select { |box| box.is_a?(DeckDataBox) && !box.disposed? }
+    calls(sign)
+    backs
     room
   end
 
-  WIDEST = 236   # Up to your boxes
-
-  # The weather, the room and the foes' screens, and yours in a row below. What doesn't fit in a row
-  # goes to the next
-  def tags(boxes, sign)
+  # On the field, the foe's, and yours
+  def lists
     field = @battle.field
-    list = []
-    list.push([nil, [:weather, field.weather], field.weatherDuration, @battle.pbWeather == :None]) if field.weather != :None && @battle.decision == 0
-    list.push([nil, *@room]) if @room
-    [1, 0].each { |side| (@sides[side] || []).each { |effect, left| list.push([side, effect, left]) } }
-    return if list.empty? && @tags.empty?
-    foes = boxes.select { |box| box.is_a?(DeckDataBox) && !box.disposed? && box.instance_variable_get(:@battler)&.opposes? }
-    under = foes.map { |box| box.home + box.getHeight }.max || 0
+    all = []
+    left = field.weatherDuration
+    all.push([[:weather, field.weather], left, @battle.pbWeather == :None, left > 0 ? left.to_s : ""]) if field.weather != :None && @battle.decision == 0
+    return [all + (@field || []), @sides[1] || [], @sides[0] || []]
+  end
+
+  def side_boxes(side); return @boxes.select { |box| box.instance_variable_get(:@battler).index % 2 == side }; end
+
+  # They're said when it's your turn to choose
+  def calls(sign)
+    all, foe, mine = lists
+    under = side_boxes(1).map { |box| box.home + box.getHeight }.max || 0
     right = under > 150   # Three of them leave no room below
     top = right ? (sign ? 44 : 4) : [under + 2, 4].max / 2 * 2
-    along = 0
-    before = nil
-    list.each do |side, effect, left, held|
-      tag = @tags.find { |one| one.side == side && one.effect == effect }
-      @tags.push(tag = DeckScreenTag.new(@view, @battle, side, effect)) if !tag
-      tag.say(left, held)
-      if along > 0 && (along + tag.wide > WIDEST || (side == 0 && before != 0))
-        along = 0
-        top += DeckWeatherTag::TALL + 2
-      end
-      tag.go(right ? Graphics.width - 4 - along - tag.wide : 4 + along, top, right)
-      along += tag.wide + 2
-      before = side
+    quiet = @backs ? :off : DeckUI.context != :command
+    @calls[1].follow(all, foe, quiet, top, right)
+    @calls[0].follow([], mine, quiet, top, false)
+  end
+
+  #--- The other side of the boxes. It stays while you pick a move, and is gone once the turn starts
+
+  attr_accessor :turned
+
+  def backs
+    here = [:command, :fight].include?(DeckUI.context)
+    @away = here ? 0 : (@away || 0) + 1
+    open = @turned && @away < 6 && @battle.decision == 0   # A moment between two menus doesn't count
+    if open && !@backs
+      all, foe, mine = lists
+      @backs = [[1, [all, foe]], [0, [mine]]].map { |side, groups| (list = side_boxes(side)).empty? ? nil : DeckBoxBack.new(@view, side, list, groups, side_boxes(0).map(&:x).min || 238) }.compact
     end
-    @tags.delete_if do |tag|
-      next false if list.any? { |side, effect, *_rest| tag.side == side && tag.effect == effect } || !tag.gone?
-      tag.dispose
-      true
-    end
+    return if !@backs
+    @backs.each(&:close) if !open
+    @backs.each(&:update)
+    return if open || !@backs.all?(&:closed?)
+    @backs.each(&:dispose)
+    @backs = nil
   end
 
   # From 0 to 1: steady, and on the last turn it comes and goes
@@ -60416,6 +60564,15 @@ class DeckScreens
         end
       end
     end
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_attack_before_screens, :pbAttackPhase if !method_defined?(:deck_attack_before_screens)
+  def pbAttackPhase
+    screens = @scene.instance_variable_get(:@deck_screens)
+    screens.turned = false if screens
+    return deck_attack_before_screens
   end
 end
 
