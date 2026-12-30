@@ -31953,8 +31953,20 @@ class DeckPartyCard
       DeckStyle.hp_bar(bitmap, 78, 40 - up, right - 78, hp, @pokemon.totalhp)
       pbSetSmallFont(bitmap)
       level = "Lv. #{@pokemon.level}"
+      number = @pokemon.level.to_s
+      lead = bitmap.text_size("Lv.").width - 2
       room = bitmap.text_size(level).width + 4   # Room for the level and 3-digit HP side by side, with nothing scrolling
-      DeckStyle.write(bitmap, 78, 48 - up, 76, level, DeckUI.level_color(@pokemon))
+      pbSetSystemFont(bitmap)
+      wide = bitmap.text_size("#{hp}/#{@pokemon.totalhp}").width
+      pbSetSmallFont(bitmap)
+      if room + 4 + wide <= 162
+        DeckStyle.write(bitmap, 78, 48 - up, 76, level, DeckUI.level_color(@pokemon))
+      else   # Wide HP like 222/222 would touch it: the number moves up to its "Lv."
+        lead = 0 if number.length > 2   # At Lv. 100 there's only room for the number
+        DeckStyle.write(bitmap, 78, 48 - up, 40, "Lv.", DeckUI.level_color(@pokemon)) if lead > 0
+        DeckStyle.write(bitmap, 78 + lead, 48 - up, 44, number, DeckUI.level_color(@pokemon))
+        room = lead + bitmap.text_size(number).width
+      end
       pbSetSystemFont(bitmap)
       DeckStyle.write(bitmap, 78 + room, 48 - up, 162 - room, "#{hp}/#{@pokemon.totalhp}", :text, 2)
     end
