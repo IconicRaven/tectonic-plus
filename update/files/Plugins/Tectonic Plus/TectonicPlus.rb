@@ -58568,7 +58568,10 @@ module DeckHome
   PORT = 41_734 unless const_defined?(:PORT, false)
   AWAY = 25 unless const_defined?(:AWAY, false)          # Seconds without a word until they count as gone
   BACK = 900 unless const_defined?(:BACK, false)         # Gone this long, and it's said again when they're back
-  WAITING = 12 unless const_defined?(:WAITING, false)    # How much news is kept for later
+  # Whoever matters to the story is only named to someone who's met them
+  BIG_NAMES = /_[A-Z][a-z]|CHAMP|POKEMONTRAINER|VILLAIN|RISINGSTAR|LOST|QUEEN|SHADOW|POSSIBLE|MASTER|TAPU|WILDPARTY|SPIRITGUARDIAN|VANYA|LAINIE|VOLCANION|ABSOL|IDEAL|JOVAN|CRIMINAL|CEO/.freeze unless const_defined?(:BIG_NAMES, false)
+  EVERYDAY = [:caught, :caught_many, :perfect].freeze unless const_defined?(:EVERYDAY, false)
+  WAITING = 20 unless const_defined?(:WAITING, false)    # How much news is kept for later
   CHAINS = [50, 100, 200].freeze unless const_defined?(:CHAINS, false)
 
   class << self
@@ -58776,7 +58779,9 @@ module DeckHome
     # [id, when, kind, a species or number, a form or number, a place]
     def tell(kind, what = nil, number = 0, words = "")
       state[:news].push([Array.new(12) { rand(16).to_s(16) }.join, Time.now.to_i, kind, what, number, words])
-      state[:news].shift while state[:news].length > WAITING
+      while state[:news].length > WAITING   # Everyday news makes room first
+        state[:news].delete_at(state[:news].index { |one| EVERYDAY.include?(one[2]) } || 0)
+      end
       @hurry = true
     end
 
@@ -58785,8 +58790,18 @@ module DeckHome
     def queue(one)
       @queue ||= []
       @queue.reject! { |old| [:playing, :link].include?(old[0]) } if one[0] == :link
-      @queue.push(one)
-      @queue.shift while @queue.length > 6
+      same = one[0] == :caught ? @queue.find { |old| old[0] == :caught && old[1] == one[1] } : nil
+      return same[2] += one[2] if same   # The same kind again, on one line
+      @queue.push(one.dup)
+      return if @queue.length <= 6
+      catches = @queue.select { |old| [:caught, :caught_many].include?(old[0]) }
+      if catches.length > 1
+        first = @queue.index { |old| old.equal?(catches[0]) }
+        @queue[first] = [:caught_many, nil, catches.sum { |old| old[2] }]
+        @queue.reject! { |old| catches.any? { |other| other.equal?(old) } }
+      else
+        @queue.delete_at(@queue.index { |old| EVERYDAY.include?(old[0]) } || 0)
+      end
     end
 
     def show
@@ -58813,6 +58828,15 @@ module DeckHome
       when :badge
         return _INTL("Won a Gym Badge!") if !what.is_a?(Integer) || !what.between?(1, 8) || !$Trainer.badges[what - 1]
         return _INTL("Won the {1}!", DeckJourney.words({ :kind => :badge, :number => what }))
+      when :caught
+        return nil if !data
+        many = [number.to_i, 1].max
+        return hidden ? _INTL("Caught a Pokémon!") : [many > 1 ? _INTL("Caught {1} {2}!", many, data.name) : _INTL("Caught {1}!", data.name), what, 0, false]
+      when :caught_many then return _INTL("Caught {1} Pokémon!", number)
+      when :perfect
+        return _INTL("Got a perfect win!") if place.to_s.empty? || !what.is_a?(Symbol) || !GameData::TrainerType.exists?(what)
+        known = what.to_s !~ BIG_NAMES || DeckTrainers.wins.key?([what, place])
+        return known ? _INTL("Perfected {1}!", DeckTrade.harmless("#{GameData::TrainerType.get(what).name} #{place}")) : _INTL("Got a perfect win!")
       when :wish then return data ? [hidden ? _INTL("Has a new wish!") : _INTL("Wishes for {1}!", data.name), hidden ? nil : what, 0, false] : nil
       when :wanted then return data ? [_INTL("Wishes for that {1}!", data.name), what, 0, false] : nil
       when :mail then return _INTL("Left you something in your Mailbox!")
@@ -58876,7 +58900,7 @@ module DeckLink
   remove_const(:CHOICES)
   CHOICES = [[:trade, "Trade"], [:battle, "Battle"], [:gift, "Send a Gift"], [:card, "Partner Card"], [:home, "Home Link"], [:bye, "Unlink"]].freeze
   about = ABOUT.merge(:card => "Your Trainer Card beside your partner's, and the score of your battles.",
-                      :home => "Set it up once, and your games find each other at home. You'll see when your partner is playing, and news like shinies and badges.").freeze
+                      :home => "Set it up once, and your games find each other at home. You'll see when your partner is playing, and news like catches, badges and perfect wins.").freeze
   remove_const(:ABOUT)
   ABOUT = about
 
@@ -59221,6 +59245,7 @@ class PokeBattle_Battle
     alias_method :deck_store_before_wishes, :pbStorePokemon
     def pbStorePokemon(pkmn)
       DeckHome.queue([:wanted, pkmn.species]) if DeckHome.on? && DeckHome.wished?(pkmn.species)
+      DeckHome.tell_caught(pkmn) if DeckHome.on?
       return deck_store_before_wishes(pkmn)
     end
   end
@@ -59937,4 +59962,49 @@ Object.send(:define_method, :pbEnterPlayerName) do |words, *rest|
     words = _INTL("Name? Leave empty for {1}.", pbSuggestTrainerName(pbGetTrainerTypeGender(data[0]))) if data
   end
   next deck_enter_player.bind(self).call(words, *rest)
+end
+
+#===============================================================================
+# Tectonic+ 1.3.66: HOME LINK SHARES EVERY CATCH AND PERFECT WIN. Shinies and new Legendaries
+# have their own news, so they aren't said twice
+#===============================================================================
+module DeckHome
+  class << self
+    def tell_caught(pokemon)
+      return if pokemon.shiny? || legend?(pokemon.species_data)
+      return tell(:caught, pokemon.species, 1) if here?
+      # Together, for when they're back: up to three kinds by name, and then only how many
+      total = state[:news].find { |one| one[2] == :caught_many }
+      return total[4] += 1 if total
+      kinds = state[:news].select { |one| one[2] == :caught }
+      same = kinds.find { |one| one[3] == pokemon.species }
+      return same[4] += 1 if same
+      return tell(:caught, pokemon.species, 1) if kinds.length < 3
+      state[:news].reject! { |one| one[2] == :caught }
+      tell(:caught_many, nil, kinds.sum { |one| one[4] } + 1)
+    rescue StandardError => e
+      DeckUI.note_error("Home Link", e)
+    end
+
+    def tell_perfect(args)
+      args.each do |one|
+        one = one[0] if one.is_a?(Array) && one[0].is_a?(NPCTrainer)
+        type, name = one.is_a?(Array) ? [one[0], one[1]] : [one.trainer_type, one.name]
+        tell(:perfect, type.to_sym, 0, name.to_s[0, 60])
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Home Link", e)
+    end
+  end
+end
+
+if !Object.private_method_defined?(:deck_core_before_home) && !Object.method_defined?(:deck_core_before_home)
+  class Object
+    alias_method :deck_core_before_home, :pbTrainerBattleCore
+    def pbTrainerBattleCore(*args)
+      result = deck_core_before_home(*args)
+      DeckHome.tell_perfect(args) if result == 1 && battlePerfected? && DeckHome.on?
+      return result
+    end
+  end
 end
