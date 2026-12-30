@@ -1,3 +1,6 @@
+Version 1.3.71
+- Battles: a room like Odd Room has a tag on the left too, under the weather, with its name and the turns it has left. It has the color of its shimmer.
+
 Version 1.3.70
 - Battles: screens like Reflect have a small tag on the left under the weather, with the turns it has left. "Foe Reflect" is theirs, and "Reflect" is yours. The sheets of light are gone.
 

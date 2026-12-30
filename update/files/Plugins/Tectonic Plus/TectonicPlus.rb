@@ -60278,13 +60278,15 @@ end
 
 #===============================================================================
 # Screens like Reflect have a tag each on the left, under the weather's: whose it is, its name and
-# the turns it has left. A room shimmers along the edges of the battle, and blinks on its last turn
+# the turns it has left. A room has one above them, in the color it shimmers in along the edges of
+# the battle. The shimmer blinks on its last turn
 #===============================================================================
 class DeckScreenTag < DeckWeatherTag
   WALL = %w[######### #...#...# #...#...# ######### #.#...#.# #.#...#.# ######### #...#...# #########]
   LAMP = %w[######### #.......# #...#...# #.#.#.#.# #..###..# #.#.#.#.# #...#...# #.......# #########]
   VEIL = %w[.##..##.. ##.##.##. #..##..## .......## .##..##.. ##.##.##. #..##..## ......... .........]
   PUSH = %w[..#...... .#....... #...#.... #..##.... #.####### #..##.... #...#.... .#....... ..#......]
+  ROOM = %w[######### ##.....## #.#...#.# #..###..# #..#.#..# #..###..# #.#...#.# ##.....## #########]
   HALO = %w[..#####.. .#.....#. .#.....#. ..#####.. ......... ...###... ..#####.. .#######. .#######.]
   SCREENS = { :Reflect => [WALL, [120, 176, 255], [40, 100, 200]], :LightScreen => [LAMP, [255, 214, 92], [180, 128, 0]], :AuroraVeil => [VEIL, [120, 232, 200], [20, 132, 104]],
               :RepulsionField => [PUSH, [220, 150, 255], [136, 60, 190]], :Sanctuary => [HALO, [255, 240, 190], [150, 116, 32]] }.freeze
@@ -60327,7 +60329,11 @@ class DeckScreenTag < DeckWeatherTag
     count = turns.to_s
     @wide = (34 + space + 6 + bmp.text_size(count).width + 8) / 2 * 2
     DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[:edge], DeckTheme[:box])
-    rows, dark, light = SCREENS[@effect] || [WALL, [200, 200, 210], [90, 96, 116]]
+    rows, dark, light = SCREENS[@effect]
+    if !rows
+      dark = DeckScreens::ROOMS[@effect] || [190, 160, 255]
+      rows, light = ROOM, dark.map { |one| one * 3 / 5 }
+    end
     DeckUI.paint(bmp, rows, 8, 4, 2, Color.new(*($Options.dark_mode == 0 ? dark : light)), nil)
     DeckStyle.write(bmp, 34, 1, space + 8, name, :text)
     DeckStyle.write(bmp, 40 + space, 1, 60, count, turns == 1 ? :accent : :soft)
@@ -60379,9 +60385,10 @@ class DeckScreens
     room
   end
 
-  # The foes' first, and then yours
+  # The room's first, since it's for everyone, then the foes', and then yours
   def tags(weather, boxes, sign)
     list = [1, 0].flat_map { |side| (@sides[side] || []).map { |effect, left| [side, effect, left] } }
+    list.unshift([nil, *@room]) if @room
     return if list.empty? && @tags.empty?
     list.each do |side, effect, _left|
       @tags.push(DeckScreenTag.new(@view, @battle, side, effect)) if @tags.none? { |tag| tag.side == side && tag.effect == effect }
