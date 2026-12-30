@@ -1,3 +1,5 @@
+Version 1.3.57
+- When the DexNav's [R2] card or the Glossary has more than fits, an arrow at the bottom says so. Up and down turn the page.
 Version 1.3.56
 - In the DexNav, [R2] shows what a Pokémon has in the wild too, under its Abilities. The button bar calls it More.
 Version 1.3.55

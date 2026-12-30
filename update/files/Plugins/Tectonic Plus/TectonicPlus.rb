@@ -40339,13 +40339,22 @@ module DeckGlossary
       return 30 + lines * 22 + 10
     end
 
-    # The terms of each page, by how much room each one needs
+    ROOM = 290 unless const_defined?(:ROOM, false)
+    ROOM_WITH_ARROW = 276 unless const_defined?(:ROOM_WITH_ARROW, false)
+
+    # The terms of each page, by how much room each one needs. With more than one page, the arrow
+    # at the bottom needs some too
     def deck_groups(bmp, list)
+      groups = deck_split(bmp, list, ROOM)
+      return groups.length > 1 ? deck_split(bmp, list, ROOM_WITH_ARROW) : groups
+    end
+
+    def deck_split(bmp, list, room)
       groups = [[]]
       used = 0
       list.each do |one|
-        tall = one[2].is_a?(Array) ? deck_items_tall(one) : [deck_tall(bmp, one[1]), 290].min
-        if !groups.last.empty? && used + tall > 290
+        tall = one[2].is_a?(Array) ? deck_items_tall(one) : [deck_tall(bmp, one[1]), room].min
+        if !groups.last.empty? && used + tall > room
           groups.push([])
           used = 0
         end
@@ -40384,11 +40393,15 @@ module DeckGlossary
       pbSetSystemFont(bmp)
       DeckStyle.write(bmp, 40, 30, 300, (@deck_heading || "Glossary"), :accent)
       DeckStyle.write(bmp, 300, 30, 172, "#{page + 1}/#{groups.length}", :soft, 2) if groups.length > 1
+      # An arrow in the middle of the edge there's more past
+      DeckUI.paint(bmp, DeckPages::ARROW_DOWN, 250, 348, 2, DeckTheme[:accent], nil) if page < groups.length - 1
+      DeckUI.paint(bmp, DeckPages::ARROW_UP, 250, 30, 2, DeckTheme[:accent], nil) if page > 0
+      room = groups.length > 1 ? ROOM_WITH_ARROW : ROOM
       y = 66
       groups[page].each_with_index do |(name, text, items), i|
         bmp.fill_rect(36, y - 2, 440, 2, DeckTheme[:line]) if i > 0
         next y += deck_draw_items(bmp, name, items, y) if items.is_a?(Array)
-        tall = [deck_tall(bmp, text), 290].min
+        tall = [deck_tall(bmp, text), room].min
         pbSetSystemFont(bmp)
         DeckStyle.write(bmp, 40, y, 420, name, :text)
         pbSetSmallFont(bmp)
