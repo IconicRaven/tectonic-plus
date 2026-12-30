@@ -1,3 +1,6 @@
+Version 1.3.50
+- New in Guides: the ItemDex. It has every item in the game, with its picture, what it does and where you have it. Turn through the groups or search by name, or by what an item does.
+- The ItemDex takes the place of Find an Item in the item PC. It can show all items, only yours, or the ones held by Pokémon you're not using.
 Version 1.3.49
 - Restock moved to the clerk in Pokémon Centers, next to Buy and Sell. The amounts you chose are still there.
 - Sell Extras is gone from the item PC.

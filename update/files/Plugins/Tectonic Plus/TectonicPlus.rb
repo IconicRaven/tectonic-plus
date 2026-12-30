@@ -29734,14 +29734,20 @@ if defined?(PokemonDocumentationMenu_Scene)
   class PokemonDocumentationMenu_Scene
     deck_docs_list = instance_method(:pbShowCommands)
     define_method(:pbShowCommands) do |commands|
-      extra = DeckStyle.on? ? ["Tectonic+"] : [_INTL("New Features"), _INTL("Tectonic+ Changes")]
+      extra = DeckStyle.on? ? [_INTL("ItemDex"), "Tectonic+"] : [_INTL("New Features"), _INTL("Tectonic+ Changes")]
       extra.unshift(_INTL("Tribes")) if DeckStyle.on? && !commands.include?(_INTL("Tribes"))   # Not on the Start menu any more
-      last = commands.length - 1   # Cancel
+      rows = commands[0..-2].each_with_index.to_a + extra.map { |name| [name, nil] } + [[commands[-1], commands.length - 1]]   # [name, which of the game's]
+      dex = rows.index { |name, _i| name == _INTL("ItemDex") }
+      rows.insert([2, dex].min, rows.delete_at(dex)) if dex   # After the MasterDex and the MoveDex
       loop do
-        ret = deck_docs_list.bind(self).call(commands[0...last] + extra + commands[last..-1])
-        if ret >= last && ret < last + extra.length
-          case extra[ret - last]
+        ret = deck_docs_list.bind(self).call(rows.map(&:first))
+        break ret if ret < 0 || !rows[ret]
+        if !rows[ret][1]
+          case rows[ret][0]
           when "Tectonic+" then DeckPlusDocs.main
+          when _INTL("ItemDex")
+            pbPlayDecisionSE
+            pbFadeOutIn { DeckItemDex.new.main }
           when _INTL("Tribes")
             pbPlayDecisionSE
             pbFadeOutIn { TribalBonusScreen.new(TribalBonusScene.new).pbStartScreen }
@@ -29750,7 +29756,7 @@ if defined?(PokemonDocumentationMenu_Scene)
           end
           next
         end
-        ret -= extra.length if ret >= last + extra.length
+        ret = rows[ret][1]
         break ret
       end
     end
@@ -56828,7 +56834,7 @@ module DeckPlusDocs
       [:focus, "Focus Search", "Choose it in the DexNav on a Pokémon you've caught. Where it lives, it's the only one you'll meet. A longer chain means better odds of a shiny."],
       [:area, "Area Stars", "Every area has up to three: catch everyone, perfect every trainer and find every item. Finished areas have a star on the Town Map."],
       [:report, "Field Report", "[L1] while walking shows where you are, your quest and what's left in the area."],
-      [:quick, "Your Items", "In the Bag, [VIEW] registers up to four items, and while walking, [VIEW] gets them out. In a Pokémon Center, the clerk can restock, and the item PC can find any item you own."],
+      [:quick, "Your Items", "In the Bag, [VIEW] registers up to four items to use while walking. The ItemDex, in Guides, shows what every item does. In a Pokémon Center, the clerk can restock."],
       [:world, "A Living World", "Lamps light up at night, rain leaves puddles, and the light changes with the time of day."]]],
     ["Your Pokémon", "Catching them, raising them and walking with them.", [
       [:card, "Catch Card", "A new Pokémon's Ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
@@ -56987,8 +56993,8 @@ if defined?(UIHelper) && !UIHelper.const_defined?(:DECK_B, false)
 end
 
 #===============================================================================
-# Tectonic+ 1.3.47: THE ITEM PC DOES MORE. Find an Item lists all you own, in the Bag, in the item PC
-# and on every Pokémon, and gets it from there
+# Tectonic+ 1.3.47: THE ITEM PC DOES MORE. Since 1.3.50, the ItemDex opens there, and gets what
+# you own from the item PC or a Pokémon
 #===============================================================================
 module DeckOwned
   module_function
@@ -57009,135 +57015,6 @@ module DeckOwned
   end
 end
 
-class DeckFindPage < DeckHeldPage
-  def main
-    @everything = @list = DeckOwned.places
-    @words = ""
-    open_sheet([[8, 40], [52, 234], [290, 86]])
-    read_sheet do
-      loop do
-        Graphics.update
-        Input.update
-        if Input.trigger?(Input::BACK)
-          if @words != ""   # First back to all of them
-            pbPlayCancelSE
-            look_for("")
-            next
-          end
-          pbPlayCloseMenuSE
-          break
-        elsif Input.trigger?(Input::USE) then pick
-        elsif Input.trigger?(Input::ACTION) then search
-        elsif Input.repeat?(Input::JUMPUP) || Input.repeat?(Input::JUMPDOWN) then letter(Input.repeat?(Input::JUMPUP) ? -1 : 1)
-        elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT) then page(Input.repeat?(Input::LEFT) ? -1 : 1)
-        else go_through(@list.length, ROWS)
-        end
-      end
-    end
-    close_sheet
-  ensure
-    drop_icons
-    @faces.each_value(&:dispose) if @faces
-  end
-
-  def deck_hints
-    hints = [[:L1, ""], [:R1, "Letter"], [:X, "Search"], [:B, @words == "" ? "Back" : "Show All"]]
-    hints.insert(2, [:A, "Select"]) if @list && @list[@here] && @list[@here][1] != :bag
-    return hints
-  end
-
-  def name_at(i); return GameData::Item.get(@list[i][0]).name; end
-
-  # To the first item with another letter
-  def letter(step)
-    return if @list.length < 2
-    now = name_at(@here)[0].upcase
-    if step > 0 then there = (@here...@list.length).find { |i| name_at(i)[0].upcase != now } || 0
-    else
-      first = (0..@here).find { |i| name_at(i)[0].upcase == now }
-      last = name_at((first < @here ? first : first - 1) % @list.length)[0].upcase
-      there = @list.index { |id, _where, _more| GameData::Item.get(id).name[0].upcase == last }
-    end
-    go_to(there, @list.length, ROWS)
-  end
-
-  def search
-    pbPlayDecisionSE
-    words = pbEnterText(_INTL("Search for which item?"), 0, 20, @words).to_s.strip
-    look_for(words)
-  end
-
-  def look_for(words)
-    @words = words
-    plain = words.downcase
-    @list = plain == "" ? @everything : @everything.select { |id, _where, _more| GameData::Item.get(id).name.downcase.include?(plain) }
-    @here = @above = 0
-    draw_sheet
-  end
-
-  def pick
-    return pbPlayBuzzerSE if @list.empty? || @list[@here][1] == :bag
-    id, where, number = @list[@here]
-    return super if where != :pc
-    pbPlayDecisionSE
-    if DeckTiles.choose([_INTL("Take Out"), _INTL("Cancel")], 0, GameData::Item.get(id).name) { pbUpdateSpriteHash(@sprites) } == 0
-      if !$PokemonBag.pbCanStore?(id, number)
-        pbMessage(_INTL("The Bag is full."))
-      else
-        $PokemonGlobal.pcItemStorage.pbDeleteItem(id, number)
-        $PokemonBag.pbStoreItem(id, number)
-        again
-        pbMessage(number == 1 ? _INTL("It's in your Bag now.") : _INTL("They're in your Bag now."))
-      end
-    end
-    draw_sheet
-  end
-
-  def take(item, one)
-    super
-    again
-  end
-
-  # The list as it is now, at the same place
-  def again
-    here = @here
-    @everything = DeckOwned.places
-    look_for(@words)
-    @here = here.clamp(0, [@list.length - 1, 0].max)
-    @above = (@here - ROWS / 2).clamp(0, [@list.length - ROWS, 0].max)
-    draw_sheet
-  end
-
-  def draw_sheet
-    bmp = blank_sheet
-    DeckStyle.write(bmp, 18, 12, 330, @words.to_s == "" ? _INTL("Find an Item") : "\"#{@words}\"", :accent)
-    DeckStyle.write(bmp, 354, 12, 140, @list.length == 1 ? _INTL("1 found") : _INTL("{1} found", @list.length), :soft, 2)
-    return DeckStyle.write(bmp, 16, 150, 480, _INTL("You don't have anything like that."), :soft, 1) if @list.empty?
-    @list[@above, ROWS].each_with_index do |(id, where, more), i|
-      y = 54 + i * TALL
-      here = @above + i == @here
-      DeckPoint.mid(bmp, 8, y + TALL / 2) if here
-      draw_icon(bmp, id, 46, y + TALL / 2)
-      item = GameData::Item.get(id)
-      DeckStyle.write(bmp, 78, y - 1, 344, item.name, here ? :here : :text)
-      place = case where
-              when :bag then _INTL("Bag, {1}", PokemonBag.pocketNames[item.pocket])
-              when :pc then _INTL("Item PC")
-              else _INTL("{1}, {2}", where.name, more < 0 ? _INTL("your party") : $PokemonStorage[more].getName(more))
-              end
-      DeckStyle.write(bmp, 78, y + 19, 344, place, here ? :accent : :soft)
-      if where.is_a?(Symbol)
-        DeckStyle.write(bmp, 424, y + 9, 70, "x#{more}", :soft, 2) if more > 1
-      else
-        icon = face(where)
-        bmp.blt(432, y + 1, icon, Rect.new(0, (icon.height - 44) / 2 + 6, [icon.height, 64].min, 44))
-      end
-    end
-    scroll_bar(bmp, 56, 226, @list.length, ROWS)
-    DeckStyle.write_block(bmp, 20, 294, 472, 78, GameData::Item.get(@list[@here][0]).description, true)
-  end
-end
-
 alias deck_item_pc_before_more pbPCItemStorage if !defined?(deck_item_pc_before_more)
 def pbPCItemStorage
   return deck_item_pc_before_more if !DeckStyle.on?
@@ -57148,9 +57025,9 @@ def pbPCItemStorage
   store = $PokemonGlobal.pcItemStorage
   loop do
     command = pbShowCommandsWithHelp(window,
-                                     [_INTL("Withdraw Item"), _INTL("Deposit Item"), _INTL("Toss Item"), _INTL("Find an Item"), _INTL("Exit")],
+                                     [_INTL("Withdraw Item"), _INTL("Deposit Item"), _INTL("Toss Item"), _INTL("ItemDex"), _INTL("Exit")],
                                      [_INTL("Take out items from storage."), _INTL("Store items in the safe."), _INTL("Throw away items stored in the safe."),
-                                      _INTL("See where any item is, even on your Pokémon."), _INTL("Do nothing.")], -1, command)
+                                      _INTL("See what every item does, and get the ones you own."), _INTL("Do nothing.")], -1, command)
     case command
     when 0, 2
       if store.empty?
@@ -57162,7 +57039,7 @@ def pbPCItemStorage
         end
       end
     when 1 then pbFadeOutIn { PokemonBagScreen.new(PokemonBag_Scene.new, $PokemonBag).pbDepositItemScreen }
-    when 3 then pbFadeOutIn { DeckFindPage.new.main }
+    when 3 then pbFadeOutIn { DeckItemDex.new(true).main }
     else break
     end
   end
@@ -57324,4 +57201,218 @@ def deck_mart_before_charm(stock, speech = nil, cantsell = false, polite = true)
     end
   end
   $game_temp.clear_mart_prices
+end
+
+#===============================================================================
+# Tectonic+ 1.3.50: ITEMDEX. Every item in the game, with its picture, what it does and where you have
+# it. It's in Guides, and in the item PC, where it can get what's stored too
+#===============================================================================
+class DeckItemDex
+  include DeckSheet
+  include DeckItemPictures
+  include DeckReader
+  ROWS = 5 unless const_defined?(:ROWS, false)
+  TALL = 46 unless const_defined?(:TALL, false)
+  KEYS = 6 unless const_defined?(:KEYS, false)   # Keys belong to the story, so only yours show
+  SHOWS = %i[all yours unused].freeze unless const_defined?(:SHOWS, false)
+  CHECK = %w[.......# ......## #....##. ##..##.. .####... ..##....].freeze unless const_defined?(:CHECK, false)
+
+  # Every item there really is, once each
+  def self.every
+    @every ||= GameData::Item.enum_for(:each).select { |item| item.legal? }.uniq(&:id)
+  end
+
+  def initialize(at_pc = false)
+    @at_pc = at_pc
+    @show = at_pc ? :yours : :all
+    @group = 0
+    @words = ""
+  end
+
+  def main
+    look_around
+    gather
+    open_sheet([[4, 8, 504, 40], [4, 52, 324, 234], [332, 52, 176, 234], [4, 290, 504, 86]])
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          if @words != ""   # First back to all of them
+            pbPlayCancelSE
+            look_for("")
+            next
+          end
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE) then pick
+        elsif Input.trigger?(Input::ACTION) then search
+        elsif Input.trigger?(Input::SPECIAL) then show_next
+        elsif Input.repeat?(Input::JUMPUP) || Input.repeat?(Input::JUMPDOWN) then turn(Input.repeat?(Input::JUMPUP) ? -1 : 1)
+        elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT) then page(Input.repeat?(Input::LEFT) ? -1 : 1)
+        else go_through(@list.length, ROWS)
+        end
+      end
+    end
+    close_sheet
+  ensure
+    drop_icons
+  end
+
+  def deck_hints
+    hints = @words == "" ? [[:L1, ""], [:R1, "Group"]] : []
+    hints.push([:A, "Get"]) if @list && @list[@here] && !sources(@list[@here]).empty?
+    return hints + [[:X, "Search"], [:Y, "Show"], [:B, @words == "" ? "Back" : "Show All"]]
+  end
+
+  # Where everything you own is: item => [[Pokémon or :bag or :pc, box or how many]]
+  def look_around
+    @where = Hash.new { |_hash, _id| [] }
+    DeckOwned.places.each { |id, where, more| @where[id] = @where[id] + [[where, more]] }
+    kept = DeckTeams.all.flat_map { |team| team[:members].map { |one| one[:id] } }
+    @unused = @where.select { |_id, spots| spots.any? { |where, more| !where.is_a?(Symbol) && more >= 0 && !kept.include?(where.personalID) } }.keys
+  end
+
+  # The items that show, in their groups. Two with one name are the same item, on and off
+  def gather
+    @all = (DeckItemDex.every.map(&:id) | @where.keys).map { |id| GameData::Item.get(id) }
+    @all = @all.select { |item| @where.key?(item.id) } if @show == :yours
+    @all = @all.select { |item| @unused.include?(item.id) } if @show == :unused
+    @all = @all.reject { |item| item.pocket == KEYS && !@where.key?(item.id) }
+    @all = @all.sort_by { |item| [item.name.downcase, @where.key?(item.id) ? 0 : 1] }.uniq(&:name)
+    @groups = [0] + (1...PokemonBag.pocketNames.length).select { |pocket| @all.any? { |item| item.pocket == pocket } }
+    @group = 0 if !@groups.include?(@group)
+    fill
+  end
+
+  def fill
+    plain = @words.downcase
+    if plain == "" then @list = @group == 0 ? @all : @all.select { |item| item.pocket == @group }
+    else   # Its name first, then what it does
+      named, others = @all.partition { |item| item.name.downcase.include?(plain) }
+      words = plain.split
+      @list = named + others.select { |item| about = "#{item.name} #{item.description}".downcase; words.all? { |word| about.include?(word) } }
+    end
+    @list = @list.map(&:id)
+    @here = @above = 0
+  end
+
+  # What A can get it from
+  def sources(id); return @where[id].select { |where, _more| where != :bag && (where != :pc || @at_pc) }; end
+
+  def turn(step)
+    return if @words != "" || @groups.length < 2
+    @group = @groups[(@groups.index(@group) + step) % @groups.length]
+    fill
+    pbPlayCursorSE
+    draw_sheet
+  end
+
+  def page(step)
+    return if @list.length < 2
+    go_to((@here + step * ROWS).clamp(0, @list.length - 1), @list.length, ROWS)
+  end
+
+  def show_next
+    pbPlayDecisionSE
+    names = [_INTL("Every Item"), _INTL("Your Items"), _INTL("Held but Not in Use")]
+    choice = DeckTiles.choose(names, SHOWS.index(@show), _INTL("Show")) { pbUpdateSpriteHash(@sprites) }
+    if choice && choice >= 0 && SHOWS[choice] != @show
+      @show = SHOWS[choice]
+      gather
+    end
+    draw_sheet
+  end
+
+  def search
+    pbPlayDecisionSE
+    look_for(pbEnterText(_INTL("Search for which item?"), 0, 20, @words).to_s.strip)
+  end
+
+  def look_for(words)
+    @words = words
+    fill
+    draw_sheet
+  end
+
+  def pick
+    id = @list[@here]
+    spots = id ? sources(id) : []
+    return pbPlayBuzzerSE if spots.empty?
+    pbPlayDecisionSE
+    names = spots.map { |where, more| where == :pc ? _INTL("Item PC") : _INTL("{1}, {2}", where.name, more < 0 ? _INTL("your party") : $PokemonStorage[more].getName(more)) }
+    choice = DeckTiles.choose(names, 0, _INTL("Get it from?")) { pbUpdateSpriteHash(@sprites) }
+    get(id, *spots[choice]) if choice && choice >= 0
+    draw_sheet
+  end
+
+  def get(id, where, more)
+    number = where == :pc ? more : 1
+    return showNoTeamEditingMessage if where != :pc && !teamEditingAllowed?
+    return pbMessage(_INTL("The Bag is full.")) if !$PokemonBag.pbCanStore?(id, number) || !$PokemonBag.pbStoreItem(id, number)
+    where == :pc ? $PokemonGlobal.pcItemStorage.pbDeleteItem(id, number) : where.removeItem(id)
+    here = @here
+    look_around
+    words = @words
+    gather
+    look_for(words)
+    @here = here.clamp(0, [@list.length - 1, 0].max)
+    @here = @list.index(id) if @list.include?(id)
+    @above = (@here - ROWS / 2).clamp(0, [@list.length - ROWS, 0].max)
+    draw_sheet
+    return pbMessage(_INTL("Took the {1} from {2}.", GameData::Item.get(id).name, where.name)) if where != :pc
+    pbMessage(number == 1 ? _INTL("It's in your Bag now.") : _INTL("They're in your Bag now."))
+  end
+
+  def title
+    return "\"#{@words}\"" if @words != ""
+    return PokemonBag.pocketNames[@group] if @group > 0
+    return { :all => _INTL("ItemDex"), :yours => _INTL("Your Items"), :unused => _INTL("Held but Not in Use") }[@show]
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 330, title, :accent)
+    DeckStyle.write(bmp, 354, 12, 140, @list.length == 1 ? _INTL("1 item") : _INTL("{1} items", @list.length), :soft, 2)
+    if @list.empty?
+      DeckStyle.write(bmp, 16, 150, 300, _INTL("Nothing here."), :soft, 1)
+      return
+    end
+    @list[@above, ROWS].each_with_index do |id, i|
+      y = 54 + i * TALL
+      here = @above + i == @here
+      DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+      draw_icon(bmp, id, 46, y + TALL / 2)
+      name = GameData::Item.get(id).name
+      name = name.sub(/\ATM /, "") if bmp.text_size(name).width > 216   # The disc says it's one
+      DeckStyle.write(bmp, 78, y + 9, 216, name, here ? :here : :text)
+      DeckUI.paint(bmp, CHECK, 298, y + 18, 2, DeckTheme[here ? :accent : :soft], nil) if @where.key?(id)
+    end
+    bar(bmp)
+    draw_big(bmp, @list[@here])
+    DeckStyle.write_block(bmp, 20, 294, 472, 78, GameData::Item.get(@list[@here]).description, true)
+  end
+
+  # As scroll_bar, at the side of the list
+  def bar(bmp)
+    return if @list.length <= ROWS
+    size = [226 * ROWS / @list.length, 16].max / 2 * 2
+    bmp.fill_rect(320, 56, 2, 226, DeckTheme[:slot])
+    bmp.fill_rect(320, 56 + (226 - size) * @above / (@list.length - ROWS) / 2 * 2, 2, size, DeckTheme[:soft])
+  end
+
+  # Its picture twice as big, and where you have it
+  def draw_big(bmp, id)
+    picture = @icons && @icons[id]
+    bmp.stretch_blt(Rect.new(372, 64, 96, 96), picture, Rect.new(0, 0, 48, 48)) if picture
+    spots = @where[id]
+    held = spots.reject { |where, _more| where.is_a?(Symbol) }
+    lines = []
+    spots.each { |where, more| lines.push(_INTL("{1} in Bag", more.to_s_formatted)) if where == :bag }
+    spots.each { |where, more| lines.push(_INTL("{1} in item PC", more.to_s_formatted)) if where == :pc }
+    lines.push(held.length == 1 ? _INTL("Held by") : _INTL("{1} held", held.length)) if !held.empty?
+    lines.push(held[0][0].name) if held.length == 1
+    lines.push(_INTL("None yet")) if lines.empty?
+    lines.each_with_index { |line, i| DeckStyle.write(bmp, 340, 172 + (4 - lines.length) * 14 + i * 28, 160, line, spots.empty? ? :faint : :soft, 1) }
+  end
 end
