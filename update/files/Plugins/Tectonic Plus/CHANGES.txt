@@ -1,3 +1,5 @@
+Version 1.3.59
+- Shiny Azurill, Marill and Azumarill are light fairy pink.
 Version 1.3.58
 - New shiny colors: Lanturn matches Chinchou, Growlithe and Arcanine are deep blue, Hisuian Growlithe and Arcanine are green, Mewtwo is royal blue, Dragonite is blue with white, and Azurill, Marill and Azumarill are purple.
 - In the party, the level and a high HP like 222/222 no longer touch.
