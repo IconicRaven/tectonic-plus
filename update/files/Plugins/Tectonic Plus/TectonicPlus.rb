@@ -53585,7 +53585,7 @@ end
 module DeckSpecks
   # a is the main color, b its lighter one, c its darker one
   LOOKS = {
-    :dot => %w[a], :spark => %w[ba ac], :grain => %w[aa ac], :foam => %w[ab], :drop => %w[.a. .a. aba aaa .c.],
+    :dot => %w[a], :ember => %w[.a. aba .a.], :spark => %w[ba ac], :grain => %w[aa ac], :foam => %w[ab], :drop => %w[.a. .a. aba aaa .c.],
     :flame => %w[..a.. .aa.. .aba. aabba abbba .aba.], :smoke => %w[...aa... .aaaaaa. aaabaaaa .aaaaaaa ..aaaa.. ....aa..],
     :wisp => %w[.aa. abba aaac .cc.], :leaf => %w[..ab aabb aaac .cc.], :petal => %w[.ab. abba .ac.],
     :bolt => %w[..ab .ab. abbb ..ab .ab. .b..], :zig => %w[b.. .a. b.. .a. b..],
@@ -54755,7 +54755,7 @@ module DeckAura
   # Types whose own color, made rich, would glow like another type's. Dark's is a brown that would glow
   # orange, Fairy's would be red, and Ground's and Rock's as yellow as Electric's
   GLOWS = { :DARK => [120, 64, 200], :FAIRY => [255, 140, 210], :GROUND => [206, 120, 48], :ROCK => [196, 168, 96],
-            :FLYING => [132, 156, 255], :GHOST => [160, 84, 176] }.freeze unless const_defined?(:GLOWS, false)
+            :FLYING => [132, 156, 255], :GHOST => [160, 84, 176], :POISON => [188, 44, 232] }.freeze unless const_defined?(:GLOWS, false)
 
   class << self
     def on?; return DeckStyle.on?; end
@@ -54800,7 +54800,7 @@ module DeckAura
       return shape
     end
 
-    # Its first type around its body, and its second in the flames. With one type both are the same
+    # Its first type is its aura, and its second the sparks. With one type both are the same
     def colors_of(types)
       types = types.compact.uniq
       return [types[0] || :NORMAL, types[1] || types[0] || :NORMAL].map { |type| color_of(type) }
@@ -54868,6 +54868,8 @@ class DeckAuraSprite
   end
 
   def dispose
+    @sparks.each { |one| DeckCozy.gone(one[:sprite]) } if @sparks
+    @sparks = @tops = nil
     [@back, @rim].each { |one| DeckCozy.gone(one) }
     (@steps + [@edge]).each { |bmp| DeckCozy.gone(bmp) } if !@name
     @drawn[:sheet].dispose if @drawn && !@drawn[:sheet].disposed?
@@ -54889,8 +54891,8 @@ class DeckAuraSprite
       else
         @edge = DeckAura.edge(picture, @dot, @room)
       end
-      @back = make(@far)
-      @rim = make(DeckDither.mix(@near, Color.new(255, 255, 255), @near == @far ? 0.45 : 0.25))   # Two colors are told apart better with less white
+      @back = make(@near)
+      @rim = make(rim_color)
     end
     if @edge.disposed? || @steps.any?(&:disposed?) || (@name && (!@sheet || @sheet.disposed?))   # Someone else's turn came up
       dispose
@@ -54908,6 +54910,79 @@ class DeckAuraSprite
     breath = DeckAura.moving? ? Math.sin(@beat / 13.0) : 0
     follow(@back, @steps[DeckAura.moving? && !@steps.empty? ? @beat / 5 % @steps.length : 0], shown && !@steps.empty?, part * (178 + 40 * breath), 2)
     follow(@rim, @edge, shown, part * (228 + 27 * breath), 1)
+    sparks
+  end
+
+  def rim_color; return DeckDither.mix(@near, Color.new(255, 255, 255), 0.45); end
+
+  #--- Sparks that come off its outline and rise. They carry the second type, so its color never lies
+  #    against the first. With one type, or two that look alike, they're a pale kind of the first
+
+  SPARKS = 13 unless const_defined?(:SPARKS, false)
+
+  def spark_color
+    return @spark_color ||= begin
+      apart = [@near.red - @far.red, @near.green - @far.green, @near.blue - @far.blue].map(&:abs).sum
+      color = apart < 90 ? DeckDither.mix(@near, Color.new(255, 255, 255), 0.6) : @far
+      [color.red, color.green, color.blue].map(&:to_i)
+    end
+  end
+
+  # Where its outline starts from above, in steps across, for the picture it shows now
+  def tops
+    from = @owner.src_rect
+    key = [from.x, from.y, from.width, from.height]
+    return (@tops ||= {})[key] ||= (0...from.width).step(@dot * 2).map do |x|
+      y = (0...from.height).step(@dot).find { |row| @of.get_pixel(from.x + x, from.y + row).alpha > 60 }
+      y ? [x, y] : nil
+    end.compact
+  end
+
+  def spark(age = 0)
+    x, y = tops.sample
+    return if !x
+    one = { :sprite => Sprite.new(@owner.viewport), :x => x, :y => y + @dot * 3, :up => 0.6 + Random.rand * 0.5, :age => age, :life => 44 + rand(18), :big => rand(3) > 0, :turn => rand(60) }
+    one[:sprite].ox = one[:sprite].oy = 2
+    @sparks.push(one)
+  end
+
+  def sparks
+    @sparks ||= []
+    moves = DeckAura.moving?
+    seen = @back.visible && @owner.opacity > 0
+    if seen && moves
+      spark if @sparks.length < SPARKS && @beat % 4 == 0
+    elsif seen && @sparks.empty?   # Without motion they stand still, so the second type can still be seen
+      9.times { |i| spark(6 + i * 3) }
+    end
+    @sparks.delete_if do |one|
+      one[:age] += 1 if moves
+      next false if one[:age] < one[:life]
+      DeckCozy.gone(one[:sprite])
+      true
+    end
+    put_sparks
+  end
+
+  def put_sparks
+    return if !@sparks || !@back || @back.disposed?
+    left, top = place
+    size = @dot / 2.0
+    @sparks.each do |one|
+      sprite = one[:sprite]
+      part = one[:age] / one[:life].to_f   # They get smaller on the way up
+      picture = DeckSpecks.picture(part > 0.75 ? :dot : part > 0.45 || !one[:big] ? :spark : :ember, spark_color)
+      sprite.bitmap = picture if sprite.bitmap != picture
+      sprite.visible = @back.visible
+      next if !sprite.visible
+      across = one[:x] + Math.sin((one[:age] + one[:turn]) / 7.0) * 3 * size
+      across = @owner.src_rect.width - across if @owner.mirror
+      sprite.x = left + ((across - @owner.ox) * @owner.zoom_x / 2).round * 2
+      sprite.y = top + ((one[:y] - one[:age] * one[:up] * size - @owner.oy) * @owner.zoom_y / 2).round * 2
+      sprite.z = @rim.z
+      sprite.zoom_x, sprite.zoom_y = size * @owner.zoom_x, size * @owner.zoom_y
+      sprite.opacity = @owner.opacity * [one[:age] / 4.0, (one[:life] - one[:age]) / 12.0, 1].min
+    end
   end
 
   def started?; return !@back.nil?; end
@@ -55011,13 +55086,6 @@ class PokemonBattlerSprite
     deck_update_before_aura(*args)
     return if !@deck_aura || disposed?
     @deck_aura.update(true)
-    if DeckAura.moving? && visible && opacity == 255 && @pkmn.hp > 0 && (@deck_aura_beat = @deck_aura_beat.to_i + 1) % 9 == 0
-      color = DeckAura.colors_of(@pkmn.types)[1]
-      left, right = deck_body.flat_map(&:last).minmax
-      (@deck_specks ||= []).push(DeckSpecks.make(viewport, rand(3) == 0 ? :gleam : :grain, [color.red, color.green, color.blue].map(&:to_i),
-                                                 @spriteX - ox + left - 12 + rand(right - left + 24), @spriteY - oy + height - 30 - rand(height / 2), z - 1,
-                                                 :go => [0, -0.9 - Random.rand * 0.7], :sway => 3, :life => 50, :high => 200)) if @deck_specks.to_a.length < 30
-    end
   rescue StandardError => e
     @deck_aura.dispose if @deck_aura
     @deck_aura = nil
@@ -55177,14 +55245,15 @@ class DeckAuraSprite
     return if !@flare || !@back || !@rim
     @flare -= 1
     part = [@flare, 0].max / FLARE.to_f
-    [[@back, @far], [@rim, @near]].each do |sprite, color|
+    [@back, @rim].each do |sprite|
+      color = @near
       sprite.color = DeckDither.mix(color, Color.new(255, 255, 255), part)
       sprite.opacity += (255 - sprite.opacity) * part
     end
     if @flare <= 0
       @flare = nil
-      @back.color = Color.new(@far.red, @far.green, @far.blue, 255)
-      rim = DeckDither.mix(@near, Color.new(255, 255, 255), @near == @far ? 0.45 : 0.25)
+      @back.color = Color.new(@near.red, @near.green, @near.blue, 255)
+      rim = rim_color
       @rim.color = Color.new(rim.red, rim.green, rim.blue, 255)
     end
   end
@@ -55200,6 +55269,7 @@ class DeckAuraSprite
       one.visible = @owner.visible && @owner.opacity > 0
       one.x, one.y = place
     end
+    put_sparks
   end
 
   # Where its owner is drawn: one in battle says where it stands, without the hop or the knock it's in
@@ -55250,7 +55320,8 @@ class PokemonBattlerSprite
   # One frame of an Avatar going: it becomes light, and the light goes up
   def deck_leave(frame)
     inks = deck_aura_inks
-    @deck_aura.flare if frame == 0
+    @deck_specks ||= []
+    @deck_aura.flare if frame == 0 && @deck_aura
     part = (frame / 14.0).clamp(0, 1)
     self.color = Color.new(*inks[0].map { |ink| ink + (255 - ink) * 0.45 }, 255 * part)
     deck_ring(24, 3.8, 30) if frame == 14

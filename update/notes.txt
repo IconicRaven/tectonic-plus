@@ -1,3 +1,8 @@
+Version 1.3.68
+- Avatars with two types: the aura is all in the first type's color now, and the second type rises off it as sparks. Two very different colors, like Grass and Poison, no longer clash.
+- Avatars with one type have sparks too, in a pale shade of their own color.
+- Poison Avatars glow in a deeper violet.
+
 Version 1.3.67
 - The Trainer Card shows ten numbers: caught, seen, shinies, Legendaries, perfected trainers, areas, quests, achievements, your best chain and donations. Your team is one row of smaller pictures.
 Version 1.3.66
