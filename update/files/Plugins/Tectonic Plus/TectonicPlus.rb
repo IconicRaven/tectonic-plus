@@ -38337,11 +38337,17 @@ module DeckLink
           end
           next nil
         end
+        if one && one[0] == :answer && @owed.to_i > 0   # To a question that was taken back
+          @owed -= 1
+          next nil
+        end
         next one if one && [:answer, :unlink].include?(one[0])
         next nil
       end
       if message == :stop
         @link.send(:cancel)
+        @owed = @owed.to_i + 1   # Every question gets an answer, so one more is still on its way
+        @link.put_back(theirs) if theirs
         return false
       end
       raise DeckTrade::Left if message[0] == :unlink
@@ -38358,6 +38364,9 @@ module DeckLink
     def heard(message)
       case message[0]
       when :unlink then raise DeckTrade::Left
+      when :answer
+        @owed -= 1 if @owed.to_i > 0
+        return nil
       when :ask
         _ask, key, *what = message
         yes = answer_for(key, what) ? true : false
