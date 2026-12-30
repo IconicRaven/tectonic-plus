@@ -40344,7 +40344,7 @@ module DeckGlossary
       groups = [[]]
       used = 0
       list.each do |one|
-        tall = [deck_tall(bmp, one[1]), 290].min
+        tall = one[2].is_a?(Array) ? deck_items_tall(one) : [deck_tall(bmp, one[1]), 290].min
         if !groups.last.empty? && used + tall > 290
           groups.push([])
           used = 0
@@ -40353,6 +40353,22 @@ module DeckGlossary
         used += tall
       end
       return groups
+    end
+
+    # Items under a heading, each with its picture and how often: [heading, "", [[item, percent], ...]]
+    def deck_items_tall(one); return 40 + [one[2].length, 1].max * 30; end
+
+    def deck_draw_items(bmp, name, items, y)
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, 40, y + 2, 420, name, :accent)
+      DeckStyle.write(bmp, 40, y + 32, 420, _INTL("Nothing"), :faint) if items.empty?
+      items.each_with_index do |(id, percent), i|
+        picture = DeckArt.item(id)
+        bmp.stretch_blt(Rect.new(40, y + 36 + i * 30, 24, 24), picture, picture.rect) if picture
+        DeckStyle.write(bmp, 74, y + 32 + i * 30, 300, GameData::Item.get(id).name, :text)
+        DeckStyle.write(bmp, 392, y + 32 + i * 30, 80, "#{percent}%", :accent, 2)
+      end
+      return deck_items_tall([nil, nil, items])
     end
 
     def draw(bmp, list, page, pages)
@@ -40369,8 +40385,9 @@ module DeckGlossary
       DeckStyle.write(bmp, 40, 30, 300, (@deck_heading || "Glossary"), :accent)
       DeckStyle.write(bmp, 300, 30, 172, "#{page + 1}/#{groups.length}", :soft, 2) if groups.length > 1
       y = 66
-      groups[page].each_with_index do |(name, text, _pattern), i|
+      groups[page].each_with_index do |(name, text, items), i|
         bmp.fill_rect(36, y - 2, 440, 2, DeckTheme[:line]) if i > 0
+        next y += deck_draw_items(bmp, name, items, y) if items.is_a?(Array)
         tall = [deck_tall(bmp, text), 290].min
         pbSetSystemFont(bmp)
         DeckStyle.write(bmp, 40, y, 420, name, :text)
@@ -41691,7 +41708,7 @@ class DeckDexNav
     return if @deck_in_card || !DeckUI.trigger?(DeckUI.shown(:R2)) || deck_abilities_shown.empty?
     begin
       @deck_in_card = true
-      DeckGlossary.show_abilities("#{picked.real_name}'s Abilities", deck_abilities_shown)
+      DeckGlossary.show_abilities(picked.real_name, deck_abilities_shown, [[_INTL("In the Wild"), "", DeckDrops.wild_list(picked)]])
     ensure
       @deck_in_card = false
     end
@@ -41732,7 +41749,7 @@ module DeckUI
     def hints_now
       hints = deck_hints_now_before_abilities
       return hints if !hints || context != :dexnav_tiles || !DeckDexNav.open_now || DeckDexNav.open_now.deck_abilities_shown.empty?
-      return hints[0...-1] + [[:R2, "Abilities"]] + hints[-1, 1]
+      return hints[0...-1] + [[:R2, "More"]] + hints[-1, 1]
     end
   end
 end
