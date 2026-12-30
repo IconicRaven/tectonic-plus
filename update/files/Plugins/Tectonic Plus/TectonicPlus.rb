@@ -56622,6 +56622,8 @@ module DeckDrops
   end
 
   def give(battle, pokemon, data, left = false)
+    kinds = DeckPlus.seen_set(:dropped)
+    kinds.push(pokemon.species) if !kinds.include?(pokemon.species)
     known = $PokemonBag.pbQuantity(data.id) > 0
     if known   # Something you already have only takes a line
       return if !$PokemonBag.pbStoreItem(data.id, 1)
@@ -56856,7 +56858,7 @@ module DeckPlusDocs
       [:retry, "Try Again", "Lost to a trainer? Try Again starts the battle over, with your team, Bag and money as they were."],
       [:hints, "Matchup Hints", "When you choose a move, it says how well it works on the other Pokémon."],
       [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
-      [:drops, "Dropped Items", "A wild Pokémon drops what it's holding when it's defeated. Moves like Thief get two. The same item again and again drops less often."],
+      [:drops, "Dropped Items", "A defeated wild Pokémon drops what it's holding, or may leave something small behind. Moves like Thief get two. The same item again and again drops less often."],
       [:shiny, "Shiny Pokémon", "Your Pokémon hold back against a wild shiny one, so your attacks never knock it out. Every one you meet goes in your Shiny Record."],
       [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi. Press [X] on your Trainer Card, or use Cable Club in a Pokémon Center's PC."]]],
     ["PC & Collections", "Your boxes, and everything there is to finish.", [
@@ -57170,7 +57172,10 @@ def deck_mart_before_charm(stock, speech = nil, cantsell = false, polite = true)
   stock = stock.map { |item| GameData::Item.get(item) }.reject { |item| item.is_single_purchase? && $PokemonBag.pbHasItem?(item.id) }.map(&:id)
   speech ||= vipCardActive? ? _INTL("Welcome, VIP! I hope you are satisfied with our services.") : _INTL("Welcome! How may I serve you?")
   loop do
-    case pbMessage(speech, [_INTL("Buy"), _INTL("Sell"), _INTL("Restock"), _INTL("Quit")], 4)
+    find = DeckRewards.curator? && DeckFind.item ? [DeckFind.sold? ? _INTL("Daily Find (Sold)") : _INTL("Daily Find")] : []
+    picked = pbMessage(speech, [_INTL("Buy"), _INTL("Sell"), _INTL("Restock")] + find + [_INTL("Quit")], 4 + find.length)
+    next DeckFind.offer if picked == 3 && !find.empty?
+    case picked
     when 0 then PokemonMartScreen.new(PokemonMart_Scene.new, stock, polite).pbBuyScreen
     when 1 then PokemonMartScreen.new(PokemonMart_Scene.new, stock, polite).pbSellScreen
     when 2 then pbFadeOutIn { DeckRestockPage.new.main }
@@ -57689,8 +57694,8 @@ module DeckCharm
     def title_goals
       goal = proc { |name, now, need, words| [name, now >= need, words, now >= need ? nil : "#{[now, need].min}/#{need}"] }
       return deck_goals_before_item_dex + [
-        goal.call(_INTL("Curator"), DeckPlus.items_found, 450, _INTL("Find 450 different items for the ItemDex.")),
-        goal.call(_INTL("Dex Guardian"), DeckPlus.living, 900, _INTL("Keep a living dex: 900 different Pokémon at the same time."))
+        goal.call(_INTL("Curator"), DeckRewards.curator? ? 450 : DeckPlus.items_found, 450, _INTL("Find 450 different items. Clerks then have a rare find for you every day.")),
+        goal.call(_INTL("Dex Guardian"), DeckRewards.guardian? ? 900 : DeckPlus.living, 900, _INTL("Have 900 different Pokémon at the same time. Wild shinies are then a little more common."))
       ]
     end
   end
@@ -57789,6 +57794,111 @@ class PokemonPokedexInfo_Scene
         DeckStyle.write(bmp, 432, y + i * tall, 64, words, :accent, 2)
       end
       y += [items.length, 1].max * tall + 8
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.53: REWARDS FOR COLLECTORS. The two big collecting titles give something for good. A Dex
+# Guardian gets one more shiny roll in the wild, and a Curator gets a rare find at the clerk every day
+#===============================================================================
+module DeckRewards
+  module_function
+
+  def has?(title); return $PokemonGlobal && $Trainer ? DeckCharm.known_titles.include?(title) : false; end
+  def guardian?; return has?("Dex Guardian"); end
+  def curator?; return has?("Curator"); end
+end
+
+module DeckChain
+  class << self
+    alias_method :deck_rolls_before_guardian, :base_rolls if !method_defined?(:deck_rolls_before_guardian)
+    def base_rolls; return deck_rolls_before_guardian + (DeckRewards.guardian? ? 1 : 0); end
+  end
+end
+
+# After the charm's, the DexNav's and the chain's. The DexNav doubles the base roll, so there it's two
+Events.onWildPokemonCreate += proc { |_sender, e|
+  pokemon = e[0]
+  next if !pokemon || !DeckRewards.guardian?
+  (DeckChain.pending == pokemon.species ? 2 : 1).times do
+    pokemon.shinyRolls += 1 if pokemon.shinyRolls.is_a?(Integer)
+    next if pokemon.shiny?
+    pokemon.send(:regeneratePersonalID)
+    pokemon.instance_variable_set(:@shiny, nil)
+  end
+}
+
+# One rare item a day. Something the ItemDex is missing comes first. The day decides, so saving and
+# trying again gives the same
+module DeckFind
+  POOL = %i[GLEAMPOWDER SACREDASH EXPCANDYXL WILDCARD PRISMSTONE EEVEETICKET FIGMENT LOADEDDICE WEAKNESSPOLICY LIFEORB LEFTOVERS FOCUSSASH ASSAULTVEST
+            GRASSTOKEN WATERTOKEN FIRETOKEN DRATINIEGG BAGONEGG GIBLEEGG DEINOEGG GOOMYEGG JANGMOOEGG DREEPYEGG].freeze unless const_defined?(:POOL, false)
+  PRICES = { :MASTERBALL => 200_000 }.freeze unless const_defined?(:PRICES, false)   # What has no price of its own
+  BERRY = 2000 unless const_defined?(:BERRY, false)
+  LEAST = 1000 unless const_defined?(:LEAST, false)
+
+  module_function
+
+  def state
+    found = $PokemonGlobal.instance_variable_get(:@deck_daily_find)
+    $PokemonGlobal.instance_variable_set(:@deck_daily_find, found = {}) if !found.is_a?(Hash)
+    return found
+  end
+
+  # Without the VIP Card's part off. Nil for what isn't for sale, like upgrades and quest things
+  def full_price(item)
+    return nil if item.is_important? || item.is_machine?
+    return PRICES[item.id] if PRICES[item.id]
+    return BERRY if item.price <= 0 && item.is_berry?
+    return item.price > 0 ? [item.price, LEAST].max : nil
+  end
+
+  # Picked once a day, and kept, so finding an item doesn't change what's for sale
+  def item
+    today = DeckWish.today
+    if state[:day] != today || !GameData::Item.try_get(state[:item])
+      missing = DeckItemDex.every.select { |one| !DeckItemDex.had?(one.id) && full_price(one) }.map(&:id)
+      list = missing.empty? ? POOL.select { |id| GameData::Item.exists?(id) && full_price(GameData::Item.get(id)) } : missing
+      list -= [state[:item]] if list.length > 1   # Never the same two days in a row
+      return nil if list.empty?
+      state.replace(:day => today, :item => list[DeckWish.roll(:find).rand(list.length)], :sold => false)
+    end
+    return GameData::Item.get(state[:item])
+  end
+
+  def sold?; return state[:sold] ? true : false; end
+
+  def price
+    full = full_price(item)
+    return vipCardActive? ? full * 9 / 10 : full
+  end
+
+  def offer
+    return pbMessage(_INTL("That was today's. Come back tomorrow for another one!")) if sold?
+    found = item
+    choice = 0
+    loop do
+      choice = pbMessage(_INTL("A find for a Curator: {1}, for {2}!", found.name, DeckOwned.money(price)), [_INTL("Buy"), _INTL("ItemDex"), _INTL("No")], 3)
+      break if choice != 1
+      DeckItemDex.look(found.id)
+    end
+    return if choice != 0
+    cost = price
+    return pbMessage(_INTL("You don't have enough money.")) if $Trainer.money < cost
+    return pbMessage(_INTL("The Bag is full.")) if !$PokemonBag.pbCanStore?(found.id)
+    $Trainer.money -= cost
+    state[:sold] = true
+    DeckPlus.add(:spent, cost)
+    pbReceiveItem(found.id)
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_ranked_before_drops, :ranked if !method_defined?(:deck_ranked_before_drops)
+    def ranked
+      return deck_ranked_before_drops + [[1, _INTL("Scavenger"), seen_set(:dropped).length, [50, 150, 300], _INTL("Get a drop from {1} kinds of wild Pokémon.")]]
     end
   end
 end

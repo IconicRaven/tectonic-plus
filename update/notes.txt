@@ -1,3 +1,6 @@
+Version 1.3.53
+- New achievement: Scavenger, for drops from 50, 150 and 300 kinds of wild Pokémon.
+- The two big collecting titles have a reward that's yours for good. Dex Guardian makes wild shinies a little more common. Curator gets a Daily Find at the clerks in Pokémon Centers: one rare item a day, from what your ItemDex is missing first.
 Version 1.3.52
 - Every kind of wild Pokémon has something it can drop now. One that carries nothing may leave a small thing behind that's like it, such as a Berry, a treat or a Ball. The more it's worth, the rarer it is.
 - The MasterDex has a page for a Pokémon's items: [Y] on Stats. It shows what it has in the wild and what it brings when it's donated, with pictures, and [A] looks them up in the ItemDex. Two or more wild items no longer print over each other.
