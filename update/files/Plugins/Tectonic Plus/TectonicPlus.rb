@@ -56948,7 +56948,7 @@ module DeckPlusDocs
       [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
       [:drops, "Dropped Items", "A defeated wild Pokémon drops what it's holding, or may leave something small behind. Moves like Thief get two. The same item again and again drops less often."],
       [:shiny, "Shiny Pokémon", "Your Pokémon hold back against a wild shiny one, so your attacks never knock it out. Every one you meet goes in your Shiny Record."],
-      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi. Press [X] on your Trainer Card, or use Cable Club in a Pokémon Center's PC. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
+      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi: [X] on your Trainer Card, or Cable Club in a Pokémon Center's PC. Home Link, in its menu, has your games find each other at home. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
     ["PC & Collections", "Your boxes, and everything there is to finish.", [
       [:several, "Quick Swap and More", "The PC opens in Quick Swap: [A] picks up and puts down at once. [Y] changes how you pick, like Pick Several to move many together."],
       [:tags, "Tags", "Mark Pokémon with your own colored tags, under Edit in their menu. Search finds a tag in every box, and a Protected one can't be donated."],
@@ -58353,4 +58353,603 @@ if !Object.private_method_defined?(:deck_snapshot_before_champion) && !Object.me
       return deck_snapshot_before_champion
     end
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.64: HEAD TO HEAD. Every link battle that ends is kept, for each player you've
+# battled: A on the Partner Card shows the score, the streak, the last ten and each kind of battle.
+# Both games know each battle by its seed, so when two meet again they fill in what one is missing
+#===============================================================================
+module DeckVersus
+  WON = 1 unless const_defined?(:WON, false)
+  LOST = 0 unless const_defined?(:LOST, false)
+  DRAW = 2 unless const_defined?(:DRAW, false)
+  KEPT = 1000 unless const_defined?(:KEPT, false)
+
+  module_function
+
+  # { their ID => { :name, :games => [[seed, result, kind, when], ...] } }, oldest first
+  def book
+    found = $PokemonGlobal.instance_variable_get(:@deck_versus)
+    $PokemonGlobal.instance_variable_set(:@deck_versus, found = {}) if !found.is_a?(Hash)
+    return found
+  end
+
+  def games(id); return book[id] ? book[id][:games] : []; end
+
+  def add(id, name, game)
+    one = book[id] ||= { :name => name, :games => [] }
+    one[:name] = name
+    return false if one[:games].any? { |old| old[0] == game[0] }
+    one[:games].push(game)
+    one[:games] = one[:games].sort_by { |old| old[3] }.last(KEPT)
+    return true
+  end
+
+  def score(id)
+    list = games(id)
+    return [list.count { |one| one[1] == WON }, list.count { |one| one[1] == LOST }, list.count { |one| one[1] == DRAW }]
+  end
+
+  # How many in a row, and whose: [3, WON]
+  def streak(id)
+    list = games(id)
+    return [0, nil] if list.empty? || list.last[1] == DRAW
+    which = list.last[1]
+    return [list.reverse.take_while { |one| one[1] == which }.length, which]
+  end
+
+  # What goes to the other game, and what comes from it, where a win is your loss
+  def packed; return book.to_a.last(8).map { |id, one| [id, one[:games].last(60)] }; end
+
+  def merge(id, name, lists)
+    return if !lists.is_a?(Array)
+    mine = lists.find { |one| one.is_a?(Array) && one[0] == $Trainer.public_ID($Trainer.id) }
+    return if !mine || !mine[1].is_a?(Array)
+    mine[1].first(60).each do |game|
+      next if !game.is_a?(Array) || game.length != 4 || !game.all? { |part| part.is_a?(Integer) }
+      seed, result, kind, at = game
+      next if !result.between?(0, 2) || !kind.between?(0, 2)
+      add(id, name, [seed, { WON => LOST, LOST => WON, DRAW => DRAW }[result], kind, [at, Time.now.to_i].min])
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Head to Head", e)
+  end
+
+  # After a battle
+  def line(id, name)
+    mine, theirs, _draws = score(id)
+    count, whose = streak(id)
+    words = mine > theirs ? _INTL("You lead {1} to {2}.", mine, theirs) : mine < theirs ? _INTL("{1} leads {2} to {3}.", name, theirs, mine) : _INTL("You're tied at {1}.", mine)
+    words += " " + (whose == WON ? _INTL("That's {1} wins in a row!", count) : _INTL("That's {1} in a row for {2}.", count, name)) if count >= 3
+    return words
+  end
+end
+
+module DeckBattle
+  class Meeting
+    alias_method :deck_play_before_versus, :play_battle if !method_defined?(:deck_play_before_versus)
+    def play_battle(format, even, seed, mine, theirs)
+      result, why = deck_play_before_versus(format, even, seed, mine, theirs)
+      if why.nil? && @id.is_a?(Integer)
+        kind = result == 1 ? DeckVersus::WON : result == 5 ? DeckVersus::DRAW : DeckVersus::LOST
+        @deck_counted = DeckVersus.add($Trainer.public_ID(@id), @name, [seed, kind, format, Time.now.to_i])
+      end
+      return result, why
+    end
+
+    alias_method :deck_battle_before_versus, :battle if !method_defined?(:deck_battle_before_versus)
+    def battle(*args)
+      @deck_counted = false
+      again = deck_battle_before_versus(*args)
+      say(DeckVersus.line($Trainer.public_ID(@id), @name)) if @deck_counted
+      return again
+    end
+  end
+end
+
+module DeckLink
+  class << self
+    alias_method :deck_profile_before_versus, :profile if !method_defined?(:deck_profile_before_versus)
+    def profile; return deck_profile_before_versus.merge(:versus => DeckVersus.packed); end
+  end
+end
+
+class DeckPartnerCard
+  alias_method :deck_main_before_versus, :main if !method_defined?(:deck_main_before_versus)
+  def main
+    return deck_main_before_versus if @battle
+    view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    view.z = 99_999
+    page = Sprite.new(view)
+    bmp = page.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    draw(bmp)
+    DeckUI::HINTS[:partner_card] = [[:A, "Head to Head"], [:B, "Back"]]
+    DeckUI::HINTS[:versus] = [[:A, "Partner Card"], [:B, "Back"]]
+    versus = false
+    loop do
+      flip = false
+      DeckUI.during(versus ? :versus : :partner_card) do
+        loop do
+          Graphics.update
+          Input.update
+          break if Input.trigger?(Input::BACK)
+          break flip = true if Input.trigger?(Input::USE)
+        end
+      end
+      break pbPlayCloseMenuSE if !flip
+      pbPlayCursorSE
+      versus = !versus
+      bmp.clear
+      versus ? draw_versus(bmp) : draw(bmp)
+    end
+  ensure
+    page.bitmap.dispose if page && page.bitmap
+    page.dispose if page
+    view.dispose if view
+  end
+
+  def draw_versus(bmp)
+    id = @theirs[:id]
+    name = DeckTrade.harmless(@theirs[:name])
+    mine, theirs, draws = DeckVersus.score(id)
+    list = DeckVersus.games(id)
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    pbSetSystemFont(bmp)
+    DeckStyle.box(bmp, 4, 8, 504, 40, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 18, 12, 240, _INTL("Head to Head"), :accent)
+    DeckStyle.write(bmp, 264, 12, 230, list.length == 1 ? _INTL("1 battle") : _INTL("{1} battles", list.length), :text, 2)
+    # The score
+    DeckStyle.box(bmp, 4, 52, 504, 134, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 18, 58, 226, DeckTrade.harmless(@mine[:name]), :accent, 1)
+    DeckStyle.write(bmp, 268, 58, 226, name, :accent, 1)
+    big(bmp, 131, 88, mine, mine >= theirs ? :text : :soft)
+    big(bmp, 381, 88, theirs, theirs >= mine ? :text : :soft)
+    bmp.fill_rect(248, 114, 16, 4, DeckTheme[:line])
+    count, whose = DeckVersus.streak(id)
+    words = if list.empty? then _INTL("No battles yet")
+            elsif count >= 2 then _INTL("{1} won the last {2}", whose == DeckVersus::WON ? DeckTrade.harmless(@mine[:name]) : name, count)
+            elsif whose.nil? then _INTL("The last one was a draw")
+            else _INTL("{1} won the last one", whose == DeckVersus::WON ? DeckTrade.harmless(@mine[:name]) : name)
+            end
+    DeckStyle.write(bmp, 18, 152, 476, words, :soft, 1)
+    # The last ten, the newest on the right
+    DeckStyle.box(bmp, 4, 190, 504, 80, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 18, 194, 300, _INTL("Last Ten"), :accent)
+    DeckStyle.write(bmp, 320, 194, 174, draws == 1 ? _INTL("1 draw") : _INTL("{1} draws", draws), :soft, 2) if draws > 0
+    recent = list.last(10)
+    10.times do |i|
+      x = 22 + i * 47
+      bmp.fill_rect(x, 226, 44, 34, DeckTheme[:slot])
+      game = recent[i]
+      next if !game
+      letter, color = { DeckVersus::WON => ["W", :good], DeckVersus::LOST => ["L", :low], DeckVersus::DRAW => ["D", :soft] }[game[1]]
+      DeckStyle.write(bmp, x, 228, 44, letter, color, 1)
+    end
+    # Each kind of battle
+    DeckStyle.box(bmp, 4, 274, 504, 106, DeckTheme[:edge], DeckTheme[:box])
+    DeckBattle::FORMATS.each_with_index do |(kind, _size), i|
+      some = list.select { |game| game[2] == i }
+      y = 280 + i * 32
+      DeckStyle.write(bmp, 18, y, 250, _INTL(kind), :text)
+      DeckStyle.write(bmp, 300, y, 194, some.empty? ? "-" : _INTL("{1} to {2}", some.count { |game| game[1] == DeckVersus::WON }, some.count { |game| game[1] == DeckVersus::LOST }), some.empty? ? :faint : :text, 2)
+    end
+  end
+
+  # A number twice as large, around a middle
+  def big(bmp, middle, y, number, color)
+    words = number.to_s
+    pbSetSystemFont(bmp)
+    wide = bmp.text_size(words).width + 8
+    small = Bitmap.new(wide, 32)
+    pbSetSystemFont(small)
+    DeckStyle.write(small, 0, 0, wide, words, color, 1)
+    bmp.stretch_blt(Rect.new((middle - wide) / 2 * 2, y, wide * 2, 64), small, small.rect)
+    small.dispose
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.64: HOME LINK. Two players who set it up once, from the Link menu, are found by
+# each other's game whenever both are playing on the same Wi-Fi. It says when the other one is
+# playing or wants to link, and shares news: shinies, badges, Legendaries, finished areas. News
+# from while the other one was away waits for them. Nothing about the story is given away before
+# you've been there yourself. It's only small calls over the Wi-Fi: nothing waits for an answer
+#===============================================================================
+module DeckHome
+  MARK = "TECTONIC HOME" unless const_defined?(:MARK, false)
+  PORT = 41_734 unless const_defined?(:PORT, false)
+  AWAY = 25 unless const_defined?(:AWAY, false)          # Seconds without a word until they count as gone
+  BACK = 900 unless const_defined?(:BACK, false)         # Gone this long, and it's said again when they're back
+  WAITING = 12 unless const_defined?(:WAITING, false)    # How much news is kept for later
+  CHAINS = [50, 100, 200].freeze unless const_defined?(:CHAINS, false)
+
+  class << self
+    attr_accessor :doing   # :play, :link while looking for someone, :linked
+
+    def now; return Process.clock_gettime(Process::CLOCK_MONOTONIC); end
+
+    def state
+      found = $PokemonGlobal.instance_variable_get(:@deck_home)
+      $PokemonGlobal.instance_variable_set(:@deck_home, found = { :with => nil, :news => [], :seen => [], :base => nil }) if !found.is_a?(Hash)
+      return found
+    end
+
+    def partner; return $PokemonGlobal ? state[:with] : nil; end
+    def partner?(id); return partner && partner[:id] == id; end
+    def on?; return partner && DeckUI.setting(:home_link).to_i == 0; end
+    def here?; return @peer && now - @peer[:heard] < AWAY; end
+    def new_key; return Array.new(32) { rand(16).to_s(16) }.join; end
+
+    def pair(id, name, key)
+      $PokemonGlobal.instance_variable_set(:@deck_home, { :with => { :id => id, :name => name, :key => key }, :news => [], :seen => [], :base => nil })
+      @queue = []
+      @peer = { :address => nil, :heard => now, :doing => :linked }   # You've just been told
+      look
+    end
+
+    def forget
+      $PokemonGlobal.instance_variable_set(:@deck_home, nil)
+      close
+    end
+
+    def close
+      @ear.close if @ear && !@ear.closed?
+      @ear = @peer = nil
+      @queue = []
+    rescue SystemCallError, IOError
+      @ear = nil
+    end
+
+    #--- Twice a second, wherever the game is
+
+    def tick
+      return if @ticked && now - @ticked < 0.5
+      @ticked = now
+      playing = $PokemonGlobal && $Trainer && $scene.is_a?(Scene_Map)
+      if !playing || !on?
+        close if @ear
+        return
+      end
+      if @whose != $PokemonGlobal.object_id   # Another save, or the same one again
+        close
+        @whose = $PokemonGlobal.object_id
+      end
+      return if !open_ear
+      listen
+      look if !@looked || now - @looked > 3
+      call if !@called || now - @called > (here? ? 3 : 5) || @hurry
+      show
+    rescue StandardError => e
+      close
+      @retry = now + 60
+      DeckUI.note_error("Home Link", e)
+    end
+
+    def open_ear
+      return true if @ear
+      return false if @retry && now < @retry
+      require "socket"
+      @ear = UDPSocket.new
+      @ear.setsockopt(Socket::SOL_SOCKET, Socket::SO_REUSEADDR, true)
+      @ear.setsockopt(Socket::SOL_SOCKET, Socket::SO_BROADCAST, true)
+      @ear.bind("0.0.0.0", PORT)
+      @session ||= Array.new(16) { rand(16).to_s(16) }.join
+      return true
+    rescue LoadError, SystemCallError
+      close
+      @retry = now + 60
+      return false
+    end
+
+    def call
+      @called = now
+      @hurry = false
+      words = [MARK, 1, partner[:key], @session, $Trainer.name, doing || :play, state[:seen].last(16), state[:news].last(4)]
+      words = DeckTrade::Plain.dump(words)
+      to = places
+      to |= [@peer[:address]] if here? && @peer[:address]
+      to.each do |place|
+        @ear.send(words, 0, place, PORT)
+      rescue SystemCallError
+        next   # The Wi-Fi is off, or there's no way out over this one
+      end
+    end
+
+    # Asking the system for its networks isn't free, so only now and then
+    def places
+      return @places if @places && now - @placed < 30
+      @placed = now
+      found = Socket.getifaddrs.map { |one| one.broadaddr && one.broadaddr.ipv4? && one.addr && one.addr.ipv4? ? one.broadaddr.ip_address : nil }
+      return @places = (found.compact + ["255.255.255.255"]).uniq
+    rescue StandardError, NotImplementedError
+      return @places = ["255.255.255.255"]
+    end
+
+    def listen
+      20.times do
+        break if !IO.select([@ear], nil, nil, 0)
+        words, from = @ear.recvfrom(4096)
+        hear(DeckTrade::Plain.load(words), from[3])
+      rescue DeckTrade::Broken, SystemCallError
+        next
+      end
+    end
+
+    def hear(words, address)
+      return if !words.is_a?(Array) || words[0] != MARK || words[1] != 1 || words[2] != partner[:key] || words[3] == @session
+      _mark, _version, _key, _session, name, doing, got, news = words
+      return if !name.is_a?(String) || name.length > 24 || name =~ /[[:cntrl:]]/ || !got.is_a?(Array) || !news.is_a?(Array)
+      before = @peer
+      partner[:name] = DeckTrade.harmless(name)
+      @peer = { :address => address, :heard => now, :doing => doing }
+      @hurry = true if !before || now - before[:heard] > AWAY   # So they hear about you right away as well
+      if (!before || now - before[:heard] > BACK) && doing == :play && (self.doing || :play) == :play
+        queue([:playing])
+      end
+      queue([:link]) if doing == :link && (!before || before[:doing] != :link) && (self.doing || :play) == :play
+      state[:news].reject! { |one| got.include?(one[0]) }
+      news.first(4).each do |one|
+        next if !good_news?(one) || state[:seen].include?(one[0])
+        state[:seen].push(one[0])
+        state[:seen].shift while state[:seen].length > 60
+        queue(one[2, 4])
+        @hurry = true
+      end
+    end
+
+    def good_news?(one)
+      return one.is_a?(Array) && one.length == 6 && one[0].is_a?(String) && one[0] =~ /\A\h{12}\z/ && one[1].is_a?(Integer) && one[2].is_a?(Symbol) &&
+             (one[3].is_a?(Symbol) || one[3].is_a?(Integer) || one[3].nil?) && one[4].is_a?(Integer) && one[5].is_a?(String) && one[5].length <= 60
+    end
+
+    #--- What's new with you. It compares with the last look, which the save remembers
+
+    def look
+      @looked = now
+      moments = DeckJourney.data[:moments]
+      shinies = DeckShiny.log.count { |one| one[:caught] }
+      owned = $Trainer.pokedex.owned_count
+      base = state[:base]
+      if !base
+        state[:base] = { :moments => moments.length, :shinies => shinies, :owned => owned, :legends => legends, :story => gameWon? ? true : false, :chain => chain_step }
+        return
+      end
+      if moments.length > base[:moments]
+        moments[base[:moments]..-1].each do |one|
+          case one[:kind]
+          when :badge then tell(:badge, one[:number].to_i)
+          when :champion then tell(:champion)
+          when :species then tell(:species, one[:count].to_i) if one[:count].to_i % 100 == 0
+          when :area then tell(:area, one[:map].to_i, 0, DeckJourney.place(one).to_s[0, 60]) if one[:what] == :all
+          end
+        end
+      end
+      base[:moments] = moments.length
+      if shinies > base[:shinies]
+        DeckShiny.log.select { |one| one[:caught] }.last(shinies - base[:shinies]).last(3).each { |one| tell(:shiny, one[:species], one[:form].to_i) }
+      end
+      base[:shinies] = shinies
+      if owned != base[:owned]
+        mine = legends
+        traded = moments.select { |one| one[:kind] == :trade }.map { |one| one[:to] }
+        fresh = mine - base[:legends] - traded
+        lately = DeckShiny.log.last(5).select { |one| one[:caught] }.map { |one| one[:species] }
+        (fresh - lately).last(3).each { |species| tell(:legend, species) }
+        base[:legends] = mine
+        base[:owned] = owned
+      end
+      tell(:story) if !base[:story] && gameWon?
+      base[:story] = gameWon? ? true : false
+      step = chain_step
+      tell(:chain, step[0], step[1]) if step[1] > 0 && (base[:chain][0] != step[0] || base[:chain][1] < step[1])
+      base[:chain] = step
+    end
+
+    def legends
+      list = @legend_kinds ||= GameData::Species::DATA.values.uniq.select { |data| data.form == 0 && DeckHome.legend?(data) }.map(&:species)
+      return list.select { |species| $Trainer.pokedex.owned?(species) }
+    end
+
+    def legend?(data); return data.isLegendary? || data.isUltraBeast? ? true : false; end
+
+    def chain_step
+      return [DeckChain.species.is_a?(Symbol) ? DeckChain.species : nil, CHAINS.select { |at| DeckChain.count >= at }.max || 0]
+    end
+
+    # [id, when, kind, a species or number, a form or number, a place]
+    def tell(kind, what = nil, number = 0, words = "")
+      state[:news].push([Array.new(12) { rand(16).to_s(16) }.join, Time.now.to_i, kind, what, number, words])
+      state[:news].shift while state[:news].length > WAITING
+      @hurry = true
+    end
+
+    #--- What's new with them, one at a time in the corner
+
+    def queue(one)
+      @queue ||= []
+      @queue.reject! { |old| [:playing, :link].include?(old[0]) } if one[0] == :link
+      @queue.push(one)
+      @queue.shift while @queue.length > 6
+    end
+
+    def show
+      return if !@queue || @queue.empty? || (doing || :play) != :play || !DeckToast.on? || $game_temp.message_window_showing || pbMapInterpreterRunning?
+      return if DeckToast.list.any? { |one| one[:home] }
+      words, species, form, shiny = words(@queue.shift)
+      DeckToast.add(card(words, species, form, shiny), :home => true) if words
+    end
+
+    # What it says, and whose picture. What's still ahead of you in the story stays a surprise
+    def words(one)
+      kind, what, number, place = one
+      data = what.is_a?(Symbol) ? GameData::Species.try_get(what) : nil
+      hidden = data && legend?(data) && !$Trainer.pokedex.seen?(what)
+      case kind
+      when :playing then return _INTL("Is playing too!")
+      when :link then return _INTL("Wants to link with you!")
+      when :shiny
+        return nil if !data
+        return hidden ? _INTL("Caught a shiny Pokémon!") : [_INTL("Caught a shiny {1}!", data.name), what, number, true]
+      when :legend
+        return nil if !data
+        return hidden ? _INTL("Caught a Legendary Pokémon!") : [_INTL("Caught {1}!", data.name), what, 0, false]
+      when :badge
+        return _INTL("Won a Gym Badge!") if !what.is_a?(Integer) || !what.between?(1, 8) || !$Trainer.badges[what - 1]
+        return _INTL("Won the {1}!", DeckJourney.words({ :kind => :badge, :number => what }))
+      when :champion then return (DeckTrainerLevel.champion? ? _INTL("Won the Championship!") : _INTL("Got far in the story!"))
+      when :story then return _INTL("Finished the story!")
+      when :species then return _INTL("Caught {1} kinds of Pokémon!", what.to_i)
+      when :chain
+        return nil if !data
+        return hidden ? _INTL("Has a chain of {1}!", number) : [_INTL("Has a chain of {1}!", number), what, 0, false]
+      when :area
+        known = what.is_a?(Integer) && $PokemonGlobal.visitedMaps[what]
+        return known && !place.to_s.empty? ? _INTL("Finished {1}!", DeckTrade.harmless(place)) : _INTL("Finished a whole area!")
+      end
+      return nil
+    end
+
+    def card(words, species = nil, form = 0, shiny = false)
+      name = partner[:name].to_s
+      probe = Bitmap.new(8, 8)
+      pbSetSystemFont(probe)
+      left = species ? 70 : 16
+      wide = [[left + [probe.text_size(name).width, probe.text_size(words).width].max + 16, 180].max, 440].min / 2 * 2
+      probe.dispose
+      bmp = Bitmap.new(wide, 64)
+      DeckToast.back(bmp)
+      if species
+        file = GameData::Species.icon_filename(species, form.to_i, 0, shiny) rescue nil
+        icon = file ? (Bitmap.new(file) rescue nil) : nil
+        bmp.blt(4, -2, icon, Rect.new(0, 0, icon.height, icon.height)) if icon
+        icon.dispose if icon
+      end
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, left, 2, wide - left - 10, name, :accent)
+      DeckStyle.write(bmp, left, 28, wide - left - 10, words, :text)
+      return bmp
+    end
+  end
+end
+
+module Graphics
+  class << self
+    alias_method :deck_update_before_home, :update if !method_defined?(:deck_update_before_home)
+    def update(*args)
+      DeckHome.tick
+      deck_update_before_home(*args)
+    end
+  end
+end
+
+# In the Link menu: Home Link, to set it up or to stop it
+module DeckLink
+  remove_const(:CHOICES)
+  CHOICES = [[:trade, "Trade"], [:battle, "Battle"], [:gift, "Send a Gift"], [:card, "Partner Card"], [:home, "Home Link"], [:bye, "Unlink"]].freeze
+  about = ABOUT.merge(:card => "Your Trainer Card beside your partner's, and the score of your battles.",
+                      :home => "Set it up once, and your games find each other at home. You'll see when your partner is playing, and news like shinies and badges.").freeze
+  remove_const(:ABOUT)
+  ABOUT = about
+
+  class Meeting
+    alias_method :deck_main_before_home, :main if !method_defined?(:deck_main_before_home)
+    def main
+      DeckHome.doing = :link
+      deck_main_before_home
+    ensure
+      DeckHome.doing = :play
+    end
+
+    # The one you have Home Link with needs no picking. B, and there's the list
+    def pick
+      home = DeckHome.partner
+      peer = home && !@home_tried ? @finder.peers.find { |one| one.id == home[:id] && one.version } : nil
+      return super if !peer
+      @home_tried = true
+      @name = DeckTrade.harmless(peer.name)
+      @finder.wanted = peer.session
+      begin
+        return meet(peer.session)
+      ensure
+        @finder.wanted = nil if !@reached
+      end
+    end
+
+    alias_method :deck_swap_before_home, :swap_profiles if !method_defined?(:deck_swap_before_home)
+    def swap_profiles
+      DeckHome.doing = :linked
+      deck_swap_before_home
+      DeckVersus.merge(@theirs[:id], @name, @theirs[:versus])
+    end
+
+    alias_method :deck_choose_before_home, :choose if !method_defined?(:deck_choose_before_home)
+    def choose(key)
+      return deck_choose_before_home(key) if key != :home
+      if DeckHome.partner?(@theirs[:id])
+        return nil if !pbConfirmMessage(_INTL("Home Link is on with {1}. Stop it?", @name))
+        DeckHome.forget
+        @link.send(:home_off)
+        say(_INTL("Home Link with {1} has stopped.", @name))
+        return nil
+      end
+      other = DeckHome.partner
+      return nil if other && !pbConfirmMessage(_INTL("You have Home Link with {1}. Set it up with {2} instead?", other[:name], @name))
+      secret = DeckHome.new_key
+      return nil if !ask(:home, secret)
+      home_with(secret)
+      return nil
+    end
+
+    def home_with(secret)
+      DeckHome.pair(@theirs[:id], @name, secret)
+      say(_INTL("Home Link is set up! From now on, you'll hear from {1} when you're both playing at home.", @name))
+    end
+
+    alias_method :deck_answer_before_home, :answer_for if !method_defined?(:deck_answer_before_home)
+    def answer_for(key, what)
+      return deck_answer_before_home(key, what) if key != :home
+      @home_secret = what[0]
+      return false if !@home_secret.is_a?(String) || @home_secret !~ /\A\h{32}\z/
+      other = DeckHome.partner
+      return pbConfirmMessage(_INTL("{1} wants to set up Home Link with you, instead of {2}. Accept?", @name, other[:name])) if other && !DeckHome.partner?(@theirs[:id])
+      return pbConfirmMessage(_INTL("{1} wants to set up Home Link, so your games find each other at home. Accept?", @name))
+    end
+
+    alias_method :deck_activity_before_home, :activity if !method_defined?(:deck_activity_before_home)
+    def activity(key)
+      return deck_activity_before_home(key) if key != :home
+      home_with(@home_secret)
+      return nil
+    end
+
+    alias_method :deck_heard_before_home, :heard if !method_defined?(:deck_heard_before_home)
+    def heard(message)
+      return deck_heard_before_home(message) if message[0] != :home_off
+      if DeckHome.partner?(@theirs[:id])
+        DeckHome.forget
+        say(_INTL("{1} stopped Home Link.", @name))
+      end
+      return nil
+    end
+  end
+end
+
+# Settings, Game, Sharing: Home Link can be off for a while without setting it up again
+module DeckOptions
+  class << self
+    alias_method :deck_ours_before_home, :ours if !method_defined?(:deck_ours_before_home)
+    def ours(key)
+      return deck_ours_before_home(key) if key != :home_link
+      return EnumOption.new("Home Link", "Hear from the player you set it up with, when you're both playing on the same Wi-Fi. Set it up from the Link menu.", %w[On Off],
+                            proc { DeckUI.setting(:home_link).to_i }, proc { |value| DeckUI.set(:home_link, value) })
+    end
+  end
+
+  pages = NEW_PAGES.map do |title, front, *groups|
+    next [title, front, *groups] if title != "Game" || groups.any? { |_heading, keys| keys.include?(:home_link) }
+    [title, front, *groups.map { |heading, keys| heading == "SHARING" ? [heading, keys + [:home_link]] : [heading, keys] }]
+  end
+  remove_const(:NEW_PAGES)
+  NEW_PAGES = pages.freeze
 end

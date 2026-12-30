@@ -1,3 +1,7 @@
+Version 1.3.64
+- Home Link: set it up once from the Link menu, and your games find each other whenever you're both playing at home. You see when your partner is playing or wants to link, and news like shinies, badges and finished areas. Nothing about the story is given away early.
+- Head to Head: [A] on the Partner Card shows the score of your link battles, who's on a streak and the last ten.
+- Link picks your Home Link partner by itself.
 Version 1.3.63
 - In trades with other players, Legendary Pokémon, Mythical Pokémon and Ultra Beasts wait until the player getting them finishes the story, unless they have had that one before.
 - Becoming Champion counts now, for your Trainer Card star, Trainer Level, titles and Journey.
