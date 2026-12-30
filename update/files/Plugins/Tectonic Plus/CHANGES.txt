@@ -1,3 +1,10 @@
+Version 1.3.75
+- Battles: [Y] turns the HP boxes over in the move list too. In battles where Pokémon can change places, that is [L1] now.
+- PC: sort a Box or all of them by Tags. Your first tag comes first, then the next, in the order they're listed.
+- Style Points: leaving with points left offers to put them back the way they were, where it used to keep you there.
+- Sending a Pokémon to the PC with every Box full says so, where it used to stop with an error.
+- Shops: B goes on in every message.
+
 Version 1.3.74
 - Battles: the weather has its tag on the battle screen again, with its name and the turns it has left.
 

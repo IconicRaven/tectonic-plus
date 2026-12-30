@@ -3418,7 +3418,7 @@ module DeckUI
     asker = @askers[-1]
     hints = asker[0].deck_buttons(*asker[1]) if asker
     hints = in_order(DeckStyle.reader.deck_hints) if [:summary, :dexentry, :naming, :box, :townmap, :moves, :settings, :compare, :album, :photo, :card, :glossary, :questlog].include?(context) && DeckStyle.reader && DeckStyle.reader.respond_to?(:deck_hints)
-    hints = hints[0, 2] + [[:Y, "Shift"]] + hints[2..-1] if context == :fight && DeckStyle.can_shift
+    hints = [[:L1, "Shift"]] + hints if context == :fight && DeckStyle.can_shift
     hints = hints[0...-1] + [[:R2, "Glossary"]] + hints[-1, 1] if context == :fight && DeckGlossary.fight_text
     if context == :map
       hints = hints.reject { |button, _text| button == :R1 } if !nav_here?
@@ -22020,7 +22020,7 @@ class DeckJourneyScreen
       words = words.sub(/ you\z/, "")
       words = words.sub(/ joined\z/, "") if bmp.text_size(words).width > 232 - wide
     end
-    DeckStyle.write(bmp, 42, y + 2, 232 - wide, words, here ? :text : one[:kind] == :photo ? :soft : :text)
+    DeckEffects.write(bmp, 42, y + 2, 232 - wide, words, here ? :text : one[:kind] == :photo ? :soft : :text)
     DeckUI.tiny_text(bmp, 274 - wide + 8, y + 12, date, DeckTheme[here ? :text : :soft]) if !date.empty?
     pbSetSystemFont(bmp)
   end
@@ -56011,8 +56011,8 @@ end
 class PokemonStorageScene
   { :pbChooseBoxSort => ["Name", "Species", "Dex ID", "Type", "Level"], :pbChooseAllSort => ["Name", "Species", "Dex ID", "Type", "Level", "Living Dex"] }.each do |name, ways|
     define_method(name) do |words|
-      picked = pbShowCommands(words, [_INTL("Cancel"), *ways.map { |way| _INTL(way) }, _INTL("Can Evolve")])
-      next picked == ways.length + 1 ? DeckEvolvers::SORT : picked
+      picked = pbShowCommands(words, [_INTL("Cancel"), *ways.map { |way| _INTL(way) }, _INTL("Can Evolve"), _INTL("Tags")])
+      next picked == ways.length + 1 ? DeckEvolvers::SORT : picked == ways.length + 2 ? DeckTagSort::SORT : picked
     end
   end
 end
@@ -60320,6 +60320,7 @@ module DeckEffects
   def name(effect)
     return GameData::BattleWeather.get(effect[1]).name if effect.is_a?(Array)
     return _INTL("Items Suppressed") if effect == :EmpoweredEmbargo
+    return _INTL("Until Freeze") if effect == :IceSculptureTurns
     return _INTL(GameData::BattleEffect.get(effect).real_name.sub(/ Turns\z/, ""))
   end
 
@@ -60538,7 +60539,7 @@ class DeckScreens
   def up(holder)
     list = []
     holder.eachEffect(true) do |effect, value, data|
-      next if !data.info_displayed || value == 0
+      next if !data.info_displayed || value == 0 || effect == :EchoedVoiceCounter
       number = value.is_a?(Integer)
       turns = number && data.ticks_down_eor?(@battle, value) ? value : 0
       list.push([effect, turns, false, !number ? "" : turns > 0 || data.is_room? ? value.to_s : "x#{value}"])
@@ -60718,5 +60719,174 @@ module DeckTouch
         @all.push(DeckSpecks.make(Spriteset_Map.viewport, look, wait % 2 == 0 ? [255, 236, 130] : [255, 255, 255], x + across, y + up, 900, :life => 18, :wait => wait))
       end
     end
+  end
+end
+
+#===============================================================================
+# Style Points: leaving with points left offers to put them back the way they were. It used to keep
+# you there until each one was spent
+#===============================================================================
+class StyleValueScene
+  attr_accessor :deck_before
+
+  alias_method :deck_display_before_leave, :pbDisplay if !method_defined?(:deck_display_before_leave)
+  def pbDisplay(text, *rest)
+    if @deck_before && Input.trigger?(Input::BACK) && @pool.to_i > 0
+      words = @pool == 1 ? _INTL("There's 1 point left. Put them all back the way they were?") : _INTL("There are {1} points left. Put them all back the way they were?", @pool)
+      throw(:deck_style_left) if pbConfirmMessage(words)
+      return
+    end
+    return deck_display_before_leave(text, *rest)
+  end
+end
+
+class StyleValueScreen
+  alias_method :deck_start_before_leave, :pbStartScreen if !method_defined?(:deck_start_before_leave)
+  def pbStartScreen(pokemon, *rest)
+    before = pokemon.ev.clone
+    @scene.deck_before = before if @scene.respond_to?(:deck_before=)
+    done = false
+    catch(:deck_style_left) do
+      deck_start_before_leave(pokemon, *rest)
+      done = true
+    end
+    return if done
+    before.each { |stat, points| pokemon.ev[stat] = points }
+    pokemon.calc_stats
+    @scene.pbEndScene
+    pbPlayCloseMenuSE
+  end
+end
+
+#===============================================================================
+# Sending someone to the PC from the party when every Box is full stopped with an error
+#===============================================================================
+class TilingCardsPokemonMenu_Scene
+  alias_method :deck_buttons_before_full, :initializeMenuButtons if !method_defined?(:deck_buttons_before_full)
+  def initializeMenuButtons(*args)
+    deck_buttons_before_full(*args)
+    send_off = @cardButtons[:SEND_PC]
+    return if !send_off || !send_off[:press_proc]
+    plain = send_off[:press_proc]
+    send_off[:press_proc] = proc do |scene|
+      if $PokemonStorage.full?
+        pbMessage(_INTL("Every Box in the PC is full."))
+        next
+      end
+      next plain.call(scene)
+    end
+  end
+end
+
+#===============================================================================
+# In a shop, B goes on in a message too, as it does everywhere else
+#===============================================================================
+module Input
+  class << self
+    attr_accessor :deck_back_goes_on
+
+    alias_method :deck_trigger_before_shop, :trigger? if !method_defined?(:deck_trigger_before_shop)
+    def trigger?(button)
+      return true if deck_trigger_before_shop(button)
+      return @deck_back_goes_on && button == Input::USE && deck_trigger_before_shop(Input::BACK) ? true : false
+    end
+  end
+end
+
+class PokemonMart_Scene
+  alias_method :deck_paused_before_back, :pbDisplayPaused if !method_defined?(:deck_paused_before_back)
+  def pbDisplayPaused(*args, &block)
+    Input.deck_back_goes_on = true
+    return deck_paused_before_back(*args, &block)
+  ensure
+    Input.deck_back_goes_on = false
+  end
+end
+
+#===============================================================================
+# The PC can sort by tags: those with your first tag, then the second and so on, in the order they
+# have in Manage Tags. Everyone else follows, and nobody changes places without need
+#===============================================================================
+module DeckTagSort
+  SORT = 8 unless const_defined?(:SORT, false)
+
+  class << self
+    def sort(list)
+      places = DeckTags.list.each_with_index.map { |tag, i| [tag[:id], i] }.to_h
+      # Someone with more than one tag stands with the first, after those that have only that one
+      marks = list.map { |pokemon| DeckTags.ids(pokemon).map { |id| places[id] }.compact.sort }
+      @tagged = marks.count { |mark| !mark.empty? }
+      order = list.each_index.sort_by { |i| [marks[i].empty? ? 1 : 0, marks[i], i] }
+      list.replace(order.map { |i| list[i] })
+    rescue StandardError => e   # Never in the way: the game has the boxes empty while it sorts
+      DeckUI.note_error("Tag sort", e)
+      @tagged = 0
+    end
+
+    def words
+      return _INTL("Nobody here has a tag. You can give them one with Tags in their menu.") if @tagged.to_i == 0
+      return @tagged == 1 ? _INTL("The one with a tag comes first now.") : _INTL("The {1} with tags come first now, in the order of your tags.", @tagged)
+    end
+  end
+end
+
+class PokemonStorageScreen
+  alias_method :deck_sort_before_tags, :sortPokemonList if !method_defined?(:deck_sort_before_tags)
+  def sortPokemonList(list, kind)
+    return kind == DeckTagSort::SORT ? DeckTagSort.sort(list) : deck_sort_before_tags(list, kind)
+  end
+
+  alias_method :deck_box_before_tags, :pbSortBox if !method_defined?(:deck_box_before_tags)
+  def pbSortBox(kind, box)
+    moved = deck_box_before_tags(kind, box)
+    return moved if kind != DeckTagSort::SORT || @heldpkmn || @storage.boxes[box].isLocked? || @storage.boxes[box].empty?
+    @scene.pbDisplay(DeckTagSort.words)
+    return true
+  end
+
+  alias_method :deck_all_before_tags, :pbSortAll if !method_defined?(:deck_all_before_tags)
+  def pbSortAll(kind)
+    boxes = deck_all_before_tags(kind)
+    @scene.pbDisplay(DeckTagSort.words) if kind == DeckTagSort::SORT && boxes > 0
+    return boxes
+  end
+end
+
+#===============================================================================
+# Y turns the HP boxes over while you pick a move too. In the few battles where you can change places,
+# that's L1 now
+#===============================================================================
+DeckUI::HINTS[:fight] = DeckUI.in_order(DeckUI::HINTS[:fight].reject { |button, _words| button == :Y } + [[:Y, "Effects"]])
+
+module Input
+  class << self
+    attr_accessor :deck_fight_scene
+
+    alias_method :deck_trigger_before_effects, :trigger? if !method_defined?(:deck_trigger_before_effects)
+    def trigger?(button)
+      return deck_trigger_before_effects(button) if button != Input::SPECIAL || !@deck_fight_scene || DeckUI.context != :fight
+      if deck_trigger_before_effects(button) && @deck_turned_at != Graphics.frame_count   # Once for each press
+        @deck_turned_at = Graphics.frame_count
+        @deck_fight_scene.deck_turn_boxes
+      end
+      return deck_trigger_before_effects(Input::JUMPUP)   # Changing places, where the game looks for Y
+    end
+  end
+end
+
+class PokeBattle_Scene
+  def deck_turn_boxes
+    return if !@deck_screens
+    pbPlayCursorSE
+    @deck_screens.turned = !@deck_screens.turned
+  end
+
+  alias_method :deck_fight_before_effects, :pbFightMenu if !method_defined?(:deck_fight_before_effects)
+  def pbFightMenu(*args, &block)
+    before = Input.deck_fight_scene
+    Input.deck_fight_scene = DeckStyle.on? ? self : nil
+    return deck_fight_before_effects(*args, &block)
+  ensure
+    Input.deck_fight_scene = before
   end
 end
