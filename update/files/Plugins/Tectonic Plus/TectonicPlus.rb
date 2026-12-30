@@ -60170,6 +60170,97 @@ class PokeBattle_Move
 end
 
 #===============================================================================
+# The weather in a battle, on a tag below the other side's boxes: a picture, its
+# name and the turns it has left. The number has the menu's color on its last turn, and there's
+# none when it lasts for the whole battle.
+#===============================================================================
+class DeckWeatherTag < Sprite
+  TALL = 28
+
+  def initialize(viewport, battle)
+    super(viewport)
+    @battle = battle
+    self.z = 144
+    self.bitmap = Bitmap.new(260, TALL)
+    self.visible = false
+  end
+
+  def dispose
+    return if disposed?
+    bitmap&.dispose
+    super
+  end
+
+  # Its place stays the same for the whole battle: below the boxes, or on the right when three of them leave no room
+  def place(boxes, sign)
+    foes = boxes.select { |box| box.is_a?(DeckDataBox) && !box.disposed? && box.instance_variable_get(:@battler)&.opposes? }
+    under = foes.map { |box| box.home + box.getHeight }.max || 0
+    @right = under > 150
+    @home = @right ? Graphics.width - 4 - @wide : 4
+    self.y = @right ? (sign ? 44 : 4) : [under + 2, 4].max / 2 * 2
+  end
+
+  # With the HP boxes turned over it's out of the way, since it's listed there
+  def follow(boxes, sign, turned = false)
+    field = @battle.field
+    now = turned || field.weather == :None || @battle.decision != 0 ? nil : [field.weather, field.weatherDuration, @battle.pbWeather == :None, DeckTheme.key]
+    if now && now != @shown
+      draw(*now)
+      place(boxes, sign)
+      self.x = off if !@shown || !visible
+      @shown = now
+      self.visible = true
+    end
+    return if !@shown
+    place(boxes, sign) if now
+    goal = now ? @home : off
+    self.x = still? ? goal : x + step(goal - x)
+    return if now || x != goal
+    self.visible = false
+    @shown = nil
+  end
+
+  def still?; return DeckUI.setting(:motion) == 1; end
+  def off;    return @right ? Graphics.width : -@wide; end
+  def step(far); return far == 0 ? 0 : (far.abs / 4).clamp(2, 16) / 2 * 2 * (far <=> 0); end
+
+  def draw(weather, turns, held, _key)
+    bmp = bitmap
+    bmp.clear
+    pbSetSmallFont(bmp)
+    name = GameData::BattleWeather.get(weather).name
+    count = turns > 0 ? turns.to_s : nil
+    space = bmp.text_size(name).width
+    @wide = (34 + space + (count ? 8 + bmp.text_size(count).width : 0) + 14) / 2 * 2
+    DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[:edge], DeckTheme[:box])
+    DeckEffects.paint(bmp, [:weather, weather], 8, 4, held ? :held : nil)
+    DeckStyle.write(bmp, 34, 1, space + 8, name, held ? :faint : :text)   # Grey while an Ability holds it back
+    DeckStyle.write(bmp, 42 + space, 1, 60, count, held ? :faint : turns == 1 ? :accent : :soft) if count
+  end
+end
+
+class PokeBattle_Scene
+  alias_method :deck_frame_before_tag, :pbFrameUpdate if !method_defined?(:deck_frame_before_tag)
+  def pbFrameUpdate(*args)
+    deck_frame_before_tag(*args)
+    deck_weather_tag
+  end
+
+  def deck_weather_tag
+    return if @deck_tag_broken || !DeckStyle.on? || !@battle || !@sprites["dataBox_1"]
+    tag = @sprites["deck_weather"]
+    return if !tag && @battle.field.weather == :None
+    tag = @sprites["deck_weather"] = DeckWeatherTag.new(@viewport, @battle) if !tag || tag.disposed?
+    sign = @sprites["turnCountReminder"]
+    tag.follow(@battle.battlers.compact.map { |b| @sprites["dataBox_#{b.index}"] }, sign && sign.visible, @deck_screens && @deck_screens.over?)
+  rescue StandardError => e
+    @deck_tag_broken = true
+    @sprites["deck_weather"]&.visible = false
+    DeckUI.note_error("Weather tag", e)
+  end
+end
+
+#===============================================================================
 # The weather, rooms and screens like Reflect. [Y] at the Fight menu turns the HP boxes over: the
 # foe's side lists the weather, the room and its screens, and yours lists yours. On something's last
 # turn it's also said beside its side for a moment. A room shimmers along the edges of the battle too
@@ -60488,6 +60579,8 @@ class DeckScreens
     under = side_boxes(1).map { |box| box.home + box.getHeight }.max || 0
     right = under > 150   # Three of them leave no room below
     top = right ? (sign ? 44 : 4) : [under + 2, 4].max / 2 * 2
+    all = all.reject { |effect, *_rest| effect.is_a?(Array) }   # The weather has its own tag, and the rest goes below it
+    top += DeckWeatherTag::TALL + 2 if @battle.field.weather != :None
     quiet = @backs ? :off : DeckUI.context != :command
     @calls[1].follow(all, foe, quiet, top, right)
     @calls[0].follow([], mine, quiet, top, false)
@@ -60496,6 +60589,8 @@ class DeckScreens
   #--- The other side of the boxes. It stays while you pick a move, and is gone once the turn starts
 
   attr_accessor :turned
+
+  def over?; return !@backs.nil?; end
 
   def backs
     here = [:command, :fight].include?(DeckUI.context)
