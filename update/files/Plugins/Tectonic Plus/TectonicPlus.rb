@@ -56834,7 +56834,7 @@ module DeckPlusDocs
       [:focus, "Focus Search", "Choose it in the DexNav on a Pokémon you've caught. Where it lives, it's the only one you'll meet. A longer chain means better odds of a shiny."],
       [:area, "Area Stars", "Every area has up to three: catch everyone, perfect every trainer and find every item. Finished areas have a star on the Town Map."],
       [:report, "Field Report", "[L1] while walking shows where you are, your quest and what's left in the area."],
-      [:quick, "Your Items", "In the Bag, [VIEW] registers up to four items to use while walking. The ItemDex, in Guides, shows what every item does. In a Pokémon Center, the clerk can restock."],
+      [:quick, "Your Items", "In the Bag, [VIEW] registers up to four items to use while walking. The ItemDex, in Guides, tells you about every item. In a Pokémon Center, the clerk can restock."],
       [:world, "A Living World", "Lamps light up at night, rain leaves puddles, and the light changes with the time of day."]]],
     ["Your Pokémon", "Catching them, raising them and walking with them.", [
       [:card, "Catch Card", "A new Pokémon's Ability, item and gifts on one card. Send it to the PC, add it to your party, or donate it right away."],
@@ -56993,8 +56993,8 @@ if defined?(UIHelper) && !UIHelper.const_defined?(:DECK_B, false)
 end
 
 #===============================================================================
-# Tectonic+ 1.3.47: THE ITEM PC DOES MORE. Since 1.3.50, the ItemDex opens there, and gets what
-# you own from the item PC or a Pokémon
+# Tectonic+ 1.3.47: WHAT YOU OWN, in the Bag, in the item PC and on every Pokémon. The ItemDex's
+# checks start from it
 #===============================================================================
 module DeckOwned
   module_function
@@ -57013,38 +57013,6 @@ module DeckOwned
     list = list.select { |id, _where, _more| GameData::Item.try_get(id) }
     return list.each_with_index.sort_by { |(id, where, _more), i| [GameData::Item.get(id).name.downcase, order[where] || 2, i] }.map(&:first)
   end
-end
-
-alias deck_item_pc_before_more pbPCItemStorage if !defined?(deck_item_pc_before_more)
-def pbPCItemStorage
-  return deck_item_pc_before_more if !DeckStyle.on?
-  pbSEPlay("Door enter", 60, 130)
-  window = pbCreateMessageWindow
-  command = 0
-  $PokemonGlobal.pcItemStorage = PCItemStorage.new if !$PokemonGlobal.pcItemStorage
-  store = $PokemonGlobal.pcItemStorage
-  loop do
-    command = pbShowCommandsWithHelp(window,
-                                     [_INTL("Withdraw Item"), _INTL("Deposit Item"), _INTL("Toss Item"), _INTL("ItemDex"), _INTL("Exit")],
-                                     [_INTL("Take out items from storage."), _INTL("Store items in the safe."), _INTL("Throw away items stored in the safe."),
-                                      _INTL("See what every item does, and get the ones you own."), _INTL("Do nothing.")], -1, command)
-    case command
-    when 0, 2
-      if store.empty?
-        pbMessage(_INTL("There are no items."))
-      else
-        pbFadeOutIn do
-          screen = PokemonBagScreen.new(command == 0 ? WithdrawItemScene.new : TossItemScene.new, $PokemonBag)
-          command == 0 ? screen.pbWithdrawItemScreen : screen.pbTossItemScreen
-        end
-      end
-    when 1 then pbFadeOutIn { PokemonBagScreen.new(PokemonBag_Scene.new, $PokemonBag).pbDepositItemScreen }
-    when 3 then pbFadeOutIn { DeckItemDex.new(true).main }
-    else break
-    end
-  end
-  pbDisposeMessageWindow(window)
-  pbSEPlay("Door enter", 60, 115)
 end
 
 #===============================================================================
@@ -57204,8 +57172,8 @@ def deck_mart_before_charm(stock, speech = nil, cantsell = false, polite = true)
 end
 
 #===============================================================================
-# Tectonic+ 1.3.50: ITEMDEX. Every item in the game, with its picture, what it does and where you have
-# it. It's in Guides, and in the item PC, where it can get what's stored too
+# Tectonic+ 1.3.51: ITEMDEX. A look-up of every item in the game, with its picture, what it does and a
+# check once you've had it. Filters add up, and most places that show an item open its page here
 #===============================================================================
 class DeckItemDex
   include DeckSheet
@@ -57213,24 +57181,96 @@ class DeckItemDex
   include DeckReader
   ROWS = 5 unless const_defined?(:ROWS, false)
   TALL = 46 unless const_defined?(:TALL, false)
-  KEYS = 6 unless const_defined?(:KEYS, false)   # Keys belong to the story, so only yours show
-  SHOWS = %i[all yours unused].freeze unless const_defined?(:SHOWS, false)
+  KEYS = 6 unless const_defined?(:KEYS, false)   # Keys belong to the story, so only the ones you've had show
   CHECK = %w[.......# ......## #....##. ##..##.. .####... ..##....].freeze unless const_defined?(:CHECK, false)
+  # In the game's list, but nothing in it gives them
+  NOWHERE = %i[SAFARIBALL SPORTBALL ARCBALL MAXPOTION SHALOURSABLE TMNULLPULSE ADAMANTCRYSTAL LUSTROUSGLOBE].freeze unless const_defined?(:NOWHERE, false)
+  # Tectonic's own list of what you've had starts with these, had or not
+  STARTED = %i[POKEBALL GREATBALL ULTRABALL STATUSHEAL REVIVE MAXREVIVE FRESHWATER LEMONADE MOOMOOMILK MASTERBALL REPEL SUPERREPEL MAXREPEL].freeze unless const_defined?(:STARTED, false)
+  # What an item helps with, from what it says it does
+  HELPS = { "HP" => /\bHP\b/, "Attack" => /\bAttack\b/, "Defense" => /\bDefense\b/, "Sp. Atk" => /Sp\. Atk/, "Sp. Def" => /Sp\. Def/, "Speed" => /\bSpeed\b/,
+            "Critical Hits" => /critical/i, "Accuracy" => /accura/i, "Status" => /status cond|burn|poison|sleep|numb|frostbit|dizz|leech/i,
+            "Weather" => /weather|sunshine|rainstorm|sandstorm|\bhail\b|eclipse|moonglow/i, "Evolving" => /evol/i, "Experience" => /\bEXP\b|experience/i }.freeze unless const_defined?(:HELPS, false)
 
-  # Every item there really is, once each
-  def self.every
-    @every ||= GameData::Item.enum_for(:each).select { |item| item.legal? && item.real_name != "Test Item" }.uniq(&:id)   # That one's for testing
+  class << self
+    def every
+      return @every ||= GameData::Item.enum_for(:each).select { |item| item.legal? && item.real_name != "Test Item" && !NOWHERE.include?(item.id) }.uniq(&:id)
+    end
+
+    def log
+      list = $PokemonGlobal.instance_variable_get(:@deck_items_had)
+      $PokemonGlobal.instance_variable_set(:@deck_items_had, list = {}) if !list.is_a?(Hash)
+      return list
+    end
+
+    def had?(id); return log[id] ? true : false; end
+
+    def note(item)
+      found = GameData::Item.try_get(item)
+      log[found.id] = true if found && $PokemonGlobal
+    end
+
+    # What Tectonic remembers, and all you own right now, so an older save has its checks too
+    def catch_up
+      ($PokemonGlobal.hadItemYet || {}).each { |id, had| note(id) if had && !STARTED.include?(id) }
+      DeckOwned.places.each { |id, _where, _more| note(id) }
+    end
+
+    # How many of a group, or of them all. Keys aren't counted
+    def found(pocket = nil)
+      list = every.select { |item| pocket ? item.pocket == pocket : item.pocket != KEYS }
+      return [list.count { |item| log[item.id] }, list.length]
+    end
+
+    def look(*ids)
+      list = ids.flatten.compact.map { |id| GameData::Item.try_get(id) }.compact.map(&:id).uniq
+      return if list.empty?
+      pbPlayDecisionSE
+      plain = $deck_plain_letters   # The Showcase has letters of its own
+      $deck_plain_letters = false
+      pbFadeOutIn { new(list).main }
+    ensure
+      $deck_plain_letters = plain if !plain.nil?
+    end
+
+    def held_in_wild
+      return @wild ||= GameData::Species.enum_for(:each).flat_map { |one| [one.wild_item_common, one.wild_item_uncommon, one.wild_item_rare].flatten.compact }.uniq
+    end
+
+    # The type it's about: a TM's move, or the one its words name first
+    def type_of(item)
+      @types ||= {}
+      return @types[item.id] if @types.key?(item.id)
+      found = GameData::Move.get(item.move).type if item.is_machine?
+      found ||= type_names.select { |_id, name| item.description.include?("#{name}-type") }.min_by { |_id, name| item.description.index("#{name}-type") }&.first
+      return @types[item.id] = found
+    end
+
+    def type_names
+      return @type_names ||= GameData::Type.enum_for(:each).reject { |type| type.pseudo_type || type.id == :QMARKS }.map { |type| [type.id, type.name] }.to_h
+    end
+
+    # [name, choices, test]. "Any" comes first in each
+    def filters
+      types = type_names.to_a
+      return [[_INTL("Checklist"), [_INTL("Any"), _INTL("Found"), _INTL("Not Found")], proc { |item, i| had?(item.id) == (i == 1) }],
+              [_INTL("Type"), [_INTL("Any")] + types.map(&:last), proc { |item, i| type_of(item) == types[i - 1][0] }],
+              [_INTL("Helps With"), [_INTL("Any")] + HELPS.keys, proc { |item, i| item.description =~ HELPS.values[i - 1] ? true : false }],
+              [_INTL("Held in the Wild"), [_INTL("Any"), _INTL("Yes"), _INTL("No")], proc { |item, i| held_in_wild.include?(item.id) == (i == 1) }],
+              [_INTL("Sells For"), [_INTL("Any"), "$1,000+", "$5,000+", "$10,000+"], proc { |item, i| !item.is_important? && item.price / 2 >= [0, 1000, 5000, 10_000][i] }]]
+    end
   end
 
-  def initialize(at_pc = false)
-    @at_pc = at_pc
-    @show = at_pc ? :yours : :all
+  # With some items, it only has those: a way in from where they were shown
+  def initialize(only = nil)
+    @only = only
     @group = 0
     @words = ""
+    @set = [0] * DeckItemDex.filters.length
   end
 
   def main
-    look_around
+    DeckItemDex.catch_up
     gather
     open_sheet([[4, 8, 504, 40], [4, 52, 324, 234], [332, 52, 176, 234], [4, 290, 504, 86]])
     read_sheet do
@@ -57238,16 +57278,17 @@ class DeckItemDex
         Graphics.update
         Input.update
         if Input.trigger?(Input::BACK)
-          if @words != ""   # First back to all of them
-            pbPlayCancelSE
-            look_for("")
-            next
+          if plain?
+            pbPlayCloseMenuSE
+            break
           end
-          pbPlayCloseMenuSE
-          break
-        elsif Input.trigger?(Input::USE) then pick
-        elsif Input.trigger?(Input::ACTION) then search
-        elsif Input.trigger?(Input::SPECIAL) then show_next
+          pbPlayCancelSE   # First back to all of them
+          @words = ""
+          @set.map! { 0 }
+          gather
+          draw_sheet
+        elsif !@only && Input.trigger?(Input::ACTION) then search
+        elsif !@only && Input.trigger?(Input::SPECIAL) then choose_filters
         elsif Input.repeat?(Input::JUMPUP) || Input.repeat?(Input::JUMPDOWN) then turn(Input.repeat?(Input::JUMPUP) ? -1 : 1)
         elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT) then page(Input.repeat?(Input::LEFT) ? -1 : 1)
         else go_through(@list.length, ROWS)
@@ -57259,49 +57300,39 @@ class DeckItemDex
     drop_icons
   end
 
-  def deck_hints
-    hints = @words == "" ? [[:L1, ""], [:R1, "Group"]] : []
-    hints.push([:A, "Get"]) if @list && @list[@here] && !sources(@list[@here]).empty?
-    return hints + [[:X, "Search"], [:Y, "Show"], [:B, @words == "" ? "Back" : "Show All"]]
-  end
+  def plain?; return @words == "" && @set.all? { |one| one == 0 }; end
 
-  # Where everything you own is: item => [[Pokémon or :bag or :pc, box or how many]]
-  def look_around
-    @where = Hash.new { |_hash, _id| [] }
-    DeckOwned.places.each { |id, where, more| @where[id] = @where[id] + [[where, more]] }
-    kept = DeckTeams.all.flat_map { |team| team[:members].map { |one| one[:id] } }
-    @unused = @where.select { |_id, spots| spots.any? { |where, more| !where.is_a?(Symbol) && more >= 0 && !kept.include?(where.personalID) } }.keys
+  def deck_hints
+    return [[:B, "Back"]] if @only
+    return [[:L1, ""], [:R1, "Group"], [:X, "Search"], [:Y, "Filters"], [:B, plain? ? "Back" : "Show All"]]
   end
 
   # The items that show, in their groups. Two with one name are the same item, on and off
   def gather
-    @all = (DeckItemDex.every.map(&:id) | @where.keys).map { |id| GameData::Item.get(id) }
-    @all = @all.select { |item| @where.key?(item.id) } if @show == :yours
-    @all = @all.select { |item| @unused.include?(item.id) } if @show == :unused
-    @all = @all.reject { |item| item.pocket == KEYS && !@where.key?(item.id) }
-    @all = @all.sort_by { |item| [item.name.downcase, @where.key?(item.id) ? 0 : 1] }.uniq(&:name)
+    if @only then @all = @only.map { |id| GameData::Item.get(id) }
+    else
+      @all = (DeckItemDex.every.map(&:id) | DeckItemDex.log.keys).map { |id| GameData::Item.try_get(id) }.compact
+      @all = @all.reject { |item| item.pocket == KEYS && !DeckItemDex.had?(item.id) }
+      @all = @all.sort_by { |item| [item.name.downcase, DeckItemDex.had?(item.id) ? 0 : 1] }.uniq(&:name)
+      DeckItemDex.filters.each_with_index { |(_name, _choices, test), n| @all = @all.select { |item| test.call(item, @set[n]) } if @set[n] > 0 }
+      words = @words.downcase.split
+      if !words.empty?   # Its name first, then what it does
+        named, others = @all.partition { |item| item.name.downcase.include?(@words.downcase) }
+        @all = named + others.select { |item| about = "#{item.name} #{item.description}".downcase; words.all? { |word| about.include?(word) } }
+      end
+    end
     @groups = [0] + (1...PokemonBag.pocketNames.length).select { |pocket| @all.any? { |item| item.pocket == pocket } }
-    @group = 0 if !@groups.include?(@group)
+    @group = 0 if !@groups.include?(@group) || @only
     fill
   end
 
   def fill
-    plain = @words.downcase
-    if plain == "" then @list = @group == 0 ? @all : @all.select { |item| item.pocket == @group }
-    else   # Its name first, then what it does
-      named, others = @all.partition { |item| item.name.downcase.include?(plain) }
-      words = plain.split
-      @list = named + others.select { |item| about = "#{item.name} #{item.description}".downcase; words.all? { |word| about.include?(word) } }
-    end
-    @list = @list.map(&:id)
+    @list = (@group == 0 ? @all : @all.select { |item| item.pocket == @group }).map(&:id)
     @here = @above = 0
   end
 
-  # What A can get it from
-  def sources(id); return @where[id].select { |where, _more| where != :bag && (where != :pc || @at_pc) }; end
-
   def turn(step)
-    return if @words != "" || @groups.length < 2
+    return if @only || @groups.length < 2
     @group = @groups[(@groups.index(@group) + step) % @groups.length]
     fill
     pbPlayCursorSE
@@ -57313,71 +57344,35 @@ class DeckItemDex
     go_to((@here + step * ROWS).clamp(0, @list.length - 1), @list.length, ROWS)
   end
 
-  def show_next
-    pbPlayDecisionSE
-    names = [_INTL("Every Item"), _INTL("Your Items"), _INTL("Held but Not in Use")]
-    choice = DeckTiles.choose(names, SHOWS.index(@show), _INTL("Show")) { pbUpdateSpriteHash(@sprites) }
-    if choice && choice >= 0 && SHOWS[choice] != @show
-      @show = SHOWS[choice]
-      gather
-    end
-    draw_sheet
-  end
-
   def search
     pbPlayDecisionSE
-    look_for(pbEnterText(_INTL("Search for which item?"), 0, 20, @words).to_s.strip)
-  end
-
-  def look_for(words)
-    @words = words
-    fill
-    draw_sheet
-  end
-
-  def pick
-    id = @list[@here]
-    spots = id ? sources(id) : []
-    return pbPlayBuzzerSE if spots.empty?
-    pbPlayDecisionSE
-    names = spots.map { |where, more| where == :pc ? _INTL("Item PC") : _INTL("{1}, {2}", where.name, more < 0 ? _INTL("your party") : $PokemonStorage[more].getName(more)) }
-    choice = DeckTiles.choose(names, 0, _INTL("Get it from?")) { pbUpdateSpriteHash(@sprites) }
-    get(id, *spots[choice]) if choice && choice >= 0
-    draw_sheet
-  end
-
-  def get(id, where, more)
-    number = where == :pc ? more : 1
-    return showNoTeamEditingMessage if where != :pc && !teamEditingAllowed?
-    return pbMessage(_INTL("The Bag is full.")) if !$PokemonBag.pbCanStore?(id, number) || !$PokemonBag.pbStoreItem(id, number)
-    where == :pc ? $PokemonGlobal.pcItemStorage.pbDeleteItem(id, number) : where.removeItem(id)
-    here = @here
-    look_around
-    words = @words
+    @words = pbEnterText(_INTL("Search for which item?"), 0, 20, @words).to_s.strip
+    @group = 0
     gather
-    look_for(words)
-    @here = here.clamp(0, [@list.length - 1, 0].max)
-    @here = @list.index(id) if @list.include?(id)
-    @above = (@here - ROWS / 2).clamp(0, [@list.length - ROWS, 0].max)
     draw_sheet
-    return pbMessage(_INTL("Took the {1} from {2}.", GameData::Item.get(id).name, where.name)) if where != :pc
-    pbMessage(number == 1 ? _INTL("It's in your Bag now.") : _INTL("They're in your Bag now."))
+  end
+
+  def choose_filters
+    pbPlayDecisionSE
+    picked = DeckItemFilters.new(@set, @viewport) { |set| before = @set; @set = set; gather; count = @list.length; @set = before; count }.main
+    @set = picked if picked
+    gather
+    draw_sheet
   end
 
   def title
-    return "\"#{@words}\"" if @words != ""
+    return "\"#{@words}\"" if @words != "" && @group == 0
     return PokemonBag.pocketNames[@group] if @group > 0
-    return { :all => _INTL("ItemDex"), :yours => _INTL("Your Items"), :unused => _INTL("Held but Not in Use") }[@show]
+    return plain? ? _INTL("ItemDex") : _INTL("ItemDex, Filtered")
   end
 
   def draw_sheet
     bmp = blank_sheet
-    DeckStyle.write(bmp, 18, 12, 330, title, :accent)
-    DeckStyle.write(bmp, 354, 12, 140, @list.length == 1 ? _INTL("1 item") : _INTL("{1} items", @list.length), :soft, 2)
-    if @list.empty?
-      DeckStyle.write(bmp, 16, 150, 300, _INTL("Nothing here."), :soft, 1)
-      return
-    end
+    count = @only || !plain? ? (@list.length == 1 ? _INTL("1 item") : _INTL("{1} items", @list.length)) : _INTL("{1}/{2} found", @list.count { |id| DeckItemDex.had?(id) }, @list.length)
+    wide = bmp.text_size(count).width + 4
+    DeckStyle.write(bmp, 18, 12, 464 - wide, title, :accent)
+    DeckStyle.write(bmp, 494 - wide, 12, wide, count, :soft, 2)
+    return DeckStyle.write(bmp, 16, 150, 300, _INTL("Nothing like that."), :soft, 1) if @list.empty?
     @list[@above, ROWS].each_with_index do |id, i|
       y = 54 + i * TALL
       here = @above + i == @here
@@ -57386,10 +57381,10 @@ class DeckItemDex
       name = GameData::Item.get(id).name
       name = name.sub(/\ATM /, "") if bmp.text_size(name).width > 216   # The disc says it's one
       DeckStyle.write(bmp, 78, y + 9, 216, name, here ? :here : :text)
-      DeckUI.paint(bmp, CHECK, 298, y + 18, 2, DeckTheme[here ? :accent : :soft], nil) if @where.key?(id)
+      DeckUI.paint(bmp, CHECK, 298, y + 18, 2, DeckTheme[:good], nil) if DeckItemDex.had?(id)
     end
     bar(bmp)
-    draw_big(bmp, @list[@here])
+    draw_big(bmp, GameData::Item.get(@list[@here]))
     DeckStyle.write_block(bmp, 20, 294, 472, 78, GameData::Item.get(@list[@here]).description, true)
   end
 
@@ -57401,18 +57396,302 @@ class DeckItemDex
     bmp.fill_rect(320, 56 + (226 - size) * @above / (@list.length - ROWS) / 2 * 2, 2, size, DeckTheme[:soft])
   end
 
-  # Its picture twice as big, and where you have it
-  def draw_big(bmp, id)
-    picture = @icons && @icons[id]
-    bmp.stretch_blt(Rect.new(372, 64, 96, 96), picture, Rect.new(0, 0, 48, 48)) if picture
-    spots = @where[id]
-    held = spots.reject { |where, _more| where.is_a?(Symbol) }
-    lines = []
-    spots.each { |where, more| lines.push(_INTL("{1} in Bag", more.to_s_formatted)) if where == :bag }
-    spots.each { |where, more| lines.push(_INTL("{1} in item PC", more.to_s_formatted)) if where == :pc }
-    lines.push(held.length == 1 ? _INTL("Held by") : _INTL("{1} held", held.length)) if !held.empty?
-    lines.push(held[0][0].name) if held.length == 1
-    lines.push(_INTL("None yet")) if lines.empty?
-    lines.each_with_index { |line, i| DeckStyle.write(bmp, 340, 172 + (4 - lines.length) * 14 + i * 28, 160, line, spots.empty? ? :faint : :soft, 1) }
+  # Its picture twice as big, its group, what it sells for, and whether you've had it
+  def draw_big(bmp, item)
+    picture = @icons && @icons[item.id]
+    bmp.stretch_blt(Rect.new(372, 60, 96, 96), picture, Rect.new(0, 0, 48, 48)) if picture
+    had = DeckItemDex.had?(item.id)
+    group = PokemonBag.pocketNames[item.pocket]
+    group = group.sub(/ Items\z/, "") if bmp.text_size(group).width > 164
+    lines = [[group, :soft]]
+    lines.push([_INTL("Sells: {1}", DeckOwned.money(item.price / 2)), :soft]) if item.price > 1 && !item.is_important?
+    lines.push([had ? _INTL("Found") : _INTL("Not Found"), had ? :good : :faint])
+    lines.each_with_index { |(line, color), i| DeckStyle.write(bmp, 338, 170 + (3 - lines.length) * 16 + i * 34, 164, line, color, 1) }
+  end
+end
+
+# The filters, all on one page. What they'd leave shows as they change
+class DeckItemFilters
+  include DeckSheet
+  include DeckReader
+
+  def initialize(set, _viewport, &count)
+    @set = set.dup
+    @count = count
+    @list = DeckItemDex.filters
+  end
+
+  def main
+    done = nil
+    open_sheet([[8, 40], [52, 272], [328, 48]])
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK) then break pbPlayCancelSE
+        elsif Input.trigger?(Input::USE)
+          pbPlayDecisionSE
+          done = @set
+          break
+        elsif Input.trigger?(Input::ACTION)
+          pbPlayCancelSE
+          @set.map! { 0 }
+          draw_sheet
+        elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
+          @set[@here] = (@set[@here] + (Input.repeat?(Input::LEFT) ? -1 : 1)) % @list[@here][1].length
+          pbPlayCursorSE
+          draw_sheet
+        else go_through(@list.length, @list.length)
+        end
+      end
+    end
+    close_sheet
+    return done
+  end
+
+  def deck_hints; return [[:DPAD, "Change"], [:A, "Apply"], [:X, "Clear"], [:B, "Cancel"]]; end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 300, _INTL("Filters"), :accent)
+    @list.each_with_index do |(name, choices, _test), i|
+      y = 62 + i * 52
+      here = i == @here
+      DeckPoint.mid(bmp, 8, y + 16) if here
+      DeckStyle.write(bmp, 28, y, 210, name, here ? :here : :text)
+      if here
+        DeckUI.paint(bmp, DeckRestockPage::LEFT, 252, y + 9, 2, DeckTheme[:accent], nil)
+        DeckUI.paint(bmp, DeckRestockPage::RIGHT, 486, y + 9, 2, DeckTheme[:accent], nil)
+      end
+      DeckStyle.write(bmp, 266, y, 214, choices[@set[i]], @set[i] == 0 ? (here ? :text : :faint) : :accent, 1)
+    end
+    found = @count.call(@set)
+    DeckStyle.write(bmp, 18, 340, 476, found == 1 ? _INTL("1 item") : _INTL("{1} items", found), found == 0 ? :low : :soft, 1)
+  end
+end
+
+#-------------------------------------------------------------------------------
+# From everywhere else: a button opens the page of the item that's shown there. A screen says which one
+# it is, and the button bar has it as long as there is one
+#-------------------------------------------------------------------------------
+module DeckItemLink
+  module_function
+
+  def places; return @places ||= []; end
+
+  # While the block runs, in one of these contexts, the button opens what `which` gives
+  def from(contexts, button, which, alone = false)
+    places.push([contexts, button, which, alone])
+    return yield
+  ensure
+    places.pop
+  end
+
+  def now
+    place = places[-1]
+    return nil if !place || @busy || !DeckStyle.on? || !place[0].include?(DeckUI.context)
+    ids = [place[2].call].flatten.compact
+    return ids.empty? ? nil : [place[1], ids]
+  rescue StandardError => e
+    DeckUI.note_error("ItemDex link", e)
+    return nil
+  end
+
+  KEYS = { :X => Input::ACTION, :A => Input::USE, :Y => Input::SPECIAL }.freeze unless const_defined?(:KEYS, false)
+
+  def check
+    return if places.empty? || @busy || !KEYS.values.any? { |key| Input.trigger?(key) }
+    button, ids = now
+    return if !ids || !Input.trigger?(KEYS[button])
+    begin
+      @busy = true
+      DeckItemDex.look(ids)
+    ensure
+      @busy = false
+    end
+    return true
+  end
+end
+
+module Input
+  class << self
+    alias_method :deck_update_before_item_link, :update if !method_defined?(:deck_update_before_item_link)
+    def update
+      result = deck_update_before_item_link
+      deck_update_before_item_link if DeckItemLink.check   # That press is used up
+      return result
+    end
+  end
+end
+
+module DeckUI
+  class << self
+    alias_method :deck_hints_before_item_link, :hints_now if !method_defined?(:deck_hints_before_item_link)
+    def hints_now
+      hints = deck_hints_before_item_link
+      button, ids = DeckItemLink.now if hints && !DeckItemLink.places.empty?
+      hints = [[:B, "Back"]] if DeckItemLink.places[-1] && DeckItemLink.places[-1][3] && context == :card   # Not the Trainer Card's under it
+      return ids ? in_order(hints.reject { |one, _text| one == button } + [[button, "ItemDex"]]) : hints
+    end
+  end
+end
+
+# [class, method, contexts, button, what's shown]. Rewards that are picked at random show all it could be
+[[:DeckDonateLog, :main, [:compare], :X, proc { @page == :rewards ? DeckDonate.reward(@steps[@here]).map(&:first) : ((@log[@here] || {})[:got] || []).map(&:first) }],
+ [:DeckDonateSheet, :main, [:compare], :X, proc { @items.map(&:first) }],
+ [:DeckDonatePage, :main, [:compare], :X, proc { DeckDonate::GIFTS.map(&:last) }],
+ [:PokemonTrainerCard_Scene, :explain_level, [:card], :X, proc {
+   at = DeckTrainerLevel.waiting[0] || DeckTrainerLevel.next_reward
+   at ? DeckTrainerLevel::REWARDS[at].map { |id, *_rest| id == :egg ? DeckTrainerLevel::EGGS : id == :token ? %i[GRASSTOKEN WATERTOKEN FIRETOKEN] : id } : nil
+ }],
+ [:PokemonMart_Scene, :pbChooseBuyItem, [:shop], :X, proc { @deck ? @stock[@here] : nil }],
+ [:DeckRestockPage, :main, [:compare], :X, proc { @list && @list[@here][0] }],
+ [:DeckHeldPage, :main, [:compare], :X, proc { @list && @list[@here] && @list[@here][0] }],
+ [:WithdrawItemScene, :pbChooseItem, [:withdraw], :X, proc { @deck && @bag[@here] ? @bag[@here][0] : nil }],
+ [:TossItemScene, :pbChooseItem, [:toss], :X, proc { @deck && @bag[@here] ? @bag[@here][0] : nil }],
+ [:CollectionRewardsListScene, :pbScene, [:browse], :X, proc { entry = @groups && @groups[@tab] && @groups[@tab][1][@here]; entry && entry[:data][:reward][0] }],
+ [:DeckDexNav, :main, [:dexnav_items], :A, proc { found, find = finds[@item_here]; found ? DeckItems.item_of(find) : nil }],
+ [:PokemonPokedexInfo_Scene, :pbScene, [:dexentry], :A, proc { @data && respond_to?(:kind) && kind == :draw_base ? @data.wildHeldItemsWithRarities.map(&:first) + DeckDonate.items_of(@data) : nil }]].each do |name, method, contexts, button, which|
+  next if !Object.const_defined?(name)
+  scene = Object.const_get(name)
+  next if !scene.method_defined?(method) && !scene.private_method_defined?(method)
+  mark = "deck_#{method}_before_item_link".to_sym
+  scene.send(:alias_method, mark, method) if !scene.method_defined?(mark) && !scene.private_method_defined?(mark)
+  scene.send(:define_method, method) do |*args, &block|
+    DeckItemLink.from(contexts, button, proc { instance_exec(&which) }, method == :explain_level) { send(mark, *args, &block) }
+  end
+end
+
+# In lists of what to do with an item: one more line, before Cancel
+module DeckItemLink
+  module_function
+
+  def choose(commands, ids)
+    cancel = commands.length - 1
+    list = commands.dup.insert(cancel, _INTL("ItemDex"))
+    loop do
+      picked = yield list
+      return picked if !picked.is_a?(Integer) || picked < cancel
+      return picked - 1 if picked > cancel
+      DeckItemDex.look(ids)
+    end
+  end
+
+  def items_of(pokemon); return pokemon && pokemon.hasItem? ? pokemon.items : []; end
+end
+
+module DeckDonate
+  module_function
+
+  # What a kind may bring, as the MasterDex lists it
+  def items_of(data)
+    return [] if one_of_a_kind?(data)
+    return [GIFTS[rarity_of(data)][1]] + own(data).map(&:first)
+  end
+end
+
+# A Pokémon's Item, in the party and in the PC
+[[:TilingCardsPokemonMenu_Scene, :@partyScene], [:TilingCardsStorageInteractionMenu_Scene, nil]].each do |name, _scene|
+  scene = Object.const_get(name)
+  scene.send(:alias_method, :deck_items_before_dex, :itemCommandMenu) if !scene.method_defined?(:deck_items_before_dex)
+  scene.send(:define_method, :itemCommandMenu) do
+    begin
+      $deck_item_holder = @pkmn
+      deck_items_before_dex
+    ensure
+      $deck_item_holder = nil
+    end
+  end
+end
+
+[PokemonParty_Scene, TilingCardsStorageInteractionMenu_Scene].each do |scene|
+  scene.send(:alias_method, :deck_commands_before_item_dex, :pbShowCommands) if !scene.method_defined?(:deck_commands_before_item_dex)
+  scene.send(:define_method, :pbShowCommands) do |words, commands, *rest|
+    ids = words == _INTL("Do what with an item?") && DeckStyle.on? ? DeckItemLink.items_of($deck_item_holder) : []
+    next deck_commands_before_item_dex(words, commands, *rest) if ids.empty?
+    DeckItemLink.choose(commands, ids) { |list| deck_commands_before_item_dex(words, list, *rest) }
+  end
+end
+
+class PokemonBag_Scene
+  alias_method :deck_commands_before_item_dex, :pbShowCommands if !method_defined?(:deck_commands_before_item_dex)
+  def pbShowCommands(help, commands, index = 0)
+    item = @deck && help.to_s.include?("is selected") && commands[-1] == _INTL("Cancel") && !DeckCatch.open? ? entries[place_in_pocket] : nil
+    return deck_commands_before_item_dex(help, commands, index) if !item
+    return DeckItemLink.choose(commands, [item[0]]) { |list| deck_commands_before_item_dex(help, list, index) }
+  end
+end
+
+class PokemonPartyShowcase_Scene
+  # View Item, on a Trainer's team
+  def showItemDescriptionMessage(item)
+    return DeckStyle.on? ? DeckItemDex.look(item) : super
+  end
+end
+
+#-------------------------------------------------------------------------------
+# What's been in the Bag, once, stays checked
+#-------------------------------------------------------------------------------
+class PokemonBag
+  alias_method :deck_store_before_dex, :pbStoreItem if !method_defined?(:deck_store_before_dex)
+  def pbStoreItem(item, *args)
+    stored = deck_store_before_dex(item, *args)
+    DeckItemDex.note(item) if stored && $PokemonGlobal && equal?($PokemonBag)
+    return stored
+  end
+end
+
+#===============================================================================
+# Achievements for the ItemDex, and for a living dex: one of every Pokémon, all kept at the same time
+#===============================================================================
+module DeckPlus
+  class << self
+    def items_found(pocket = nil)
+      return slow(:"items_#{pocket}") { DeckItemDex.catch_up if !pocket; DeckItemDex.found(pocket)[0] }.to_i
+    end
+
+    # Different kinds in the party and the PC right now
+    def living
+      return slow(:living) { (DeckCollections.dex & kept.reject(&:egg?).map(&:species).uniq).length }.to_i
+    end
+
+    alias_method :deck_ranked_before_item_dex, :ranked if !method_defined?(:deck_ranked_before_item_dex)
+    def ranked
+      return deck_ranked_before_item_dex + [
+        [0, _INTL("Item Collector"), items_found, [50, 150, 300], _INTL("Find {1} different items for the ItemDex.")],
+        [0, _INTL("Berry Basket"), items_found(9), [10, 25, 40], _INTL("Find {1} kinds of Held Berries.")],
+        [0, _INTL("Move Library"), items_found(5), [20, 70, 120], _INTL("Find {1} different TMs.")],
+        [0, _INTL("Ball Shelf"), items_found(14), [5, 10, 16], _INTL("Find {1} kinds of Poké Ball.")],
+        [0, _INTL("Jeweler"), items_found(10), [5, 10, 18], _INTL("Find {1} different Held Gems.")],
+        [0, _INTL("Living Collection"), living, [100, 300, 600], _INTL("Have {1} different Pokémon at the same time.")]
+      ]
+    rescue StandardError => e
+      DeckUI.note_error("ItemDex achievements", e)
+      return deck_ranked_before_item_dex
+    end
+  end
+
+  TAB_OF = TAB_OF.merge("Curator" => 0, "Dex Guardian" => 0).freeze if !TAB_OF.key?("Curator")
+end
+
+module DeckCharm
+  class << self
+    alias_method :deck_goals_before_item_dex, :title_goals if !method_defined?(:deck_goals_before_item_dex)
+    def title_goals
+      goal = proc { |name, now, need, words| [name, now >= need, words, now >= need ? nil : "#{[now, need].min}/#{need}"] }
+      return deck_goals_before_item_dex + [
+        goal.call(_INTL("Curator"), DeckPlus.items_found, 450, _INTL("Find 450 different items for the ItemDex.")),
+        goal.call(_INTL("Dex Guardian"), DeckPlus.living, 900, _INTL("Keep a living dex: 900 different Pokémon at the same time."))
+      ]
+    end
+  end
+end
+
+# The Dex Rewards broke once you had a Deoxys or an Unown: theirs is a Tribe that isn't counted
+class Player::Pokedex
+  alias_method :deck_cache_before_tribes, :calculateOwnershipCache if !method_defined?(:deck_cache_before_tribes) && !private_method_defined?(:deck_cache_before_tribes)
+  def calculateOwnershipCache
+    [@ownedFromGeneration, @ownedOfType, @ownedOfTribe].each { |counts| counts.default = 0 if counts.is_a?(Hash) }
+    return deck_cache_before_tribes
   end
 end
