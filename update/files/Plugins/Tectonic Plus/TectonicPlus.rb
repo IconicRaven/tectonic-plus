@@ -56230,9 +56230,7 @@ module BattleHandlers
 end
 
 #===============================================================================
-# The weather in a battle, on a tag below the other side's boxes: a picture, its
-# name and the turns it has left. The number has the menu's color on its last turn, and there's
-# none when it lasts for the whole battle.
+# The tags in a battle: DeckScreens fills them in and puts them in their place
 #===============================================================================
 class DeckWeatherTag < Sprite
   SUN   = %w[....#.... .#.....#. ...###... ..#####.. #.#####.# ..#####.. ...###... .#.....#. ....#....]
@@ -56269,74 +56267,8 @@ class DeckWeatherTag < Sprite
     super
   end
 
-  # Its place stays the same for the whole battle: below the boxes, or on the right when three of them leave no room
-  def place(boxes, sign)
-    foes = boxes.select { |box| box.is_a?(DeckDataBox) && !box.disposed? && box.instance_variable_get(:@battler)&.opposes? }
-    under = foes.map { |box| box.home + box.getHeight }.max || 0
-    @right = under > 150
-    @home = @right ? Graphics.width - 4 - @wide : 4
-    self.y = @right ? (sign ? 44 : 4) : [under + 2, 4].max / 2 * 2
-  end
-
-  def follow(boxes, sign)
-    field = @battle.field
-    now = field.weather == :None || @battle.decision != 0 ? nil : [field.weather, field.weatherDuration, @battle.pbWeather == :None, DeckTheme.key]
-    if now && now != @shown
-      draw(*now)
-      place(boxes, sign)
-      self.x = off if !@shown || !visible
-      @shown = now
-      self.visible = true
-    end
-    return if !@shown
-    place(boxes, sign) if now
-    goal = now ? @home : off
-    self.x = still? ? goal : x + step(goal - x)
-    return if now || x != goal
-    self.visible = false
-    @shown = nil
-  end
-
   def still?; return DeckUI.setting(:motion) == 1; end
-  def off;    return @right ? Graphics.width : -@wide; end
   def step(far); return far == 0 ? 0 : (far.abs / 4).clamp(2, 16) / 2 * 2 * (far <=> 0); end
-
-  def draw(weather, turns, held, _key)
-    bmp = bitmap
-    bmp.clear
-    pbSetSmallFont(bmp)
-    name = GameData::BattleWeather.get(weather).name
-    count = turns > 0 ? turns.to_s : nil
-    space = bmp.text_size(name).width
-    @wide = (34 + space + (count ? 8 + bmp.text_size(count).width : 0) + 14) / 2 * 2
-    DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[:edge], DeckTheme[:box])
-    rows, dark, light = LOOKS[weather] || [DISC, [200, 200, 210], [90, 96, 116]]
-    ink = held ? DeckTheme[:faint] : Color.new(*($Options.dark_mode == 0 ? dark : light))
-    DeckUI.paint(bmp, rows, 8, 4, 2, ink, nil)
-    DeckStyle.write(bmp, 34, 1, space + 8, name, held ? :faint : :text)   # Grey while an Ability holds it back
-    DeckStyle.write(bmp, 42 + space, 1, 60, count, held ? :faint : turns == 1 ? :accent : :soft) if count
-  end
-end
-
-class PokeBattle_Scene
-  alias_method :deck_frame_before_tag, :pbFrameUpdate if !method_defined?(:deck_frame_before_tag)
-  def pbFrameUpdate(*args)
-    deck_frame_before_tag(*args)
-    deck_weather_tag
-  end
-
-  def deck_weather_tag
-    return if @deck_tag_broken || !DeckStyle.on? || !@battle || !@sprites["dataBox_1"]
-    tag = @sprites["deck_weather"]
-    return if !tag && @battle.field.weather == :None
-    tag = @sprites["deck_weather"] = DeckWeatherTag.new(@viewport, @battle) if !tag || tag.disposed?
-    sign = @sprites["turnCountReminder"]
-    tag.follow(@battle.battlers.compact.map { |b| @sprites["dataBox_#{b.index}"] }, sign && sign.visible)
-  rescue StandardError => e
-    @deck_tag_broken = true
-    @sprites["deck_weather"]&.visible = false
-    DeckUI.note_error("Weather tag", e)
-  end
 end
 
 #===============================================================================
@@ -60277,9 +60209,9 @@ class PokeBattle_Move
 end
 
 #===============================================================================
-# Screens like Reflect have a tag each on the left, under the weather's: whose it is, its name and
-# the turns it has left. A room has one above them, in the color it shimmers in along the edges of
-# the battle. The shimmer blinks on its last turn
+# The weather, a room and screens like Reflect have a small tag each on the left: a picture and the
+# turns left. A new one says its name first. Yours are in a row of their own, below the rest. A room
+# also shimmers along the edges of the battle, and blinks on its last turn
 #===============================================================================
 class DeckScreenTag < DeckWeatherTag
   WALL = %w[######### #...#...# #...#...# ######### #.#...#.# #.#...#.# ######### #...#...# #########]
@@ -60291,60 +60223,72 @@ class DeckScreenTag < DeckWeatherTag
   SCREENS = { :Reflect => [WALL, [120, 176, 255], [40, 100, 200]], :LightScreen => [LAMP, [255, 214, 92], [180, 128, 0]], :AuroraVeil => [VEIL, [120, 232, 200], [20, 132, 104]],
               :RepulsionField => [PUSH, [220, 150, 255], [136, 60, 190]], :Sanctuary => [HALO, [255, 240, 190], [150, 116, 32]] }.freeze
 
-  attr_reader :side, :effect
+  NAMED = 2.2   # Seconds a new one shows its name
 
+  attr_reader :side, :effect, :wide
+
+  # A weather's effect is its name with a place in front: [:weather, :Rainstorm]
   def initialize(viewport, battle, side, effect)
     super(viewport, battle)
     @side, @effect = side, effect
+    @since = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    @named = true
+    pbSetSmallFont(bitmap)
+    @space = bitmap.text_size(words).width
   end
 
-  # The turns it has left, or nothing once it's gone, and where the last tag ended
-  def stand(left, right, top)
-    now = left && [left, DeckTheme.key]
-    if now && now != @shown
-      draw(left)
-      @right = right
-      @home = right ? Graphics.width - 4 - @wide : 4
-      if !visible
-        self.x = off
-        self.y = top
-      end
-      @shown = now
-      self.visible = true
+  def words
+    return GameData::BattleWeather.get(@effect[1]).name if @effect.is_a?(Array)
+    name = @effect == :RepulsionField ? _INTL("Repulsion") : GameData::BattleEffect.get(@effect).real_name
+    return name if @side != 1
+    return @effect == :LightScreen ? _INTL("Foe L. Screen") : _INTL("Foe {1}", name)   # All of them fit beside your boxes
+  end
+
+  def look
+    return LOOKS[@effect[1]] || [DISC, [200, 200, 210], [90, 96, 116]] if @effect.is_a?(Array)
+    return SCREENS[@effect] if SCREENS[@effect]
+    ink = DeckScreens::ROOMS[@effect] || [190, 160, 255]
+    return [ROOM, ink, ink.map { |one| one * 3 / 5 }]
+  end
+
+  # What it says now. No turns for one that lasts the whole battle, and held is grey
+  def say(turns, held)
+    @named = false if @named && Process.clock_gettime(Process::CLOCK_MONOTONIC) - @since > NAMED
+    count = turns > 0 ? turns.to_s : nil
+    if count != @count || !@goal || @was_named != @named
+      @count, @was_named = count, @named
+      more = count ? bitmap.text_size(count).width : 0
+      @goal = (@named ? 34 + @space + (count ? 6 + more : 0) + 8 : count ? 30 + more + 8 : 34) / 2 * 2
+      @wide = @goal if !@wide || still? || @wide < @goal
     end
-    goal = now ? @home : off
-    self.x = still? ? goal : x + step(goal - x)
-    self.y = still? ? top : y + step(top - y) if now
-    self.visible = false if !now && x == goal
-  end
-
-  def draw(turns)
+    @wide = [@wide - [(@wide - @goal) / 4 * 2, 4].max, @goal].max if @wide > @goal
+    key = [@wide, @named, count, turns == 1, held, DeckTheme.key]
+    return if key == @shown
+    @shown = key
     bmp = bitmap
     bmp.clear
-    pbSetSmallFont(bmp)
-    # Never wider than 234, where your boxes start. As in the old games, only a foe's says whose it is
-    name = @effect == :RepulsionField ? _INTL("Repulsion") : GameData::BattleEffect.get(@effect).real_name
-    name = @effect == :LightScreen ? _INTL("Foe L. Screen") : _INTL("Foe {1}", name) if @side == 1
-    space = bmp.text_size(name).width
-    count = turns.to_s
-    @wide = (34 + space + 6 + bmp.text_size(count).width + 8) / 2 * 2
-    DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[:edge], DeckTheme[:box])
-    rows, dark, light = SCREENS[@effect]
-    if !rows
-      dark = DeckScreens::ROOMS[@effect] || [190, 160, 255]
-      rows, light = ROOM, dark.map { |one| one * 3 / 5 }
-    end
-    DeckUI.paint(bmp, rows, 8, 4, 2, Color.new(*($Options.dark_mode == 0 ? dark : light)), nil)
-    DeckStyle.write(bmp, 34, 1, space + 8, name, :text)
-    DeckStyle.write(bmp, 40 + space, 1, 60, count, turns == 1 ? :accent : :soft)
+    # Red around the foe's and green around yours, as one alone could be anyone's
+    DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[@side == 1 ? :low : @side == 0 ? :good : :edge], DeckTheme[:box])
+    rows, dark, light = look
+    DeckUI.paint(bmp, rows, 8, 4, 2, held ? DeckTheme[:faint] : Color.new(*($Options.dark_mode == 0 ? dark : light)), nil)
+    DeckStyle.write(bmp, 34, 1, @space + 8, words, held ? :faint : :text) if @named
+    DeckStyle.write(bmp, @named ? 40 + @space : 30, 1, 60, count, held ? :faint : turns == 1 ? :accent : :soft) if count
   end
-end
 
-class DeckWeatherTag
-  # Where the tags under this one go: on which side, and from where down
-  def under(boxes, sign)
-    place(boxes, sign) if !@shown && (@wide ||= 100)
-    return [@right, y + (@shown ? TALL + 2 : 0)]
+  def go(left, top, right)
+    if !visible   # In from the edge
+      self.x = right ? Graphics.width : -@wide
+      self.y = top
+      self.visible = true
+    end
+    self.opacity = 255
+    self.x = still? ? left : x + step(left - x)
+    self.y = still? ? top : y + step(top - y)
+  end
+
+  def gone?
+    self.opacity -= still? ? 255 : 36
+    return opacity <= 0
   end
 end
 
@@ -60374,34 +60318,48 @@ class DeckScreens
     return list
   end
 
-  def update(weather, boxes, sign)
+  def update(boxes, sign)
     @beat += 1
     if @beat % 6 == 1   # Not looked up every frame
       over = @battle.decision != 0
       @sides = @battle.sides.map { |side| over ? [] : up(side, &:is_screen?) }
       @room = over ? nil : up(@battle.field, &:is_room?).first
     end
-    tags(weather, boxes, sign)
+    tags(boxes, sign)
     room
   end
 
-  # The room's first, since it's for everyone, then the foes', and then yours
-  def tags(weather, boxes, sign)
-    list = [1, 0].flat_map { |side| (@sides[side] || []).map { |effect, left| [side, effect, left] } }
-    list.unshift([nil, *@room]) if @room
+  WIDEST = 236   # Up to your boxes
+
+  # The weather, the room and the foes' screens, and yours in a row below. What doesn't fit in a row
+  # goes to the next
+  def tags(boxes, sign)
+    field = @battle.field
+    list = []
+    list.push([nil, [:weather, field.weather], field.weatherDuration, @battle.pbWeather == :None]) if field.weather != :None && @battle.decision == 0
+    list.push([nil, *@room]) if @room
+    [1, 0].each { |side| (@sides[side] || []).each { |effect, left| list.push([side, effect, left]) } }
     return if list.empty? && @tags.empty?
-    list.each do |side, effect, _left|
-      @tags.push(DeckScreenTag.new(@view, @battle, side, effect)) if @tags.none? { |tag| tag.side == side && tag.effect == effect }
-    end
-    right, top = weather.under(boxes, sign)
-    list.each do |side, effect, left|
-      @tags.find { |tag| tag.side == side && tag.effect == effect }.stand(left, right, top)
-      top += DeckWeatherTag::TALL + 2
+    foes = boxes.select { |box| box.is_a?(DeckDataBox) && !box.disposed? && box.instance_variable_get(:@battler)&.opposes? }
+    under = foes.map { |box| box.home + box.getHeight }.max || 0
+    right = under > 150   # Three of them leave no room below
+    top = right ? (sign ? 44 : 4) : [under + 2, 4].max / 2 * 2
+    along = 0
+    before = nil
+    list.each do |side, effect, left, held|
+      tag = @tags.find { |one| one.side == side && one.effect == effect }
+      @tags.push(tag = DeckScreenTag.new(@view, @battle, side, effect)) if !tag
+      tag.say(left, held)
+      if along > 0 && (along + tag.wide > WIDEST || (side == 0 && before != 0))
+        along = 0
+        top += DeckWeatherTag::TALL + 2
+      end
+      tag.go(right ? Graphics.width - 4 - along - tag.wide : 4 + along, top, right)
+      along += tag.wide + 2
+      before = side
     end
     @tags.delete_if do |tag|
-      next false if list.any? { |side, effect, _left| tag.side == side && tag.effect == effect }
-      tag.stand(nil, right, top)
-      next false if tag.visible
+      next false if list.any? { |side, effect, *_rest| tag.side == side && tag.effect == effect } || !tag.gone?
       tag.dispose
       true
     end
@@ -60467,10 +60425,8 @@ class PokeBattle_Scene
     deck_frame_before_screens(*args)
     return if @deck_screens_broken || !DeckStyle.on? || !@battle || !@sprites["dataBox_1"]
     begin
-      weather = @sprites["deck_weather"]
-      weather = @sprites["deck_weather"] = DeckWeatherTag.new(@viewport, @battle) if !weather || weather.disposed?
       sign = @sprites["turnCountReminder"]
-      (@deck_screens ||= DeckScreens.new(@viewport, @battle)).update(weather, @battle.battlers.compact.map { |b| @sprites["dataBox_#{b.index}"] }, sign && sign.visible)
+      (@deck_screens ||= DeckScreens.new(@viewport, @battle)).update(@battle.battlers.compact.map { |b| @sprites["dataBox_#{b.index}"] }, sign && sign.visible)
     rescue StandardError => e
       @deck_screens_broken = true
       @deck_screens.dispose if @deck_screens
