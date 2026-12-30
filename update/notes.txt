@@ -1,3 +1,6 @@
+Version 1.3.63
+- In trades with other players, Legendary Pokémon, Mythical Pokémon and Ultra Beasts wait until the player getting them finishes the story, unless they have had that one before.
+- Becoming Champion counts now, for your Trainer Card star, Trainer Level, titles and Journey.
 Version 1.3.62
 - When you trade with another player, a Pokémon over the other player's level cap can go now. It goes down to ten levels under their cap, and both of you are told before the trade.
 Version 1.3.61

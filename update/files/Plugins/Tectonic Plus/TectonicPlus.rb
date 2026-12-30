@@ -21853,7 +21853,7 @@ module DeckJourney
     when :area    then one[:what] == :all ? "Area complete" : one[:what] == :trainers ? "Every trainer perfected" : one[:what] == :items ? "Every item found" : "Everyone caught"
     when :donated then "#{one[:count]} Pokémon donated"
     when :species then "#{one[:count]} species caught"
-    when :champion then "Hall of Fame"
+    when :champion then "Champion"
     when :photo   then one[:photos].length > 1 ? "#{one[:photos].length} photos" : "A photo"
     end
   end
@@ -22868,6 +22868,16 @@ module DeckTrade
       return book[:open].any? { |note| same?(pokemon, note[:mine]) }
     end
 
+    # Legendaries, Mythicals and Ultra Beasts wait for the end of the story, unless you've had that one already
+    def story_done?; return gameWon? ? true : false; end
+    def legend?(pokemon); return pokemon.species_data.isLegendary? || pokemon.species_data.isUltraBeast? ? true : false; end
+    def too_early?(pokemon); return !story_done? && legend?(pokemon) && !$Trainer.pokedex.owned?(pokemon.species); end
+
+    def own_legends
+      return [] if story_done?
+      return GameData::Species::DATA.values.uniq.select { |data| data.form == 0 && (data.isLegendary? || data.isUltraBeast?) && $Trainer.pokedex.owned?(data.species) }.map(&:species)
+    end
+
     # What someone over a level cap goes down to in a trade: ten under it. nil when they're not over
     def lowered(level, cap); return cap > 0 && level > cap ? [cap - 10, 1].max : nil; end
 
@@ -23128,13 +23138,16 @@ module DeckTrade
 
     def greet
       mine = DeckTrade.book[:open].map { |note| [note[:id], note[:with]] }
-      @link.send(:hello, $Trainer.name, $Trainer.id, getLevelCap, mine.map { |id, with| with.is_a?(Integer) ? [id, with] : nil }.compact)
-      _hello, name, id, cap, theirs = expect(_INTL("Connecting..."), [:hello], 15)
+      @link.send(:hello, $Trainer.name, $Trainer.id, getLevelCap, mine.map { |id, with| with.is_a?(Integer) ? [id, with] : nil }.compact,
+                 DeckTrade.story_done?, DeckTrade.own_legends)
+      _hello, name, id, cap, theirs, story, legends = expect(_INTL("Connecting..."), [:hello], 15)
       good = name.is_a?(String) && name.length <= 24 && name !~ /[[:cntrl:]]/ && id.is_a?(Integer) && cap.is_a?(Integer) && theirs.is_a?(Array)
       raise Broken, "bad hello" if !good
       @name = DeckTrade.harmless(name)
       @id = id
       @cap = cap
+      @story = story != false   # An older version doesn't say, and decides for itself
+      @legends = legends.is_a?(Array) ? legends : []
       @asked = theirs.select { |trade, with| trade.is_a?(String) && with == $Trainer.id }.map(&:first)
     end
 
@@ -23185,11 +23198,13 @@ module DeckTrade
       return stopped if !message
       parcel = message[1]
       theirs = Parcel.unpack(parcel)
+      early = DeckTrade.too_early?(theirs)
+      say(_INTL("You can't get Legendary Pokémon in trades until you finish the story.")) if early
       before = theirs.level
-      if DeckTrade.under_cap(theirs)   # Your level cap holds for what comes to you too
+      if !early && DeckTrade.under_cap(theirs)   # Your level cap holds for what comes to you too
         say(_INTL("{1} is Level {2}, over your level cap of {3}. If you trade, it goes down to Level {4}.", theirs.name, before, getLevelCap, theirs.level))
       end
-      agreed = look_over(mine, theirs)
+      agreed = early ? false : look_over(mine, theirs)
       @link.send(:answer, agreed)
       message = hear(_INTL("Waiting for {1} to decide...", @name), [:answer])
       return stopped if !message
@@ -23230,6 +23245,10 @@ module DeckTrade
       end
     end
 
+    def early_for_them?(pokemon)
+      return !@story && DeckTrade.legend?(pokemon) && !@legends.include?(pokemon.species)
+    end
+
     # Someone over the other player's level cap goes down for them, so you're asked first
     def fine_lowered?(pokemon)
       down = DeckTrade.lowered(pokemon.level, @cap)
@@ -23242,6 +23261,7 @@ module DeckTrade
       return _INTL("{1} is still in a trade that was cut off. Meet that person again to settle it.", pokemon.name) if DeckTrade.held?(pokemon)
       return _INTL("{1} is fused with another Pokémon. Separate them first.", pokemon.name) if pokemon.fused
       return _INTL("That one can't be traded.") if pokemon.boss
+      return _INTL("{1} can't get Legendary Pokémon in trades until they finish the story.", @name) if early_for_them?(pokemon)
       return _INTL("You need at least one other Pokémon in your party that isn't an Egg.") if others == 0
       return nil
     end
@@ -25870,7 +25890,10 @@ module DeckTrainerLevel
     return 0
   end
 
+  WON_CHAMPIONSHIP = 12 unless const_defined?(:WON_CHAMPIONSHIP, false)   # The game's own switch for it
+
   def champion?
+    return true if $game_switches && $game_switches[WON_CHAMPIONSHIP]
     return DeckJourney.data[:moments].any? { |one| one[:kind] == :champion }
   rescue StandardError
     return false
@@ -38916,6 +38939,7 @@ module DeckTrade
       return _INTL("{1} is still in a trade that was cut off. Meet that person again to settle it.", pokemon.name) if DeckTrade.held?(pokemon)
       return _INTL("{1} is fused with another Pokémon. Separate them first.", pokemon.name) if pokemon.fused
       return _INTL("That one can't be traded.") if pokemon.boss
+      return _INTL("{1} can't get Legendary Pokémon in trades until they finish the story.", @name) if early_for_them?(pokemon)
       return nil
     end
   end
@@ -47821,7 +47845,7 @@ module DeckToday
 
     def words(one)
       case one[:kind]
-      when :champion then return _INTL("Entered the Hall of Fame!")
+      when :champion then return _INTL("Won the Makyan Championship!")
       when :badge then return _INTL("Won the {1}!", DeckJourney.words(one))
       when :legend then return _INTL("Caught {1}!", one[:pokemon].speciesName)
       when :shiny then return _INTL("Found a shiny {1}!", one[:pokemon].speciesName)
@@ -56924,7 +56948,7 @@ module DeckPlusDocs
       [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
       [:drops, "Dropped Items", "A defeated wild Pokémon drops what it's holding, or may leave something small behind. Moves like Thief get two. The same item again and again drops less often."],
       [:shiny, "Shiny Pokémon", "Your Pokémon hold back against a wild shiny one, so your attacks never knock it out. Every one you meet goes in your Shiny Record."],
-      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi. Press [X] on your Trainer Card, or use Cable Club in a Pokémon Center's PC. A traded Pokémon over your level cap goes down to ten levels under it."]]],
+      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi. Press [X] on your Trainer Card, or use Cable Club in a Pokémon Center's PC. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
     ["PC & Collections", "Your boxes, and everything there is to finish.", [
       [:several, "Quick Swap and More", "The PC opens in Quick Swap: [A] picks up and puts down at once. [Y] changes how you pick, like Pick Several to move many together."],
       [:tags, "Tags", "Mark Pokémon with your own colored tags, under Edit in their menu. Search finds a tag in every box, and a Protected one can't be donated."],
@@ -58306,6 +58330,27 @@ module DeckLively
     def update
       deck_update_before_signature
       DeckSignature.update
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.63: BECOMING CHAMPION COUNTS. Tectonic never opens the Hall of Fame, which is
+# what the journey and the titles waited for. Winning the Championship is what does it
+#===============================================================================
+if !Object.private_method_defined?(:deck_snapshot_before_champion) && !Object.method_defined?(:deck_snapshot_before_champion)
+  class Object
+    alias_method :deck_snapshot_before_champion, :takeTournamentSnapshot
+    def takeTournamentSnapshot
+      begin
+        if DeckJourney.data[:moments].none? { |one| one[:kind] == :champion }
+          DeckJourney.note(:champion, :team => $Trainer.party.map { |pokemon| [pokemon.species, pokemon.form] })
+          $Trainer.party.each { |pokemon| DeckTitles.give(pokemon, :champion) if !pokemon.egg? }
+        end
+      rescue StandardError => e
+        DeckUI.note_error("Champion", e)
+      end
+      return deck_snapshot_before_champion
     end
   end
 end
