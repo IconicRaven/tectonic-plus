@@ -54774,7 +54774,8 @@ module DeckAura
     end
 
     # Its shape made bigger, in tongues that climb. Only the shape counts: a sprite gives it its color
-    def flames(bitmap, step, dot, room)
+    # :rage makes them taller, up to 3
+    def flames(bitmap, step, dot, room, rage = 0)
       wide, tall = bitmap.width, bitmap.height
       shape = Bitmap.new(wide + room * 2, tall + room * 2)
       [[0, -1], [0, -2], [0, -3], [-1, 0], [1, 0], [-2, -1], [2, -1], [-1, -2], [1, -2]].each { |x, y| shape.blt(room + x * dot, room + y * dot, bitmap, bitmap.rect) }
@@ -54788,7 +54789,9 @@ module DeckAura
       end
       # Up above, narrow pieces climb by themselves
       (0...wide).step(dot) do |column|
-        up = (4.2 + 2.2 * Math.sin(column / dot / 2.3 + turn) + 1.4 * Math.sin(column / dot / 1.1 - turn)).round
+        up = ((4.2 + 2.2 * Math.sin(column / dot / 2.3 + turn) + 1.4 * Math.sin(column / dot / 1.1 - turn)) * (1 + 0.3 * rage)).round
+        # Tall ones start again halfway, so nothing's left empty between them and the body
+        shape.blt(room + column, room - up / 2 * dot, bitmap, Rect.new(column, 0, dot, tall)) if up > 8
         shape.blt(room + column, room - up * dot, bitmap, Rect.new(column, 0, dot, tall)) if up > 2
       end
       return shape
@@ -54903,14 +54906,37 @@ class DeckAuraSprite
     if @name
       draw_some if @steps.length < need
     elsif @steps.empty? || (@steps.length < need && @beat % 4 == 0)   # One now and then, not all at once
-      @steps.push(DeckAura.flames(picture, @steps.length, @dot, @room))
+      @steps.push(DeckAura.flames(picture, @steps.length, @dot, @room, rage))
+      @raged = rage if @steps.length == 1
+    elsif @steps.length >= need && (@raged != rage || @redo)
+      angrier(picture)
     end
     @beat += 1
+    @phase = (@phase || rand(40)) + 0.2 * (1 + 0.35 * rage)
     part = @owner.opacity / 255.0
-    breath = DeckAura.moving? ? Math.sin(@beat / 13.0) : 0
-    follow(@back, @steps[DeckAura.moving? && !@steps.empty? ? @beat / 5 % @steps.length : 0], shown && !@steps.empty?, part * (178 + 40 * breath), 2)
+    breath = DeckAura.moving? ? Math.sin(@phase / 2.6) : 0
+    follow(@back, @steps[DeckAura.moving? && !@steps.empty? ? @phase.to_i % @steps.length : 0], shown && !@steps.empty?, part * [178 + 14 * rage + 40 * breath, 255].min, 2)
     follow(@rim, @edge, shown, part * (228 + 27 * breath), 1)
     sparks
+  end
+
+  # How angry it is, from 0 to 3
+  def rage; return @rage || 0; end
+  attr_writer :rage, :gather
+
+  # Its flames grow one picture at a time
+  def angrier(picture)
+    if @raged != rage
+      @raged = rage
+      @redo = (0...@steps.length).to_a
+    end
+    return if @beat % 3 != 0
+    at = @redo.shift
+    @redo = nil if @redo.empty?
+    old = @steps[at]
+    @steps[at] = DeckAura.flames(picture, at, @dot, @room, rage)
+    @back.bitmap = @steps[at] if @back.bitmap == old
+    old.dispose
   end
 
   def rim_color; return DeckDither.mix(@near, Color.new(255, 255, 255), 0.45); end
@@ -54941,7 +54967,7 @@ class DeckAuraSprite
   def spark(age = 0)
     x, y = tops.sample
     return if !x
-    one = { :sprite => Sprite.new(@owner.viewport), :x => x, :y => y + @dot * 3, :up => 0.6 + Random.rand * 0.5, :age => age, :life => 44 + rand(18), :big => rand(3) > 0, :turn => rand(60) }
+    one = { :sprite => Sprite.new(@owner.viewport), :x => x, :y => y + @dot * 3, :up => (0.6 + Random.rand * 0.5) * (1 + 0.2 * rage), :age => age, :life => 44 + rand(18), :big => rand(3) > 0, :turn => rand(60) }
     one[:sprite].ox = one[:sprite].oy = 2
     @sparks.push(one)
   end
@@ -54951,7 +54977,7 @@ class DeckAuraSprite
     moves = DeckAura.moving?
     seen = @back.visible && @owner.opacity > 0
     if seen && moves
-      spark if @sparks.length < SPARKS && @beat % 4 == 0
+      (rage > 1.5 ? 2 : 1).times { spark if @sparks.length < SPARKS + rage * 5 && !@gather } if @beat % (rage > 0 ? 3 : 4) == 0
     elsif seen && @sparks.empty?   # Without motion they stand still, so the second type can still be seen
       9.times { |i| spark(6 + i * 3) }
     end
@@ -54977,8 +55003,13 @@ class DeckAuraSprite
       next if !sprite.visible
       across = one[:x] + Math.sin((one[:age] + one[:turn]) / 7.0) * 3 * size
       across = @owner.src_rect.width - across if @owner.mirror
+      high = one[:y] - one[:age] * one[:up] * size
+      if @gather   # Pulled into its body
+        across += (@owner.src_rect.width / 2 - across) * @gather
+        high += (@owner.src_rect.height * 0.6 - high) * @gather
+      end
       sprite.x = left + ((across - @owner.ox) * @owner.zoom_x / 2).round * 2
-      sprite.y = top + ((one[:y] - one[:age] * one[:up] * size - @owner.oy) * @owner.zoom_y / 2).round * 2
+      sprite.y = top + ((high - @owner.oy) * @owner.zoom_y / 2).round * 2
       sprite.z = @rim.z
       sprite.zoom_x, sprite.zoom_y = size * @owner.zoom_x, size * @owner.zoom_y
       sprite.opacity = @owner.opacity * [one[:age] / 4.0, (one[:life] - one[:age]) / 12.0, 1].min
@@ -55076,7 +55107,7 @@ class PokemonBattlerSprite
     self.bitmap = @_iconBitmap.bitmap
     big.dispose
     pbSetPosition
-    @deck_aura = DeckAuraSprite.new(self, DeckAura.colors_of(pkmn.types), 2, 20)
+    @deck_aura = DeckAuraSprite.new(self, DeckAura.colors_of(pkmn.types), 2, 32)
   rescue StandardError => e
     DeckUI.note_error("Aura", e)
   end
@@ -55085,6 +55116,7 @@ class PokemonBattlerSprite
   def update(*args)
     deck_update_before_aura(*args)
     return if !@deck_aura || disposed?
+    deck_rage if (@deck_rage_wait = @deck_rage_wait.to_i - 1) <= 0
     @deck_aura.update(true)
   rescue StandardError => e
     @deck_aura.dispose if @deck_aura
@@ -60161,5 +60193,301 @@ class PokemonTrainerCard_Scene
     star = @sprites && @sprites["gleam"]
     return if !star || star.disposed? || !star.visible || !DeckStyle.on?
     star.y = star.y < 300 ? 268 : 324   # Where the badges are now
+  end
+end
+
+#===============================================================================
+# Avatars get angrier with each HP bar you break: their flames climb higher and faster, with more
+# sparks. Before one of their empowered moves, the sparks go into their body and burst out
+#===============================================================================
+class PokemonBattlerSprite
+  # Looked at now and then: bars that are gone, out of those there are before the last
+  def deck_rage
+    @deck_rage_wait = 12
+    @deck_bars ||= GameData::Avatar.get_from_pokemon(@pkmn).num_health_bars rescue 1
+    return if @deck_bars.to_i < 2 || @pkmn.totalhp <= 0
+    gone = @deck_bars - (@pkmn.hp * @deck_bars / @pkmn.totalhp.to_f).ceil
+    @deck_aura.rage = (gone * 6.0 / (@deck_bars - 1)).round.clamp(0, 6) / 2.0
+  end
+
+  CHARGE, BURST = 26, 14 unless const_defined?(:CHARGE, false)
+
+  # One frame of it, in the color of the move
+  def deck_charge(frame, ink)
+    @deck_specks ||= []
+    rows = deck_body
+    left, right = rows.flat_map(&:last).minmax
+    x, y = @spriteX - ox + (left + right) / 2, @spriteY - oy + (rows[0][0] * 2 + rows[-1][0] * 3) / 5
+    if frame < CHARGE
+      part = frame / CHARGE.to_f
+      @deck_aura.gather = part**2 if @deck_aura
+      if frame < CHARGE - 10 && frame.even?
+        3.times do |i|
+          turn = (frame * 5 + i * 21) * 0.1
+          far = 84 + frame * 7 % 24
+          @deck_specks.push(DeckSpecks.make(viewport, i == 0 ? :gleam : i == 1 ? :spark : :ember, ink, x + Math.cos(turn) * far, y + Math.sin(turn) * far * 0.8, z + 2,
+                                            :go => [-Math.cos(turn) * far / 15, -Math.sin(turn) * far * 0.8 / 15], :life => 15))
+        end
+      end
+      self.color = Color.new(*ink, 150 * part)
+    else
+      if frame == CHARGE
+        @deck_aura.flare if @deck_aura
+        30.times do |i|
+          turn = i * 6.283 / 30
+          go = [4.6, 3.2, 3.9][i % 3]
+          @deck_specks.push(DeckSpecks.make(viewport, %i[gleam ember star spark][i % 4], ink, x + Math.cos(turn) * 20, y + Math.sin(turn) * 20, z + 2,
+                                            :go => [Math.cos(turn) * go, Math.sin(turn) * go], :life => 24 + i % 3 * 4))
+        end
+      end
+      self.color = Color.new(*ink.map { |one| one + (255 - one) * 0.6 }, 190 * (1 - (frame - CHARGE) / BURST.to_f))
+    end
+    deck_charged if frame >= CHARGE + BURST - 1
+  end
+
+  def deck_charged
+    self.color = Color.new(0, 0, 0, 0)
+    @deck_aura.gather = nil if @deck_aura
+  end
+end
+
+class PokeBattle_Scene
+  def deck_charge(battler, move)
+    sprite = @sprites["pokemon_#{battler.index}"]
+    return if !DeckBattleLife.on? || !sprite || sprite.disposed? || !sprite.visible || !sprite.bitmap || !sprite.instance_variable_get(:@deck_aura)
+    color = DeckAura.color_of((move.calcType || move.type rescue move.type))
+    ink = [color.red, color.green, color.blue].map(&:to_i)
+    (PokemonBattlerSprite::CHARGE + PokemonBattlerSprite::BURST).times do |frame|
+      sprite.deck_charge(frame, ink)
+      pbUpdate
+    end
+  rescue StandardError => e
+    DeckUI.note_error("Charge", e)
+  ensure
+    sprite.deck_charged if sprite && !sprite.disposed? && sprite.respond_to?(:deck_charged)
+  end
+end
+
+class PokeBattle_Move
+  alias_method :deck_use_message_before_charge, :pbDisplayUseMessage if !method_defined?(:deck_use_message_before_charge)
+  def pbDisplayUseMessage(user, *rest)
+    @battle.scene.deck_charge(user, self) if empoweredMove? && user.boss? && !@battle.autoTesting && @battle.scene.respond_to?(:deck_charge)
+    return deck_use_message_before_charge(user, *rest)
+  end
+end
+
+#===============================================================================
+# A screen like Reflect stands before its side as a sheet of light, and a room shimmers along the
+# edges of the battle. Both blink on their last turn
+#===============================================================================
+class DeckScreens
+  INKS = { :Reflect => [104, 168, 255], :LightScreen => [255, 214, 92], :AuroraVeil => [120, 240, 206], :RepulsionField => [214, 132, 255], :Sanctuary => [255, 246, 214] }.freeze
+  ROOMS = { :PuzzleRoom => [255, 168, 84], :OddRoom => [240, 116, 208], :PolarizedRoom => [255, 88, 88], :InsightRoom => [104, 204, 255],
+            :EmotionRoom => [255, 140, 176], :WillfulRoom => [168, 220, 104] }.freeze
+  TALL = 136
+  SLANT = 12
+  STEPS = 6
+  ORDER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].freeze   # The checker of a soft edge
+
+  def initialize(view, battle)
+    @view, @battle = view, battle
+    @panes = {}
+    @beat = 0
+    @turn = {}
+  end
+
+  def dispose
+    @panes.each_value { |one| gone(one) }
+    @panes = {}
+    @edge.dispose if @edge && !@edge.disposed?
+    @edge = nil
+  end
+
+  def gone(one); one[:sprites].each { |sprite| sprite.dispose if !sprite.disposed? }; end
+
+  # What's up on a side, and the turns it has left
+  def up(holder, &wanted)
+    list = []
+    holder.eachEffect(true) { |effect, value, data| list.push([effect, value]) if value.is_a?(Integer) && value > 0 && wanted.call(data) }
+    return list
+  end
+
+  def update
+    @beat += 1
+    if @beat % 6 == 1   # Not looked up every frame
+      over = @battle.decision != 0
+      @sides = @battle.sides.map { |side| over ? [] : up(side, &:is_screen?) }
+      @room = over ? nil : up(@battle.field, &:is_room?).first
+    end
+    @sides.each_with_index { |list, side| list.each_with_index { |(effect, left), i| pane(side, effect, left, i) } }
+    @panes.delete_if do |(side, effect), one|
+      stays = @sides[side].any? { |other, _left| other == effect }
+      one[:part] = (one[:part] + (stays ? 0.08 : -0.1)).clamp(0, 1)
+      next false if stays || one[:part] > 0
+      gone(one)
+      true
+    end
+    room
+  end
+
+  # From 0 to 1: steady, and on the last turn it comes and goes
+  def strength(left)
+    return left <= 1 ? 0.5 : 0.85 if !DeckBattleLife.on?
+    return left <= 1 ? 0.55 + 0.45 * Math.sin(@beat / 4.5) : 0.88 + 0.12 * Math.sin(@beat / 16.0)
+  end
+
+  # Where it stands: before the foes, and past your own, who look the other way
+  def place(side)
+    many = @battle.pbSideSize(side)
+    spots = (0...many).map { |i| PokeBattle_SceneConstants.pbBattlerPosition(side + i * 2, many) }
+    from, to = spots.map(&:first).minmax
+    foot = spots.map(&:last).max
+    left, right, top = side == 1 ? [from - 82, to + 82, foot - TALL + 8] : [from - 70, to + 100, foot - TALL - 34]
+    left = [left, 14].max / 2 * 2   # All of it is seen: yours ends where the boxes start
+    right = [right, side == 1 ? Graphics.width - 6 - SLANT : 238 - SLANT].min / 2 * 2
+    return [left, top / 2 * 2, right - left]
+  end
+
+  def pane(side, effect, left, i)
+    x, y, wide = place(side)
+    one = @panes[[side, effect]]
+    if !one
+      ink = INKS[effect] || [200, 220, 255]
+      glass = Sprite.new(@view)
+      glass.bitmap = DeckCozy.picture([:pane, ink, wide], wide + SLANT, TALL) { |bmp| draw(bmp, ink, wide) }
+      shine = Sprite.new(@view)
+      shine.bitmap = DeckCozy.picture(:pane_shine, 40 + SLANT, TALL) { |bmp| draw_shine(bmp) }
+      glass.z = shine.z = 49   # Foes are here too, and were there before it; yours are above
+      one = @panes[[side, effect]] = { :sprites => [glass, shine], :part => 0, :born => @beat }
+    end
+    glass, shine = one[:sprites]
+    glass.x, glass.y = x - i * 8, y - i * 8
+    glass.opacity = 255 * one[:part] * strength(left)
+    step = (@beat - one[:born] + i * 50) % 170 * 5   # Light goes across it, and then not for a while
+    shine.visible = DeckBattleLife.on? && step < wide - 44
+    shine.x, shine.y = glass.x + 2 + step / 2 * 2, glass.y + 2
+    shine.opacity = glass.opacity * [step / 60.0, (wide - 44 - step) / 60.0, 1].min if shine.visible
+  end
+
+  # How far a row is pushed over, so it leans
+  def lean(row); return (TALL - row) * SLANT / TALL / 2 * 2; end
+
+  def draw(bmp, ink, wide)
+    pale = ink.map { |one| one + (255 - one) * 6 / 10 }
+    deep = ink.map { |one| one * 4 / 5 }
+    (0...TALL).step(2) do |row|
+      from = lean(row)
+      bmp.fill_rect(from, row, wide, 2, Color.new(*ink, 74 - row * 36 / TALL))
+      bmp.fill_rect(from, row, 2, 2, Color.new(*deep, 235 - row * 100 / TALL))
+      bmp.fill_rect(from + 2, row, 2, 2, Color.new(*pale, 235 - row * 130 / TALL))
+      bmp.fill_rect(from + wide - 2, row, 2, 2, Color.new(*deep, 235 - row * 100 / TALL))
+    end
+    bmp.fill_rect(lean(0), 0, wide, 2, Color.new(*deep, 240))
+    bmp.fill_rect(lean(2) + 2, 2, wide - 4, 2, Color.new(*pale, 235))
+    bmp.fill_rect(lean(TALL - 2), TALL - 2, wide, 2, Color.new(*deep, 150))
+  end
+
+  def draw_shine(bmp)
+    (0...TALL - 4).step(2) do |row|
+      from = lean(row)
+      bmp.fill_rect(from, row, 24, 2, Color.new(255, 255, 255, 80))
+      bmp.fill_rect(from + 30, row, 6, 2, Color.new(255, 255, 255, 80))
+    end
+  end
+
+  def room
+    if @room
+      name, left = @room
+      if name != @shown
+        @shown = name
+        @glow = 0
+      end
+      @edge ||= Sprite.new(@view).tap { |one| one.z = 54 }
+      @glow = [@glow + 0.05, 1].min
+      @last = strength(left)
+    elsif @edge
+      @glow -= 0.06
+      if @glow <= 0
+        @edge.dispose
+        return @edge = @shown = nil
+      end
+    else
+      return
+    end
+    ink = ROOMS[@shown] || [190, 160, 255]
+    @drawn = [ink, 1] if !@drawn || @drawn[0] != ink
+    @drawn[1] += 1 if @drawn[1] < STEPS && @beat % 5 == 0   # One picture now and then, not all at once
+    step = DeckBattleLife.on? ? @beat / 7 % STEPS : 0
+    step = 0 if step >= @drawn[1]
+    @edge.bitmap = DeckCozy.picture([:room, ink, step], Graphics.width, 288) { |bmp| draw_edge(bmp, ink, step) }
+    DeckCozy.picture([:room, ink, @drawn[1] - 1], Graphics.width, 288) { |bmp| draw_edge(bmp, ink, @drawn[1] - 1) }
+    @edge.opacity = 255 * @glow * @last
+  end
+
+  # A soft edge in checker dots, that waves
+  def draw_edge(bmp, ink, step)
+    wide, tall = bmp.width / 2, bmp.height / 2
+    turn = step * Math::PI * 2 / STEPS
+    shades = (0..15).map { |part| Color.new(*ink, 90 + part * 9) }
+    [[tall, true, false], [tall, true, true], [wide, false, false]].each do |long, side, far|
+      long.times do |at|
+        deep = 12 + 4 * Math.sin(at * Math::PI * 2 / 36 + turn * (far ? -1 : 1))
+        deep.to_i.times do |d|
+          x, y = side ? [far ? wide - 1 - d : d, at] : [at, d]
+          strong = ((1 - d / deep) * 16).to_i
+          next if strong <= ORDER[y % 4 * 4 + x % 4]
+          bmp.fill_rect(x * 2, y * 2, 2, 2, shades[strong.clamp(0, 15)])
+        end
+      end
+    end
+  end
+end
+
+class PokeBattle_Scene
+  alias_method :deck_frame_before_screens, :pbFrameUpdate if !method_defined?(:deck_frame_before_screens)
+  def pbFrameUpdate(*args)
+    deck_frame_before_screens(*args)
+    return if @deck_screens_broken || !DeckStyle.on? || !@battle || !@sprites["dataBox_1"]
+    begin
+      (@deck_screens ||= DeckScreens.new(@viewport, @battle)).update
+    rescue StandardError => e
+      @deck_screens_broken = true
+      @deck_screens.dispose if @deck_screens
+      DeckUI.note_error("Screens", e)
+    end
+  end
+
+  alias_method :deck_sprites_before_screens, :pbDisposeSprites if !method_defined?(:deck_sprites_before_screens)
+  def pbDisposeSprites
+    @deck_screens.dispose if @deck_screens
+    @deck_screens = nil
+    deck_sprites_before_screens
+  end
+end
+
+#===============================================================================
+# A shiny Pokémon that walks with you glints now and then
+#===============================================================================
+module DeckTouch
+  GLINTS = [7, 15].freeze unless const_defined?(:GLINTS, false)   # Seconds between them
+
+  class << self
+    alias_method :deck_update_before_glint, :update if !method_defined?(:deck_update_before_glint)
+    def update(far_x, far_y)
+      deck_update_before_glint(far_x, far_y)
+      @glint = (@glint || 120) - 1
+      return if @glint > 0
+      event, pokemon = DeckCharm.follower
+      return @glint = 80 if !event || !pokemon.shiny? || event.transparent || event.opacity < 255 || $PokemonGlobal.surfing || !event.screen_x.between?(10, 502)
+      glint(event)
+      @glint = (GLINTS[0] + rand(GLINTS[1] - GLINTS[0])) * 40
+    end
+
+    def glint(event)
+      x, y = event.screen_x, event.screen_y
+      [[-12, -32, :gleam, 0], [10, -22, :star, 6], [2, -42, :gleam, 11], [-6, -14, :star, 17]].each do |across, up, look, wait|
+        @all.push(DeckSpecks.make(Spriteset_Map.viewport, look, wait % 2 == 0 ? [255, 236, 130] : [255, 255, 255], x + across, y + up, 900, :life => 18, :wait => wait))
+      end
+    end
   end
 end

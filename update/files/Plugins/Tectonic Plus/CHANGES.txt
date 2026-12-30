@@ -1,3 +1,9 @@
+Version 1.3.69
+- Avatars get angrier: each HP bar you break makes their aura taller and faster, with more sparks.
+- Before an Avatar uses an empowered move, its sparks are pulled into its body and burst out in the move's color.
+- Screens like Reflect stand before their side as a sheet of light, and rooms shimmer along the edges of the battle. Both blink on their last turn.
+- A shiny Pokémon that walks with you glints now and then.
+
 Version 1.3.68
 - Avatars with two types: the aura is all in the first type's color now, and the second type rises off it as sparks. Two very different colors, like Grass and Poison, no longer clash.
 - Avatars with one type have sparks too, in a pale shade of their own color.
