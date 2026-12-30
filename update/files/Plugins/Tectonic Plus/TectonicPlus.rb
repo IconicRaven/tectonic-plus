@@ -22878,6 +22878,8 @@ module DeckTrade
       return GameData::Species::DATA.values.uniq.select { |data| data.form == 0 && (data.isLegendary? || data.isUltraBeast?) && $Trainer.pokedex.owned?(data.species) }.map(&:species)
     end
 
+    attr_accessor :surprise   # Neither sees what the other one picked until it arrives
+
     # What someone over a level cap goes down to in a trade: ten under it. nil when they're not over
     def lowered(level, cap); return cap > 0 && level > cap ? [cap - 10, 1].max : nil; end
 
@@ -23201,10 +23203,11 @@ module DeckTrade
       early = DeckTrade.too_early?(theirs)
       say(_INTL("You can't get Legendary Pokémon in trades until you finish the story.")) if early
       before = theirs.level
-      if !early && DeckTrade.under_cap(theirs)   # Your level cap holds for what comes to you too
+      lowered = !early && DeckTrade.under_cap(theirs)   # Your level cap holds for what comes to you too
+      if lowered && !DeckTrade.surprise
         say(_INTL("{1} is Level {2}, over your level cap of {3}. If you trade, it goes down to Level {4}.", theirs.name, before, getLevelCap, theirs.level))
       end
-      agreed = early ? false : look_over(mine, theirs)
+      agreed = early ? false : DeckTrade.surprise || look_over(mine, theirs)
       @link.send(:answer, agreed)
       message = hear(_INTL("Waiting for {1} to decide...", @name), [:answer])
       return stopped if !message
@@ -23212,6 +23215,7 @@ module DeckTrade
         return true if !make_trade(mine, theirs, parcel)
         @traded = true
         show(mine, theirs)
+        say(_INTL("{1} was Level {2}, over your level cap, so now it's Level {3}.", theirs.name, before, theirs.level)) if lowered && DeckTrade.surprise
         after_trade(theirs)
       elsif agreed then say(_INTL("{1} doesn't want that trade.", @name))
       else say(_INTL("The trade was called off."))
@@ -38272,7 +38276,7 @@ module DeckLink
       DeckStyle.write(bmp, 300, 12, 194, "Lv. #{@theirs[:level]}", :text, 2)
       DeckStyle.box(bmp, 4, 52, 504, 180, DeckTheme[:edge], DeckTheme[:box])
       CHOICES.each_with_index do |(_key, name), i|
-        y = 58 + i * 28
+        y = CHOICES.length > 6 ? 57 + i * 25 : 58 + i * 28
         DeckPoint.mid(bmp, 12, y + 13) if i == @here
         DeckStyle.write(bmp, 28, y - 3, 458, _INTL(name), i == @here ? :here : :soft)
       end
@@ -38900,7 +38904,7 @@ module DeckTrade
           next
         end
         reason = why_not(pokemon)
-        if !reason && fine_lowered?(pokemon)
+        if !reason && fine_lowered?(pokemon) && (!DeckTrade.surprise || pbConfirmMessage(_INTL("Send {1} as your surprise? You can't take it back.", called(pokemon))))
           @last_given = pokemon
           return pokemon
         end
@@ -38924,7 +38928,7 @@ module DeckTrade
         end
         pokemon = $Trainer.party[chosen]
         reason = why_not(pokemon)
-        if !reason && fine_lowered?(pokemon)
+        if !reason && fine_lowered?(pokemon) && (!DeckTrade.surprise || pbConfirmMessage(_INTL("Send {1} as your surprise? You can't take it back.", called(pokemon))))
           @last_given = pokemon
           return pokemon
         end
@@ -56948,7 +56952,7 @@ module DeckPlusDocs
       [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
       [:drops, "Dropped Items", "A defeated wild Pokémon drops what it's holding, or may leave something small behind. Moves like Thief get two. The same item again and again drops less often."],
       [:shiny, "Shiny Pokémon", "Your Pokémon hold back against a wild shiny one, so your attacks never knock it out. Every one you meet goes in your Shiny Record."],
-      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi: [X] on your Trainer Card, or Cable Club in a Pokémon Center's PC. Home Link, in its menu, has your games find each other at home. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
+      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi: [X] on your Trainer Card, or Cable Club in a Pokémon Center's PC. Home Link, in its menu, has your games find each other at home, with a page for Shiny Races, Rival Teams, wishes and mail. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
     ["PC & Collections", "Your boxes, and everything there is to finish.", [
       [:several, "Quick Swap and More", "The PC opens in Quick Swap: [A] picks up and puts down at once. [Y] changes how you pick, like Pick Several to move many together."],
       [:tags, "Tags", "Mark Pokémon with your own colored tags, under Edit in their menu. Search finds a tag in every box, and a Protected one can't be donated."],
@@ -58457,16 +58461,16 @@ end
 
 class DeckPartnerCard
   alias_method :deck_main_before_versus, :main if !method_defined?(:deck_main_before_versus)
-  def main
+  def main(versus = false)
     return deck_main_before_versus if @battle
+    only = versus
     view = Viewport.new(0, 0, Graphics.width, Graphics.height)
     view.z = 99_999
     page = Sprite.new(view)
     bmp = page.bitmap = Bitmap.new(Graphics.width, Graphics.height)
-    draw(bmp)
+    only ? draw_versus(bmp) : draw(bmp)
     DeckUI::HINTS[:partner_card] = [[:A, "Head to Head"], [:B, "Back"]]
-    DeckUI::HINTS[:versus] = [[:A, "Partner Card"], [:B, "Back"]]
-    versus = false
+    DeckUI::HINTS[:versus] = only ? [[:B, "Back"]] : [[:A, "Partner Card"], [:B, "Back"]]
     loop do
       flip = false
       DeckUI.during(versus ? :versus : :partner_card) do
@@ -58474,7 +58478,7 @@ class DeckPartnerCard
           Graphics.update
           Input.update
           break if Input.trigger?(Input::BACK)
-          break flip = true if Input.trigger?(Input::USE)
+          break flip = true if Input.trigger?(Input::USE) && !only
         end
       end
       break pbPlayCloseMenuSE if !flip
@@ -58528,9 +58532,12 @@ class DeckPartnerCard
     end
     # Each kind of battle
     DeckStyle.box(bmp, 4, 274, 504, 106, DeckTheme[:edge], DeckTheme[:box])
+    races = DeckHome.partner?(id) ? DeckHome.race_score : [0, 0]
+    DeckStyle.write(bmp, 18, 350, 250, _INTL("Shiny Races"), :text)
+    DeckStyle.write(bmp, 300, 350, 194, races.sum == 0 ? "-" : _INTL("{1} to {2}", *races), races.sum == 0 ? :faint : :text, 2)
     DeckBattle::FORMATS.each_with_index do |(kind, _size), i|
       some = list.select { |game| game[2] == i }
-      y = 280 + i * 32
+      y = 275 + i * 25
       DeckStyle.write(bmp, 18, y, 250, _INTL(kind), :text)
       DeckStyle.write(bmp, 300, y, 194, some.empty? ? "-" : _INTL("{1} to {2}", some.count { |game| game[1] == DeckVersus::WON }, some.count { |game| game[1] == DeckVersus::LOST }), some.empty? ? :faint : :text, 2)
     end
@@ -58582,7 +58589,11 @@ module DeckHome
     def new_key; return Array.new(32) { rand(16).to_s(16) }.join; end
 
     def pair(id, name, key)
-      $PokemonGlobal.instance_variable_set(:@deck_home, { :with => { :id => id, :name => name, :key => key }, :news => [], :seen => [], :base => nil })
+      if partner?(id)
+        state[:with] = { :id => id, :name => name, :key => key }
+      else
+        $PokemonGlobal.instance_variable_set(:@deck_home, { :with => { :id => id, :name => name, :key => key }, :news => [], :seen => [], :base => nil })
+      end
       @queue = []
       @peer = { :address => nil, :heard => now, :doing => :linked }   # You've just been told
       look
@@ -58604,7 +58615,7 @@ module DeckHome
     #--- Twice a second, wherever the game is
 
     def tick
-      return if @ticked && now - @ticked < 0.5
+      return if @holding || (@ticked && now - @ticked < 0.5)
       @ticked = now
       playing = $PokemonGlobal && $Trainer && $scene.is_a?(Scene_Map)
       if !playing || !on?
@@ -58614,11 +58625,13 @@ module DeckHome
       if @whose != $PokemonGlobal.object_id   # Another save, or the same one again
         close
         @whose = $PokemonGlobal.object_id
+        @safe = nil
       end
       return if !open_ear
       listen
       look if !@looked || now - @looked > 3
       call if !@called || now - @called > (here? ? 3 : 5) || @hurry
+      send_parts
       show
     rescue StandardError => e
       close
@@ -58645,7 +58658,7 @@ module DeckHome
     def call
       @called = now
       @hurry = false
-      words = [MARK, 1, partner[:key], @session, $Trainer.name, doing || :play, state[:seen].last(16), state[:news].last(4)]
+      words = [MARK, 1, partner[:key], @session, $Trainer.name, doing || :play, state[:seen].last(16), state[:news].first(4), about]
       words = DeckTrade::Plain.dump(words)
       to = places
       to |= [@peer[:address]] if here? && @peer[:address]
@@ -58677,8 +58690,9 @@ module DeckHome
     end
 
     def hear(words, address)
+      return hear_part(words) if words.is_a?(Array) && words[0] == MARK && words[1] == 2 && words[2] == partner[:key] && words[3] != @session
       return if !words.is_a?(Array) || words[0] != MARK || words[1] != 1 || words[2] != partner[:key] || words[3] == @session
-      _mark, _version, _key, _session, name, doing, got, news = words
+      _mark, _version, _key, _session, name, doing, got, news, theirs = words
       return if !name.is_a?(String) || name.length > 24 || name =~ /[[:cntrl:]]/ || !got.is_a?(Array) || !news.is_a?(Array)
       before = @peer
       partner[:name] = DeckTrade.harmless(name)
@@ -58688,12 +58702,14 @@ module DeckHome
         queue([:playing])
       end
       queue([:link]) if doing == :link && (!before || before[:doing] != :link) && (self.doing || :play) == :play
+      heard_about(theirs)
+      @queue.reject! { |one| one[0] == :link } if @queue && (doing != :link || self.doing != :play)   # Not anymore
       state[:news].reject! { |one| got.include?(one[0]) }
       news.first(4).each do |one|
         next if !good_news?(one) || state[:seen].include?(one[0])
         state[:seen].push(one[0])
         state[:seen].shift while state[:seen].length > 60
-        queue(one[2, 4])
+        queue(one[2, 4]) if !handled(one)
         @hurry = true
       end
     end
@@ -58797,6 +58813,18 @@ module DeckHome
       when :badge
         return _INTL("Won a Gym Badge!") if !what.is_a?(Integer) || !what.between?(1, 8) || !$Trainer.badges[what - 1]
         return _INTL("Won the {1}!", DeckJourney.words({ :kind => :badge, :number => what }))
+      when :wish then return data ? [hidden ? _INTL("Has a new wish!") : _INTL("Wishes for {1}!", data.name), hidden ? nil : what, 0, false] : nil
+      when :wanted then return data ? [_INTL("Wishes for that {1}!", data.name), what, 0, false] : nil
+      when :mail then return _INTL("Left you something in your Mailbox!")
+      when :opened then return _INTL("Opened what you sent!")
+      when :rival_set then return _INTL("Set a new Rival Team!")
+      when :rival then return number == 1 ? _INTL("Beat your Rival Team!") : _INTL("Lost to your Rival Team!")
+      when :race_ask then return data ? [_INTL("Wants a Shiny Race!"), what, number, true] : nil
+      when :race_yes then return data ? [_INTL("The Shiny Race is on!"), what, number, true] : nil
+      when :race_no then return _INTL("Doesn't want to race now.")
+      when :race_off then return _INTL("Called off the Shiny Race.")
+      when :race_won then return data ? [_INTL("You won the Shiny Race!"), what, 0, true] : nil
+      when :race_lost then return data ? [_INTL("Won the Shiny Race!"), what, 0, true] : nil
       when :champion then return (DeckTrainerLevel.champion? ? _INTL("Won the Championship!") : _INTL("Got far in the story!"))
       when :story then return _INTL("Finished the story!")
       when :species then return _INTL("Caught {1} kinds of Pokémon!", what.to_i)
@@ -58952,4 +58980,961 @@ module DeckOptions
   end
   remove_const(:NEW_PAGES)
   NEW_PAGES = pages.freeze
+end
+
+#===============================================================================
+# Tectonic+ 1.3.65: MORE TO DO AT HOME. With Home Link set up, Link opens a page for your partner,
+# whether they're playing or not: a Shiny Race, a Rival Team each of you sets for the other to
+# battle, a Wish List that shows in the other's PC, and a Mailbox for Pokémon, items and notes.
+# What's sent waits in your save until the other game has it in a saved game, so nothing can get
+# lost, and each game remembers what it already had, so nothing comes twice
+#===============================================================================
+module DeckHome
+  WISHES = 6 unless const_defined?(:WISHES, false)
+  LETTERS = 6 unless const_defined?(:LETTERS, false)   # How many can be on the way at once
+  PART = 900 unless const_defined?(:PART, false)
+  HEART = %w[.##.##. ####### ####### .#####. ..###.. ...#...].freeze unless const_defined?(:HEART, false)
+
+  class << self
+    attr_accessor :holding   # While something is put in the mail and saved, nothing goes out or comes in
+
+    def part(key, first); return state[key] ||= first; end
+    def out; return part(:out, []); end            # [id, kind, text]
+    def had; return part(:had, []); end            # What already came
+    def mail; return part(:mail, []); end          # What's in your Mailbox: hashes
+    def wishes; return part(:wishes, []); end      # [species, whether you had one already]
+    def their_wishes; return part(:their_wishes, []); end
+    def wished?(species); return partner && their_wishes.include?(species); end
+    def their_cap; return part(:their_cap, 0); end
+    def partner_doing; return here? ? @peer[:doing] : nil; end
+    def name; return partner ? partner[:name].to_s : ""; end
+
+    #--- What every call says about you
+
+    def about
+      race = state[:race]
+      return [getLevelCap, wishes.map(&:first), race && race[:stage] == :on ? DeckHome.my_chain : -1, (@safe ||= had.dup).last(20), had.last(20)]
+    end
+
+    def heard_about(list)
+      return if !list.is_a?(Array) || list.length < 4
+      cap, wants, chain, got, there = list
+      @there = there.is_a?(Array) ? there : []   # They have these, but not in a saved game yet
+      state[:their_cap] = cap if cap.is_a?(Integer) && cap.between?(0, 100)
+      state[:their_wishes] = wants.first(WISHES).select { |one| one.is_a?(Symbol) && GameData::Species.exists?(one) } if wants.is_a?(Array)
+      state[:race][:their_chain] = chain if state[:race] && chain.is_a?(Integer) && chain >= 0
+      out.reject! { |one| got.include?(one[0]) } if got.is_a?(Array)
+    end
+
+    #--- Larger things go in parts, again and again until the other side says it has them saved
+
+    def post(kind, value)
+      out.push([Array.new(12) { rand(16).to_s(16) }.join, kind, [Zlib::Deflate.deflate(DeckTrade::Plain.dump(value))].pack("m0")])
+      @parted = nil
+    end
+
+    def send_parts
+      return if out.empty? || !here? || (@parted && now - @parted < 3)
+      @parted = now - (out.length > 1 ? 2 : 0)
+      id, kind, text = out.find { |one| !(@there || []).include?(one[0]) }
+      return if !id
+      count = (text.length / PART.to_f).ceil
+      to = places
+      to |= [@peer[:address]] if @peer[:address]
+      count.times do |i|
+        words = DeckTrade::Plain.dump([MARK, 2, partner[:key], @session, id, kind, i, count, text[i * PART, PART]])
+        to.each do |place|
+          @ear.send(words, 0, place, PORT)
+        rescue SystemCallError
+          next
+        end
+      end
+    end
+
+    def hear_part(words)
+      _mark, _version, _key, _session, id, kind, i, count, piece = words
+      return if !id.is_a?(String) || id !~ /\A\h{12}\z/ || ![:mail, :rival].include?(kind) || !piece.is_a?(String) || had.include?(id)
+      return if !count.is_a?(Integer) || !count.between?(1, 60) || !i.is_a?(Integer) || !i.between?(0, count - 1)
+      @pieces = { :id => id, :parts => {} } if !@pieces || @pieces[:id] != id
+      @pieces[:parts][i] = piece
+      return if @pieces[:parts].length < count
+      text = (0...count).map { |n| @pieces[:parts][n].to_s }.join
+      @pieces = nil
+      value = DeckTrade::Plain.load(Zlib::Inflate.inflate(text.unpack1("m0")).b)
+      arrived(kind, id, value) if value.is_a?(Hash)
+      had.push(id)
+      had.shift while had.length > 400
+      @hurry = true
+    rescue DeckTrade::Broken, Zlib::Error, ArgumentError => e
+      DeckUI.note_error("Home Link mail", e)
+      had.push(id) if id.is_a?(String)
+    end
+
+    def arrived(kind, id, value)
+      if kind == :rival
+        return if !value[:team].is_a?(Array) || !value[:team].length.between?(1, 6)
+        value[:team].each { |one| DeckTrade::Parcel.unpack(one) }
+        state[:rival_theirs] = { :team => value[:team], :look => value[:look], :words => value[:words], :stamp => value[:stamp].to_i, :won => 0, :lost => 0 }
+        queue([:rival_set])
+      else
+        return if ![:item, :pokemon, :note].include?(value[:kind])
+        mail.push({ :id => id, :kind => value[:kind], :item => value[:item], :count => value[:count].to_i, :pokemon => value[:pokemon],
+                    :note => DeckTrade.harmless(value[:note].to_s)[0, 30], :at => Time.now.to_i })
+        queue([:mail])
+      end
+    end
+
+    # A saved game has everything that came before it, so now the other side may let go of it
+    def saved
+      return if !$PokemonGlobal || !partner
+      @safe = had.dup
+      @hurry = true
+    end
+
+    #--- Some news does something too. True if it doesn't need to be shown
+
+    def handled(one)
+      _id, _at, kind, what, number, words = one
+      race = state[:race]
+      case kind
+      when :race_ask
+        return true if !what.is_a?(Symbol) || !GameData::Species.exists?(what)
+        state[:race] = { :id => words, :species => what, :form => number, :stage => :asked } if !race || race[:stage] != :on
+      when :race_yes
+        return true if !race || race[:id] != words
+        start_race(race)
+      when :race_no, :race_off
+        return true if !race || race[:id] != words
+        state[:race] = nil
+      when :race_found
+        settle_race(words, :theirs, number)
+        return true
+      when :rival
+        mine = state[:rival_mine]
+        return true if !mine || mine[:stamp].to_s != words
+        mine[number == 1 ? :lost : :won] += 1
+      end
+      return false
+    end
+
+    #--- Shiny Race: the first shiny of that kind, by the clock
+
+    def my_chain; race = state[:race]; return race && DeckChain.species == race[:species] ? DeckChain.count : 0; end
+
+    def start_race(race)
+      race[:stage] = :on
+      race[:from] = Time.now.to_i
+      race[:their_chain] = 0
+      @hurry = true
+    end
+
+    def ask_race(species, form)
+      state[:race] = { :id => new_key[0, 12], :species => species, :form => form, :stage => :offered }
+      tell(:race_ask, species, form, state[:race][:id])
+    end
+
+    # My own shinies are looked for in the Shiny Record
+    def watch_race
+      race = state[:race]
+      return if !race || race[:stage] != :on
+      found = DeckShiny.log.find { |one| one[:species] == race[:species] && one[:at].to_i >= race[:from] }
+      return if !found
+      tell(:race_found, race[:species], found[:at].to_i, race[:id])
+      settle_race(race[:id], :mine, found[:at].to_i)
+    end
+
+    def settle_race(id, who, at)
+      race = [state[:race], state[:last_race]].compact.find { |one| one[:id] == id }
+      return if !race
+      before = race[:won]
+      race[who] = at
+      race[:won] = !race[:theirs] || (race[:mine] && race[:mine] <= race[:theirs]) ? true : false
+      race[:stage] = :over
+      state[:last_race] = race
+      state[:race] = nil if state[:race].equal?(race)
+      part(:races, []).reject! { |old| old[0] == id }
+      state[:races].push([id, race[:won]])
+      queue([race[:won] ? :race_won : :race_lost, race[:species]]) if before != race[:won]
+    end
+
+    def race_score
+      list = part(:races, [])
+      return [list.count { |one| one[1] }, list.count { |one| !one[1] }]
+    end
+
+    # For the Focus Search tag
+    def race_line(species)
+      race = $PokemonGlobal && partner ? state[:race] : nil
+      return nil if !race || race[:stage] != :on || race[:species] != species
+      return _INTL("{1}: Chain {2}", name, race[:their_chain].to_i)
+    end
+
+    #--- Wishes
+
+    def granted(species)
+      wishes.reject! { |one, _had| one == species }
+    end
+
+    def check_wishes
+      wishes.reject! { |one, before| !before && $Trainer.pokedex.owned?(one) }
+    end
+
+    alias_method :deck_look_before_more, :look if !method_defined?(:deck_look_before_more)
+    def look
+      deck_look_before_more
+      check_wishes
+      watch_race
+    end
+
+    #--- The mail
+
+    # Gives back whether it's on its way. The thing leaves you and the letter is written in the same save
+    def mail_away(value)
+      self.holding = true
+      undo = yield
+      post(:mail, value)
+      return true if DeckTrade.save
+      out.pop
+      undo.call
+      return false
+    ensure
+      self.holding = false
+      @hurry = true
+    end
+  end
+end
+
+module Game
+  class << self
+    alias_method :deck_save_before_home, :save if !method_defined?(:deck_save_before_home)
+    def save(*args, **more)
+      done = deck_save_before_home(*args, **more)
+      DeckHome.saved if done
+      return done
+    end
+  end
+end
+
+# Caught one your partner wishes for
+class PokeBattle_Battle
+  if method_defined?(:pbStorePokemon) && !method_defined?(:deck_store_before_wishes)
+    alias_method :deck_store_before_wishes, :pbStorePokemon
+    def pbStorePokemon(pkmn)
+      DeckHome.queue([:wanted, pkmn.species]) if DeckHome.on? && DeckHome.wished?(pkmn.species)
+      return deck_store_before_wishes(pkmn)
+    end
+  end
+end
+
+# A heart in the PC on the ones your partner wishes for
+class DeckStorageScene
+  alias_method :deck_draw_tile_before_wishes, :draw_tile if !method_defined?(:deck_draw_tile_before_wishes)
+  def draw_tile(area, spot)
+    deck_draw_tile_before_wishes(area, spot)
+    pokemon = pokemon_at(area, spot)
+    return if !pokemon || pokemon.egg? || !DeckHome.on? || !DeckHome.wished?(pokemon.species)
+    x, y, _wide, _tall = tile_of(area, spot)
+    DeckUI.paint(@sprites["box"].bitmap, DeckHome::HEART, x + 4, y + 4, 2, Color.new(255, 120, 160), nil)
+  end
+end
+
+# The other one's chain under yours, while a Shiny Race is on
+module DeckFocusTag
+  class << self
+    alias_method :deck_update_before_race, :update if !method_defined?(:deck_update_before_race)
+    def update
+      want = DeckChain.focused
+      line = want ? DeckHome.race_line(want[0]) : nil
+      @shown = nil if line != @race_line
+      @race_line = line
+      deck_update_before_race
+    end
+
+    alias_method :deck_draw_before_race, :draw if !method_defined?(:deck_draw_before_race)
+    def draw(tag, want, state, count)
+      deck_draw_before_race(tag, want, state, count)
+      line = state == :here ? DeckHome.race_line(want[0]) : nil
+      return if !line
+      old = tag.bitmap
+      probe = Bitmap.new(8, 8)
+      pbSetSmallFont(probe)
+      wide = [old.width, 72 + probe.text_size(line).width + 12].max
+      probe.dispose
+      bmp = Bitmap.new(wide, old.height + 22)
+      DeckStyle.box(bmp, 0, 0, wide, bmp.height, DeckTheme[:edge], DeckTheme[:box])
+      bmp.blt(4, 4, old, Rect.new(4, 4, old.width - 8, old.height - 8))
+      pbSetSmallFont(bmp)
+      DeckStyle.write(bmp, 72, old.height - 8, wide - 78, line, :accent)
+      tag.bitmap = bmp
+      tag.x = Graphics.width - 6 - wide
+      old.dispose
+    end
+  end
+end
+
+# Nothing you do against a Rival Team counts for achievements: it's only for fun
+module DeckPlus
+  class << self
+    attr_accessor :paused
+    [:mark, :add].each do |name|
+      next if !method_defined?(name) || method_defined?(:"deck_#{name}_before_pause")
+      alias_method :"deck_#{name}_before_pause", name
+      define_method(name) { |*args| paused ? nil : send(:"deck_#{name}_before_pause", *args) }
+    end
+    alias_method :deck_seen_set_before_pause, :seen_set if !method_defined?(:deck_seen_set_before_pause)
+    def seen_set(*args); return paused ? deck_seen_set_before_pause(*args).dup : deck_seen_set_before_pause(*args); end
+  end
+end
+
+# Rival Teams: copies of both teams, with the game playing the other one
+module DeckRival
+  module_function
+
+  def helper
+    one = DeckBattle::Meeting.allocate
+    one.instance_variable_set(:@name, DeckHome.name)
+    return one
+  end
+
+  # Six at most, from your party, a saved team, or one by one
+  def pick
+    saved = DeckTeams.all
+    names = [_INTL("Your Party")] + saved.map { |team| team[:name].to_s } + [_INTL("Pick One by One"), _INTL("Cancel")]
+    choice = pbMessage(_INTL("Which team should {1} face?", DeckHome.name), names, names.length)
+    return nil if choice < 0 || choice == names.length - 1
+    team = if choice == 0 then $Trainer.party.dup
+           elsif choice <= saved.length
+             found = DeckTeams.everyone
+             saved[choice - 1][:members].map { |one| found[one[:id]] && found[one[:id]][0] }.compact
+           else pick_each
+           end
+    team = (team || []).reject { |one| one.egg? }.first(6)
+    return team if helper.able(team.map { |one| DeckTrade::Parcel.pack(one) }) > 0
+    pbMessage(_INTL("That team has nobody who can battle.")) if choice <= saved.length
+    return nil
+  end
+
+  def pick_each
+    team = []
+    while team.length < 6
+      one = DeckHomePick.pokemon { |pokemon| pokemon.egg? || team.include?(pokemon) }
+      if !one
+        break if team.empty? || pbConfirmMessage(team.length == 1 ? _INTL("Only {1}, then?", team[0].name) : _INTL("Just these {1}?", team.length))
+        next
+      end
+      team.push(one)
+      pbMessage(_INTL("{1} is number {2}.", one.name, team.length)) if team.length < 6
+    end
+    return team
+  end
+
+  def names(team)
+    list = team.map(&:name)
+    return list.length > 1 ? _INTL("{1} and {2}", list[0...-1].join(", "), list[-1]) : list[0]
+  end
+
+  def set
+    team = pick
+    return if !team
+    return if !pbConfirmMessage(_INTL("{1}: is that your Rival Team?", names(team)))
+    stamp = Time.now.to_i
+    DeckHome.out.reject! { |one| one[1] == :rival }
+    DeckHome.state[:rival_mine] = { :names => team.map(&:name), :stamp => stamp, :won => 0, :lost => 0 }
+    DeckHome.post(:rival, { :team => team.map { |one| DeckTrade::Parcel.pack(one) }, :look => $Trainer.online_trainer_type,
+                            :words => [$Trainer.online_win_text, $Trainer.online_lose_text], :stamp => stamp })
+    pbMessage(_INTL("Your Rival Team is set! {1} gets it the next time you're both playing.", DeckHome.name))
+  end
+
+  def face
+    theirs = DeckHome.state[:rival_theirs]
+    mine = $Trainer.party.reject { |one| one.egg? }
+    return pbMessage(_INTL("You need a Pokémon to battle.")) if mine.empty?
+    formats = DeckBattle::FORMATS
+    kind = pbMessage(_INTL("What kind of battle?"), formats.map { |name, _size| _INTL(name) } + [_INTL("Cancel")], formats.length + 1)
+    return if !kind.between?(0, formats.length - 1)
+    even = pbMessage(_INTL("At which levels?"), [_INTL("As They Are"), _INTL("Everyone at {1}", DeckBattle::TOP_LEVEL), _INTL("Cancel")], 3)
+    return if !even.between?(0, 1)
+    even = even == 1
+    size = formats[kind][1]
+    ask = helper
+    packs = mine.map { |one| DeckTrade::Parcel.pack(one) }
+    return pbMessage(_INTL("You need {1} Pokémon that can fight for a {2}.", size, _INTL(formats[kind][0]))) if ask.able(packs) < size
+    return pbMessage(_INTL("{1}'s team is too small for a {2}.", DeckHome.name, _INTL(formats[kind][0]))) if ask.able(theirs[:team]) < size
+    foes = theirs[:team].map { |one| DeckTrade::Parcel.unpack(one) }
+    order = nil
+    pbFadeOutIn do
+      order = DeckBattlePicker.new(mine, foes, DeckHome.name, formats[kind], even ? DeckBattle::TOP_LEVEL : nil, proc { |picked| ask.able(picked.map { |i| packs[i] }) >= size }, nil).main
+    end
+    return if !order.is_a?(Array)
+    result = DeckUI.during(:blank) { battle(kind, even, order.map { |i| packs[i] }, theirs) }
+    return pbMessage(_INTL("This battle has no winner.")) if ![1, 2, 3].include?(result)
+    won = result == 1
+    theirs[won ? :won : :lost] += 1
+    DeckHome.tell(:rival, nil, won ? 1 : 0, theirs[:stamp].to_s)
+    pbMessage(won ? _INTL("You beat {1}'s Rival Team!", DeckHome.name) : _INTL("{1}'s Rival Team won!", DeckHome.name))
+  end
+
+  def battle(kind, even, mine, theirs)
+    team = $Trainer.party
+    ask = helper
+    look = theirs[:look].is_a?(Symbol) && GameData::TrainerType.exists?(theirs[:look]) ? theirs[:look] : $Trainer.trainer_type
+    foe = NPCTrainer.new(DeckHome.name, look)
+    result = 0
+    DeckPlus.paused = true
+    begin
+      ours = ask.copies(mine, even)
+      foe.party = ask.copies(theirs[:team], even)
+      $Trainer.party = ours
+      [playerTribalBonus, foe.tribalBonus].each { |bonus| bonus.updateTribeCount }
+      scene = pbNewBattleScene
+      fight = PokeBattle_Battle.new(scene, ours, foe.party, [$Trainer], [foe])
+      words = theirs[:words].is_a?(Array) ? theirs[:words] : [0, 0]
+      won, lost = [[CableClub::ONLINE_WIN_SPEECHES_LIST, words[0]], [CableClub::ONLINE_LOSE_SPEECHES_LIST, words[1]]].map { |list, which| which.is_a?(Integer) && which >= 0 && list[which] ? list[which] : list[0] }
+      fight.endSpeechesWin = [won]
+      fight.endSpeeches = [lost]
+      fight.items = []
+      fight.internalBattle = false
+      fight.expGain = false
+      fight.moneyGain = false
+      rule = DeckBattle::FORMATS[kind][2]
+      Object.const_get(rule).new.setRule(fight) if rule
+      { "environment" => :None, "weather" => :None, "terrain" => :None, "backdrop" => "indoor1" }.each { |name, value| setBattleRule(name, value) }
+      pbPrepareBattle(fight)
+      $PokemonTemp.clearBattleRules
+      pbBattleAnimation(pbGetTrainerBattleBGM(foe), fight.singleBattle? ? 1 : 3, [foe]) { pbSceneStandby { result = fight.pbStartBattle } }
+    ensure
+      $Trainer.party = team
+      playerTribalBonus.updateTribeCount
+      $battle = nil
+      DeckPlus.paused = false
+    end
+    Input.update
+    return result
+  end
+end
+
+# Picking someone from your party or the PC. The block says who can't be picked
+module DeckHomePick
+  module_function
+
+  def pokemon(&dim)
+    chosen = nil
+    pbFadeOutIn do
+      scene = PokemonStorageScene.new
+      scene.deck_dim = dim
+      chosen = PokemonStorageScreen.new(scene, $PokemonStorage).pbStartScreen(4)
+    end
+    one = chosen.is_a?(Array) ? chosen[0] : nil
+    return one if !one || !dim.call(one)
+    pbPlayBuzzerSE
+    return pokemon(&dim)
+  end
+
+  # Puts it away from where it is, and gives back how to undo that
+  def take_out(one)
+    spot = $Trainer.party.index { |other| other.equal?(one) }
+    if spot
+      $Trainer.party.delete_at(spot)
+      return proc { $Trainer.party.insert(spot, one) }
+    end
+    $PokemonStorage.boxes.each do |box|
+      box.length.times do |i|
+        next if !box[i].equal?(one)
+        box[i] = nil
+        return proc { box[i] = one }
+      end
+    end
+    raise "it's gone"
+  end
+
+  def why_not(one)
+    guide = DeckTrade::Meeting.allocate
+    { :@name => DeckHome.name, :@cap => DeckHome.their_cap, :@story => true, :@legends => [] }.each { |key, value| guide.instance_variable_set(key, value) }
+    return guide.why_not(one)
+  end
+
+  # By name: what's typed can be any part of it
+  def species(question)
+    typed = pbEnterText(question, 0, 16).to_s.strip.downcase
+    return nil if typed.empty?
+    all = GameData::Species::DATA.values.uniq.select { |data| data.form == 0 && !data.isTest? && data.name.downcase.include?(typed) }
+    all = all.uniq { |data| data.name }.sort_by { |data| [data.name.downcase.start_with?(typed) ? 0 : 1, data.name] }.first(11)
+    if all.empty?
+      pbMessage(_INTL("No Pokémon's name has \"{1}\" in it.", typed))
+      return nil
+    end
+    return all[0].species if all.length == 1 && pbConfirmMessage(_INTL("{1}?", all[0].name))
+    return nil if all.length == 1
+    choice = pbMessage(_INTL("Which one?"), all.map(&:name) + [_INTL("Cancel")], all.length + 1)
+    return choice.between?(0, all.length - 1) ? all[choice].species : nil
+  end
+end
+
+# Your partner's page
+class DeckHomePage
+  include DeckSheet
+  include DeckReader
+
+  ROWS = [[:link, "Link"], [:race, "Shiny Race"], [:rival, "Rival Team"], [:wish, "Wish List"], [:mail, "Mailbox"], [:versus, "Head to Head"]].freeze unless const_defined?(:ROWS, false)
+
+  def main
+    DeckUI::HINTS[:home_page] = [[:A, "Choose"], [:B, "Back"]]
+    open_sheet([[4, 8, 504, 40], [4, 52, 504, 180], [4, 236, 504, 144]])
+    link = false
+    tick = 0
+    DeckUI.during(:home_page) do
+      loop do
+        Graphics.update
+        Input.update
+        tick += 1
+        draw_sheet if tick % 40 == 0 && @drawn != now_words   # They may come or go, and mail may arrive
+        if Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE)
+          pbPlayDecisionSE
+          break link = true if ROWS[@here][0] == :link
+          send(ROWS[@here][0])
+          break if !DeckHome.partner
+          draw_sheet
+        else
+          go_through(ROWS.length, ROWS.length)
+        end
+      end
+    end
+    close_sheet
+    return link
+  end
+
+  def now_words
+    race = DeckHome.state[:race]
+    theirs = DeckHome.state[:rival_theirs]
+    won, lost = DeckVersus.score(DeckHome.partner[:id])
+    return [DeckHome.here? ? _INTL("Playing now") : _INTL("Not playing"),
+            { :link => DeckHome.partner_doing == :link ? _INTL("Waiting for you!") : nil,
+              :race => !race ? nil : race[:stage] == :asked ? _INTL("Wants to race!") : race[:stage] == :offered ? _INTL("Waiting...") : _INTL("Chain {1} to {2}", DeckHome.my_chain, race[:their_chain].to_i),
+              :rival => theirs ? (theirs[:won] + theirs[:lost] == 0 ? _INTL("New team!") : _INTL("{1} to {2}", theirs[:won], theirs[:lost])) : nil,
+              :wish => DeckHome.wishes.empty? ? nil : DeckHome.wishes.length.to_s,
+              :mail => DeckHome.mail.empty? ? nil : _INTL("{1} to open", DeckHome.mail.length),
+              :versus => won + lost == 0 ? nil : _INTL("{1} to {2}", won, lost) }]
+  end
+
+  def about(key)
+    name = DeckHome.name
+    race = DeckHome.state[:race]
+    mine = DeckHome.state[:rival_mine]
+    case key
+    when :link then return _INTL("Trade, battle and send gifts right now. {1} opens Link too, and your games connect by themselves.", name)
+    when :race
+      return _INTL("Pick a Pokémon, and see who finds a shiny one first. You see each other's chains in the Focus Search box.") if !race
+      kind = GameData::Species.get(race[:species]).name
+      return race[:stage] == :asked ? _INTL("{1} wants to race for a shiny {2}.", name, kind) : race[:stage] == :offered ? _INTL("You asked {1} to race for a shiny {2}.", name, kind) : _INTL("The first shiny {1} wins!", kind)
+    when :rival
+      words = _INTL("Battle the team {1} set for you, even when they're not playing, and set one for them.", name)
+      return words if !mine
+      return words + " " + _INTL("Yours has won {1} and lost {2}.", mine[:won], mine[:lost])
+    when :wish then return _INTL("Up to {1} Pokémon you'd love to have. They have a heart in {2}'s PC.", DeckHome::WISHES, name)
+    when :mail then return _INTL("Leave {1} a Pokémon, an item or a note. It arrives when you're both playing.", name)
+    else return _INTL("The score of your link battles and Shiny Races.")
+    end
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    @drawn = now_words
+    status, right = @drawn
+    DeckStyle.write(bmp, 18, 12, 300, DeckHome.name, :accent)
+    DeckStyle.write(bmp, 320, 12, 174, status, DeckHome.here? ? :good : :soft, 2)
+    ROWS.each_with_index do |(key, name), i|
+      y = 58 + i * 28
+      DeckPoint.mid(bmp, 12, y + 13) if i == @here
+      DeckStyle.write(bmp, 28, y - 3, 220, _INTL(name), i == @here ? :here : :soft)
+      DeckStyle.write(bmp, 254, y - 3, 240, right[key], :accent, 2) if right[key]
+    end
+    key, name = ROWS[@here]
+    DeckStyle.write(bmp, 18, 240, 476, _INTL(name), :accent)
+    DeckStyle.wrap(bmp, about(key), 476).first(4).each_with_index { |line, n| DeckStyle.write(bmp, 18, 268 + n * 26, 476, line, :text) }
+  end
+
+  #--- Shiny Race
+
+  def race
+    race = DeckHome.state[:race]
+    name = DeckHome.name
+    if !race
+      data = DeckChain.focused_data
+      choices = (data ? [_INTL("{1} (Focus Search)", data.name)] : []) + [_INTL("Pick a Pokémon"), _INTL("Cancel")]
+      choice = pbMessage(_INTL("Race for which shiny?"), choices, choices.length)
+      return if choice < 0 || choice == choices.length - 1
+      species = data && choice == 0 ? data.species : DeckHomePick.species(_INTL("Race for which Pokémon?"))
+      return if !species
+      places = GameData::Encounter.each { |one| break true if one.types.any? { |_type, list| list && list.any? { |slot| GameData::Species.get(slot[1]).species == species } } } == true
+      return pbMessage(_INTL("{1} can't be found in the wild.", GameData::Species.get(species).name)) if !places
+      DeckHome.ask_race(species, data && choice == 0 ? data.form : 0)
+      return pbMessage(_INTL("{1} will hear about it. The race starts once they say yes.", name))
+    end
+    kind = GameData::Species.get(race[:species]).name
+    if race[:stage] == :asked
+      choice = pbMessage(_INTL("Race {1} for a shiny {2}?", name, kind), [_INTL("Race!"), _INTL("No, Thanks"), _INTL("Later")], 3)
+      if choice == 0
+        DeckHome.tell(:race_yes, race[:species], race[:form].to_i, race[:id])
+        DeckHome.start_race(race)
+        focus(race)
+      elsif choice == 1
+        DeckHome.tell(:race_no, nil, 0, race[:id])
+        DeckHome.state[:race] = nil
+      end
+    else
+      choices = race[:stage] == :on && $Trainer.pokedex.owned?(race[:species]) && (!DeckChain.focused || DeckChain.focused[0] != race[:species]) ? [_INTL("Focus Search on It")] : []
+      choice = pbMessage(race[:stage] == :on ? _INTL("You're racing for a shiny {1}.", kind) : _INTL("{1} hasn't answered yet.", name), choices + [_INTL("Call It Off"), _INTL("Back")], choices.length + 2)
+      return focus(race) if choices.length == 1 && choice == 0
+      return if choice != choices.length || !pbConfirmMessage(_INTL("Call off the race?"))
+      DeckHome.tell(:race_off, nil, 0, race[:id])
+      DeckHome.state[:race] = nil
+    end
+  end
+
+  def focus(race)
+    data = GameData::Species.get_species_form(race[:species], race[:form].to_i)
+    return pbMessage(_INTL("Catch a {1} first, and then you can use Focus Search on it.", data.name)) if !$Trainer.pokedex.owned?(race[:species])
+    return if DeckChain.registered?(data)
+    DeckChain.start_focus(data)
+  end
+
+  #--- Rival Team
+
+  def rival
+    theirs = DeckHome.state[:rival_theirs]
+    choices = (theirs ? [_INTL("Battle {1}'s Team", DeckHome.name)] : []) + [DeckHome.state[:rival_mine] ? _INTL("Change Your Team") : _INTL("Set Your Team"), _INTL("Cancel")]
+    choice = pbMessage(theirs ? _INTL("{1} set a team for you.", DeckHome.name) : _INTL("{1} hasn't set a team yet.", DeckHome.name), choices, choices.length)
+    return if choice < 0 || choice == choices.length - 1
+    return DeckRival.set if !theirs || choice == 1
+    @viewport.visible = false
+    DeckRival.face
+  ensure
+    @viewport.visible = true if @viewport && !@viewport.disposed?
+  end
+
+  def wish; pbFadeOutIn { DeckWishPage.new.main }; end
+  def mail; pbFadeOutIn { DeckMailPage.new.main }; end
+
+  def versus
+    pbFadeOutIn { DeckPartnerCard.new({ :name => $Trainer.name }, { :name => DeckHome.name, :id => DeckHome.partner[:id] }).main(true) }
+  end
+end
+
+# Your wishes, and your partner's beside them
+class DeckWishPage
+  include DeckSheet
+  include DeckReader
+
+  def main
+    DeckUI::HINTS[:wish_page] = [[:A, "Change"], [:B, "Back"]]
+    open_sheet([[4, 8, 504, 40], [4, 52, 250, 328], [258, 52, 250, 328]])
+    DeckUI.during(:wish_page) do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          break pbPlayCloseMenuSE
+        elsif Input.trigger?(Input::USE)
+          pbPlayDecisionSE
+          change
+          draw_sheet
+        else
+          go_through(DeckHome::WISHES, DeckHome::WISHES)
+        end
+      end
+    end
+    close_sheet
+  end
+
+  def change
+    one = DeckHome.wishes[@here]
+    if one
+      DeckHome.granted(one[0]) if pbConfirmMessage(_INTL("Take {1} off your Wish List?", GameData::Species.get(one[0]).name))
+      return
+    end
+    species = DeckHomePick.species(_INTL("Wish for which Pokémon?"))
+    return if !species
+    return pbMessage(_INTL("{1} is on your Wish List already.", GameData::Species.get(species).name)) if DeckHome.wishes.any? { |other, _had| other == species }
+    DeckHome.wishes.push([species, $Trainer.pokedex.owned?(species) ? true : false])
+    DeckHome.tell(:wish, species)
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 476, _INTL("Wish List"), :accent)
+    DeckStyle.write(bmp, 18, 56, 222, _INTL("Yours"), :accent)
+    DeckStyle.write(bmp, 272, 56, 222, DeckHome.name, :accent)
+    [[DeckHome.wishes.map(&:first), 4, true], [DeckHome.their_wishes, 258, false]].each do |list, x, mine|
+      DeckHome::WISHES.times do |i|
+        y = 86 + i * 48
+        species = list[i]
+        here = mine && i == @here
+        DeckPoint.mid(bmp, x + 8, y + 24) if here
+        if !species
+          DeckStyle.write(bmp, x + 78, y + 10, 160, "-", here ? :here : :faint)
+          next
+        end
+        icon = Bitmap.new(GameData::Species.icon_filename(species)) rescue nil
+        bmp.blt(x + 14, y - 14, icon, Rect.new(0, 0, icon.height, icon.height)) if icon
+        icon.dispose if icon
+        DeckStyle.write(bmp, x + 78, y + 10, 160, GameData::Species.get(species).name, here ? :here : :text)
+      end
+    end
+  end
+end
+
+# What's come in the mail, and X to send something
+class DeckMailPage
+  include DeckSheet
+  include DeckReader
+
+  ROWS = 5 unless const_defined?(:ROWS, false)
+
+  def main
+    DeckUI::HINTS[:mail_page] = [[:A, "Open"], [:X, "Send"], [:B, "Back"]]
+    open_sheet([[4, 8, 504, 40], [4, 52, 504, 284], [4, 340, 504, 40]])
+    DeckUI.during(:mail_page) do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          break pbPlayCloseMenuSE
+        elsif Input.trigger?(Input::ACTION)
+          pbPlayDecisionSE
+          write_letter
+          draw_sheet
+        elsif Input.trigger?(Input::USE)
+          next pbPlayBuzzerSE if DeckHome.mail.empty?
+          pbPlayDecisionSE
+          open_letter(DeckHome.mail[@here])
+          @here = @here.clamp(0, [DeckHome.mail.length - 1, 0].max)
+          @above = @above.clamp(0, [DeckHome.mail.length - ROWS, 0].max)
+          draw_sheet
+        else
+          go_through(DeckHome.mail.length, ROWS)
+        end
+      end
+    end
+    close_sheet
+  end
+
+  def what(letter)
+    case letter[:kind]
+    when :item
+      data = GameData::Item.try_get(letter[:item])
+      return data ? (letter[:count] > 1 ? "#{data.name} x#{letter[:count]}" : data.name) : _INTL("Something strange")
+    when :pokemon
+      fields = letter[:pokemon].is_a?(Hash) && letter[:pokemon][:fields]
+      return _INTL("An Egg") if fields && fields[:steps_to_hatch].to_i > 0
+      data = fields && GameData::Species.try_get(fields[:species])
+      return data ? data.name : _INTL("Something strange")
+    end
+    return _INTL("A Note")
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    list = DeckHome.mail
+    DeckStyle.write(bmp, 18, 12, 300, _INTL("Mailbox"), :accent)
+    DeckStyle.write(bmp, 320, 12, 174, _INTL("{1} to open", list.length), :soft, 2) if !list.empty?
+    DeckStyle.write(bmp, 24, 172, 464, _INTL("Nothing here right now."), :faint, 1) if list.empty?
+    list[@above, ROWS].to_a.each_with_index do |letter, n|
+      i = @above + n
+      y = 58 + n * 54
+      DeckPoint.mid(bmp, 12, y + 26) if i == @here
+      icon = nil
+      if letter[:kind] == :item && GameData::Item.exists?(letter[:item])
+        icon = Bitmap.new(GameData::Item.icon_filename(letter[:item])) rescue nil
+        bmp.blt(30, y + 2, icon, Rect.new(0, 0, 48, 48)) if icon
+      elsif letter[:kind] == :pokemon
+        fields = letter[:pokemon][:fields] rescue {}
+        egg = fields[:steps_to_hatch].to_i > 0
+        icon = Bitmap.new(egg ? GameData::Species.icon_filename(fields[:species], 0, 0, false, false, true) : GameData::Species.icon_filename(fields[:species], fields[:form].to_i, 0, fields[:shiny] ? true : false)) rescue nil
+        bmp.blt(22, y - 10, icon, Rect.new(0, 0, icon.height, icon.height)) if icon
+      else
+        DeckUI.paint(bmp, DeckHome::HEART, 46, y + 20, 2, Color.new(255, 120, 160), nil)
+      end
+      icon.dispose if icon
+      DeckStyle.write(bmp, 92, y, 396, what(letter), i == @here ? :here : :text)
+      DeckStyle.write(bmp, 92, y + 24, 396, letter[:note].to_s.empty? ? _INTL("From {1}", DeckHome.name) : "\"#{letter[:note]}\"", :soft)
+    end
+    scroll_bar(bmp, 58, 270, list.length, ROWS)
+    going = DeckHome.out.count { |one| one[1] == :mail }
+    DeckStyle.write(bmp, 18, 344, 476, going == 0 ? _INTL("Press X to send {1} something.", DeckHome.name) : going == 1 ? _INTL("1 on its way to {1}", DeckHome.name) : _INTL("{1} on their way to {2}", going, DeckHome.name), :soft)
+  end
+
+  def open_letter(letter)
+    case letter[:kind]
+    when :note
+      pbMessage(_INTL("{1} wrote:\n\"{2}\"", DeckHome.name, letter[:note]))
+      DeckHome.mail.delete(letter) if pbConfirmMessage(_INTL("Throw the note away?"))
+      return
+    when :item
+      data = GameData::Item.try_get(letter[:item])
+      return if !data || !pbConfirmMessage(_INTL("Take {1}?", what(letter)))
+      return pbMessage(_INTL("Your Bag has no room for it.")) if !$PokemonBag.pbCanStore?(data, letter[:count]) || !$PokemonBag.pbStoreItem(data, letter[:count])
+      DeckHome.mail.delete(letter)
+      pbMessage(_INTL("\\me[Item get]You got {1} from {2}!\\wtnp[30]", what(letter), DeckHome.name))
+    when :pokemon
+      pokemon = DeckTrade::Parcel.unpack(letter[:pokemon])
+      return pbMessage(_INTL("{1} is a Legendary Pokémon. It waits here until you finish the story.", pokemon.speciesName)) if DeckTrade.too_early?(pokemon)
+      before = pokemon.level
+      lowered = DeckTrade.under_cap(pokemon)
+      return if !pbConfirmMessage(lowered ? _INTL("Take {1}? It's Level {2}, over your level cap, so it goes down to Level {3}.", what(letter), before, pokemon.level) : _INTL("Take {1}?", what(letter)))
+      if $Trainer.party_full?
+        return pbMessage(_INTL("Your party and your boxes are full.")) if $PokemonStorage.full?
+        $PokemonStorage.pbStoreCaught(pokemon)
+        place = _INTL("your boxes")
+      else
+        $Trainer.party.push(pokemon)
+        place = _INTL("your party")
+      end
+      DeckHome.mail.delete(letter)
+      base = DeckHome.state[:base]
+      base[:legends] |= [pokemon.species] if base && DeckHome.legend?(pokemon.species_data)
+      if !pokemon.egg?
+        $Trainer.pokedex.register(pokemon)
+        $Trainer.pokedex.set_owned(pokemon.species)
+        DeckHome.granted(pokemon.species)
+      end
+      pbMessage(_INTL("{1} is in {2} now. Take good care of it!", pokemon.name, place))
+      discoverPokemon(pokemon) if !pokemon.egg?
+    end
+    DeckHome.tell(:opened)
+  rescue DeckTrade::Broken => e
+    DeckUI.note_error("Mailbox", e)
+    pbMessage(_INTL("This can't be opened with this version of the game. Update it, then try again."))
+  end
+
+  def write_letter
+    name = DeckHome.name
+    return pbMessage(_INTL("Wait until some of your mail has arrived. {1} can be on their way at once.", DeckHome::LETTERS)) if DeckHome.out.count { |one| one[1] == :mail } >= DeckHome::LETTERS
+    return pbMessage(_INTL("The game can't be saved here, so nothing can be sent.")) if !savingAllowed?
+    choice = pbMessage(_INTL("Send {1} what? It saves your game.", name), [_INTL("Pokémon"), _INTL("Item"), _INTL("Only a Note"), _INTL("Cancel")], 4)
+    case choice
+    when 0
+      pokemon = DeckHomePick.pokemon { |one| !DeckHomePick.why_not(one).nil? }
+      return if !pokemon
+      down = DeckTrade.lowered(pokemon.level, DeckHome.their_cap)
+      return if !pbConfirmMessage(down ? _INTL("Send {1}? {2}'s level cap is {3}, so it goes down to Level {4}. You can't take it back.", pokemon.name, name, DeckHome.their_cap, down) : _INTL("Send {1}? You can't take it back.", pokemon.name))
+      value = { :kind => :pokemon, :pokemon => DeckTrade::Parcel.pack(pokemon), :note => note }
+      sent = DeckHome.mail_away(value) { DeckHomePick.take_out(pokemon) }
+      refreshFollow(false) if sent
+    when 1
+      item = nil
+      pbFadeOutIn { item = pbChooseItem }
+      return if !item
+      data = GameData::Item.get(item)
+      return pbMessage(_INTL("{1} can't be given away.", data.name)) if data.is_key_item? || data.is_important?
+      have = $PokemonBag.pbQuantity(item)
+      count = 1
+      if have > 1
+        params = ChooseNumberParams.new
+        params.setRange(1, [have, 999].min)
+        params.setDefaultValue(1)
+        count = pbMessageChooseNumber(_INTL("How many {1} for {2}?", data.name_plural, name), params)
+        return if count <= 0
+      end
+      value = { :kind => :item, :item => data.id, :count => count, :note => note }
+      sent = DeckHome.mail_away(value) do
+        $PokemonBag.pbDeleteItem(item, count)
+        proc { $PokemonBag.pbStoreItem(item, count) }
+      end
+    when 2
+      words = note
+      return if words.empty?
+      sent = DeckHome.mail_away({ :kind => :note, :note => words }) { proc {} }
+    else return
+    end
+    pbMessage(sent ? _INTL("It's on its way to {1}!", name) : _INTL("The game couldn't be saved, so nothing was sent."))
+  end
+
+  def note; return pbEnterText(_INTL("Add a note, or leave it empty."), 0, 24).to_s.strip; end
+end
+
+# Link: your partner's page first, or straight to the link when they're waiting for you
+module DeckLink
+  class << self
+    alias_method :deck_open_before_page, :open if !method_defined?(:deck_open_before_page)
+    def open
+      return deck_open_before_page if !DeckHome.on? || DeckHome.partner_doing == :link
+      link = false
+      DeckToast.wait(true)   # Nothing in the corner over a page
+      pbFadeOutIn { link = DeckHomePage.new.main }
+      deck_open_before_page if link
+    ensure
+      DeckToast.wait(false)
+    end
+  end
+
+  remove_const(:CHOICES)
+  CHOICES = [[:trade, "Trade"], [:surprise, "Surprise Trade"], [:battle, "Battle"], [:gift, "Send a Gift"], [:card, "Partner Card"], [:home, "Home Link"], [:bye, "Unlink"]].freeze
+  about = ABOUT.merge(:surprise => "You both pick a Pokémon in secret. Nobody knows what's coming until it arrives!").freeze
+  remove_const(:ABOUT)
+  ABOUT = about
+
+  class Meeting
+    alias_method :deck_choose_before_surprise, :choose if !method_defined?(:deck_choose_before_surprise)
+    def choose(key)
+      return deck_choose_before_surprise(key) if key != :surprise
+      if !savingAllowed?
+        say(_INTL("The game can't be saved here, so you can't trade."))
+        return nil
+      end
+      return nil if !pbConfirmMessage(_INTL("Trading saves your game. Is that okay?"))
+      return nil if !ask(:surprise)
+      return activity(:surprise)
+    end
+
+    alias_method :deck_answer_before_surprise, :answer_for if !method_defined?(:deck_answer_before_surprise)
+    def answer_for(key, what)
+      return deck_answer_before_surprise(key, what) if key != :surprise
+      if !savingAllowed?
+        say(_INTL("{1} wants a Surprise Trade, but the game can't be saved where you are.", @name))
+        return false
+      end
+      return pbConfirmMessage(_INTL("{1} wants a Surprise Trade: you both pick in secret. Trading saves your game. Accept?", @name))
+    end
+
+    alias_method :deck_activity_before_surprise, :activity if !method_defined?(:deck_activity_before_surprise)
+    def activity(key)
+      return deck_activity_before_surprise(key) if key != :surprise
+      DeckTrade.surprise = true
+      return deck_activity_before_surprise(:trade)
+    ensure
+      DeckTrade.surprise = false
+    end
+  end
+end
+
+# Traded for something you wished for
+module DeckTrade
+  class Meeting
+    alias_method :deck_after_before_wishes, :after_trade if !method_defined?(:deck_after_before_wishes)
+    def after_trade(theirs)
+      DeckHome.granted(theirs.species) if DeckHome.partner && !theirs.egg?
+      return deck_after_before_wishes(theirs)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.65: NAMES FOR WHO DOESN'T GIVE ONE. It used to be the name of the Deck's user
+#===============================================================================
+module DeckNames
+  FIRST = { 0 => "Mark", 1 => "Nasai", 2 => "Sammy" }.freeze unless const_defined?(:FIRST, false)
+end
+
+def pbSuggestTrainerName(gender); return DeckNames::FIRST[gender] || DeckNames::FIRST[2]; end
+
+deck_enter_player = Object.instance_method(:pbEnterPlayerName)
+Object.send(:define_method, :pbEnterPlayerName) do |words, *rest|
+  if words == _INTL("Your name?") && $Trainer && $Trainer.character_ID >= 0
+    data = GameData::Metadata.get_player($Trainer.character_ID)
+    words = _INTL("Name? Leave empty for {1}.", pbSuggestTrainerName(pbGetTrainerTypeGender(data[0]))) if data
+  end
+  next deck_enter_player.bind(self).call(words, *rest)
 end

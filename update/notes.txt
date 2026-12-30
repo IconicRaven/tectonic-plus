@@ -1,3 +1,11 @@
+Version 1.3.65
+- With Home Link, Link opens your partner's page, whether they're playing or not.
+- Shiny Race: pick a Pokémon and see who finds a shiny one first, with both chains in the Focus Search box.
+- Rival Team: set a team for your partner to battle, and battle theirs any time.
+- Wish List: up to six Pokémon you'd love to have. They have a heart in your partner's PC.
+- Mailbox: leave your partner a Pokémon, an item or a note.
+- Surprise Trade: you both pick in secret.
+- New games: leave your name empty to be Mark, Nasai or Sammy.
 Version 1.3.64
 - Home Link: set it up once from the Link menu, and your games find each other whenever you're both playing at home. You see when your partner is playing or wants to link, and news like shinies, badges and finished areas. Nothing about the story is given away early.
 - Head to Head: [A] on the Partner Card shows the score of your link battles, who's on a streak and the last ten.
