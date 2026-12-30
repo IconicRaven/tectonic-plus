@@ -26414,7 +26414,7 @@ class PokemonTrainerCard_Scene
     bmp.fill_rect(bmp.rect, DeckTheme[:page])
     tint = DeckTrainerLevel.rank_color
     DeckTrainerLevel.check
-    [[4, 8, 170, 368], [178, 8, 330, 206], [178, 218, 330, 158]].each { |box| DeckStyle.box(bmp, *box, tint, DeckTheme[:box]) }
+    (DeckStyle.on? ? CARD_BOXES : [[4, 8, 170, 368], [178, 8, 330, 206], [178, 218, 330, 158]]).each { |box| DeckStyle.box(bmp, *box, tint, DeckTheme[:box]) }
     draw_person(bmp)
     draw_team(bmp)
     draw_badges(bmp)
@@ -39539,7 +39539,7 @@ class PokemonTrainerCard_Scene
     bmp = @sprites["card"].bitmap
     bmp.fill_rect(bmp.rect, DeckTheme[:page])
     tint = DeckTrainerLevel.rank_color
-    [[4, 8, 170, 368], [178, 8, 330, 206], [178, 218, 330, 158]].each { |box| DeckStyle.box(bmp, *box, tint, DeckTheme[:box]) }
+    (DeckStyle.on? ? CARD_BOXES : [[4, 8, 170, 368], [178, 8, 330, 206], [178, 218, 330, 158]]).each { |box| DeckStyle.box(bmp, *box, tint, DeckTheme[:box]) }
     draw_person(bmp)
     draw_team(bmp)
     draw_badges(bmp)
@@ -39983,11 +39983,10 @@ class PokemonTrainerCard_Scene
     bmp.draw_text(6, 212, 166, 32, $Trainer.name, 1)
     bmp.fill_rect(16, 246, 146, 2, DeckTheme[:line])
     $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
-    dex = $Trainer.pokedex
     rows = [["ID No.", format("%05d", $Trainer.public_ID)], ["Time", getSaveDurationLabel], ["", "$#{$Trainer.money.to_s_formatted}"],
-            ["Caught", dex.owned_count.to_s], ["Since", $PokemonGlobal.startTime.strftime("%b '%y")]]
+            ["Since", $PokemonGlobal.startTime.strftime("%b '%y")]]
     rows.each_with_index do |(name, value), i|
-      y = 248 + i * 24
+      y = 252 + i * 29
       # Money can fill the whole line, and its sign says what it is
       DeckStyle.write(bmp, 14, y, 90, _INTL(name), :soft) if name != "" && bmp.text_size(name).width + bmp.text_size(value).width <= 148
       DeckStyle.write(bmp, 14, y, 148, value, :text, 2)
@@ -60006,5 +60005,90 @@ if !Object.private_method_defined?(:deck_core_before_home) && !Object.method_def
       DeckHome.tell_perfect(args) if result == 1 && battlePerfected? && DeckHome.on?
       return result
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.67: MORE ON THE TRAINER CARD. The team is one row of the MasterDex's pictures, and
+# under it are ten numbers for what you've done, with what you've caught and seen side by side
+#===============================================================================
+class PokemonTrainerCard_Scene
+  CARD_BOXES = [[4, 8, 170, 368], [178, 8, 330, 72], [178, 84, 330, 138], [178, 226, 330, 150]].freeze unless const_defined?(:CARD_BOXES, false)
+
+  alias_method :deck_team_before_row, :draw_team if !method_defined?(:deck_team_before_row)
+  def draw_team(bmp)
+    return deck_team_before_row(bmp) if !DeckStyle.on?
+    DeckLively.drop(bmp)
+    bow = !@deck_bowed
+    @deck_bowed = true
+    6.times { |i| DeckStyle.box(bmp, 186 + i * 53, 14, 49, 60, DeckTheme[:slot], DeckTheme[:slot]) }   # All of them first, so nobody wide is cut off
+    6.times do |i|
+      x = 186 + i * 53
+      pokemon = $Trainer.party[i]
+      next if !pokemon
+      file = GameData::Species.icon_filename_from_pokemon(pokemon) rescue nil
+      sheet = file ? (Bitmap.new(file) rescue nil) : nil
+      next if !sheet
+      side = sheet.height
+      picture = Bitmap.new(side, side)
+      picture.blt(0, 0, sheet, Rect.new(0, 0, side, side))
+      sheet.dispose
+      star = proc { bmp.blt(x + 34, 18, DeckShiny.gold_star, DeckShiny.gold_star.rect) } if pokemon.shiny? && defined?(DeckShiny)
+      DeckLively.draw(bmp, x + (49 - side) / 4 * 2, 74 - side, picture, bow && !pokemon.egg? && !pokemon.fainted? ? 22 + i * 4 : nil, &star)
+      picture.dispose
+    end
+    draw_numbers(bmp)
+  end
+
+  def card_numbers
+    done = proc { |kind| (DeckCollections.summary(kind)[0] rescue 0).to_i }
+    dex = $Trainer.pokedex
+    return [["Caught", dex.owned_count], ["Seen", dex.seen_count],
+            ["Shinies", DeckShiny.log.count { |one| one[:caught] }], ["Legends", done.call(:legends)],
+            ["Perfect", (getGlobalVariable(TRAINERS_PERFECTED_GLOBAL_VAR) rescue 0).to_i], ["Areas", done.call(:areas)],
+            ["Quests", done.call(:quests)], ["Awards", done.call(:achievements)],
+            ["Chain", DeckChain.longest], ["Donated", DeckTrainerLevel.donated]]
+  end
+
+  def draw_numbers(bmp)
+    @card_numbers ||= card_numbers   # They can't change while the card is open
+    pbSetSystemFont(bmp)
+    @card_numbers.each_with_index do |(name, value), i|
+      x, wide = i.even? ? [190, 138] : [344, 154]   # The longer words are on the right
+      y = 86 + i / 2 * 26
+      DeckStyle.write(bmp, x, y, 100, _INTL(name), :soft)
+      DeckStyle.write(bmp, x + 40, y, wide - 40, value.to_s, :text, 2)
+    end
+    bmp.fill_rect(336, 94, 2, 118, DeckTheme[:line])
+  end
+
+  alias_method :deck_badges_before_row, :draw_badges if !method_defined?(:deck_badges_before_row)
+  def draw_badges(bmp)
+    return deck_badges_before_row(bmp) if !DeckStyle.on?
+    region = [pbGetCurrentRegion(0), 0].max
+    won = (0...8).map { |i| $Trainer.badges[i + region * 8] }
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 190, 228, 150, "Badges #{won.count { |one| one }}/8", :accent)
+    DeckStyle.write(bmp, 340, 228, 156, "Level Cap #{getLevelCap}", :gold, 2) if LEVEL_CAPS_USED && getLevelCap.to_i > 0
+    sheet = Bitmap.new("Graphics/Pictures/Trainer Card/icon_badges")
+    8.times do |i|
+      x = 186 + i % 4 * 79
+      y = 258 + i / 4 * 56
+      DeckStyle.box(bmp, x, y, 77, 54, DeckTheme[:slot], DeckTheme[:slot])
+      if won[i]
+        bmp.blt(x + 22, y + 11, sheet, Rect.new(i * 32, region * 32, 32, 32))
+      else
+        DeckStyle.write(bmp, x, y + 11, 77, (i + 1).to_s, :faint, 1)
+      end
+    end
+    sheet.dispose
+  end
+
+  alias_method :deck_update_before_row, :pbUpdate if !method_defined?(:deck_update_before_row)
+  def pbUpdate
+    deck_update_before_row
+    star = @sprites && @sprites["gleam"]
+    return if !star || star.disposed? || !star.visible || !DeckStyle.on?
+    star.y = star.y < 300 ? 268 : 324   # Where the badges are now
   end
 end
