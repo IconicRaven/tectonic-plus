@@ -1,3 +1,5 @@
+Version 1.3.55
+- The tag of a signature move fades from its type to "SIG" and back, the way a new move's fades to "New": in battles, the Summary, the party, the MoveDex, the MasterDex and when learning a move.
 Version 1.3.54
 - The ItemDex tells you where to find an item: press [A] on it. It lists the areas, shops, wild Pokémon, donations and rewards that have it, with a check on what you already picked up. [A] there opens the Town Map or the MasterDex. Places you haven't been to and Pokémon you haven't seen stay a surprise.
 Version 1.3.53

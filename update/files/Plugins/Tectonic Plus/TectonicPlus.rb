@@ -8584,7 +8584,7 @@ class PokemonParty_Scene
     DeckStyle.write(bmp, 86, 180, 178, items.empty? ? "Nothing" : items.join(", "), items.empty? ? :soft : :text)
     pokemon.moves.first(4).each_with_index do |move, i|
       y = @asking ? 216 + i * 28 : 222 + i * 36   # Closer together with a question below
-      DeckStyle.type_badge(bmp, 12, y + 2, move.type)
+      DeckStyle.type_badge(bmp, 12, y + 2, DeckStyle.signed(move))
       DeckStyle.write_fit(bmp, 84, y, 122, move.name, :text, @asking ? 1 : 2)
       pbSetSmallFont(bmp)
       DeckStyle.write(bmp, 206, y + 3, 58, "#{move.pp}/#{move.total_pp}", move.pp == 0 ? :low : :soft, 2)
@@ -8622,7 +8622,7 @@ class PokemonParty_Scene
     pbSetSmallFont(bmp)
     pokemon.moves.first(4).each_with_index do |move, i|
       if @asking
-        DeckStyle.short_type(bmp, 198 + i % 2 * 150, 163 + i / 2 * 30, move.type)
+        DeckStyle.short_type(bmp, 198 + i % 2 * 150, 163 + i / 2 * 30, DeckStyle.signed(move))
         DeckStyle.write(bmp, 238 + i % 2 * 150, 156 + i / 2 * 30, 112, move.name)
         next
       end
@@ -8630,7 +8630,7 @@ class PokemonParty_Scene
       y = 154 + i / 2 * 50
       DeckStyle.write_fit(bmp, x, y - 3, 144, move.name, :text, 1, true)
       pbSetSmallFont(bmp)
-      DeckStyle.short_type(bmp, x - 2, y + 29, move.type)
+      DeckStyle.short_type(bmp, x - 2, y + 29, DeckStyle.signed(move))
       DeckStyle.write(bmp, x + 40, y + 22, 80, "#{move.pp}/#{move.total_pp}", move.pp == 0 ? :low : :soft)
     end
     pbSetSystemFont(bmp)
@@ -9442,12 +9442,12 @@ class PokemonSummary_Scene
       ink = chosen && !moving ? :dark : :text
       fresh = move.equal?(@new_move)
       if DeckUI.chicago?
-        DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, move.type)
+        DeckStyle.short_type(bmp, 214, y + tall / 2 - 8, DeckStyle.signed(move))
         DeckStyle.write(bmp, 256, y + tall / 2 - 16, fresh ? 204 : 238, move.name, ink)
         DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width("NEW"), y + tall / 2 - 5, "NEW", DeckTheme[ink == :dark ? :dark : :accent]) if fresh
         next
       end
-      DeckStyle.type_badge(bmp, 216, y + (tall - 28) / 2, move.type)
+      DeckStyle.type_badge(bmp, 216, y + (tall - 28) / 2, DeckStyle.signed(move))
       DeckStyle.write_fit(bmp, 288, y + tall / 2 - 16, fresh ? 164 : 146, move.name, ink, tall >= 36 ? 2 : 1)
       if fresh
         DeckUI.tiny_text(bmp, 494 - DeckUI.tiny_width("NEW"), y + tall / 2 - 5, "NEW", DeckTheme[ink == :dark ? :dark : :accent])
@@ -11528,7 +11528,7 @@ class PokemonPokedexInfo_Scene
         end
       end
       pbSetSystemFont(bmp)
-      DeckStyle.type_badge(bmp, 430, y + 1, move.type)
+      DeckStyle.type_badge(bmp, 430, y + 1, DeckStyle.signed(move))
     end
     scroll_bar(bmp, 86, 120, moves.length, 4, @above)
     line(bmp, 212)
@@ -12721,7 +12721,7 @@ module DeckStyle
     names = bmp.text_size(data.name).width > 182 ? wrap(bmp, data.name, 182) : [data.name]
     names.each_with_index { |name, i| write(bmp, 8, 54 + i * 24, 182, name, data.is_signature? ? :accent : :text, 1) }
     down = names.length > 1 ? 20 : 0
-    type_badge(bmp, 31, 86 + down, data.type)
+    type_badge(bmp, 31, 86 + down, DeckStyle.signed(data))
     category_badge(bmp, 103, 86 + down, data.category)
     bmp.fill_rect(16, 120 + down, 166, 2, DeckTheme[:line])
     target = GameData::Target.get(data.target)
@@ -12801,7 +12801,7 @@ class MoveDex_Scene
       y = 55 + i * 33
       chosen = @above + i == here
       DeckStyle.box(bmp, 204, y, 292, 33, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      DeckStyle.type_badge(bmp, 210, y + 2, entry[:data].type)
+      DeckStyle.type_badge(bmp, 210, y + 2, DeckStyle.signed(entry[:data]))
       DeckStyle.write(bmp, 284, y, 206, entry[:data].name, chosen ? :dark : entry[:data].is_signature? ? :accent : :text)
     end
     if @moveList.length > DECK_SHOWN
@@ -13001,7 +13001,7 @@ class MoveDex_Entry_Scene
   def draw_details(bmp)
     data = @moveData
     DeckStyle.write(bmp, 18, 54, 330, data.name, data.is_signature? ? :accent : :text)
-    DeckStyle.type_badge(bmp, 360, 56, data.type)
+    DeckStyle.type_badge(bmp, 360, 56, DeckStyle.signed(data))
     DeckStyle.category_badge(bmp, 432, 56, data.category)
     target = GameData::Target.get(data.target)
     who = [[target.show_foe_targeting?, "Foes"], [target.show_ally_targeting?, "Allies"], [target.show_user_targeting?, "User"]].select(&:first).map(&:last)
@@ -13596,7 +13596,7 @@ class DeckFightMenu < FightMenuDisplay
     note = @notes[i]
     ink = chosen ? :dark : note == :shaded || move.pp == 0 && move.total_pp > 0 ? :faint : :text
     if large?
-      DeckStyle.short_type(bmp, x + 4, y + tall / 2 / 2 * 2 - 8, move.type)
+      DeckStyle.short_type(bmp, x + 4, y + tall / 2 / 2 * 2 - 8, DeckStyle.signed(move))
       bmp.fill_rect(x + 173, y + 4, 4, tall - 8, DeckTheme[:good]) if note == :strong
       pbSetSystemFont(bmp)
       return DeckStyle.write_fit(bmp, x + 44, y + (tall - 32) / 2, note == :strong ? 126 : 132, move.name, ink, tall < 36 ? 1 : 2)
@@ -13604,13 +13604,13 @@ class DeckFightMenu < FightMenuDisplay
     room = note == :strong ? 158 : 166
     bmp.fill_rect(x + 173, y + 4, 4, tall - 8, DeckTheme[:good]) if note == :strong
     if tall < 36   # There's only one line when there are more than four
-      DeckStyle.short_type(bmp, x + 4, y + tall / 2 / 2 * 2 - 8, move.type)
+      DeckStyle.short_type(bmp, x + 4, y + tall / 2 / 2 * 2 - 8, DeckStyle.signed(move))
       DeckStyle.write_fit(bmp, x + 44, y + (tall - 32) / 2, room - 36, move.name, ink, 1, true)
     elsif DeckStyle.full_types?   # The name on its own, so even the longest has room, and its type below
       DeckStyle.write_fit(bmp, x + 10, y + 1, room - 4, move.name, ink, 1, true)
-      DeckStyle.type_tag(bmp, x + 10, y + 24, move.type, DeckStyle.tag_room(move.type), 14)
+      DeckStyle.type_tag(bmp, x + 10, y + 24, DeckStyle.signed(move), DeckStyle.tag_room(move.type), 14)
     else
-      DeckStyle.type_badge(bmp, x + 5, y + (tall - 28) / 2, move.type)
+      DeckStyle.type_badge(bmp, x + 5, y + (tall - 28) / 2, DeckStyle.signed(move))
       DeckStyle.write_fit(bmp, x + 74, y + (tall - 32) / 2, room - 64, move.name, ink, 2, true)
     end
   end
@@ -13656,7 +13656,7 @@ class DeckFightMenu < FightMenuDisplay
     DeckStyle.box(bmp, 4, 0, 504, 168, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 3, 330, data.name, :accent)
-    DeckStyle.type_badge(bmp, 358, 8, data.type)
+    DeckStyle.type_badge(bmp, 358, 8, DeckStyle.signed(data))
     DeckStyle.category_badge(bmp, 430, 8, data.category)
     target = GameData::Target.get(data.target)
     facts = [["POWER", 18, data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage],
@@ -15506,7 +15506,7 @@ class DeckMoveLearner < MoveLearner_Scene
   # The power is green for moves that get stronger from its own type
   def draw_row(bmp, data, y, chosen)
     DeckStyle.box(bmp, 184, y, 312, 34, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-    DeckStyle.type_badge(bmp, 187, y + 3, data.type)
+    DeckStyle.type_badge(bmp, 187, y + 3, DeckStyle.signed(data))
     DeckStyle.write(bmp, 256, y + 1, 204, data.name, chosen ? :dark : data.is_signature? ? :accent : :text)
     pbSetSmallFont(bmp)
     power = data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage
@@ -29081,7 +29081,7 @@ class DeckFightMenu
     tile(bmp, 9, y, 344, ROW - 1, chosen)
     note = @notes[i]
     ink = chosen ? :dark : note == :shaded || move.pp == 0 && move.total_pp > 0 ? :faint : :text
-    DeckStyle.type_tag(bmp, 14, y + 3, move.type, 64, 14)
+    DeckStyle.type_tag(bmp, 14, y + 3, DeckStyle.signed(move), 64, 14)
     bmp.fill_rect(347, y + 3, 4, ROW - 7, DeckTheme[:good]) if note == :strong
     pbSetSystemFont(bmp)
     bmp.font.color = DeckStyle[ink]
@@ -29403,7 +29403,7 @@ class DeckFightMenu
     tile(bmp, 10, y, 342, ROW - 2, chosen)
     note = @notes[i]
     ink = chosen ? :dark : note == :shaded || move.pp == 0 && move.total_pp > 0 ? :faint : :text
-    DeckStyle.type_tag(bmp, 14, y + 3, move.type, 64, 14)
+    DeckStyle.type_tag(bmp, 14, y + 3, DeckStyle.signed(move), 64, 14)
     bmp.fill_rect(346, y + 4, 4, ROW - 10, DeckTheme[:good]) if note == :strong
     pbSetSystemFont(bmp)
     bmp.font.color = DeckStyle[ink]
@@ -32419,7 +32419,7 @@ class PokemonParty_Scene
     DeckStyle.write(bmp, 12, 192, 252, items.empty? ? "Nothing" : items.join(", "), items.empty? ? :soft : :text)
     pokemon.moves.first(4).each_with_index do |move, i|
       y = @asking ? 216 + i * 28 : 222 + i * 36   # Closer together with a question below
-      DeckStyle.type_badge(bmp, 12, y + 2, move.type)
+      DeckStyle.type_badge(bmp, 12, y + 2, DeckStyle.signed(move))
       DeckStyle.write_fit(bmp, 84, y, 114, move.name, :text, @asking ? 1 : 2)
       pbSetSmallFont(bmp)
       DeckStyle.write(bmp, 196, y + 3, 68, "#{move.pp}/#{move.total_pp}", move.pp == 0 ? :low : :soft, 2)
@@ -32452,7 +32452,7 @@ class PokemonParty_Scene
     pbSetSmallFont(bmp)
     pokemon.moves.first(4).each_with_index do |move, i|
       if @asking
-        DeckStyle.short_type(bmp, 198 + i % 2 * 150, 163 + i / 2 * 30, move.type)
+        DeckStyle.short_type(bmp, 198 + i % 2 * 150, 163 + i / 2 * 30, DeckStyle.signed(move))
         DeckStyle.write(bmp, 238 + i % 2 * 150, 156 + i / 2 * 30, 112, move.name)
         next
       end
@@ -32460,7 +32460,7 @@ class PokemonParty_Scene
       y = 154 + i / 2 * 50
       DeckStyle.write_fit(bmp, x, y - 3, 144, move.name, :text, 1, true)
       pbSetSmallFont(bmp)
-      DeckStyle.short_type(bmp, x - 2, y + 29, move.type)
+      DeckStyle.short_type(bmp, x - 2, y + 29, DeckStyle.signed(move))
       DeckStyle.write(bmp, x + 40, y + 22, 80, "#{move.pp}/#{move.total_pp}", move.pp == 0 ? :low : :soft)
     end
     pbSetSystemFont(bmp)
@@ -35681,9 +35681,9 @@ class DeckFightMenu
     bmp.draw_text(x + 10, y - 5, room, 32, name)   # The name on top, whole
     pbSetSystemFont(bmp) if narrow
     if DeckStyle.on?   # Three letters, like the Summary's, so the PP always has room
-      DeckStyle.short_type(bmp, x + 10, y + 22, move.type)
+      DeckStyle.short_type(bmp, x + 10, y + 22, DeckStyle.signed(move))
     else
-      DeckStyle.type_tag(bmp, x + 10, y + 23, move.type, DeckStyle.tag_room(move.type), 14)
+      DeckStyle.type_tag(bmp, x + 10, y + 23, DeckStyle.signed(move), DeckStyle.tag_room(move.type), 14)
     end
     return if move.total_pp <= 0
     words = "PP #{move.pp}/#{move.total_pp}"
@@ -40286,7 +40286,7 @@ class PokemonSummary_Scene
         @deck_chip = full ? [216, tag_y, move.type, size] : [214, tag_y, move.type]
         DeckStyle.write(bmp, 216, y - 4, 276, name, chosen && !moving ? ink : :gold)
       else
-        full ? DeckStyle.type_tag(bmp, 216, tag_y, move.type, size) : DeckStyle.short_type(bmp, 214, tag_y, move.type)
+        full ? DeckStyle.type_tag(bmp, 216, tag_y, DeckStyle.signed(move), size) : DeckStyle.short_type(bmp, 214, tag_y, DeckStyle.signed(move))
         DeckStyle.write(bmp, 216, y - 4, 276, name, move.pp == 0 && move.total_pp > 0 && ink != :dark ? :low : ink)
       end
       next if move.total_pp <= 0
@@ -40314,7 +40314,7 @@ class PokemonSummary_Scene
       fresh = move.equal?(@new_move)
       data = GameData::Move.get(move.id)
       DeckStyle.box(bmp, 204, y, 298, 31, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-      DeckStyle.short_type(bmp, 206, y + 8, move.type)
+      DeckStyle.short_type(bmp, 206, y + 8, DeckStyle.signed(move))
       # Its power: the PP is on the left for the picked one, and leaves the longest names no room
       words = fresh ? _INTL("New") : data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s
       DeckStyle.write(bmp, 248, y - 1, 204, move.name, chosen ? :dark : fresh ? :gold : :text)
@@ -40398,7 +40398,7 @@ class DeckFightMenu
     DeckStyle.box(bmp, 4, 0, 504, bmp.height, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 4, 330, data.name, :accent)
-    DeckStyle.type_badge(bmp, 358, 8, data.type)
+    DeckStyle.type_badge(bmp, 358, 8, DeckStyle.signed(data))
     DeckStyle.category_badge(bmp, 430, 8, data.category)
     target = GameData::Target.get(data.target)
     facts = [["Power", data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s],
@@ -40604,7 +40604,7 @@ class DeckFightMenu
     pbSetSystemFont(bmp)
     bmp.font.color = DeckStyle[ink]
     bmp.draw_text(x + 10, y - 5, wide - 20, 32, move.name)
-    DeckStyle.type_tag(bmp, x + 10, y + 23, move.type, DeckStyle.tag_room(move.type), 14)   # The whole type: there's room
+    DeckStyle.type_tag(bmp, x + 10, y + 23, DeckStyle.signed(move), DeckStyle.tag_room(move.type), 14)   # The whole type: there's room
     return if move.total_pp <= 0
     words = "PP #{move.pp}/#{move.total_pp}"
     color = chosen ? DeckTheme[:dark] : move.pp == 0 ? DeckTheme[:low] : move.pp * 4 <= move.total_pp ? DeckTheme[:half] : DeckTheme[:soft]
@@ -40894,7 +40894,7 @@ class PokemonPokedexInfo_Scene
         DeckStyle.write(bmp, 190, y - 1, 264, move.name, ink)
       end
       pbSetSystemFont(bmp)
-      DeckStyle.short_type(bmp, 458, y + 7, move.type)   # The 3-letter chip, as in the Summary's list
+      DeckStyle.short_type(bmp, 458, y + 7, DeckStyle.signed(move))   # The 3-letter chip, as in the Summary's list
     end
     scroll_bar(bmp, 86, 120, moves.length, 4, @above)
     line(bmp, 212)
@@ -41403,7 +41403,7 @@ class DeckFightMenu
     back, front = bmp.get_pixel(x + wide - 14, y + 18), DeckTheme[:text]
     bmp.font.color = grey ? Color.new((back.red + front.red) / 2, (back.green + front.green) / 2, (back.blue + front.blue) / 2) : front
     bmp.draw_text(left, y - 5, x + wide - 10 - left, 32, move.name)
-    DeckStyle.type_tag(bmp, left, y + 23, move.type, DeckStyle.tag_room(move.type), 14)
+    DeckStyle.type_tag(bmp, left, y + 23, DeckStyle.signed(move), DeckStyle.tag_room(move.type), 14)
     return if move.total_pp <= 0
     words = "PP #{move.pp}/#{move.total_pp}"
     color = move.pp == 0 ? DeckTheme[:low] : move.pp * 4 <= move.total_pp ? DeckTheme[:half] : DeckTheme[:text]
@@ -56719,7 +56719,7 @@ module DeckStyle
       bmp.fill_rect(16, 166, 172, 2, DeckTheme[:line])
       return if !data
       y = 170
-      type_badge(bmp, 27, y + 2, data.type)   # Its type and its kind, side by side
+      type_badge(bmp, 27, y + 2, DeckStyle.signed(data))   # Its type and its kind, side by side
       category_badge(bmp, 99, y + 2, data.category)
       rows = [[_INTL("Power"), data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s],
               [_INTL("Accuracy"), data.accuracy == 0 ? "---" : "#{data.accuracy}%"]]
@@ -56811,7 +56811,7 @@ class DeckMoveLearner
   # Type, name, and how strong it is: green when it gets stronger from its own type. Status moves have their PP
   def draw_line(bmp, data, y, chosen)
     DeckStyle.box(bmp, 204, y, 295, 31, DeckTheme[:edge], DeckTheme[:edge]) if chosen
-    DeckStyle.short_type(bmp, 206, y + 8, data.type)
+    DeckStyle.short_type(bmp, 206, y + 8, DeckStyle.signed(data))
     DeckStyle.write(bmp, 248, y - 1, 204, data.name, chosen ? :dark : data.is_signature? ? :accent : :text)
     words = @tabSelected == 2 ? data.total_pp.to_s : data.base_damage == 0 ? "---" : data.base_damage == 1 ? "???" : data.base_damage.to_s
     pbSetSmallFont(bmp)
@@ -58117,5 +58117,131 @@ class DeckItemSpotsPage
       bmp.blt(430, y, icon, Rect.new(0, (icon.height - 48) / 2 + 4, [icon.height, 64].min, 48)) if icon
     end
     scroll_bar(bmp, 58, 312, @list.length, ROWS)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.55: A SIGNATURE MOVE'S TAG FADES from its type to "SIG" and back, the way a new
+# move's does to "New", wherever moves have a tag: battles, the Summary, the party, the MoveDex, the
+# MasterDex and learning a move. It stays on the type with Motion on Reduced
+#===============================================================================
+module DeckStyle
+  class << self
+    # A move's type, for its tag, which then knows whose it is
+    def signed(move)
+      found = GameData::Move.try_get(move.id)
+      @signed = found && found.is_signature?
+      return move.type
+    end
+
+    alias_method :deck_badge_before_signature, :type_badge if !method_defined?(:deck_badge_before_signature)
+    def type_badge(*args)
+      return deck_badge_before_signature(*args)
+    ensure
+      @signed = nil
+    end
+
+    %w[type_tag short_type].each do |name|
+      mark = "deck_#{name}_before_signature"
+      alias_method mark, name if !method_defined?(mark)
+      define_method(name) do |bmp, x, y, type, *rest|
+        ours = @signed
+        @signed = nil
+        next send(mark, bmp, x, y, type, *rest) if !ours || !DeckLively.on?
+        short = name == "short_type"
+        wide = short ? 32 : rest[0] || 64
+        left = short ? x + 2 : x
+        top = !short && (rest[1] || 16) == 16 ? y + 2 : y
+        DeckSignature.keep(bmp, left, top, wide) { send(mark, bmp, x, y, type, *rest) }
+      end
+    end
+  end
+end
+
+module DeckSignature
+  TALL = 14 unless const_defined?(:TALL, false)
+
+  class << self
+    # How much of the type shows, from 0 to 255: on it for most of three seconds, as with "New"
+    def type_part
+      now = (System.uptime rescue Graphics.frame_count / Graphics.frame_rate.to_f) % 3.0
+      return 255 if now < 1.7
+      return (255 * (2.0 - now) / 0.3).round if now < 2.0
+      return now < 2.7 ? 0 : (255 * (now - 2.7) / 0.3).round
+    end
+
+    # Both tags, outline and all, on what was there before them
+    def keep(bmp, x, y, wide)
+      spot = Rect.new(x - 2, y - 2, wide + 4, TALL + 4)
+      other = copy(bmp, spot)
+      result = yield
+      type = copy(bmp, spot)
+      tint = DeckTheme[:accent]
+      light = tint.red * 0.299 + tint.green * 0.587 + tint.blue * 0.114 > 140
+      DeckStyle.outline(other, 2, 2, wide, TALL, tint)
+      DeckStyle.box(other, 2, 2, wide, TALL, tint, tint)
+      DeckStyle.tag_words(other, 2, 2, wide, TALL, "SIG", light ? Color.new(24, 24, 34) : Color.new(255, 255, 255))
+      @tags ||= []
+      let_go { |one| one[:bmp].disposed? || one[:bmp].equal?(bmp) && meets?(one[:spot], spot) }
+      let_go { |one| one.equal?(@tags[0]) } if @tags.length >= 24
+      one = { :bmp => bmp, :spot => spot, :type => type, :other => other, :part => 255, :seen => points(bmp, spot) }
+      @tags.push(one)
+      show(one, type_part)
+      return result
+    end
+
+    def meets?(a, b); return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height; end
+
+    def copy(bmp, spot)
+      kept = Bitmap.new(spot.width, spot.height)
+      kept.blt(0, 0, bmp, spot)
+      return kept
+    end
+
+    def let_go
+      (@tags || []).delete_if do |one|
+        next false if !yield(one)
+        one[:type].dispose
+        one[:other].dispose
+        true
+      end
+    end
+
+    def points(bmp, spot); return [6, spot.width / 2, spot.width - 7].map { |x| bmp.get_pixel(spot.x + x, spot.y + spot.height / 2) }; end
+
+    def show(one, part)
+      return if one[:part] == part
+      spot = one[:spot]
+      one[:bmp].clear_rect(spot)
+      one[:bmp].blt(spot.x, spot.y, one[:type], one[:type].rect)
+      if part == 0
+        one[:bmp].clear_rect(spot)
+        one[:bmp].blt(spot.x, spot.y, one[:other], one[:other].rect)
+      elsif part < 255 then one[:bmp].blt(spot.x, spot.y, one[:other], one[:other].rect, 255 - part)
+      end
+      one[:part] = part
+      one[:seen] = points(one[:bmp], spot)
+    end
+
+    def update
+      return if !@tags || @tags.empty?
+      part = type_part
+      return if @tags.all? { |one| one[:part] == part }
+      let_go { |one| one[:bmp].disposed? || points(one[:bmp], one[:spot]) != one[:seen] }   # Something else has been drawn there since
+      @tags.each { |one| show(one, part) }
+    rescue StandardError => e
+      @tags = nil
+      DeckUI.note_error("Signature moves", e)
+    end
+  end
+end
+
+module DeckLively
+  class << self
+    alias_method :deck_update_before_signature, :update if !method_defined?(:deck_update_before_signature)
+    def update
+      deck_update_before_signature
+      DeckSignature.update
+    end
   end
 end
