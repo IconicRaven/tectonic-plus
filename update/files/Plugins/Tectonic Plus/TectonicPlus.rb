@@ -60277,33 +60277,89 @@ class PokeBattle_Move
 end
 
 #===============================================================================
-# A screen like Reflect stands before its side as a sheet of light, and a room shimmers along the
-# edges of the battle. Both blink on their last turn
+# Screens like Reflect have a tag each on the left, under the weather's: whose it is, its name and
+# the turns it has left. A room shimmers along the edges of the battle, and blinks on its last turn
 #===============================================================================
+class DeckScreenTag < DeckWeatherTag
+  WALL = %w[######### #...#...# #...#...# ######### #.#...#.# #.#...#.# ######### #...#...# #########]
+  LAMP = %w[######### #.......# #...#...# #.#.#.#.# #..###..# #.#.#.#.# #...#...# #.......# #########]
+  VEIL = %w[.##..##.. ##.##.##. #..##..## .......## .##..##.. ##.##.##. #..##..## ......... .........]
+  PUSH = %w[..#...... .#....... #...#.... #..##.... #.####### #..##.... #...#.... .#....... ..#......]
+  HALO = %w[..#####.. .#.....#. .#.....#. ..#####.. ......... ...###... ..#####.. .#######. .#######.]
+  SCREENS = { :Reflect => [WALL, [120, 176, 255], [40, 100, 200]], :LightScreen => [LAMP, [255, 214, 92], [180, 128, 0]], :AuroraVeil => [VEIL, [120, 232, 200], [20, 132, 104]],
+              :RepulsionField => [PUSH, [220, 150, 255], [136, 60, 190]], :Sanctuary => [HALO, [255, 240, 190], [150, 116, 32]] }.freeze
+
+  attr_reader :side, :effect
+
+  def initialize(viewport, battle, side, effect)
+    super(viewport, battle)
+    @side, @effect = side, effect
+  end
+
+  # The turns it has left, or nothing once it's gone, and where the last tag ended
+  def stand(left, right, top)
+    now = left && [left, DeckTheme.key]
+    if now && now != @shown
+      draw(left)
+      @right = right
+      @home = right ? Graphics.width - 4 - @wide : 4
+      if !visible
+        self.x = off
+        self.y = top
+      end
+      @shown = now
+      self.visible = true
+    end
+    goal = now ? @home : off
+    self.x = still? ? goal : x + step(goal - x)
+    self.y = still? ? top : y + step(top - y) if now
+    self.visible = false if !now && x == goal
+  end
+
+  def draw(turns)
+    bmp = bitmap
+    bmp.clear
+    pbSetSmallFont(bmp)
+    # Never wider than 234, where your boxes start. As in the old games, only a foe's says whose it is
+    name = @effect == :RepulsionField ? _INTL("Repulsion") : GameData::BattleEffect.get(@effect).real_name
+    name = @effect == :LightScreen ? _INTL("Foe L. Screen") : _INTL("Foe {1}", name) if @side == 1
+    space = bmp.text_size(name).width
+    count = turns.to_s
+    @wide = (34 + space + 6 + bmp.text_size(count).width + 8) / 2 * 2
+    DeckStyle.box(bmp, 0, 0, @wide, TALL, DeckTheme[:edge], DeckTheme[:box])
+    rows, dark, light = SCREENS[@effect] || [WALL, [200, 200, 210], [90, 96, 116]]
+    DeckUI.paint(bmp, rows, 8, 4, 2, Color.new(*($Options.dark_mode == 0 ? dark : light)), nil)
+    DeckStyle.write(bmp, 34, 1, space + 8, name, :text)
+    DeckStyle.write(bmp, 40 + space, 1, 60, count, turns == 1 ? :accent : :soft)
+  end
+end
+
+class DeckWeatherTag
+  # Where the tags under this one go: on which side, and from where down
+  def under(boxes, sign)
+    place(boxes, sign) if !@shown && (@wide ||= 100)
+    return [@right, y + (@shown ? TALL + 2 : 0)]
+  end
+end
+
 class DeckScreens
-  INKS = { :Reflect => [104, 168, 255], :LightScreen => [255, 214, 92], :AuroraVeil => [120, 240, 206], :RepulsionField => [214, 132, 255], :Sanctuary => [255, 246, 214] }.freeze
   ROOMS = { :PuzzleRoom => [255, 168, 84], :OddRoom => [240, 116, 208], :PolarizedRoom => [255, 88, 88], :InsightRoom => [104, 204, 255],
             :EmotionRoom => [255, 140, 176], :WillfulRoom => [168, 220, 104] }.freeze
-  TALL = 136
-  SLANT = 12
   STEPS = 6
   ORDER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].freeze   # The checker of a soft edge
 
   def initialize(view, battle)
     @view, @battle = view, battle
-    @panes = {}
+    @tags = []
     @beat = 0
-    @turn = {}
   end
 
   def dispose
-    @panes.each_value { |one| gone(one) }
-    @panes = {}
+    @tags.each(&:dispose)
+    @tags = []
     @edge.dispose if @edge && !@edge.disposed?
     @edge = nil
   end
-
-  def gone(one); one[:sprites].each { |sprite| sprite.dispose if !sprite.disposed? }; end
 
   # What's up on a side, and the turns it has left
   def up(holder, &wanted)
@@ -60312,87 +60368,42 @@ class DeckScreens
     return list
   end
 
-  def update
+  def update(weather, boxes, sign)
     @beat += 1
     if @beat % 6 == 1   # Not looked up every frame
       over = @battle.decision != 0
       @sides = @battle.sides.map { |side| over ? [] : up(side, &:is_screen?) }
       @room = over ? nil : up(@battle.field, &:is_room?).first
     end
-    @sides.each_with_index { |list, side| list.each_with_index { |(effect, left), i| pane(side, effect, left, i) } }
-    @panes.delete_if do |(side, effect), one|
-      stays = @sides[side].any? { |other, _left| other == effect }
-      one[:part] = (one[:part] + (stays ? 0.08 : -0.1)).clamp(0, 1)
-      next false if stays || one[:part] > 0
-      gone(one)
+    tags(weather, boxes, sign)
+    room
+  end
+
+  # The foes' first, and then yours
+  def tags(weather, boxes, sign)
+    list = [1, 0].flat_map { |side| (@sides[side] || []).map { |effect, left| [side, effect, left] } }
+    return if list.empty? && @tags.empty?
+    list.each do |side, effect, _left|
+      @tags.push(DeckScreenTag.new(@view, @battle, side, effect)) if @tags.none? { |tag| tag.side == side && tag.effect == effect }
+    end
+    right, top = weather.under(boxes, sign)
+    list.each do |side, effect, left|
+      @tags.find { |tag| tag.side == side && tag.effect == effect }.stand(left, right, top)
+      top += DeckWeatherTag::TALL + 2
+    end
+    @tags.delete_if do |tag|
+      next false if list.any? { |side, effect, _left| tag.side == side && tag.effect == effect }
+      tag.stand(nil, right, top)
+      next false if tag.visible
+      tag.dispose
       true
     end
-    room
   end
 
   # From 0 to 1: steady, and on the last turn it comes and goes
   def strength(left)
     return left <= 1 ? 0.5 : 0.85 if !DeckBattleLife.on?
     return left <= 1 ? 0.55 + 0.45 * Math.sin(@beat / 4.5) : 0.88 + 0.12 * Math.sin(@beat / 16.0)
-  end
-
-  # Where it stands: before the foes, and past your own, who look the other way
-  def place(side)
-    many = @battle.pbSideSize(side)
-    spots = (0...many).map { |i| PokeBattle_SceneConstants.pbBattlerPosition(side + i * 2, many) }
-    from, to = spots.map(&:first).minmax
-    foot = spots.map(&:last).max
-    left, right, top = side == 1 ? [from - 82, to + 82, foot - TALL + 8] : [from - 70, to + 100, foot - TALL - 34]
-    left = [left, 14].max / 2 * 2   # All of it is seen: yours ends where the boxes start
-    right = [right, side == 1 ? Graphics.width - 6 - SLANT : 238 - SLANT].min / 2 * 2
-    return [left, top / 2 * 2, right - left]
-  end
-
-  def pane(side, effect, left, i)
-    x, y, wide = place(side)
-    one = @panes[[side, effect]]
-    if !one
-      ink = INKS[effect] || [200, 220, 255]
-      glass = Sprite.new(@view)
-      glass.bitmap = DeckCozy.picture([:pane, ink, wide], wide + SLANT, TALL) { |bmp| draw(bmp, ink, wide) }
-      shine = Sprite.new(@view)
-      shine.bitmap = DeckCozy.picture(:pane_shine, 40 + SLANT, TALL) { |bmp| draw_shine(bmp) }
-      glass.z = shine.z = 49   # Foes are here too, and were there before it; yours are above
-      one = @panes[[side, effect]] = { :sprites => [glass, shine], :part => 0, :born => @beat }
-    end
-    glass, shine = one[:sprites]
-    glass.x, glass.y = x - i * 8, y - i * 8
-    glass.opacity = 255 * one[:part] * strength(left)
-    step = (@beat - one[:born] + i * 50) % 170 * 5   # Light goes across it, and then not for a while
-    shine.visible = DeckBattleLife.on? && step < wide - 44
-    shine.x, shine.y = glass.x + 2 + step / 2 * 2, glass.y + 2
-    shine.opacity = glass.opacity * [step / 60.0, (wide - 44 - step) / 60.0, 1].min if shine.visible
-  end
-
-  # How far a row is pushed over, so it leans
-  def lean(row); return (TALL - row) * SLANT / TALL / 2 * 2; end
-
-  def draw(bmp, ink, wide)
-    pale = ink.map { |one| one + (255 - one) * 6 / 10 }
-    deep = ink.map { |one| one * 4 / 5 }
-    (0...TALL).step(2) do |row|
-      from = lean(row)
-      bmp.fill_rect(from, row, wide, 2, Color.new(*ink, 74 - row * 36 / TALL))
-      bmp.fill_rect(from, row, 2, 2, Color.new(*deep, 235 - row * 100 / TALL))
-      bmp.fill_rect(from + 2, row, 2, 2, Color.new(*pale, 235 - row * 130 / TALL))
-      bmp.fill_rect(from + wide - 2, row, 2, 2, Color.new(*deep, 235 - row * 100 / TALL))
-    end
-    bmp.fill_rect(lean(0), 0, wide, 2, Color.new(*deep, 240))
-    bmp.fill_rect(lean(2) + 2, 2, wide - 4, 2, Color.new(*pale, 235))
-    bmp.fill_rect(lean(TALL - 2), TALL - 2, wide, 2, Color.new(*deep, 150))
-  end
-
-  def draw_shine(bmp)
-    (0...TALL - 4).step(2) do |row|
-      from = lean(row)
-      bmp.fill_rect(from, row, 24, 2, Color.new(255, 255, 255, 80))
-      bmp.fill_rect(from + 30, row, 6, 2, Color.new(255, 255, 255, 80))
-    end
   end
 
   def room
@@ -60449,7 +60460,10 @@ class PokeBattle_Scene
     deck_frame_before_screens(*args)
     return if @deck_screens_broken || !DeckStyle.on? || !@battle || !@sprites["dataBox_1"]
     begin
-      (@deck_screens ||= DeckScreens.new(@viewport, @battle)).update
+      weather = @sprites["deck_weather"]
+      weather = @sprites["deck_weather"] = DeckWeatherTag.new(@viewport, @battle) if !weather || weather.disposed?
+      sign = @sprites["turnCountReminder"]
+      (@deck_screens ||= DeckScreens.new(@viewport, @battle)).update(weather, @battle.battlers.compact.map { |b| @sprites["dataBox_#{b.index}"] }, sign && sign.visible)
     rescue StandardError => e
       @deck_screens_broken = true
       @deck_screens.dispose if @deck_screens
