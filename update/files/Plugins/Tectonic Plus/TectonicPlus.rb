@@ -11703,6 +11703,7 @@ class PokemonPokedexInfo_Scene
         break if found
       elsif Input.trigger?(Input::ACTION) then other_button
       elsif Input.trigger?(Input::SPECIAL) && kind == :draw_moves then next_moves
+      elsif Input.trigger?(Input::SPECIAL) && [:draw_base, :draw_items].include?(kind) then turn_items
       elsif Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
         open_page((@tab + (Input.trigger?(Input::JUMPUP) ? -1 : 1)) % DECK_PAGES.length, 0)
       elsif DeckUI.trigger?(DeckUI.shown(:L2)) || DeckUI.trigger?(DeckUI.shown(:R2))
@@ -31256,7 +31257,7 @@ class PokemonPokedexInfo_Scene
   remove_const(:DECK_PAGES) if const_defined?(:DECK_PAGES, false)
   remove_const(:DECK_KINDS) if const_defined?(:DECK_KINDS, false)
   DECK_PAGES = [["INFO", []], ["STATS", []], ["TYPES", []], ["MOVES", []], ["EVOLVES", []], ["AREA", []]].freeze   # Short, so the tabs have room between them
-  DECK_KINDS = [[:draw_entry_pages], [:draw_base], [:draw_matchups], [:draw_moves] * 4, [:draw_evolves], [:draw_area]].freeze
+  DECK_KINDS = [[:draw_entry_pages], [:draw_base, :draw_items], [:draw_matchups], [:draw_moves] * 4, [:draw_evolves], [:draw_area]].freeze
   MOVE_KINDS = ["Level-Up", "PHYSICAL", "SPECIAL", "STATUS"].freeze unless const_defined?(:MOVE_KINDS, false)
 
   def shiny_shown?; return @showShinyForms && kind == :draw_entry_pages; end
@@ -31367,6 +31368,8 @@ class PokemonPokedexInfo_Scene
       hints.push([:A, "Look"])
       hints.push([:Y, MOVE_KINDS[(@part + 1) % 4].split.map(&:capitalize).join(" ")])
       hints.push([:X, ["By Name", "By Power", "By Type"][$PokemonGlobal.dex_tutor_list_sort_mode]]) if @part > 0
+    when :draw_base then hints.push([:Y, "Items"])
+    when :draw_items then hints.push([:Y, "Stats"])
     when :draw_evolves then hints.push([:A, "Look"]) if @linksEnabled && !family.empty?
     when :draw_area then hints.push([:X, @showAreaMap ? "List" : "Map"])
     when :draw_entry_pages
@@ -56608,18 +56611,24 @@ module DeckDrops
         note(data.id)
         got = true
       end
+      next if got || !(battle.initialItems[1][i] || []).empty?
+      item, chance = own_drop(pokemon.species_data)   # It carried nothing, but may leave something that's like it
+      next if !item || Random.rand(100) >= chance || !drops?(item)
+      give(battle, pokemon, GameData::Item.get(item), true)
+      note(item)
+      got = true
     end
     note(nil) if !got
   end
 
-  def give(battle, pokemon, data)
+  def give(battle, pokemon, data, left = false)
     known = $PokemonBag.pbQuantity(data.id) > 0
     if known   # Something you already have only takes a line
       return if !$PokemonBag.pbStoreItem(data.id, 1)
       pbSEPlay("GUI party switch") rescue nil
-      battle.pbDisplayPaused(_INTL("{1} dropped its {2}! You put it in your Bag.", pokemon.name, data.name))
+      battle.pbDisplayPaused(left ? _INTL("{1} left something behind: {2}! You put it in your Bag.", pokemon.name, data.name) : _INTL("{1} dropped its {2}! You put it in your Bag.", pokemon.name, data.name))
     else
-      battle.pbDisplayPaused(_INTL("{1} dropped its {2}!", pokemon.name, data.name))
+      battle.pbDisplayPaused(left ? _INTL("{1} left something behind!", pokemon.name) : _INTL("{1} dropped its {2}!", pokemon.name, data.name))
       pbReceiveItem(data.id)
     end
   end
@@ -57184,7 +57193,7 @@ class DeckItemDex
   KEYS = 6 unless const_defined?(:KEYS, false)   # Keys belong to the story, so only the ones you've had show
   CHECK = %w[.......# ......## #....##. ##..##.. .####... ..##....].freeze unless const_defined?(:CHECK, false)
   # In the game's list, but nothing in it gives them
-  NOWHERE = %i[SAFARIBALL SPORTBALL ARCBALL MAXPOTION SHALOURSABLE TMNULLPULSE ADAMANTCRYSTAL LUSTROUSGLOBE].freeze unless const_defined?(:NOWHERE, false)
+  NOWHERE = %i[SAFARIBALL SPORTBALL ARCBALL MAXPOTION TMNULLPULSE ADAMANTCRYSTAL LUSTROUSGLOBE].freeze unless const_defined?(:NOWHERE, false)
   # Tectonic's own list of what you've had starts with these, had or not
   STARTED = %i[POKEBALL GREATBALL ULTRABALL STATUSHEAL REVIVE MAXREVIVE FRESHWATER LEMONADE MOOMOOMILK MASTERBALL REPEL SUPERREPEL MAXREPEL].freeze unless const_defined?(:STARTED, false)
   # What an item helps with, from what it says it does
@@ -57234,7 +57243,7 @@ class DeckItemDex
     end
 
     def held_in_wild
-      return @wild ||= GameData::Species.enum_for(:each).flat_map { |one| [one.wild_item_common, one.wild_item_uncommon, one.wild_item_rare].flatten.compact }.uniq
+      return @wild ||= DeckDrops.met.flat_map { |data| DeckDrops.wild_list(data).map(&:first) }.uniq
     end
 
     # The type it's about: a TM's move, or the one its words name first
@@ -57256,7 +57265,7 @@ class DeckItemDex
       return [[_INTL("Checklist"), [_INTL("Any"), _INTL("Found"), _INTL("Not Found")], proc { |item, i| had?(item.id) == (i == 1) }],
               [_INTL("Type"), [_INTL("Any")] + types.map(&:last), proc { |item, i| type_of(item) == types[i - 1][0] }],
               [_INTL("Helps With"), [_INTL("Any")] + HELPS.keys, proc { |item, i| item.description =~ HELPS.values[i - 1] ? true : false }],
-              [_INTL("Held in the Wild"), [_INTL("Any"), _INTL("Yes"), _INTL("No")], proc { |item, i| held_in_wild.include?(item.id) == (i == 1) }],
+              [_INTL("From the Wild"), [_INTL("Any"), _INTL("Yes"), _INTL("No")], proc { |item, i| held_in_wild.include?(item.id) == (i == 1) }],
               [_INTL("Sells For"), [_INTL("Any"), "$1,000+", "$5,000+", "$10,000+"], proc { |item, i| !item.is_important? && item.price / 2 >= [0, 1000, 5000, 10_000][i] }]]
     end
   end
@@ -57551,7 +57560,7 @@ end
  [:TossItemScene, :pbChooseItem, [:toss], :X, proc { @deck && @bag[@here] ? @bag[@here][0] : nil }],
  [:CollectionRewardsListScene, :pbScene, [:browse], :X, proc { entry = @groups && @groups[@tab] && @groups[@tab][1][@here]; entry && entry[:data][:reward][0] }],
  [:DeckDexNav, :main, [:dexnav_items], :A, proc { found, find = finds[@item_here]; found ? DeckItems.item_of(find) : nil }],
- [:PokemonPokedexInfo_Scene, :pbScene, [:dexentry], :A, proc { @data && respond_to?(:kind) && kind == :draw_base ? @data.wildHeldItemsWithRarities.map(&:first) + DeckDonate.items_of(@data) : nil }]].each do |name, method, contexts, button, which|
+ [:PokemonPokedexInfo_Scene, :pbScene, [:dexentry], :A, proc { @data && respond_to?(:kind) && kind == :draw_items ? DeckDrops.wild_list(@data).map(&:first) + DeckDonate.items_of(@data) : nil }]].each do |name, method, contexts, button, which|
   next if !Object.const_defined?(name)
   scene = Object.const_get(name)
   next if !scene.method_defined?(method) && !scene.private_method_defined?(method)
@@ -57693,5 +57702,93 @@ class Player::Pokedex
   def calculateOwnershipCache
     [@ownedFromGeneration, @ownedOfType, @ownedOfTribe].each { |counts| counts.default = 0 if counts.is_a?(Hash) }
     return deck_cache_before_tribes
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.52: EVERY WILD POKEMON HAS SOMETHING TO DROP. One that carries nothing may leave its
+# family's own small thing behind, the one donating brings: a Berry, a treat or a Ball that's like it.
+# The more it's worth, the rarer it is, so a wild battle never pays like a Trainer does
+#===============================================================================
+module DeckDrops
+  # Up to this price, this many times in a hundred. A shop pays half the price
+  CHANCES = [[500, 25], [1000, 15], [1500, 8], [100_000, 3]].freeze unless const_defined?(:CHANCES, false)
+  STRONG = %i[SITRUSBERRY LEPPABERRY LUMBERRY SALACBERRY LIECHIBERRY PETAYABERRY GANLONBERRY APICOTBERRY LANSATBERRY STARFBERRY].freeze unless const_defined?(:STRONG, false)
+
+  module_function
+
+  # [item, percent] for one that carried nothing. None for the ones that are one of a kind, and none
+  # where the kind already carries something a quarter of the time
+  def own_drop(data)
+    return nil if DeckDonate.one_of_a_kind?(data) || data.wild_item_common
+    found = DeckDonate.own(data)[0]
+    item = found && GameData::Item.try_get(found[0])
+    return nil if !item
+    return [item.id, STRONG.include?(item.id) ? 8 : CHANCES.find { |most, _chance| item.price <= most }[1]]
+  end
+
+  # All a kind may have on it or leave behind, the likeliest first: [item, percent]
+  def wild_list(data)
+    list = data.wildHeldItemsWithRarities.to_h
+    item, chance = own_drop(data)
+    list[item] = (list[item] || 0) + chance if item
+    return list.sort_by { |id, percent| [-percent, GameData::Item.get(id).name] }
+  end
+
+  # The kinds that live somewhere
+  def met
+    found = {}
+    GameData::Encounter.each { |place| place.types.each_value { |slots| (slots || []).each { |slot| found[slot[1]] = true } } }
+    return found.keys.map { |id| GameData::Species.try_get(id) }.compact
+  end
+end
+
+# The MasterDex's Stats has the whole page to itself, and Y turns it to the Pokémon's items
+class PokemonPokedexInfo_Scene
+  def turn_items
+    pbSEPlay("GUI summary change page")
+    @part = (@part + 1) % 2
+    draw_page
+  end
+
+  def draw_base(bmp)
+    pbSetSystemFont(bmp)
+    stats = [["HP", :HP], ["Attack", :ATTACK], ["Defense", :DEFENSE], ["Sp. Atk", :SPECIAL_ATTACK], ["Sp. Def", :SPECIAL_DEFENSE], ["Speed", :SPEED]]
+    stats.each_with_index do |(name, id), i|
+      y = 56 + i * 34
+      value = @data.base_stats[id]
+      DeckStyle.write(bmp, 190, y, 100, _INTL(name), :soft)
+      DeckStyle.write(bmp, 286, y, 46, value, :text, 2)
+      bmp.fill_rect(344, y + 12, 152, 10, DeckTheme[:slot])
+      bmp.fill_rect(344, y + 12, (value.clamp(0, 180) * 152 / 360.0).round * 2, 10, DeckTheme[:edge])
+    end
+    line(bmp, 266)
+    [[_INTL("Total"), @data.base_stats.values.sum], [_INTL("Catch Rate"), catchDifficultyFromRareness(@data.catch_rate)], [_INTL("Exp. Given"), @data.base_exp]].each_with_index do |(name, value), i|
+      DeckStyle.write(bmp, 190, 270 + i * 34, 190, name, :soft)
+      DeckStyle.write(bmp, 386, 270 + i * 34, 110, value, :text, 2)
+    end
+  end
+
+  # What it has in the wild, and what it brings when it's donated
+  def draw_items(bmp)
+    pbSetSystemFont(bmp)
+    wild = DeckDrops.wild_list(@data).map { |id, percent| [GameData::Item.get(id), "#{percent}%"] }
+    gifts = DeckDonate.one_of_a_kind?(@data) ? [] : DeckDonate.lines(@data).each_with_index.map { |(_name, words), i| [GameData::Item.get(DeckDonate.items_of(@data)[i]), words] }
+    tall = wild.length + gifts.length > 6 ? 32 : 36
+    y = 54
+    [[_INTL("In the Wild"), wild, false], [_INTL("When Donated"), gifts, DeckDonate.given?(@data.species)]].each_with_index do |(title, items, done), n|
+      line(bmp, y - 2) if n > 0
+      DeckStyle.write(bmp, 190, y, 220, title, :accent)
+      DeckUI.paint(bmp, DeckItemDex::CHECK, 480, y + 10, 2, DeckTheme[:good], nil) if done
+      y += 28
+      DeckStyle.write(bmp, 190, y, 306, n == 0 ? _INTL("Nothing") : _INTL("It can't be donated."), :faint) if items.empty?
+      items.each_with_index do |(item, words), i|
+        picture = DeckArt.item(item.id)
+        bmp.stretch_blt(Rect.new(190, y + i * tall + 4, 24, 24), picture, picture.rect) if picture
+        DeckStyle.write(bmp, 224, y + i * tall, 208, item.name, :text)
+        DeckStyle.write(bmp, 432, y + i * tall, 64, words, :accent, 2)
+      end
+      y += [items.length, 1].max * tall + 8
+    end
   end
 end
