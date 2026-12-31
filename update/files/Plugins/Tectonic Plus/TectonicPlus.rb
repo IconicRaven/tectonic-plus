@@ -3574,15 +3574,15 @@ module DeckUI
     pbSetSystemFont(probe)
     plain = kind == :medal   # An achievement is its words alone; a photo, a rest or a low battery keeps its picture
     medal = plain && !@plain_banner ? DeckMedals.for_banner(text) : nil   # Its medal, if it has one
-    left = medal ? 78 : plain ? 18 : 58
+    left = medal ? 86 : plain ? 18 : 58
     why = plain ? achievement_words(text) : nil   # What it's for, on as many lines as it needs
     lines = why ? DeckStyle.wrap(probe, why, 380) : []
-    lines = DeckStyle.wrap(probe, why, medal ? 396 : 456) if lines.length > 2
+    lines = DeckStyle.wrap(probe, why, medal ? 390 : 456) if lines.length > 2
     width = [([text] + lines).map { |line| probe.text_size(line).width }.max, tiny_width(heading)].max + left + 18
     width = [([width, 180].max + 1) / 2 * 2, Graphics.width - 16].min
     probe.dispose
     down = lines.empty? ? 0 : 4   # Room over the heading
-    tall = lines.empty? ? 58 : 66 + lines.length * 24
+    tall = lines.empty? ? (medal ? 80 : 58) : 66 + lines.length * 24
     bmp = Bitmap.new(width, tall)
     rim = kind == :battery ? DeckTheme[:low] : DeckTheme[:edge]
     [[2, 0], [0, 2]].each do |inset_x, inset_y|
@@ -3591,7 +3591,7 @@ module DeckUI
     bmp.fill_rect(2, 2, width - 4, tall - 4, DeckTheme[:box])
     bmp.fill_rect(2, 2, 44, 54, DeckTheme[:slot]) if !plain
     if plain
-      bmp.blt(10, (tall - 60) / 4 * 2, DeckMedals.picture, medal) if medal
+      bmp.blt(10, (tall - 68) / 4 * 2, DeckMedals.picture, medal) if medal
     elsif kind.is_a?(Bitmap)   # Someone's picture
       bmp.blt(24 - kind.width / 2, 29 - kind.height / 2, kind, kind.rect)
       kind.dispose
@@ -39531,7 +39531,7 @@ module DeckCharm
 end
 
 class PokemonTrainerCard_Scene
-  def deck_hints; return [[:A, "Title"], [:X, "Link"], [:Y, "Trainer Level"], [:VIEW, "Look"]] + (DeckTrainerLevel.reward_ready? ? [[:R1, "Claim"]] : []) + [[:B, "Back"]]; end
+  def deck_hints; return [[:A, "Title"], [:X, "Link"], [:Y, "Trainer Level"], [:R2, "Medals"], [:VIEW, "Look"]] + (DeckTrainerLevel.reward_ready? ? [[:R1, "Claim"]] : []) + [[:B, "Back"]]; end
 
   def deck_card_loop
     before = DeckStyle.reader
@@ -39547,6 +39547,9 @@ class PokemonTrainerCard_Scene
       elsif Input.trigger?(Input::USE)
         pbPlayDecisionSE
         deck_redraw if DeckCharm.pick_title
+      elsif DeckUI.trigger?(DeckUI.shown(:R2))
+        pbPlayDecisionSE
+        pick_medals
       elsif Input.trigger?(Input::JUMPDOWN) && DeckTrainerLevel.reward_ready?
         DeckTrainerLevel.claim
         deck_redraw
@@ -40016,10 +40019,11 @@ class PokemonTrainerCard_Scene
     $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
     rows = [["ID No.", format("%05d", $Trainer.public_ID)], ["Time", getSaveDurationLabel], ["", "$#{$Trainer.money.to_s_formatted}"],
             ["Since", $PokemonGlobal.startTime.strftime("%b '%y")]]
+    rows.push(["Level Cap", getLevelCap.to_s]) if LEVEL_CAPS_USED && getLevelCap.to_i > 0
     rows.each_with_index do |(name, value), i|
-      y = 252 + i * 29
+      y = 250 + i * (rows.length > 4 ? 24 : 29)
       # Money can fill the whole line, and its sign says what it is
-      DeckStyle.write(bmp, 14, y, 90, _INTL(name), :soft) if name != "" && bmp.text_size(name).width + bmp.text_size(value).width <= 148
+      DeckStyle.write(bmp, 14, y, 112, _INTL(name), :soft) if name != "" && bmp.text_size(name).width + bmp.text_size(value).width <= 148
       DeckStyle.write(bmp, 14, y, 148, value, :text, 2)
     end
   end
@@ -62188,7 +62192,7 @@ end
 # earned ones, R2 sorts, and A shows a title on your card. The medal is on its pop-up too
 #===============================================================================
 module DeckMedals
-  SIZE = 60 unless const_defined?(:SIZE, false)
+  SIZE = 68 unless const_defined?(:SIZE, false)
   COLS = 20 unless const_defined?(:COLS, false)   # In the pictures
   # Where each one's (first) medal is. A ranked one has three in a row. Their shapes are in the same order
   PLACES = {
@@ -62222,7 +62226,12 @@ module DeckMedals
     "P:Powerhouse" => 239, "P:Against All Odds" => 240, "P:Slacking Off" => 241, "P:Mighty Splash" => 242, "P:Glass Cannon" => 243, "P:Royal Couple" => 244,
     "P:Knight and Lady" => 245, "P:Cheer Squad" => 246, "P:Day and Night" => 247, "P:Natural Enemies" => 248, "P:Hitmon Trio" => 249, "P:Winged Trio" => 250,
     "P:Beast Mode" => 251, "P:Dog Show" => 252, "P:Cat Burglar" => 253, "P:Bird Watcher" => 254, "P:Sweet Tooth" => 255, "P:Halloween Party" => 256, "P:Pika Pals" => 257,
-    "P:Stone Age" => 258, "P:Makya's Own" => 259
+    "P:Stone Age" => 258, "P:Makya's Own" => 259, "P:Frog Chorus" => 260, "P:Slow and Steady" => 261, "P:Catch of the Day" => 262, "P:Snake Charmer" => 263,
+    "P:Bug Catcher" => 264, "P:Monkey Business" => 265, "P:Bear Hug" => 266, "P:Farmhand" => 267, "P:Fairy Ring" => 268, "P:Garden Party" => 269, "P:Heavy Metal" => 270,
+    "P:Battle of the Bands" => 271, "P:Lost and Found" => 272, "P:Baby Steps" => 273, "P:Fire Brigade" => 274, "P:Water Works" => 275, "P:Green Team" => 276,
+    "P:Stone Guard" => 277, "P:Lake Guardians" => 278, "P:Swords of Justice" => 279, "P:Eon Duo" => 280, "P:Island Guardians" => 281, "P:Sky, Land and Sea" => 282,
+    "P:Time and Space" => 283, "P:Identity Theft" => 284, "P:Lone Wolf" => 285, "P:Underdog" => 286, "P:One Big Bird" => 287, "P:Worth the Wait" => 288,
+    "P:Ugly Duckling" => 289, "P:Growing Family" => 290, "P:Color Guard" => 291, "P:Copy, Paste" => 292
   }.freeze unless const_defined?(:PLACES, false)
   QUESTION = %w[.####. ##..## ....## ...##. ..##.. ..##.. ...... ..##.. ..##..].freeze unless const_defined?(:QUESTION, false)
 
@@ -62259,7 +62268,7 @@ module DeckMedals
       key = "P:Achiever" if !PLACES.key?(key)   # One this doesn't know yet
       if secret
         bmp.blt(x, y, shapes[1], spot(PLACES.keys.index(key)))
-        DeckUI.paint(bmp, QUESTION, x + 24, y + 20, 2, DeckTheme[:faint], nil)
+        DeckUI.paint(bmp, QUESTION, x + 28, y + 24, 2, DeckTheme[:faint], nil)
       elsif entry[:done]
         bmp.blt(x, y, picture, spot(PLACES[key] + (entry[:rank] ? [entry[:rank].to_i, 1].max - 1 : 0)))
       else
@@ -62298,8 +62307,8 @@ module DeckCharm
 end
 
 class DeckAchievements
-  WIDE = 8 unless const_defined?(:WIDE, false)
-  TALL = 4 unless const_defined?(:TALL, false)
+  WIDE = 7 unless const_defined?(:WIDE, false)
+  TALL = 3 unless const_defined?(:TALL, false)
 
   def initialize
     @left = @right = @right_top = 0
@@ -62355,21 +62364,14 @@ class DeckAchievements
         said = @said
         @said = nil
         if Input.trigger?(Input::BACK)
-          DeckAchievements.last = [@left, @right]
+          remember
           pbPlayCloseMenuSE
           break
         elsif !$PokemonGlobal && [Input::USE, Input::SPECIAL, Input::ACTION].any? { |key| Input.trigger?(key) } then next
         elsif Input.trigger?(Input::USE) then choose(list[@right])
         elsif Input.trigger?(Input::SPECIAL) then pin(list[@right])
-        elsif Input.trigger?(Input::ACTION)
-          DeckPin.store(:@deck_ach_hide, !DeckPin.hide?)
-          stay_on(list[@right])
-          pbPlayDecisionSE
-        elsif $PokemonGlobal && DeckUI.trigger?(DeckUI.shown(:R2))
-          DeckPin.store(:@deck_ach_sort, (DeckPin.sort + 1) % DeckPin::SORTS.length)
-          @said = _INTL("Sorted by: {1}", _INTL(DeckPin::SORTS[DeckPin.sort]))
-          @right = 0
-          pbPlayDecisionSE
+        elsif Input.trigger?(Input::ACTION) then hide_or_show(list)
+        elsif $PokemonGlobal && DeckUI.trigger?(DeckUI.shown(:R2)) then sort_next
         elsif Input.repeat?(Input::JUMPUP) || Input.repeat?(Input::JUMPDOWN)
           @left = (@left + (Input.repeat?(Input::JUMPUP) ? -1 : 1)) % @cats.length
           @right = @right_top = 0
@@ -62425,6 +62427,24 @@ class DeckAchievements
     return words.sub(/\s*0\/1 so far\./, "")
   end
 
+  def heading; return _INTL("{1}/{2} earned", cat[2].count { |entry| entry[:done] }, cat[2].length); end
+  def starred?(entry); return DeckPin.key(entry) == DeckPin.pinned; end
+  def bars?; return $PokemonGlobal ? true : false; end
+  def remember; DeckAchievements.last = [@left, @right]; end
+
+  def hide_or_show(list)
+    DeckPin.store(:@deck_ach_hide, !DeckPin.hide?)
+    stay_on(list[@right])
+    pbPlayDecisionSE
+  end
+
+  def sort_next
+    DeckPin.store(:@deck_ach_sort, (DeckPin.sort + 1) % DeckPin::SORTS.length)
+    @said = _INTL("Sorted by: {1}", _INTL(DeckPin::SORTS[DeckPin.sort]))
+    @right = 0
+    pbPlayDecisionSE
+  end
+
   # What's said beside its name: its rank, that it's pinned or on your card, or when you earned it
   def beside(entry)
     return [_INTL("Pinned"), DeckTheme[:accent]] if DeckPin.key(entry) == DeckPin.pinned
@@ -62448,7 +62468,7 @@ class DeckAchievements
     DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     DeckStyle.write(bmp, 18, 12, 200, cat[1], :accent)
     @cats.each_index { |i| bmp.fill_rect(256 - @cats.length * 7 + i * 14, 24, 8, 4, DeckTheme[i == @left ? :accent : :line]) }
-    DeckStyle.write(bmp, 320, 12, 174, _INTL("{1}/{2} earned", cat[2].count { |entry| entry[:done] }, cat[2].length), :text, 2)
+    DeckStyle.write(bmp, 320, 12, 174, heading, :text, 2)
     # The medals
     DeckStyle.box(bmp, 4, 48, 504, 244, DeckTheme[:edge], DeckTheme[:box])
     if list.empty?
@@ -62463,17 +62483,21 @@ class DeckAchievements
     @right_top = [[@right_top, rows - TALL].min, 0].max
     star = DeckShiny.gold_star rescue nil
     (list[@right_top * WIDE, WIDE * TALL] || []).each_with_index do |entry, i|
-      x, y = 10 + i % WIDE * 60, 50 + i / WIDE * 60
-      if @right_top * WIDE + i == @right
-        DeckStyle.box(bmp, x, y, 60, 60, DeckTheme[:edge], DeckTheme[:lit])
-      end
-      DeckMedals.draw(bmp, x, y, entry, secret?(entry))
-      bmp.blt(x + 44, y + 2, star, star.rect) if star && DeckPin.key(entry) == DeckPin.pinned
+      x, y = 8 + i % WIDE * 70, 50 + i / WIDE * 80
+      here = @right_top * WIDE + i == @right
+      DeckStyle.box(bmp, x, y, 68, 80, DeckTheme[:edge], DeckTheme[:lit]) if here
+      DeckMedals.draw(bmp, x, y + 2, entry, secret?(entry))
+      bmp.blt(x + 50, y + 4, star, star.rect) if star && starred?(entry)
+      bmp.fill_rect(x + 10, y + 72, 48, 4, DeckTheme[:good]) if starred?(entry) && !bars?   # On the card
+      far = bars? && !secret?(entry) && !DeckPin.finished?(entry) ? DeckPin.progress(entry) : nil
+      next if !far || far[0] < 1   # How far along, under it
+      bmp.fill_rect(x + 10, y + 72, 48, 4, DeckTheme[here ? :page : :slot])
+      bmp.fill_rect(x + 10, y + 72, [48 * far[0] / far[1] / 2 * 2, 2].max, 4, DeckTheme[:edge])
     end
     if rows > TALL   # How far down you are
-      bmp.fill_rect(496, 54, 4, 232, DeckTheme[:slot])
+      bmp.fill_rect(500, 54, 4, 232, DeckTheme[:slot])
       size = [232 * TALL / rows / 2 * 2, 12].max
-      bmp.fill_rect(496, 54 + (232 - size) * @right_top / (rows - TALL) / 2 * 2, 4, size, DeckTheme[:edge])
+      bmp.fill_rect(500, 54 + (232 - size) * @right_top / (rows - TALL) / 2 * 2, 4, size, DeckTheme[:edge])
     end
     # The one you're on
     entry = list[@right]
@@ -62621,9 +62645,9 @@ end
 #===============================================================================
 module DeckThree
   CLOSE = %i[trainers wild].freeze unless const_defined?(:CLOSE, false)
-  TRAVEL = %i[here photo_at places].freeze unless const_defined?(:TRAVEL, false)
-  TEAM = %i[evolve level lead streak buddy many few unhurt].freeze unless const_defined?(:TEAM, false)
-  DARES = %i[type ball first full fast crits super status chain spotted].freeze unless const_defined?(:DARES, false)
+  TRAVEL = %i[here photo_at places hunt].freeze unless const_defined?(:TRAVEL, false)
+  TEAM = %i[evolve level lead streak buddy many few unhurt guest].freeze unless const_defined?(:TEAM, false)
+  DARES = %i[foes type ball first full fast crits super status chain spotted].freeze unless const_defined?(:DARES, false)
   PLAIN = %i[wish catch steps photo].freeze unless const_defined?(:PLAIN, false)   # Only when there's nothing else
   COUNTED = { :crits => :crits, :super => :super, :status => :statuses, :buddy => :buddy }.freeze unless const_defined?(:COUNTED, false)
   TALLIED = %i[here photo_at places lead streak many few unhurt type ball first full fast].freeze unless const_defined?(:TALLIED, false)
@@ -62908,7 +62932,7 @@ end
 #===============================================================================
 # Tectonic+ 1.3.90: MEDALS FOR CERTAIN POKÉMON, on a page of their own. Some want everyone in a group to
 # battle in a win, one at a time or all at once, and some want a whole team together. The big ones
-# count Gym wins, and the Battle Monument's too, as a Gym Leader battles only once. A shows who's left
+# count Gym wins, rematches too, and the Battle Monument's. A shows who's left
 #===============================================================================
 module DeckSets
   # name => [what for, one by one or all on the team, any trainer or a big one, who]
@@ -62958,7 +62982,73 @@ module DeckSets
     "Stone Age" =>
       ["Beat trainers using each of these 11 fossils.", :each, :any, %i[OMASTAR KABUTOPS AERODACTYL CRADILY ARMALDO RAMPARDOS BASTIODON CARRACOSTA ARCHEOPS TYRANTRUM AURORUS]],
     "Makya's Own" =>
-      ["Beat trainers using each of these 12 found only in Tectonic.", :each, :any, %i[GIGACHU NIBELONG TITANIX KLAWSAR TEAMUJIN REAVOR ATLACROSS SAURENAID PTEROFLYTE RUBARIOR PALMANTRA RIOJIN]]
+      ["Beat trainers using each of these 12 found only in Tectonic.", :each, :any, %i[GIGACHU NIBELONG TITANIX KLAWSAR TEAMUJIN REAVOR ATLACROSS SAURENAID PTEROFLYTE RUBARIOR PALMANTRA RIOJIN]],
+    "Frog Chorus" =>
+      ["Beat trainers using each of these 4 frogs.", :each, :any, %i[POLITOED TOXICROAK SEISMITOAD GRENINJA]],
+    "Slow and Steady" =>
+      ["Beat trainers using each of these 6 turtles.", :each, :any, %i[BLASTOISE TORKOAL TORTERRA CARRACOSTA DREDNAW TURTONATOR]],
+    "Catch of the Day" =>
+      ["Beat trainers using each of these 8 from the sea.", :each, :any, %i[SEAKING GYARADOS SHARPEDO WAILORD MILOTIC LUMINEON BASCULEGION BARRASKEWDA]],
+    "Snake Charmer" =>
+      ["Beat trainers using each of these 5 snakes.", :each, :any, %i[ARBOK STEELIX SEVIPER SERPERIOR SANDACONDA]],
+    "Bug Catcher" =>
+      ["Beat trainers using each of these 9 bugs.", :each, :any, %i[BUTTERFREE BEEDRILL PINSIR HERACROSS SCIZOR NINJASK GALVANTULA VOLCARONA VIKAVOLT]],
+    "Monkey Business" =>
+      ["Beat trainers using each of these 6 apes and monkeys.", :each, :any, %i[ANNIHILAPE AMBIPOM INFERNAPE ORANGURU PASSIMIAN RILLABOOM]],
+    "Bear Hug" =>
+      ["Beat trainers using each of these 4 bears.", :each, :any, %i[URSALUNA BEARTIC PANGORO BEWEAR]],
+    "Farmhand" =>
+      ["Beat trainers using each of these 6 farm animals.", :each, :any, %i[TAUROS MILTANK EMBOAR GOGOAT MUDSDALE DUBWOOL]],
+    "Fairy Ring" =>
+      ["Beat trainers using each of these 8 fairies.", :each, :any, %i[CLEFABLE TOGEKISS SYLVEON FLORGES RIBOMBEE PRIMARINA HATTERENE GRIMMSNARL]],
+    "Garden Party" =>
+      ["Beat trainers using each of these 8 flowers.", :each, :any, %i[VILEPLUME BELLOSSOM SUNFLORA ROSERADE LILLIGANT FLORGES COMFEY ELDEGOSS]],
+    "Heavy Metal" =>
+      ["Beat trainers using each of these 6 made of metal.", :each, :any, %i[STEELIX AGGRON METAGROSS KLINKLANG MELMETAL COPPERAJAH]],
+    "Battle of the Bands" =>
+      ["Beat trainers using each of these 8 musicians.", :each, :any, %i[WIGGLYTUFF LUDICOLO EXPLOUD KRICKETUNE CHATOT PRIMARINA RILLABOOM TOXTRICITY]],
+    "Lost and Found" =>
+      ["Beat trainers using each of these 8 haunted objects.", :each, :any, %i[BANETTE ROTOM COFAGRIGUS CHANDELURE AEGISLASH KLEFKI DHELMISE POLTEAGEIST]],
+    "Baby Steps" =>
+      ["Beat trainers using each of these 9 babies.", :each, :any, %i[PICHU CLEFFA IGGLYBUFF TYROGUE SMOOCHUM ELEKID MAGBY HAPPINY MUNCHLAX]],
+    "Fire Brigade" =>
+      ["Win Gym or Monument battles with each of these 8 Fire starters.", :each, :big, %i[CHARIZARD TYPHLOSION BLAZIKEN INFERNAPE EMBOAR DELPHOX INCINEROAR CINDERACE]],
+    "Water Works" =>
+      ["Win Gym or Monument battles with each of these 8 Water starters.", :each, :big, %i[BLASTOISE FERALIGATR SWAMPERT EMPOLEON SAMUROTT GRENINJA PRIMARINA INTELEON]],
+    "Green Team" =>
+      ["Win Gym or Monument battles with each of these 8 Grass starters.", :each, :big, %i[VENUSAUR MEGANIUM SCEPTILE TORTERRA SERPERIOR CHESNAUGHT DECIDUEYE RILLABOOM]],
+    "Stone Guard" =>
+      ["Beat a trainer with Regirock, Regice and Registeel on your team.", :team, :any, %i[REGIROCK REGICE REGISTEEL]],
+    "Lake Guardians" =>
+      ["Beat a trainer with Uxie, Mesprit and Azelf on your team.", :team, :any, %i[UXIE MESPRIT AZELF]],
+    "Swords of Justice" =>
+      ["Beat a trainer with Cobalion, Terrakion and Virizion on your team.", :team, :any, %i[COBALION TERRAKION VIRIZION]],
+    "Eon Duo" =>
+      ["Beat a trainer with Latias and Latios on your team.", :team, :any, %i[LATIAS LATIOS]],
+    "Island Guardians" =>
+      ["Beat a trainer with all four Tapus on your team.", :team, :any, %i[TAPUKOKO TAPULELE TAPUBULU TAPUFINI]],
+    "Sky, Land and Sea" =>
+      ["Win a Gym or Monument battle with Kyogre, Groudon and Rayquaza.", :team, :big, %i[KYOGRE GROUDON RAYQUAZA]],
+    "Time and Space" =>
+      ["Win a Gym or Monument battle with Dialga, Palkia and Giratina.", :team, :big, %i[DIALGA PALKIA GIRATINA]],
+    "Identity Theft" =>
+      ["Use a Ditto in a trainer battle, and win.", :each, :any, %i[DITTO]],
+    "Lone Wolf" =>
+      ["Beat a trainer using only a Lycanroc.", :solo, :any, %i[LYCANROC]],
+    "Underdog" =>
+      ["Win a Gym or Monument battle using only a Raticate.", :solo, :big, %i[RATICATE]],
+    "One Big Bird" =>
+      ["Win a Gym or Monument battle using only a Dodrio.", :solo, :big, %i[DODRIO]],
+    "Worth the Wait" =>
+      ["Evolve a Magikarp into Gyarados.", :evolve, :any, %i[GYARADOS]],
+    "Ugly Duckling" =>
+      ["Evolve a Feebas into Milotic.", :evolve, :any, %i[MILOTIC]],
+    "Growing Family" =>
+      ["Evolve someone into each of these 6.", :evolve, :any, %i[CROBAT BLISSEY TOGEKISS LUCARIO GARCHOMP HYDREIGON]],
+    "Color Guard" =>
+      ["Beat a trainer with a Ledian of every color on your team.", :colors, :any, %i[LEDIAN]],
+    "Copy, Paste" =>
+      ["Beat a trainer with six of one Pokémon on your team.", :same, :any, %i[]]
   }.freeze unless const_defined?(:ALL, false)
   MONUMENT = [131, 357].freeze unless const_defined?(:MONUMENT, false)
 
@@ -62980,9 +63070,21 @@ module DeckSets
       news = []
       ALL.each do |name, (_words, how, where, who)|
         next if done?(name) || (where == :big && !big)
-        if how == :team
+        case how
+        when :team
           DeckPlus.mark(name) if (who - team).empty?
           next
+        when :solo   # The whole battle by itself
+          DeckPlus.mark(name) if used == who && battle.deck_used == 1
+          next
+        when :same
+          DeckPlus.mark(name) if team.length == 6 && team.uniq.length == 1
+          next
+        when :colors
+          mine = battle.deck_own_team.select { |one| who.include?(one.species) && !one.shiny? }.map { |one| DeckTeamColors.of(one) || "red" }
+          DeckPlus.mark(name) if mine.uniq.length > DeckTeamColors::COLORS.length
+          next
+        when :evolve then next
         end
         fresh = (who & used) - won(name)
         next if fresh.empty?
@@ -62996,10 +63098,21 @@ module DeckSets
       DeckUI.note_error("Pokémon medals", e)
     end
 
+    # Someone just became this
+    def evolved(species)
+      ALL.each do |name, (_words, how, _where, who)|
+        next if how != :evolve || done?(name) || !who.include?(species) || won(name).include?(species)
+        won(name).push(species)
+        DeckPlus.mark(name) if (who - won(name)).empty?
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Pokémon medals", e)
+    end
+
     def rows
       return ALL.map do |name, (words, how, _where, who)|
         got = done?(name)
-        far = !got && how == :each && who.length > 1 ? "#{won(name).length}/#{who.length}" : nil
+        far = !got && [:each, :evolve].include?(how) && who.length > 1 ? "#{won(name).length}/#{who.length}" : nil
         [4, _INTL(name), got, _INTL(words), far, false]
       end
     end
@@ -63032,7 +63145,7 @@ module DeckSets
         else DeckStyle.write(bmp, x, line, wide, called, got ? :text : :soft, 1)
         end
       end
-      told = done?(name) ? _INTL("Everyone's done their part!") : how == :team ? _INTL("Grey: not on your team right now.") : _INTL("Grey: hasn't won one yet.")
+      told = done?(name) ? _INTL("Everyone's done their part!") : how == :team ? _INTL("Grey: not on your team right now.") : how == :evolve ? _INTL("Grey: hasn't evolved yet.") : _INTL("Grey: hasn't won one yet.")
       lines = DeckStyle.wrap(bmp, _INTL(words), 476)
       lines = lines.length > 1 ? lines.first(2) : lines + [told]
       DeckFoot.draw(bmp, _INTL(name), lines, :accent, :soft)
@@ -63090,7 +63203,7 @@ class PokeBattle_Battle
 end
 
 class DeckAchievements
-  def set_of(entry); return entry && $PokemonGlobal && DeckSets::ALL.keys.find { |name| DeckPin.key(entry) == "P:#{_INTL(name)}" }; end
+  def set_of(entry); return entry && $PokemonGlobal && DeckSets::ALL.keys.find { |name| DeckPin.key(entry) == "P:#{_INTL(name)}" && ![:same, :colors].include?(DeckSets::ALL[name][1]) }; end
 
   alias_method :deck_choose_before_sets, :choose if !method_defined?(:deck_choose_before_sets)
   def choose(entry)
@@ -63104,5 +63217,197 @@ class DeckAchievements
   def hints
     deck_hints_before_sets
     DeckUI::HINTS[:achievements2].insert(2, [:A, "Who"]) if set_of(shown_list[@right])
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.91: SIX MEDALS ON THE TRAINER CARD, full size, with the badges beside them. Until you
+# pick, they're the best you've earned. R2 on the card picks them
+#===============================================================================
+module DeckMedals
+  ON_CARD = 6 unless const_defined?(:ON_CARD, false)
+
+  class << self
+    def everyone; return DeckPin.groups.flat_map { |_key, list, _name| list }.select { |entry| entry[:done] }; end
+
+    def picked; return DeckPin.store(:@deck_card_medals); end
+
+    # The ones on the card, in their order
+    def on_card(all = everyone)
+      mine = picked
+      return mine.map { |key| all.find { |entry| DeckPin.key(entry) == key } }.compact.first(ON_CARD) if mine.is_a?(Array)
+      return all.each_with_index.sort_by { |entry, i| [-worth(entry), i] }.map(&:first).first(ON_CARD)
+    end
+
+    # Gold ranks and whole groups of Pokémon first, then Tectonic's own, then titles
+    def worth(entry)
+      key = DeckPin.key(entry)
+      set = DeckSets::ALL[key.sub("P:", "")]
+      return 6 if set && set[3].length > 2
+      return 5 if key.start_with?("T:")
+      return entry[:rank] == 3 ? 4 : entry[:rank].to_i if entry[:rank]
+      return entry[:title] || set ? 3 : 2
+    end
+  end
+end
+
+# Picking them: the ones you've earned, with a star on those that are on the card
+class DeckMedalPicker < DeckAchievements
+  class << self; attr_accessor :last; end
+
+  def initialize
+    @left = @right = @right_top = 0
+    build
+  end
+
+  def build
+    super
+    @mine ||= DeckMedals.on_card.map { |entry| DeckPin.key(entry) }
+    @cats = @cats.reject { |cat| cat[0] == :progress }.map { |kind, name, list| [kind, name, list.select { |entry| entry[:done] }] }
+    @cats.reject! { |cat| cat[2].empty? }
+    @cats = [[:page, _INTL("All Medals"), []]] if @cats.empty?
+  end
+
+  def shown_list; return cat[2]; end
+  def starred?(entry); return @mine.include?(DeckPin.key(entry)); end
+  def hide_or_show(_list); end
+  def pin(_entry); end
+  def sort_next; end
+  def heading; return _INTL("{1}/{2} on card", @mine.length, DeckMedals::ON_CARD); end
+  def remember; end
+  def bars?; return false; end
+
+  def hints
+    entry = shown_list[@right]
+    DeckUI::HINTS[:achievements2] = [[:L1, ""], [:R1, "Page"]] + (entry ? [[:A, starred?(entry) ? "Take Off" : "Put on Card"]] : []) + [[:B, "Done"]]
+  end
+
+  def beside(entry); return starred?(entry) ? [_INTL("On Card"), DeckTheme[:accent]] : super; end
+
+  def choose(entry)
+    return pbPlayBuzzerSE if !entry
+    key = DeckPin.key(entry)
+    if @mine.include?(key)
+      @mine.delete(key)
+      pbPlayCancelSE
+    elsif @mine.length >= DeckMedals::ON_CARD
+      @said = _INTL("Take one off first")
+      return pbPlayBuzzerSE
+    else
+      @mine.push(key)
+      pbPlayDecisionSE
+    end
+    DeckPin.store(:@deck_card_medals, @mine.dup)
+  end
+end
+
+class PokemonTrainerCard_Scene
+  alias_method :deck_badges_before_medals, :draw_badges if !method_defined?(:deck_badges_before_medals)
+  def draw_badges(bmp)
+    return deck_badges_before_medals(bmp) if !DeckStyle.on?
+    medals = DeckMedals.on_card
+    DeckMedals::ON_CARD.times do |i|
+      x, y = 182 + i % 3 * 68, 232 + i / 3 * 70
+      if medals[i] then DeckMedals.draw(bmp, x, y, medals[i])
+      else bmp.blt(x, y, DeckMedals.shapes[1], DeckMedals.spot(DeckMedals::PLACES.keys.index("P:Rainbow Team")))
+      end
+    end
+    bmp.fill_rect(392, 236, 2, 130, DeckTheme[:line])
+    region = [pbGetCurrentRegion(0), 0].max
+    sheet = Bitmap.new("Graphics/Pictures/Trainer Card/icon_badges")
+    8.times do |i|
+      x, y = 400 + i % 2 * 52, 232 + i / 2 * 35
+      DeckStyle.box(bmp, x, y, 48, 34, DeckTheme[:slot], DeckTheme[:slot])
+      if $Trainer.badges[i + region * 8] then bmp.blt(x + 8, y + 1, sheet, Rect.new(i * 32, region * 32, 32, 32))
+      else DeckStyle.write(bmp, x, y + 1, 48, (i + 1).to_s, :faint, 1)
+      end
+    end
+    sheet.dispose
+  end
+
+  alias_method :deck_update_before_medals, :pbUpdate if !method_defined?(:deck_update_before_medals)
+  def pbUpdate
+    deck_update_before_medals
+    star = @sprites && @sprites["gleam"]
+    return if !star || star.disposed? || !star.visible || !DeckStyle.on?
+    region = [pbGetCurrentRegion(0), 0].max
+    won = (0...8).select { |i| $Trainer.badges[i + region * 8] }
+    i = won[@gleam / 26]
+    return if !i
+    star.x, star.y = 400 + i % 2 * 52 + 30, 232 + i / 2 * 35 + 4
+  end
+
+  def pick_medals
+    pbFadeOutIn do
+      DeckMedalPicker.new.main
+      deck_redraw
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.91: goals with a certain Pokémon in Today's Three. Someone who lives in a place you've
+# been, someone from your PC, or beating a type
+#===============================================================================
+module DeckThree
+  MORE_TALLIED = %i[hunt guest foes].freeze unless const_defined?(:MORE_TALLIED, false)
+
+  class << self
+    alias_method :deck_make_before_who, :make if !method_defined?(:deck_make_before_who)
+    def make(kind, chance)
+      case kind
+      when :hunt
+        place = visited.keys.sort.sample(:random => chance)
+        data = place && DeckSpotted.living(place).map { |_map, _type, entry| GameData::Species.get(entry[1]) }.uniq.sample(:random => chance)
+        return data ? goal(kind, 1, :name => data.name, :species => data.species, :place => place) : nil
+      when :guest
+        boxed = $PokemonStorage.boxes.flat_map { |box| box.pokemon.compact }.reject { |one| one.egg? || $Trainer.party.any? { |mine| mine.species == one.species } }
+        one = boxed.sample(:random => chance)
+        return one ? goal(kind, 2, :name => one.speciesName, :species => one.species) : nil
+      when :foes
+        one = make(:type, chance)
+        return one ? goal(kind, 4, :type => one[:type]) : nil
+      end
+      return deck_make_before_who(kind, chance)
+    end
+
+    alias_method :deck_far_before_who, :far if !method_defined?(:deck_far_before_who)
+    def far(one); return MORE_TALLIED.include?(one[:kind]) ? one[:best].to_i : deck_far_before_who(one); end
+
+    alias_method :deck_words_before_who, :words if !method_defined?(:deck_words_before_who)
+    def words(one)
+      case one[:kind]
+      when :hunt then return _INTL("Catch {1} in {2}", one[:name], one[:place])
+      when :guest then return _INTL("Win {1} battles using {2}", one[:need], one[:name])
+      when :foes then return _INTL("Beat {1} {2} types", one[:need], GameData::Type.get(one[:type]).name)
+      end
+      return deck_words_before_who(one)
+    end
+
+    alias_method :deck_short_before_who, :short if !method_defined?(:deck_short_before_who)
+    def short(one); return one[:kind] == :hunt ? _INTL("Catch {1}", one[:name]) : deck_short_before_who(one); end
+
+    alias_method :deck_battle_before_who, :battle_over if !method_defined?(:deck_battle_before_who)
+    def battle_over(battle, decision)
+      deck_battle_before_who(battle, decision)
+      foes = battle.pbParty(1).compact
+      tally(:hunt) { |one| foes.any? { |foe| foe.species == one[:species] } } if decision == 4
+      tally(:guest) { |one| battle.deck_ribbon_sent.any? { |mine| mine.species == one[:species] } } if decision == 1
+      goals.each do |one|
+        next if one[:kind] != :foes || one[:done]
+        one[:best] = one[:best].to_i + foes.count { |foe| foe.fainted? && foe.hasType?(one[:type]) }
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Today's Three", e)
+    end
+  end
+end
+
+class PokemonEvolutionScene
+  deck_success_before_sets = instance_method(:pbEvolutionSuccess)
+  define_method(:pbEvolutionSuccess) do |*args|
+    result = deck_success_before_sets.bind(self).call(*args)
+    DeckSets.evolved(@pokemon.species) if @pokemon && $PokemonGlobal
+    result
   end
 end

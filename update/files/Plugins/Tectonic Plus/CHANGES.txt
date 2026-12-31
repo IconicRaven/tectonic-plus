@@ -1,3 +1,9 @@
+Version 1.3.91
+- Trainer Card: six medals are on it now, with your badges beside them. Press [R2] on the card to pick them. Until you do, it shows the best you've earned. The Level Cap is under your ID.
+- 33 more Pokémon medals, like Color Guard for beating a trainer with a Ledian of every color on your team.
+- Medals are bigger, and every picture fits inside its border. A bar under a medal shows how far along you are.
+- Today's Three has goals with certain Pokémon: catching one where it lives, winning with one from your PC, or beating a type.
+
 Version 1.3.90
 - 23 new medals for certain Pokémon, on a page of their own in Medals. For Eeveelution, win Gym or Battle Monument battles with each of Eevee's nine evolutions.
 - On one of those, press [A] to see everyone in it. Whoever still has to do their part is grey.
