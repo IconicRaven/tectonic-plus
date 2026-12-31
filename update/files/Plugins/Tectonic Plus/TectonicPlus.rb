@@ -45098,7 +45098,7 @@ end
 #===============================================================================
 module DeckPlus
   TABS = [["TITLES:COLLECT", "Collecting"], ["TITLES:HUNT", "Hunting"], ["TITLES:BATTLE", "Battle"],
-          ["TITLES:FUN", "Explore"], ["TITLES:MON", "Pokémon"]].freeze unless const_defined?(:TABS, false)
+          ["TITLES:FUN", "Explore"], ["TITLES:MON", "Pokémon"], ["TITLES:STORY", "Stories"]].freeze unless const_defined?(:TABS, false)
   TAB_OF = {
     "Catcher" => 0, "Dex Keeper" => 0, "Researcher" => 0, "Professor" => 0, "Dex Master" => 0,
     "Myth Seeker" => 0, "Myth Keeper" => 0, "Kind Soul" => 0, "Benefactor" => 0,
@@ -62231,7 +62231,14 @@ module DeckMedals
     "P:Battle of the Bands" => 271, "P:Lost and Found" => 272, "P:Baby Steps" => 273, "P:Fire Brigade" => 274, "P:Water Works" => 275, "P:Green Team" => 276,
     "P:Stone Guard" => 277, "P:Lake Guardians" => 278, "P:Swords of Justice" => 279, "P:Eon Duo" => 280, "P:Island Guardians" => 281, "P:Sky, Land and Sea" => 282,
     "P:Time and Space" => 283, "P:Identity Theft" => 284, "P:Lone Wolf" => 285, "P:Underdog" => 286, "P:One Big Bird" => 287, "P:Worth the Wait" => 288,
-    "P:Ugly Duckling" => 289, "P:Growing Family" => 290, "P:Color Guard" => 291, "P:Copy, Paste" => 292
+    "P:Ugly Duckling" => 289, "P:Growing Family" => 290, "P:Color Guard" => 291, "P:Copy, Paste" => 292, "P:Cat and Mouse" => 293, "P:Gets the Worm" => 294,
+    "P:Pest Control" => 295, "P:Midnight Snack" => 296, "P:Big Bad Wolf" => 297, "P:Dragon Slayer" => 298, "P:Settle the Score" => 299, "P:Reef Trouble" => 300,
+    "P:Spring Cleaning" => 301, "P:Counting Sheep" => 302, "P:David and Goliath" => 303, "P:Mirror Match" => 304, "P:Out with a Bang" => 305, "P:Paid in Full" => 306,
+    "P:Do Not Disturb" => 307, "P:Lighthouse Keeper" => 308, "P:Howl at the Moon" => 309, "P:Total Eclipse" => 310, "P:Shooting Star" => 311,
+    "P:Singing in the Rain" => 312, "P:Sunflower Field" => 313, "P:Snow Day" => 314, "P:Sandcastle" => 315, "P:Special Delivery" => 316, "P:Trick or Treat" => 317,
+    "P:Witching Hour" => 318, "P:Spot the Difference" => 319, "P:Love at First Sight" => 320, "P:Family Reunion" => 321, "P:Tiny Titans" => 322,
+    "P:Land of Giants" => 323, "P:Rock Paper Scissors" => 324, "P:Full Breakfast" => 325, "P:Trash Day" => 326, "P:Space Program" => 327, "P:Checkmate" => 328,
+    "P:Magic Show" => 329, "P:Goldilocks" => 330, "P:Tortoise and Hare" => 331, "P:Cavalry Charge" => 332, "P:Mother and Child" => 333, "P:Hitching a Ride" => 334
   }.freeze unless const_defined?(:PLACES, false)
   QUESTION = %w[.####. ##..## ....## ...##. ..##.. ..##.. ...... ..##.. ..##..].freeze unless const_defined?(:QUESTION, false)
 
@@ -63048,7 +63055,91 @@ module DeckSets
     "Color Guard" =>
       ["Beat a trainer with a Ledian of every color on your team.", :colors, :any, %i[LEDIAN]],
     "Copy, Paste" =>
-      ["Beat a trainer with six of one Pokémon on your team.", :same, :any, %i[]]
+      ["Beat a trainer with six of one Pokémon on your team.", :same, :any, %i[]],
+    "Cat and Mouse" =>
+      ["Knock out a Rattata or Raticate with a Meowth or Persian.", :dare, :any, %i[]],
+    "Gets the Worm" =>
+      ["Knock out a Caterpie, Weedle or Wurmple with a Flying type in the morning.", :dare, :any, %i[]],
+    "Pest Control" =>
+      ["Knock out a Durant with a Heatmor.", :dare, :any, %i[]],
+    "Midnight Snack" =>
+      ["Knock out a Carbink with a Sableye at night.", :dare, :any, %i[]],
+    "Big Bad Wolf" =>
+      ["Knock out one of the little pigs, like Tepig or Spoink, with a Mightyena.", :dare, :any, %i[]],
+    "Dragon Slayer" =>
+      ["Knock out a Dragon type with a Gallade or an Aegislash.", :dare, :any, %i[]],
+    "Settle the Score" =>
+      ["Have a Zangoose knock out a Seviper, or the other way around.", :dare, :any, %i[]],
+    "Reef Trouble" =>
+      ["Knock out a Corsola with a Mareanie or Toxapex.", :dare, :any, %i[]],
+    "Spring Cleaning" =>
+      ["Knock out a Trubbish, Garbodor, Grimer or Muk with a Minccino or Cinccino.", :dare, :any, %i[]],
+    "Counting Sheep" =>
+      ["Knock out a sleeping foe with a Mareep, Wooloo or Dubwool.", :dare, :any, %i[]],
+    "David and Goliath" =>
+      ["Knock out a Pokémon at least 50 times heavier than yours.", :dare, :any, %i[]],
+    "Mirror Match" =>
+      ["Knock out a trainer's Pokémon with one of the same kind.", :dare, :any, %i[]],
+    "Out with a Bang" =>
+      ["Knock out a foe with the Explosion of a Voltorb or Electrode.", :dare, :any, %i[]],
+    "Paid in Full" =>
+      ["Knock out a foe with Pay Day.", :dare, :any, %i[]],
+    "Do Not Disturb" =>
+      ["Beat a trainer while your Snorlax is asleep.", :dare, :any, %i[]],
+    "Lighthouse Keeper" =>
+      ["Beat a trainer at night using an Ampharos.", :dare, :any, %i[]],
+    "Howl at the Moon" =>
+      ["Beat a trainer in Moonglow using a Mightyena, Houndoom or Lycanroc.", :dare, :any, %i[]],
+    "Total Eclipse" =>
+      ["Beat a trainer in an Eclipse with Solrock and Lunatone on your team.", :dare, :any, %i[]],
+    "Shooting Star" =>
+      ["Beat a trainer in a Star Storm using a Minior.", :dare, :any, %i[]],
+    "Singing in the Rain" =>
+      ["Beat a trainer in the rain using a Lotad, Lombre or Ludicolo.", :dare, :any, %i[]],
+    "Sunflower Field" =>
+      ["Beat a trainer in the sunshine using a Sunflora.", :dare, :any, %i[]],
+    "Snow Day" =>
+      ["Beat a trainer in the hail using a Snom or Frosmoth.", :dare, :any, %i[]],
+    "Sandcastle" =>
+      ["Beat a trainer in a sandstorm using a Sandygast or Palossand.", :dare, :any, %i[]],
+    "Special Delivery" =>
+      ["Beat a trainer in December using a Delibird.", :dare, :any, %i[]],
+    "Trick or Treat" =>
+      ["Beat a trainer in October using a Pumpkaboo or Gourgeist.", :dare, :any, %i[]],
+    "Witching Hour" =>
+      ["Catch a Ghost type between midnight and 4 AM.", :dare, :any, %i[]],
+    "Spot the Difference" =>
+      ["Catch a Foongus or a Voltorb in a plain Poké Ball.", :dare, :any, %i[]],
+    "Love at First Sight" =>
+      ["Catch a Luvdisc on your first throw.", :dare, :any, %i[]],
+    "Family Reunion" =>
+      ["Beat a trainer with all three stages of one family on your team.", :dare, :any, %i[]],
+    "Tiny Titans" =>
+      ["Beat a trainer with a team of six, all under 2 feet tall.", :dare, :any, %i[]],
+    "Land of Giants" =>
+      ["Beat a trainer with a team of six, all over 10 feet tall.", :dare, :any, %i[]],
+    "Rock Paper Scissors" =>
+      ["Beat a trainer with Golem, Kartana and Scizor on your team.", :team, :any, %i[GOLEM KARTANA SCIZOR]],
+    "Full Breakfast" =>
+      ["Honey, milk and eggs: beat a trainer with Combee, Miltank and Exeggcute.", :team, :any, %i[COMBEE MILTANK EXEGGCUTE]],
+    "Trash Day" =>
+      ["Beat a trainer with Garbodor, Muk and Weezing on your team.", :team, :any, %i[GARBODOR MUK WEEZING]],
+    "Space Program" =>
+      ["Beat a trainer with Clefable, Starmie and Beheeyem on your team.", :team, :any, %i[CLEFABLE STARMIE BEHEEYEM]],
+    "Checkmate" =>
+      ["Beat a trainer with Pawniard, Bisharp and Kingambit on your team.", :team, :any, %i[PAWNIARD BISHARP KINGAMBIT]],
+    "Magic Show" =>
+      ["Beat a trainer with Delphox, Mr. Mime and Lopunny on your team.", :team, :any, %i[DELPHOX MRMIME LOPUNNY]],
+    "Goldilocks" =>
+      ["Beat a trainer with Teddiursa, Cubchoo and Stufful on your team.", :team, :any, %i[TEDDIURSA CUBCHOO STUFFUL]],
+    "Tortoise and Hare" =>
+      ["Beat a trainer with Torkoal and Cinderace on your team.", :team, :any, %i[TORKOAL CINDERACE]],
+    "Cavalry Charge" =>
+      ["Beat a trainer with Rapidash and Escavalier on your team.", :team, :any, %i[RAPIDASH ESCAVALIER]],
+    "Mother and Child" =>
+      ["Beat a trainer with Kangaskhan and Cubone on your team.", :team, :any, %i[KANGASKHAN CUBONE]],
+    "Hitching a Ride" =>
+      ["Beat a trainer with Mantine and Remoraid on your team.", :team, :any, %i[MANTINE REMORAID]]
   }.freeze unless const_defined?(:ALL, false)
   MONUMENT = [131, 357].freeze unless const_defined?(:MONUMENT, false)
 
@@ -63084,7 +63175,7 @@ module DeckSets
           mine = battle.deck_own_team.select { |one| who.include?(one.species) && !one.shiny? }.map { |one| DeckTeamColors.of(one) || "red" }
           DeckPlus.mark(name) if mine.uniq.length > DeckTeamColors::COLORS.length
           next
-        when :evolve then next
+        when :evolve, :dare then next
         end
         fresh = (who & used) - won(name)
         next if fresh.empty?
@@ -63203,7 +63294,7 @@ class PokeBattle_Battle
 end
 
 class DeckAchievements
-  def set_of(entry); return entry && $PokemonGlobal && DeckSets::ALL.keys.find { |name| DeckPin.key(entry) == "P:#{_INTL(name)}" && ![:same, :colors].include?(DeckSets::ALL[name][1]) }; end
+  def set_of(entry); return entry && $PokemonGlobal && DeckSets::ALL.keys.find { |name| DeckPin.key(entry) == "P:#{_INTL(name)}" && ![:same, :colors, :dare].include?(DeckSets::ALL[name][1]) }; end
 
   alias_method :deck_choose_before_sets, :choose if !method_defined?(:deck_choose_before_sets)
   def choose(entry)
@@ -63270,7 +63361,19 @@ class DeckMedalPicker < DeckAchievements
 
   def shown_list; return cat[2]; end
   def starred?(entry); return @mine.include?(DeckPin.key(entry)); end
-  def hide_or_show(_list); end
+  # X: all of them off, or with none on, the best six again
+  def hide_or_show(_list)
+    if @mine.empty?
+      DeckPin.store(:@deck_card_medals, false)
+      @mine = DeckMedals.on_card.map { |entry| DeckPin.key(entry) }
+      pbPlayDecisionSE
+    else
+      @mine = []
+      DeckPin.store(:@deck_card_medals, [])
+      pbPlayCancelSE
+    end
+  end
+
   def pin(_entry); end
   def sort_next; end
   def heading; return _INTL("{1}/{2} on card", @mine.length, DeckMedals::ON_CARD); end
@@ -63279,7 +63382,7 @@ class DeckMedalPicker < DeckAchievements
 
   def hints
     entry = shown_list[@right]
-    DeckUI::HINTS[:achievements2] = [[:L1, ""], [:R1, "Page"]] + (entry ? [[:A, starred?(entry) ? "Take Off" : "Put on Card"]] : []) + [[:B, "Done"]]
+    DeckUI::HINTS[:achievements2] = [[:L1, ""], [:R1, "Page"]] + (entry ? [[:A, starred?(entry) ? "Take Off" : "Put on Card"]] : []) + [[:X, @mine.empty? ? "Best Six" : "Take Off All"], [:B, "Done"]]
   end
 
   def beside(entry); return starred?(entry) ? [_INTL("On Card"), DeckTheme[:accent]] : super; end
@@ -63312,11 +63415,11 @@ class PokemonTrainerCard_Scene
       else bmp.blt(x, y, DeckMedals.shapes[1], DeckMedals.spot(DeckMedals::PLACES.keys.index("P:Rainbow Team")))
       end
     end
-    bmp.fill_rect(392, 236, 2, 130, DeckTheme[:line])
+    bmp.fill_rect(392, 234, 2, 134, DeckTheme[:line])
     region = [pbGetCurrentRegion(0), 0].max
     sheet = Bitmap.new("Graphics/Pictures/Trainer Card/icon_badges")
     8.times do |i|
-      x, y = 400 + i % 2 * 52, 232 + i / 2 * 35
+      x, y = 400 + i % 2 * 52, 230 + i / 2 * 36   # All eight, with the same room above and below
       DeckStyle.box(bmp, x, y, 48, 34, DeckTheme[:slot], DeckTheme[:slot])
       if $Trainer.badges[i + region * 8] then bmp.blt(x + 8, y + 1, sheet, Rect.new(i * 32, region * 32, 32, 32))
       else DeckStyle.write(bmp, x, y + 1, 48, (i + 1).to_s, :faint, 1)
@@ -63334,7 +63437,7 @@ class PokemonTrainerCard_Scene
     won = (0...8).select { |i| $Trainer.badges[i + region * 8] }
     i = won[@gleam / 26]
     return if !i
-    star.x, star.y = 400 + i % 2 * 52 + 30, 232 + i / 2 * 35 + 4
+    star.x, star.y = 400 + i % 2 * 52 + 30, 230 + i / 2 * 36 + 4
   end
 
   def pick_medals
@@ -63409,5 +63512,135 @@ class PokemonEvolutionScene
     result = deck_success_before_sets.bind(self).call(*args)
     DeckSets.evolved(@pokemon.species) if @pokemon && $PokemonGlobal
     result
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.92: STORIES. Medals for things that make sense for who's in them: a Meowth and a Rattata,
+# a Sunflora in the sunshine, a Ghost at the witching hour. They look at who knocked out whom and with
+# what, the weather, the hour and the team
+#===============================================================================
+module DeckSets
+  SHEEP = %i[MAREEP WOOLOO DUBWOOL].freeze unless const_defined?(:SHEEP, false)
+  PIGS = %i[TEPIG PIGNITE EMBOAR SPOINK GRUMPIG].freeze unless const_defined?(:PIGS, false)
+
+  # What each needs, from what happened in the battle
+  DARES = {
+    "Cat and Mouse" => proc { |c| c.ko?(%i[MEOWTH PERSIAN], %i[RATTATA RATICATE]) },
+    "Gets the Worm" => proc { |c| c.hour.between?(4, 9) && c.kos.any? { |me, foe, *_| me.hasType?(:FLYING) && %i[CATERPIE WEEDLE WURMPLE].include?(foe.species) } },
+    "Pest Control" => proc { |c| c.ko?([:HEATMOR], [:DURANT]) },
+    "Midnight Snack" => proc { |c| c.night? && c.ko?([:SABLEYE], [:CARBINK]) },
+    "Big Bad Wolf" => proc { |c| c.ko?([:MIGHTYENA], PIGS) },
+    "Dragon Slayer" => proc { |c| c.kos.any? { |me, foe, *_| %i[GALLADE AEGISLASH].include?(me.species) && foe.hasType?(:DRAGON) } },
+    "Settle the Score" => proc { |c| c.ko?([:ZANGOOSE], [:SEVIPER]) || c.ko?([:SEVIPER], [:ZANGOOSE]) },
+    "Reef Trouble" => proc { |c| c.ko?(%i[MAREANIE TOXAPEX], [:CORSOLA]) },
+    "Spring Cleaning" => proc { |c| c.ko?(%i[MINCCINO CINCCINO], %i[TRUBBISH GARBODOR GRIMER MUK]) },
+    "Counting Sheep" => proc { |c| c.kos.any? { |me, _foe, _move, asleep| asleep && SHEEP.include?(me.species) } },
+    "David and Goliath" => proc { |c| c.kos.any? { |me, foe, *_| foe.species_data.weight >= me.species_data.weight * 50 } },
+    "Mirror Match" => proc { |c| c.trainer && c.kos.any? { |me, foe, *_| me.species == foe.species } },
+    "Out with a Bang" => proc { |c| c.kos.any? { |me, _foe, move, _| %i[VOLTORB ELECTRODE].include?(me.species) && move == :EXPLOSION } },
+    "Paid in Full" => proc { |c| c.kos.any? { |_me, _foe, move, _| move == :PAYDAY } },
+    "Do Not Disturb" => proc { |c| c.beat? && c.team.any? { |one| one.species == :SNORLAX && one.status == :SLEEP && !one.fainted? } },
+    "Lighthouse Keeper" => proc { |c| c.beat? && c.night? && c.used?(:AMPHAROS) },
+    "Howl at the Moon" => proc { |c| c.beat? && c.sky?(:Moonglow, :BloodMoon) && c.used?(:MIGHTYENA, :HOUNDOOM, :LYCANROC) },
+    "Total Eclipse" => proc { |c| c.beat? && c.sky?(:Eclipse, :RingEclipse) && (%i[SOLROCK LUNATONE] - c.team.map(&:species)).empty? },
+    "Shooting Star" => proc { |c| c.beat? && c.sky?(:StarStorm) && c.used?(:MINIOR) },
+    "Singing in the Rain" => proc { |c| c.beat? && c.sky?(:Rainstorm, :HeavyRain) && c.used?(:LOTAD, :LOMBRE, :LUDICOLO) },
+    "Sunflower Field" => proc { |c| c.beat? && c.sky?(:Sunshine, :HarshSun) && c.used?(:SUNFLORA) },
+    "Snow Day" => proc { |c| c.beat? && c.sky?(:Hail, :IceAge) && c.used?(:SNOM, :FROSMOTH) },
+    "Sandcastle" => proc { |c| c.beat? && c.sky?(:Sandstorm) && c.used?(:SANDYGAST, :PALOSSAND) },
+    "Special Delivery" => proc { |c| c.beat? && c.month == 12 && c.used?(:DELIBIRD) },
+    "Trick or Treat" => proc { |c| c.beat? && c.month == 10 && c.used?(:PUMPKABOO, :GOURGEIST) },
+    "Witching Hour" => proc { |c| c.caught && c.hour < 4 && c.caught.hasType?(:GHOST) },
+    "Spot the Difference" => proc { |c| c.caught && c.ball == :POKEBALL && %i[FOONGUS VOLTORB].include?(c.caught.species) },
+    "Love at First Sight" => proc { |c| c.caught && c.throws == 1 && c.caught.species == :LUVDISC },
+    "Family Reunion" => proc { |c| c.beat? && family?(c.team.map(&:species)) },
+    "Tiny Titans" => proc { |c| c.beat? && c.team.length == 6 && c.team.all? { |one| one.species_data.height <= 6 } },
+    "Land of Giants" => proc { |c| c.beat? && c.team.length == 6 && c.team.all? { |one| one.species_data.height > 30 } }
+  }.freeze unless const_defined?(:DARES, false)
+  STORIES_FROM = "Cat and Mouse" unless const_defined?(:STORIES_FROM, false)   # They're the last ones, from here on
+
+  Told = Struct.new(:kos, :used, :team, :weathers, :time, :trainer, :won, :caught, :ball, :throws) do
+    def hour; return time.hour; end
+    def month; return time.month; end
+    def night?; return hour >= 20 || hour < 4; end
+    def beat?; return won && trainer; end
+    def used?(*who); return !(who & used).empty?; end
+    def sky?(*kinds); return !(kinds & weathers).empty?; end
+    def ko?(mine, theirs); return kos.any? { |me, foe, *_| mine.include?(me.species) && theirs.include?(foe.species) }; end
+  end unless const_defined?(:Told, false)
+
+  class << self
+    # All three stages of one family
+    def family?(list)
+      return list.any? do |one|
+        middle = GameData::Species.get(one).get_previous_species
+        first = middle != one && list.include?(middle) ? GameData::Species.get(middle).get_previous_species : middle
+        middle != one && first != middle && list.include?(first)
+      end
+    end
+
+    def told(battle, decision, now = Time.now)
+      foes = battle.pbParty(1).compact
+      skies = (battle.instance_variable_get(:@deck_weathers) || []) + [battle.pbWeather]
+      caught = decision == 4 ? foes.find { |one| !one.fainted? } || foes[0] : nil
+      return Told.new(battle.deck_kos, battle.deck_ribbon_sent.map(&:species).uniq, battle.deck_own_team, skies.uniq, now, battle.opponent ? true : false,
+                      decision == 1, caught, battle.deck_last_ball, battle.instance_variable_get(:@deck_thrown))
+    end
+
+    def tell(story)
+      DARES.each do |name, test|
+        next if done?(name)
+        DeckPlus.mark(name) if test.call(story)
+      rescue StandardError => e
+        DeckUI.note_error("Medal #{name}", e)
+      end
+    end
+
+    alias_method :deck_over_before_stories, :battle_over if !method_defined?(:deck_over_before_stories)
+    def battle_over(battle, decision)
+      deck_over_before_stories(battle, decision)
+      tell(told(battle, decision)) if !DeckThree.linked
+    rescue StandardError => e
+      DeckUI.note_error("Story medals", e)
+    end
+
+    # On a page of their own
+    alias_method :deck_rows_before_stories, :rows if !method_defined?(:deck_rows_before_stories)
+    def rows
+      from = ALL.keys.index(STORIES_FROM)
+      return deck_rows_before_stories.each_with_index.map { |row, i| i >= from ? [5] + row[1..-1] : row }
+    end
+  end
+end
+
+class PokeBattle_Battle
+  # [yours, theirs, the move, if they were asleep]
+  def deck_kos; return @deck_kos ||= []; end
+end
+
+class PokeBattle_Move
+  alias_method :deck_calc_before_stories, :pbCalcDamage if !method_defined?(:deck_calc_before_stories)
+  def pbCalcDamage(user, target, *args)
+    result = deck_calc_before_stories(user, target, *args)
+    begin
+      if user.pbOwnedByPlayer? && !target.pbOwnedByPlayer? && target.opposes?(user)
+        target.instance_variable_set(:@deck_hit, [user.pokemon, @id, target.status == :SLEEP, @battle.turnCount])
+      end
+    rescue StandardError
+    end
+    return result
+  end
+end
+
+class PokeBattle_Battler
+  alias_method :deck_faint_before_stories, :pbFaint if !method_defined?(:deck_faint_before_stories)
+  def pbFaint(*args)
+    hit = @deck_hit
+    if hit && fainted? && !@fainted && hit[3] == @battle.turnCount && @pokemon && hit[0]
+      @battle.deck_kos.push([hit[0], @pokemon, hit[1], hit[2]])
+      @deck_hit = nil
+    end
+    return deck_faint_before_stories(*args)
   end
 end

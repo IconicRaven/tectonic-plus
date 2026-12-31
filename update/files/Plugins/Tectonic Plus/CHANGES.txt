@@ -1,3 +1,9 @@
+Version 1.3.92
+- 42 new medals on a page called Stories, like Cat and Mouse for knocking out a Rattata with a Meowth, or Sunflower Field for winning in the sunshine with a Sunflora.
+- Every medal has the same octagon border. It's gold, and only medals with ranks start at bronze and silver.
+- Trainer Card: the eight badges have more room.
+- Trainer Card: while picking medals, [X] takes them all off. With none on, it puts your best six back.
+
 Version 1.3.91
 - Trainer Card: six medals are on it now, with your badges beside them. Press [R2] on the card to pick them. Until you do, it shows the best you've earned. The Level Cap is under your ID.
 - 33 more Pokémon medals, like Color Guard for beating a trainer with a Ledian of every color on your team.
