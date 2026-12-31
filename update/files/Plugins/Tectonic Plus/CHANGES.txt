@@ -1,3 +1,6 @@
+Version 1.4.6
+- The ribbons on the Info page and the medals on your Trainer Card are now marked with a green check when you pick them, instead of a pink star.
+
 Version 1.4.5
 - Every ribbon can now be earned by any Pokémon that could have it, no matter when you met. The Day One Ribbon is gone, and the new Loyal Ribbon takes its place: spend 50 hours on your team.
 - The Gym, Avatar and Legend Ribbons can also be earned by winning 5, 10 or 15 battles in the Battle Monument.

@@ -62540,8 +62540,9 @@ class DeckAchievements
       here = @right_top * WIDE + i == @right
       DeckStyle.box(bmp, x, y, 68, 80, DeckTheme[:edge], DeckTheme[:lit]) if here
       DeckMedals.draw(bmp, x, y + 2, entry, secret?(entry))
-      bmp.blt(x + 50, y + 4, star, star.rect) if star && starred?(entry)
-      bmp.fill_rect(x + 10, y + 72, 48, 4, DeckTheme[:good]) if starred?(entry) && !bars?   # On the card
+      if starred?(entry) && !bars? then DeckUI.shown_badge(bmp, x + 50, y + 2)   # On the card
+      elsif star && starred?(entry) then bmp.blt(x + 50, y + 4, star, star.rect)
+      end
       far = bars? && !secret?(entry) && !DeckPin.finished?(entry) ? DeckPin.progress(entry) : nil
       next if !far || far[0] < 1   # How far along, under it
       bmp.fill_rect(x + 10, y + 72, 48, 4, DeckTheme[here ? :page : :slot])
@@ -63476,7 +63477,7 @@ module DeckMedals
   end
 end
 
-# Picking them: the ones you've earned, with a star on those that are on the card
+# Picking them: the ones you've earned, with a check on those that are on the card
 class DeckMedalPicker < DeckAchievements
   class << self; attr_accessor :last; end
 
@@ -64741,19 +64742,29 @@ class PokemonSummary_Scene
     @ribbons_open = false
   end
 
-  # A star on those the Info page shows
-  RIBBON_STAR = %w[....#.... ...###... ######### .#######. ..#####.. .###.###. .#.....#.].freeze unless const_defined?(:RIBBON_STAR, false)
-
+  # A badge on those the Info page shows
   alias_method :deck_draw_ribbons_before_stars, :deck_draw_ribbons if !method_defined?(:deck_draw_ribbons_before_stars)
   def deck_draw_ribbons(bmp, keys, here)
     deck_draw_ribbons_before_stars(bmp, keys, here)
     on = DeckRibbons.on_page(@pokemon)
     keys.each_with_index.to_a[@ribbon_top * 4, 12].each_with_index do |(key, _i), spot|
       next if !on.include?(key)
-      DeckUI.paint(bmp, RIBBON_STAR, 210 + spot % 4 * 72 + 50, 60 + spot / 4 * 62 + 2, 2, DeckTheme[:accent], DeckTheme[:slot])
+      DeckUI.shown_badge(bmp, 210 + spot % 4 * 72 + 50, 60 + spot / 4 * 62 + 2)
     end
     return if !@ribbon_said
     bmp.fill_rect(216, 344, 284, 28, DeckTheme[:box])
     DeckStyle.write(bmp, 218, 346, 278, @ribbon_said, :accent)
+  end
+end
+
+# Tectonic+ 1.4.6: a green badge with a check on what's picked to be shown, ribbons and medals alike
+module DeckUI
+  BADGE_EDGE = %w[..#####.. .#######. ######### ######### ######### ######### ######### .#######. ..#####..].freeze unless const_defined?(:BADGE_EDGE, false)
+  BADGE_CHECK = %w[.#####. #####o# ####oo# #o#oo## #ooo### ##o#### .#####.].freeze unless const_defined?(:BADGE_CHECK, false)
+
+  def self.shown_badge(bmp, x, y)
+    dark = Color.new(16, 16, 22)
+    paint(bmp, BADGE_EDGE, x, y, 2, dark, nil)
+    paint(bmp, BADGE_CHECK, x + 2, y + 2, 2, DeckTheme[:good], dark)
   end
 end
