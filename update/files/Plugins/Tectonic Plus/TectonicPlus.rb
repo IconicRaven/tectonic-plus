@@ -60903,7 +60903,7 @@ end
 #===============================================================================
 # Ledyba and Ledian come in five colors: red, blue, yellow, pink and black. Each one has its own for
 # good, when it evolves and when it's traded too, since it comes from its number. Males and females
-# have pictures of their own. One in twenty is green, with a white head once it evolves. Shiny ones
+# have pictures of their own. One in twenty is green. Shiny ones
 # are a rainbow of them all
 #===============================================================================
 module DeckTeamColors
