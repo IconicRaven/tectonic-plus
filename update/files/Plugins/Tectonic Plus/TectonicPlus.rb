@@ -60899,3 +60899,97 @@ class PokeBattle_Scene
     Input.deck_fight_scene = before
   end
 end
+
+#===============================================================================
+# Ledyba and Ledian come in five colors: red, blue, yellow, pink and black. Each one has its own for
+# good, when it evolves and when it's traded too, since it comes from its number. Males and females
+# have pictures of their own. Shiny ones are green, and white once they evolve
+#===============================================================================
+module DeckTeamColors
+  SPECIES = %i[LEDYBA LEDIAN].freeze unless const_defined?(:SPECIES, false)
+  COLORS = [nil, "blue", "yellow", "pink", "black"].freeze unless const_defined?(:COLORS, false)   # Red is the usual picture
+
+  class << self
+    attr_reader :now
+
+    def of(pokemon)
+      return nil if !pokemon.is_a?(Pokemon) || pokemon.boss? || pokemon.shiny?
+      return COLORS[(pokemon.instance_variable_get(:@deck_color) || pokemon.personalID.to_i >> 8) % COLORS.length]
+    end
+
+    # While someone's picture is looked for
+    def during(pokemon)
+      before = @now
+      @now = of(pokemon)
+      return yield
+    ensure
+      @now = before
+    end
+
+    def file(path, folder, species, gender)
+      @files ||= {}
+      key = [path, folder, species, gender, @now]
+      return @files[key] if @files.key?(key)
+      tries = ["#{path}#{folder}/#{species}_#{@now}"]
+      tries.unshift("#{path}#{folder}/#{species}_female_#{@now}") if gender == 1
+      return @files[key] = tries.map { |one| pbResolveBitmap(one) }.compact.first
+    end
+  end
+end
+
+module GameData
+  class Species
+    class << self
+      alias_method :deck_file_before_colors, :check_graphic_file if !method_defined?(:deck_file_before_colors)
+      def check_graphic_file(path, species, form = 0, gender = 0, shiny = false, shadow = false, subfolder = "")
+        if DeckTeamColors.now && !shiny && DeckTeamColors::SPECIES.include?(species)
+          found = DeckTeamColors.file(path, subfolder, species, gender)
+          return found.dup if found   # Some change the name they get
+        end
+        return deck_file_before_colors(path, species, form, gender, shiny, shadow, subfolder)
+      end
+
+      %i[sprite_bitmap_from_pokemon icon_filename_from_pokemon icon_bitmap_from_pokemon].each do |name|
+        plain = :"deck_#{name}_before_colors"
+        alias_method plain, name if !method_defined?(plain)
+        define_method(name) { |pokemon, *rest| DeckTeamColors.during(pokemon) { send(plain, pokemon, *rest) } }
+      end
+    end
+  end
+
+  # A trainer's Pokémon are made anew for each battle, so theirs comes from whose they are
+  class Trainer
+    alias_method :deck_trainer_before_colors, :to_trainer if !method_defined?(:deck_trainer_before_colors)
+    def to_trainer(*args)
+      trainer = deck_trainer_before_colors(*args)
+      trainer.party.each_with_index do |pokemon, i|
+        next if !pokemon || !DeckTeamColors::SPECIES.include?(pokemon.species)
+        pokemon.instance_variable_set(:@deck_color, "#{trainer.name}#{i}".sum)
+      end
+      return trainer
+    end
+  end
+end
+
+# The one that walks with you
+class DependentEvents
+  alias_method :deck_sprite_before_colors, :change_sprite if !method_defined?(:deck_sprite_before_colors)
+  def change_sprite(params)
+    return DeckTeamColors.during(params[5]) { deck_sprite_before_colors(params) }
+  end
+end
+
+# And those at the Retreat
+class PokEstate
+  %i[convertEventToPokemon].each do |name|
+    next if !method_defined?(name)
+    plain = :"deck_#{name}_before_colors"
+    alias_method plain, name if !method_defined?(plain)
+    define_method(name) { |event, pokemon, *rest| DeckTeamColors.during(pokemon) { send(plain, event, pokemon, *rest) } }
+  end
+end
+
+alias deck_page_before_colors createPokemonInteractionEventPage if !defined?(deck_page_before_colors)
+def createPokemonInteractionEventPage(pokemon, *rest)
+  return DeckTeamColors.during(pokemon) { deck_page_before_colors(pokemon, *rest) }
+end
