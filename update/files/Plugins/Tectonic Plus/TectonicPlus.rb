@@ -45783,7 +45783,7 @@ class PokeBattle_Battle
         end
         if @decision == 4
           DeckPlus.add(:caught)
-          DeckPlus.add(:deck_spotted) if DeckSpotted.data && pbParty(1).any? { |one| one && one.species == DeckSpotted.data.species }
+          DeckPlus.add(:deck_spotted) if DeckSpotted.data && deck_caught && deck_caught.species == DeckSpotted.data.species
           hour = Time.now.hour
           slot = hour >= 4 && hour < 10 ? :morning : hour >= 10 && hour < 20 ? :day : :night
           clock = DeckPlus.seen_set(:clock)
@@ -61993,7 +61993,7 @@ module DeckRibbons
       end
       foes = battle.pbParty(1).compact
       sent.each { |one| add(one, :avatar) } if decision == 1 && foes.any? { |one| one.boss? }
-      sent.each { |one| add(one, :legend) } if decision == 4 && foes.any? { |one| one.species_data.isLegendary? }
+      sent.each { |one| add(one, :legend) } if decision == 4 && battle.deck_caught && battle.deck_caught.species_data.isLegendary?
     rescue StandardError => e
       DeckUI.note_error("Ribbons", e)
     end
@@ -62865,8 +62865,7 @@ module DeckThree
     def battle_over(battle, decision)
       foes = battle.pbParty(1).compact
       team = battle.deck_own_team
-      if decision == 4 && foes[0]
-        foe = foes.find { |one| !one.fainted? } || foes[0]
+      if decision == 4 && (foe = battle.deck_caught)
         area = DeckItems.area_name
         tally(:here) { |one| one[:name] == area }
         tally(:type) { |one| foe.hasType?(one[:type]) }
@@ -63591,7 +63590,7 @@ module DeckThree
     def battle_over(battle, decision)
       deck_battle_before_who(battle, decision)
       foes = battle.pbParty(1).compact
-      tally(:hunt) { |one| foes.any? { |foe| foe.species == one[:species] } } if decision == 4
+      tally(:hunt) { |one| battle.deck_caught && battle.deck_caught.species == one[:species] } if decision == 4
       tally(:guest) { |one| battle.deck_ribbon_sent.any? { |mine| mine.species == one[:species] } } if decision == 1
       goals.each do |one|
         next if one[:kind] != :foes || one[:done]
@@ -63713,9 +63712,8 @@ module DeckSets
     end
 
     def told(battle, decision, now = Time.now)
-      foes = battle.pbParty(1).compact
       skies = (battle.instance_variable_get(:@deck_weathers) || []) + [battle.pbWeather]
-      caught = decision == 4 ? foes.find { |one| !one.fainted? } || foes[0] : nil
+      caught = decision == 4 ? battle.deck_caught : nil
       return Told.new(battle.deck_kos, battle.deck_ribbon_sent.map(&:species).uniq, battle.deck_own_team, skies.uniq, now, battle.opponent ? true : false,
                       decision == 1, caught, battle.deck_last_ball, battle.instance_variable_get(:@deck_thrown), battle.turnCount, battle.instance_variable_get(:@deck_threw_asleep))
     end
@@ -63748,7 +63746,7 @@ end
 
 class PokeBattle_Battle
   # [yours, theirs, the move, if they were asleep]
-  def deck_kos; return @deck_kos ||= []; end
+  def deck_kos; return @deck_ko_list ||= []; end
 end
 
 class PokeBattle_Move
@@ -63775,4 +63773,9 @@ class PokeBattle_Battler
     end
     return deck_faint_before_stories(*args)
   end
+end
+
+# Who was just caught. The game takes them off the other side right away, so they aren't there anymore
+class PokeBattle_Battle
+  def deck_caught; return (@caughtPokemon || [])[0]; end
 end
