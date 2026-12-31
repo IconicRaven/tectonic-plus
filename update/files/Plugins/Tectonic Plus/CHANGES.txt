@@ -1,3 +1,10 @@
+Version 1.4.5
+- Every ribbon can now be earned by any Pokémon that could have it, no matter when you met. The Day One Ribbon is gone, and the new Loyal Ribbon takes its place: spend 50 hours on your team.
+- The Gym, Avatar and Legend Ribbons can also be earned by winning 5, 10 or 15 battles in the Battle Monument.
+- On the Summary's Info page, [A] opens the ribbons. Tags moved to [R2].
+- In the ribbons, [A] picks which ones the Info page shows. Those have a star.
+- When a Pokémon has more ribbons than the Info page shows, a grey ribbon at the end says how many more.
+
 Version 1.4.4
 - Medals that were the same goal over and over are now one medal each, with bronze, silver and gold: Dex Master, Myth Keeper, Chain Legend, Shiny Collector, Myth Hunter, Gym Master, Battle Legend, Local Hero, Benefactor, Completionist, Shutterbug and Living Legend. Their pictures change with each rank.
 - Every old medal is still a title for your Trainer Card. Champion's medal is Tectonic's own one now.
