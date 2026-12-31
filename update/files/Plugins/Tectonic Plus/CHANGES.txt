@@ -1,3 +1,8 @@
+Version 1.3.86
+- Achievements: every achievement has its own medal now, all on one grid. One you haven't earned is a silhouette, and it turns full color once you earn it. Medals with ranks go from bronze to silver to gold.
+- Achievements: [L1] and [R1] go through the pages, and [R2] sorts. The one you've pinned has a star on it.
+- The achievement pop-up shows the medal you just earned.
+
 Version 1.3.85
 - Ribbons: your Pokémon earn one for the first of each big moment with you, like a Gym Badge, an Avatar or evolving. There are twelve. They're on the Summary's Info page, and [R2] there shows them all, with what each is for and where it was earned.
 

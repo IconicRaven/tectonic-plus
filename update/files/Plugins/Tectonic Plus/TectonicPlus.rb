@@ -3573,10 +3573,11 @@ module DeckUI
     probe = Bitmap.new(8, 8)
     pbSetSystemFont(probe)
     plain = kind == :medal   # An achievement is its words alone; a photo, a rest or a low battery keeps its picture
-    left = plain ? 18 : 58
+    medal = plain && !@plain_banner ? DeckMedals.for_banner(text) : nil   # Its medal, if it has one
+    left = medal ? 78 : plain ? 18 : 58
     why = plain ? achievement_words(text) : nil   # What it's for, on as many lines as it needs
     lines = why ? DeckStyle.wrap(probe, why, 380) : []
-    lines = DeckStyle.wrap(probe, why, 456) if lines.length > 2
+    lines = DeckStyle.wrap(probe, why, medal ? 396 : 456) if lines.length > 2
     width = [([text] + lines).map { |line| probe.text_size(line).width }.max, tiny_width(heading)].max + left + 18
     width = [([width, 180].max + 1) / 2 * 2, Graphics.width - 16].min
     probe.dispose
@@ -3590,7 +3591,7 @@ module DeckUI
     bmp.fill_rect(2, 2, width - 4, tall - 4, DeckTheme[:box])
     bmp.fill_rect(2, 2, 44, 54, DeckTheme[:slot]) if !plain
     if plain
-      # No picture
+      bmp.blt(10, (tall - 60) / 4 * 2, DeckMedals.picture, medal) if medal
     elsif kind.is_a?(Bitmap)   # Someone's picture
       bmp.blt(24 - kind.width / 2, 29 - kind.height / 2, kind, kind.rect)
       kind.dispose
@@ -62154,6 +62155,301 @@ class PokemonSummary_Scene
       DeckStyle.write(bmp, 218, 346, 278, told, :soft)
     else
       DeckStyle.write(bmp, 218, 346, 278, _INTL("Not yet"), :soft)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.86: A MEDAL FOR EVERY ACHIEVEMENT. The Achievements screen is a grid of medals. One
+# you haven't earned is a silhouette, and it's in full color once you have. Those with ranks go from
+# bronze to silver to gold, a stud for each. L1 and R1 go through the pages, Y pins, X hides the
+# earned ones, R2 sorts, and A shows a title on your card. The medal is on its pop-up too
+#===============================================================================
+module DeckMedals
+  SIZE = 60 unless const_defined?(:SIZE, false)
+  COLS = 20 unless const_defined?(:COLS, false)   # In the pictures
+  # Where each one's (first) medal is. A ranked one has three in a row. Their shapes are in the same order
+  PLACES = {
+    "T:BECOME_CHAMPION" => 0, "T:CREDITS_BELOW_10_HOURS" => 1, "T:DEFEAT_ZAIN_PRIZCA_WEST_SHINY_SKITTY" => 2, "T:DECLINE_MAVIS_PHONE_CALL" => 3,
+    "T:PERFECT_CURSED_CATACOMBS_YEZERA" => 4, "T:DEFEAT_GYM_BELOW_CAP" => 5, "T:PERFECT_CURSED_GYM_1" => 6, "T:PERFECT_CURSED_GYM_2" => 7, "T:PERFECT_CURSED_GYM_3" => 8,
+    "T:PERFECT_CURSED_GYM_4" => 9, "T:PERFECT_CURSED_GYM_5" => 10, "T:PERFECT_CURSED_GYM_6" => 11, "T:PERFECT_CURSED_GYM_7" => 12, "T:PERFECT_CURSED_GYM_8" => 13,
+    "T:DEFEAT_ANY_LEGENDARY_AVATAR" => 14, "T:USE_PRIMEVAL_MOVE" => 15, "T:DEFEAT_ALL_CHAMBER_AVATARS" => 16, "T:DEFEAT_AVATAR_CALYREX" => 17,
+    "T:DEFEAT_AVATAR_RAYQUAZA" => 18, "T:CAPTURE_LEGENDARY_BASIC_BALL" => 19, "T:CAPTURE_WITH_ALL_AESTHETIC_BALLS" => 20, "T:CAPTURE_WITH_ALL_FAILURE_EFFECT_BALLS" => 21,
+    "T:FILL_ENTIRE_POKESTATE_PLOT" => 22, "T:FULLY_UPGRADE_AID_KIT" => 23, "T:REACH_PRIZCA_WEST_BEFORE_TERRAKION" => 24, "T:UNLOCK_ALL_WAYPOINTS" => 25,
+    "T:DEFEAT_ALL_FORMER_CHAMPIONS" => 26, "T:DEFEAT_MASTER_VANYA_FULL_GENDERLESS_TEAM" => 27, "T:BELLA_BOUNTY_SUPERBOSS" => 28, "T:WIN_BATTLE_MONUMENT" => 29,
+    "T:WIN_BATTLE_MONUMENT_ALL_SAME_GENERATION" => 30, "T:WIN_BATTLE_MONUMENT_NO_TRIBE_OVERLAP" => 31, "T:ACHIEVE_TRIBAL_BONUS" => 32,
+    "T:BATTLE_ACTIVE_MANY_HAZARDS" => 33, "T:BATTLE_ACTIVE_WEATHER_ROOM_SCREEN" => 34, "T:DEAL_LARGE_DAMAGE_1" => 35, "T:DEAL_LARGE_DAMAGE_2" => 36,
+    "T:HOLD_LOTS_OF_MONEY" => 37, "T:STORE_LOTS_OF_EXP" => 38, "T:WIN_FISHING_CONTEST" => 39, "T:ZZ_ICONIC_GOLD_CARD" => 40, "P:Catcher" => 41, "P:Dex Keeper" => 42,
+    "P:Researcher" => 43, "P:Professor" => 44, "P:Dex Master" => 45, "P:Myth Seeker" => 46, "P:Myth Keeper" => 47, "P:Kind Soul" => 48, "P:Benefactor" => 49,
+    "P:Curator" => 50, "P:Dex Guardian" => 51, "P:Rainbow Team" => 52, "P:Birds of a Feather" => 53, "P:It's Morphin' Time" => 54, "P:Full Box" => 55,
+    "P:Family Tree" => 56, "P:Heavyweight" => 57, "P:Featherweight" => 58, "P:Pair Up" => 59, "P:Evolutionist" => 60, "P:Type Master" => 63, "P:Ball Collector" => 66,
+    "P:Name Dropper" => 69, "P:Old Friend" => 72, "P:Prime Time" => 75, "P:Fine Tuning" => 78, "P:Filing System" => 81, "P:Groundskeeper" => 84, "P:Item Collector" => 87,
+    "P:Berry Basket" => 90, "P:Move Library" => 93, "P:Ball Shelf" => 96, "P:Jeweler" => 99, "P:Living Collection" => 102, "P:Shiny Hunter" => 105, "P:Shiny Star" => 106,
+    "P:Shiny Collector" => 107, "P:Lucky Star" => 108, "P:Myth Hunter" => 109, "P:Chain Starter" => 110, "P:Chain Expert" => 111, "P:Chain Master" => 112,
+    "P:Chain Elite" => 113, "P:Chain Legend" => 114, "P:Chain Specialist" => 115, "P:Double Take" => 116, "P:Beginner's Luck" => 117, "P:Night Light" => 118,
+    "P:Shiny Squad" => 119, "P:Patience Pays" => 120, "P:Hat Trick" => 121, "P:Shiny Box" => 122, "P:First Try" => 123, "P:Shiny Spectrum" => 124, "P:Tracker" => 127,
+    "P:Scavenger" => 130, "P:Challenger" => 133, "P:Rising Star" => 134, "P:Gym Master" => 135, "P:Champion" => 136, "P:Ace Trainer" => 137, "P:Battle Legend" => 138,
+    "P:Perfectionist" => 139, "P:Solo Act" => 140, "P:Clutch" => 141, "P:Lightning Round" => 142, "P:Sweep" => 143, "P:Comeback" => 144, "P:Clean Sweep" => 145,
+    "P:Never Give Up" => 146, "P:Lucky Strike" => 147, "P:Super Effective" => 150, "P:Heavy Hitter" => 153, "P:Status Expert" => 156, "P:Weather Watcher" => 159,
+    "P:Tribal Leader" => 162, "P:Untouchable" => 165, "P:First Aid" => 168, "P:Strategist" => 171, "P:Explorer" => 174, "P:Pathfinder" => 175, "P:Trailblazer" => 176,
+    "P:Helper" => 177, "P:Local Hero" => 178, "P:Achiever" => 179, "P:Completionist" => 180, "P:Photographer" => 181, "P:Shutterbug" => 182, "P:Veteran" => 183,
+    "P:Elite Trainer" => 184, "P:Living Legend" => 185, "P:Night Owl" => 186, "P:Early Bird" => 187, "P:Fully Stocked" => 188, "P:Around the Clock" => 189,
+    "P:Anniversary" => 190, "P:Holiday Spirit" => 191, "P:Marathon" => 192, "P:Globetrotter" => 195, "P:Tourist" => 198, "P:Well Rested" => 201,
+    "P:Treasure Hunter" => 204, "P:Big Spender" => 207, "P:Fast Learner" => 210, "P:Photo Tour" => 213, "P:Interior Designer" => 216, "P:Walking Buddy" => 219,
+    "P:Thorough" => 222, "P:Rain or Shine" => 225, "P:Wishmaker" => 228, "P:Well Read" => 231, "P:Stargazer" => 234
+  }.freeze unless const_defined?(:PLACES, false)
+  QUESTION = %w[.####. ##..## ....## ...##. ..##.. ..##.. ...... ..##.. ..##..].freeze unless const_defined?(:QUESTION, false)
+
+  class << self
+    def picture
+      return @picture if @picture && !@picture.disposed?
+      return @picture = Bitmap.new("Graphics/Pictures/medals_plus")
+    end
+
+    # The silhouettes, in the menu's colors: the rim, the face, and what's on it. The second has nothing on it
+    def shapes
+      ink = proc { |c| (c.red.to_i << 24) | (c.green.to_i << 16) | (c.blue.to_i << 8) | 255 }
+      colors = [DeckTheme[:line], DeckTheme[:page], DeckTheme[:faint]].map { |c| ink.call(c) }
+      return @shapes if @shapes && @shapes.none? { |one| one.disposed? } && @ink == colors
+      (@shapes || []).each { |one| one.dispose if !one.disposed? }
+      @ink = colors
+      from = Bitmap.new("Graphics/Pictures/medals_plus_shapes")
+      dots = from.raw_data.unpack("N*")
+      looks = [{ 0x00FF00FF => colors[0], 0xFF0000FF => colors[1], 0x0000FFFF => colors[2], 0xFFFF00FF => colors[2] },
+               { 0x00FF00FF => colors[0], 0xFF0000FF => colors[1], 0x0000FFFF => colors[1], 0xFFFF00FF => colors[0] }]
+      @shapes = looks.map do |look|
+        copy = Bitmap.new(from.width, from.height)
+        copy.raw_data = dots.map { |dot| look[dot] || 0 }.pack("N*")
+        copy
+      end
+      from.dispose
+      return @shapes
+    end
+
+    def spot(number); return Rect.new(number % COLS * SIZE, number / COLS * SIZE, SIZE, SIZE); end
+
+    def draw(bmp, x, y, entry, secret = false)
+      key = DeckPin.key(entry)
+      key = "P:Achiever" if !PLACES.key?(key)   # One this doesn't know yet
+      if secret
+        bmp.blt(x, y, shapes[1], spot(PLACES.keys.index(key)))
+        DeckUI.paint(bmp, QUESTION, x + 24, y + 20, 2, DeckTheme[:faint], nil)
+      elsif entry[:done]
+        bmp.blt(x, y, picture, spot(PLACES[key] + (entry[:rank] ? [entry[:rank].to_i, 1].max - 1 : 0)))
+      else
+        bmp.blt(x, y, shapes[0], spot(PLACES.keys.index(key)))
+      end
+    end
+
+    # The medal for a pop-up, from the name on it, or nil
+    def for_banner(name)
+      name = name.to_s
+      base, rank = name =~ /\A(.+) \((.+)\)\z/ ? [$1, DeckPlus::RANKS.index { |one| one[0] == $2 }] : [name, nil]
+      place = PLACES["P:#{base}"]
+      if !place
+        GameData::Achievement.each { |one| place ||= PLACES["T:#{one.id}"] if one.name.to_s == name }
+      end
+      return place && spot(place + rank.to_i)
+    rescue StandardError => e
+      DeckUI.note_error("Medal", e)
+      return nil
+    end
+  end
+end
+
+class DeckAchievements
+  WIDE = 8 unless const_defined?(:WIDE, false)
+  TALL = 4 unless const_defined?(:TALL, false)
+
+  def initialize
+    @left = @right = @right_top = 0
+    build
+    kept = DeckAchievements.last
+    if kept.is_a?(Array) && @cats[kept[0]]   # Back where you were
+      @left, @right = kept
+      @right = [[@right, shown_list.length - 1].min, 0].max
+    elsif DeckPin.pinned
+      @right = shown_list.index { |entry| DeckPin.key(entry) == DeckPin.pinned } || 0
+    end
+  end
+
+  def build
+    groups = DeckPin.groups
+    @all = groups.flat_map { |_k, list, _n| list }
+    going = @all.select { |entry| !DeckPin.finished?(entry) && (far = DeckPin.progress(entry)) && far[0] > 0 }
+    first, rest = going.partition { |entry| DeckPin.key(entry) == DeckPin.pinned }
+    own, mine = groups.partition { |key, _list, _name| AchievementsListScene.deck_part(key) == :tectonic }
+    @cats = [[:page, _INTL("All"), @all], [:progress, _INTL("In progress"), first + rest]]
+    @cats.push([:page, _INTL("Tectonic"), own.flat_map { |_k, list, _n| list }]) if !own.empty?
+    mine.each { |key, list, name| @cats.push([:page, (name || key).to_s, list]) }
+  end
+
+  def hints
+    entry = shown_list[@right]
+    hints = [[:L1, ""], [:R1, "Page"]]
+    hints.push([:A, "Show on Card"]) if entry && entry[:title] && entry[:done] && !entry[:shown]
+    hints.push([:X, DeckPin.hide? ? "Show Earned" : "Hide Earned"])
+    mine = entry && DeckPin.key(entry) == DeckPin.pinned
+    hints.push([:Y, mine ? "Unpin" : "Pin"]) if entry && (mine || !DeckPin.finished?(entry))
+    hints.push([:R2, "Sort"], [:B, "Back"])
+    DeckUI::HINTS[:achievements2] = hints
+  end
+
+  def main
+    @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    @view.z = 99_999
+    @sprite = Sprite.new(@view)
+    @right = [[@right, shown_list.length - 1].min, 0].max   # Next Up opens it on a page of its own
+    @sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    hints
+    draw
+    DeckUI.during(:achievements2) do
+      loop do
+        Graphics.update
+        Input.update
+        list = shown_list
+        was = [@left, @right]
+        said = @said
+        @said = nil
+        if Input.trigger?(Input::BACK)
+          DeckAchievements.last = [@left, @right]
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE) then choose(list[@right])
+        elsif Input.trigger?(Input::SPECIAL) then pin(list[@right])
+        elsif Input.trigger?(Input::ACTION)
+          DeckPin.store(:@deck_ach_hide, !DeckPin.hide?)
+          stay_on(list[@right])
+          pbPlayDecisionSE
+        elsif DeckUI.trigger?(DeckUI.shown(:R2))
+          DeckPin.store(:@deck_ach_sort, (DeckPin.sort + 1) % DeckPin::SORTS.length)
+          @said = _INTL("Sorted by: {1}", _INTL(DeckPin::SORTS[DeckPin.sort]))
+          @right = 0
+          pbPlayDecisionSE
+        elsif Input.repeat?(Input::JUMPUP) || Input.repeat?(Input::JUMPDOWN)
+          @left = (@left + (Input.repeat?(Input::JUMPUP) ? -1 : 1)) % @cats.length
+          @right = @right_top = 0
+          pbPlayCursorSE
+        elsif Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT)
+          @right = [[@right + (Input.repeat?(Input::LEFT) ? -1 : 1), list.length - 1].min, 0].max
+          pbPlayCursorSE if was[1] != @right
+        elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
+          @right = DeckWrap.row(@right, Input.repeat?(Input::UP) ? -1 : 1, WIDE, list.length)
+          pbPlayCursorSE if was[1] != @right
+        else
+          @said = said
+          next
+        end
+        hints
+        draw
+      end
+    end
+  ensure
+    @sprite.bitmap.dispose if @sprite && @sprite.bitmap
+    @sprite.dispose if @sprite
+    @view.dispose if @view
+  end
+
+  # The same one after the list changes, or the nearest
+  def stay_on(entry)
+    list = shown_list
+    @right = (entry && list.index { |one| DeckPin.key(one) == DeckPin.key(entry) }) || [[@right, list.length - 1].min, 0].max
+  end
+
+  def again
+    entry = shown_list[@right]
+    build
+    stay_on(entry)
+  end
+
+  # Four that are too long for two lines, a little shorter
+  SHORT = {
+    "T:DEFEAT_AVATAR_CALYREX" => "Destroy the avatars of Spectrier, Glastrier and Calyrex.",
+    "T:WIN_BATTLE_MONUMENT_ALL_SAME_GENERATION" => "Win a full Battle Monument attempt with a team from one generation.",
+    "P:Curator" => "Find 450 different items. Clerks then have a rare find every day.",
+    "P:Dex Guardian" => "Have 900 different Pokémon at once. Wild shinies are then more common."
+  }.freeze unless const_defined?(:SHORT, false)
+
+  # What it's for. That it's a title is said beside its name, and one to do once needs no count
+  def about(entry)
+    words = entry[:data].description.to_s
+    if SHORT[DeckPin.key(entry)]
+      far = words[/[\d,]+\/[\d,]+ so far\./]
+      words = _INTL(SHORT[DeckPin.key(entry)]) + (far ? " " + far : "")
+    end
+    words = words.sub(/\s*Title: #{Regexp.escape(entry[:title].to_s)}\.?\s*\z/, "") if entry[:title]
+    return words.sub(/\s*0\/1 so far\./, "")
+  end
+
+  # What's said beside its name: its rank, that it's pinned or on your card, or when you earned it
+  def beside(entry)
+    return [_INTL("Pinned"), DeckTheme[:accent]] if DeckPin.key(entry) == DeckPin.pinned
+    return [_INTL("On Card"), DeckTheme[:accent]] if entry[:shown]
+    return entry[:title] ? [_INTL("Title"), DeckTheme[:soft]] : nil if !entry[:done]
+    return [_INTL(DeckPlus::RANKS[entry[:rank] - 1][0]), DeckTheme[:good]] if entry[:rank]
+    @times ||= DeckPin.earned_at
+    at = @times[entry[:data].name]
+    return [_INTL("Earned"), DeckTheme[:good]] if !at
+    day = Time.at(at)
+    return [_INTL("Earned {1}", day.strftime(day.year == Time.now.year ? "%b %-d" : "%b %-d, %Y")), DeckTheme[:good]]
+  end
+
+  def draw
+    bmp = @sprite.bitmap
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    list = shown_list
+    pbSetSystemFont(bmp)
+    # The page, which of them it is, and how many are earned in it
+    DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.write(bmp, 18, 12, 200, cat[1], :accent)
+    @cats.each_index { |i| bmp.fill_rect(256 - @cats.length * 7 + i * 14, 24, 8, 4, DeckTheme[i == @left ? :accent : :line]) }
+    DeckStyle.write(bmp, 320, 12, 174, _INTL("{1}/{2} earned", cat[2].count { |entry| entry[:done] }, cat[2].length), :text, 2)
+    # The medals
+    DeckStyle.box(bmp, 4, 48, 504, 244, DeckTheme[:edge], DeckTheme[:box])
+    if list.empty?
+      words = DeckPin.hide? && !cat[2].empty? ? _INTL("All earned") : _INTL("None yet")
+      DeckStyle.write(bmp, 4, 154, 504, words, :faint, 1)
+      return DeckFoot.draw(bmp, cat[1], cat[0] == :progress ? _INTL("The ones you've started are here.") : _INTL("Press X to see the earned ones."), :text, :soft)
+    end
+    rows = (list.length + WIDE - 1) / WIDE
+    row = @right / WIDE
+    @right_top = row - TALL + 1 if row - @right_top >= TALL
+    @right_top = row if row < @right_top
+    @right_top = [[@right_top, rows - TALL].min, 0].max
+    star = DeckShiny.gold_star rescue nil
+    (list[@right_top * WIDE, WIDE * TALL] || []).each_with_index do |entry, i|
+      x, y = 10 + i % WIDE * 60, 50 + i / WIDE * 60
+      if @right_top * WIDE + i == @right
+        DeckStyle.box(bmp, x, y, 60, 60, DeckTheme[:edge], DeckTheme[:lit])
+      end
+      DeckMedals.draw(bmp, x, y, entry, secret?(entry))
+      bmp.blt(x + 44, y + 2, star, star.rect) if star && DeckPin.key(entry) == DeckPin.pinned
+    end
+    if rows > TALL   # How far down you are
+      bmp.fill_rect(496, 54, 4, 232, DeckTheme[:slot])
+      size = [232 * TALL / rows / 2 * 2, 12].max
+      bmp.fill_rect(496, 54 + (232 - size) * @right_top / (rows - TALL) / 2 * 2, 4, size, DeckTheme[:edge])
+    end
+    # The one you're on
+    entry = list[@right]
+    hidden = secret?(entry)
+    DeckStyle.box(bmp, 4, 296, 504, 80, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    lines = DeckStyle.wrap(bmp, hidden ? _INTL("Keep playing to find out.") : about(entry), 476)
+    top = lines.length > 1 ? 296 : 304
+    tag = @said ? [@said, DeckTheme[:soft]] : hidden ? nil : beside(entry)
+    wide = tag ? bmp.text_size(tag[0]).width + 4 : 0
+    DeckStyle.roll_text(bmp, 18, top, 476 - wide - (tag ? 12 : 0), hidden ? "???" : entry[:data].name, entry[:done] ? :accent : :text)
+    if tag
+      bmp.font.color = tag[1]
+      bmp.draw_text(494 - wide, top, wide, 32, tag[0], 2)
+    end
+    if lines.length > 1
+      DeckStyle.write(bmp, 18, 320, 476, lines[0], :soft)
+      DeckStyle.roll_text(bmp, 18, 344, 476, lines[1..-1].join(" "), :soft)
+    else
+      DeckStyle.write(bmp, 18, 332, 476, lines[0].to_s, :soft)
     end
   end
 end
