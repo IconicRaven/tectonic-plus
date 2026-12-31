@@ -1,3 +1,7 @@
+Version 1.3.93
+- 44 new medals, like Firefighter for knocking out a Fire type with a Squirtle, or Mad Tea Party for winning with Hatterene, Lopunny and Polteageist.
+- Medals for certain Pokémon are on three pages now: Pokémon, Teams and Stories.
+
 Version 1.3.92
 - 42 new medals on a page called Stories, like Cat and Mouse for knocking out a Rattata with a Meowth, or Sunflower Field for winning in the sunshine with a Sunflora.
 - Every medal has the same octagon border. It's gold, and only medals with ranks start at bronze and silver.
