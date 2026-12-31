@@ -1,3 +1,8 @@
+Version 1.3.84
+- Today's Three: three small goals a day, picked from what you're close to. Each one is a stamp, and seven stamps are a gift. Nothing is lost by missing a day, and you can swap one goal a day. They're on the Welcome Back card, and in Records, Today.
+- Spotted Today: each day, lots of one Pokémon are in one of the places you've been. A paw print shows it on the Town Map and in the DexNav.
+- Almost There: a pop-up when you're one step from an Area star, an evolution or an achievement.
+
 Version 1.3.83
 - Your Ledyba and Ledian now show their own color on the Partner Card, in the Mailbox, the donation log and the Journey, and in the Summary's small picture.
 

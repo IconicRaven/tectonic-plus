@@ -15889,7 +15889,7 @@ class PokemonGameInfoMenu_Scene
     next deck_commands.bind(self).call(commands) if DeckUI.true_classic?
     spot = commands.length - 1   # Above Cancel
     loop do
-      more = { "Today" => DeckTodayScreen, "Your Journey" => DeckJourneyScreen, "Donation Log" => DeckDonateLog, "Photo Album" => DeckAlbum }
+      more = { "Today" => DeckGoalsPage, "Your Journey" => DeckJourneyScreen, "Donation Log" => DeckDonateLog, "Photo Album" => DeckAlbum }
       more = { "Photo Album" => DeckAlbum } if !DeckStyle.on?
       picked = deck_commands.bind(self).call(commands[0...spot] + more.keys + commands[spot..-1])
       break picked >= spot + more.length ? picked - more.length : picked if !picked.between?(spot, spot + more.length - 1)
@@ -45760,6 +45760,7 @@ class PokeBattle_Battle
         end
         if @decision == 4
           DeckPlus.add(:caught)
+          DeckPlus.add(:deck_spotted) if DeckSpotted.data && pbParty(1).any? { |one| one && one.species == DeckSpotted.data.species }
           hour = Time.now.hour
           slot = hour >= 4 && hour < 10 ? :morning : hour >= 10 && hour < 20 ? :day : :night
           clock = DeckPlus.seen_set(:clock)
@@ -59792,7 +59793,7 @@ class DeckMailPage
     end
     scroll_bar(bmp, 58, 270, list.length, ROWS)
     going = DeckHome.out.count { |one| one[1] == :mail }
-    DeckStyle.write(bmp, 18, 344, 476, going == 0 ? _INTL("Press X to send {1} something.", DeckHome.name) : going == 1 ? _INTL("1 on its way to {1}", DeckHome.name) : _INTL("{1} on their way to {2}", going, DeckHome.name), :soft)
+    DeckStyle.write(bmp, 18, 344, 476, going == 0 ? _INTL("Press X to send {1} something.", DeckHome.name.to_s.empty? ? _INTL("your partner") : DeckHome.name) : going == 1 ? _INTL("1 on its way to {1}", DeckHome.name) : _INTL("{1} on their way to {2}", going, DeckHome.name), :soft)
   end
 
   def open_letter(letter)
@@ -61219,4 +61220,634 @@ class PokemonPokedexInfo_Scene
 
   alias_method :deck_page_before_team, :draw_page if !method_defined?(:deck_page_before_team)
   def draw_page; DeckTeamColors.as(deck_color) { deck_page_before_team }; end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.84: TODAY'S THREE. Three small goals a day, picked from what you're close to: a place,
+# your team, and something easy. Each one is a stamp, and seven stamps are a gift. Nothing is lost by
+# missing a day. One goal a day can be swapped. They're on the Welcome Back card, and in Records, Today.
+# A day starts at four in the morning, so a late night counts as the evening before
+#===============================================================================
+module DeckThree
+  CARD = 7 unless const_defined?(:CARD, false)   # Stamps for a gift
+  EARLY = 4 * 60 * 60 unless const_defined?(:EARLY, false)
+  EASY = %i[catch steps wish chain spotted photo].freeze unless const_defined?(:EASY, false)
+  TICK = %w[.......# ......## #....##. ##..##.. .####... ..##....].freeze unless const_defined?(:TICK, false)
+  RING = %w[.####. #....# #....# #....# #....# .####.].freeze unless const_defined?(:RING, false)
+
+  class << self
+    def day; return (Time.now - EARLY).strftime("%Y-%m-%d"); end
+
+    # Only plain things, as it's part of the save
+    def book
+      kept = $PokemonGlobal.instance_variable_get(:@deck_three)
+      if !kept.is_a?(Hash)
+        kept = { :day => nil, :goals => [], :stamps => 0, :cards => 0 }
+        $PokemonGlobal.instance_variable_set(:@deck_three, kept)
+      end
+      return kept
+    end
+
+    def goals; return book[:goals]; end
+    def stamps; return book[:stamps].to_i; end
+    def full?; return stamps >= CARD; end
+    def ready?; return $PokemonGlobal && $Trainer && $Trainer.party.any? { |one| !one.egg? } && $PokemonBag && visited.length >= 3; end
+    def visited; return DeckSpotted.places; end
+
+    # The same three all day, whatever is loaded again
+    def luck(more = ""); return Random.new("#{$Trainer.id}#{day}#{more}".bytes.reduce(7) { |sum, byte| (sum * 31 + byte) % 2_147_483_647 }); end
+
+    # True when a new day has begun
+    def check
+      return false if !ready? || book[:day] == day
+      DeckSpotted.choose
+      book[:day] = day
+      book[:swapped] = false
+      book[:goals] = pick(luck)
+      return !goals.empty?
+    rescue StandardError => e
+      DeckUI.note_error("Today's Three", e)
+      return false
+    end
+
+    def pick(chance)
+      found = [place_goal(chance), team_goal(chance)].compact
+      easy_goals(chance).each { |one| found.push(one) if found.length < 3 }
+      return found
+    end
+
+    def goal(kind, need, more = {})
+      made = { :kind => kind, :need => need, :done => false }.merge(more)
+      made[:from] = 0
+      made[:from] = far(made)
+      return made
+    end
+
+    # Somewhere you've been, the nearer to done the likelier
+    def place_goal(chance, not_kind = nil)
+      kinds = [:trainers, :wild].shuffle(:random => chance) - [not_kind]
+      kinds.each do |kind|
+        open = visited.keys.map do |name|
+          done, of = kind == :trainers ? trainers_of(name) : wild_of(name)
+          [name, of - done, DeckNext.near(done, of)] if of > done
+        end.compact
+        next if open.empty?
+        name, left, _near = open.sort_by { |one| [-one[2], one[0]] }.first(5).sample(:random => chance)
+        return goal(kind, left > 3 ? 2 : 1, :name => name)
+      end
+      return nil
+    end
+
+    def trainers_of(name)
+      people = DeckTrainers.in_area(name).select { |one| $PokemonGlobal.visitedMaps[one.map] }
+      return [DeckTrainers.perfect(people), people.length]
+    end
+
+    # Only who lives in its grass and caves: no gifts, nobody who needs a trip over water, no Legendaries
+    def wild_of(name)
+      species = DeckSpotted.living(name).map { |_map, _type, entry| GameData::Species.get(entry[1]).species }.uniq
+      return [species.count { |one| $Trainer.owned?(one) }, species.length]
+    end
+
+    def next_form(pokemon)
+      GameData::Species.get(pokemon.species).get_evolutions.each do |species, method, level|
+        return level if method == :Level && level.is_a?(Integer) && level > pokemon.level && level <= getLevelCap && species
+      end
+      return nil
+    end
+
+    # Someone close to evolving, or a level or two for whoever has room to grow
+    def team_goal(chance)
+      party = $Trainer.party.reject(&:egg?)
+      near = party.map { |one| [one, next_form(one)] }.select { |one, level| level && level - one.level <= 3 }
+      if !near.empty?
+        one, level = near.min_by { |who, at| at - who.level }
+        return goal(:evolve, 1, :who => one.personalID, :was => one.species, :name => one.name, :at => level)
+      end
+      grows = party.select { |one| one.level + 2 <= getLevelCap }
+      return nil if grows.empty?
+      one = grows.sample(:random => chance)
+      return goal(:level, 2, :who => one.personalID, :name => one.name)
+    end
+
+    def easy_goals(chance, not_kinds = [])
+      return (EASY - not_kinds).shuffle(:random => chance).map { |kind| easy(kind) }.compact
+    end
+
+    def easy(kind)
+      case kind
+      when :catch then return goal(:catch, 3)
+      when :steps then return goal(:steps, 1000)
+      when :photo then return goal(:photo, 1)
+      when :wish then return DeckWish.wished? || !$PokemonGlobal.pokecenterMapId.to_i.between?(1, 9999) ? nil : goal(:wish, 1)
+      when :chain then return DeckChain.count >= 5 || !$Trainer.pokedex.owned_count.between?(10, 9999) ? nil : goal(:chain, 5)
+      when :spotted then return DeckSpotted.today ? goal(:spotted, 2, :name => DeckSpotted.name) : nil
+      end
+    end
+
+    def someone(id)
+      return $Trainer.party.find { |one| one.personalID == id } || $PokemonStorage.boxes.each { |box| box.pokemon.each { |one| return one if one && one.personalID == id } } && nil
+    end
+
+    # How far along, from where it stood when the day began
+    def far(one)
+      now = case one[:kind]
+            when :trainers then trainers_of(one[:name])[0]
+            when :wild then wild_of(one[:name])[0]
+            when :catch then DeckPlus.count(:caught)
+            when :steps then DeckPlus.count(:steps)
+            when :photo then DeckPlus.count(:deck_snaps)
+            when :spotted then DeckPlus.count(:deck_spotted)
+            when :chain then one[:best].to_i
+            when :wish then DeckWish.wished? ? 1 : 0
+            when :level then (someone(one[:who]) || (return 0)).level
+            when :evolve
+              who = someone(one[:who])
+              return who && who.species != one[:was] ? 1 : 0
+            else 0
+            end
+      return now - one[:from].to_i
+    end
+
+    def progress(one); return one[:done] ? one[:need] : far(one).clamp(0, one[:need]); end
+
+    def words(one)
+      many = one[:need] > 1
+      case one[:kind]
+      when :trainers then return many ? _INTL("Perfect {1} trainers in {2}", one[:need], one[:name]) : _INTL("Perfect a trainer in {1}", one[:name])
+      when :wild then return many ? _INTL("Catch {1} new ones in {2}", one[:need], one[:name]) : _INTL("Catch a new one in {1}", one[:name])
+      when :evolve then return _INTL("Evolve {1} at Lv. {2}", one[:name], one[:at])
+      when :level then return _INTL("Raise {1} {2} levels", one[:name], one[:need])
+      when :catch then return _INTL("Catch {1} Pokémon", one[:need])
+      when :steps then return _INTL("Walk {1} steps", DeckPlus.commas(one[:need]))
+      when :photo then return _INTL("Take a photo")
+      when :wish then return _INTL("Make your Daily Wish")
+      when :chain then return _INTL("Reach a chain of {1}", one[:need])
+      when :spotted then return _INTL("Catch {1} {2}", one[:need], one[:name])
+      end
+      return ""
+    end
+
+    def short(one)
+      case one[:kind]
+      when :trainers then return _INTL("Perfect {1} in {2}", one[:need], one[:name])
+      when :wild then return _INTL("Catch {1} new in {2}", one[:need], one[:name])
+      end
+      return words(one)
+    end
+
+    # Now and then on the map: a new day, and what's been done
+    def tick
+      @look = (@look || 0) + 1
+      return if @look % (Graphics.frame_rate * 2) != 0 || !ready?
+      if check
+        DeckUI.banner(_INTL("Today's Three"), _INTL("New goals are in Records, Today"), :plain)
+        return
+      end
+      goals.each do |one|
+        next if one[:done]
+        one[:best] = [one[:best].to_i, DeckChain.count].max if one[:kind] == :chain
+        next if far(one) < one[:need]
+        one[:done] = true
+        book[:stamps] = stamps + 1
+        count = goals.count { |other| other[:done] }
+        DeckUI.banner(count == goals.length ? _INTL("Today's Three: all done!") : _INTL("Today's Three: {1} of {2}", count, goals.length), words(one), :plain)
+        DeckUI.banner(_INTL("Stamp card full"), _INTL("Your gift is in Records, Today"), :plain) if stamps == CARD
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Today's Three", e)
+    end
+
+    def swap(at)
+      old = goals[at]
+      return false if !old || old[:done] || book[:swapped]
+      kinds = goals.map { |one| one[:kind] }
+      chance = luck("swap")
+      place = [:trainers, :wild].include?(old[:kind]) ? place_goal(chance, old[:kind]) : nil
+      fresh = place || easy_goals(chance, kinds).first
+      return false if !fresh
+      goals[at] = fresh
+      book[:swapped] = true
+      return true
+    end
+
+    # The Daily Wish's own gifts, so it never gives more than the game already does
+    def gift
+      badges = $Trainer.badge_count
+      list = [badges < 3 ? [:EXPCANDYS, 3] : badges < 6 ? [:EXPCANDYM, 2] : [:EXPCANDYL, 1]]
+      pool = DeckWish.real(DeckWish::LUCK).reject { |item, *_rest| item == :BIGNUGGET }
+      list.push(pool[luck("card#{book[:cards]}").rand(pool.length)].first(2)) if !pool.empty?
+      return list
+    end
+
+    def claim
+      return if !full?
+      gifts = gift
+      book[:stamps] = stamps - CARD
+      book[:cards] = book[:cards].to_i + 1
+      gifts.each { |item, count| pbReceiveItem(item, count) }
+    end
+
+    # One goal on a line: a tick once it's done, and how far along
+    def line(bmp, x, y, wide, one, color = nil)
+      DeckUI.paint(bmp, one[:done] ? TICK : RING, x, y + 10, 2, DeckTheme[one[:done] ? :good : :soft], nil)
+      count = one[:done] ? _INTL("Done") : "#{DeckPlus.commas(progress(one))}/#{DeckPlus.commas(one[:need])}"
+      side = bmp.text_size(count).width
+      room = wide - 24 - side - 12
+      told = words(one)
+      told = short(one) if bmp.text_size(told).width > room * 6 / 5   # Even the narrow letters have an end
+      DeckEffects.write(bmp, x + 24, y, room, told, one[:done] ? :soft : color || :text)
+      DeckStyle.write(bmp, x + wide - side - 2, y, side + 2, count, one[:done] ? :good : :soft, 2)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.84: SPOTTED TODAY. Each day a crowd of one Pokémon is in one of the places you've been,
+# where it lives anyway: nearly half of the ones you meet in its grass are it. Shiny odds and levels are
+# the same as ever, and everyone else still shows up
+#===============================================================================
+module DeckSpotted
+  AWAY = %i[Special Water ActiveWater SewerWater WaterGrass OldRod GoodRod SuperRod FishingContest BugContest HeadbuttLow HeadbuttHigh RockSmash].freeze unless const_defined?(:AWAY, false)
+  ONCE = /\ASS |Contest/.freeze unless const_defined?(:ONCE, false)   # The ships and the contest: not somewhere to go back to
+  PART = 45 unless const_defined?(:PART, false)   # In a hundred
+  PAW = %w[..#..#.. .##..##. ##.##.## ##....## ..####.. .######. .######. ..#..#..].freeze unless const_defined?(:PAW, false)
+
+  class << self
+    def today
+      return nil if !$PokemonGlobal
+      kept = $PokemonGlobal.instance_variable_get(:@deck_spotted)
+      return kept.is_a?(Hash) && kept[:day] == DeckThree.day ? kept : nil
+    end
+
+    # { area => the maps of it you've been to where Pokémon live on land }
+    def places
+      ids = $PokemonGlobal.visitedMaps
+      key = [$PokemonGlobal.object_id, $PokemonGlobal.encounter_version, (ids.respond_to?(:count) ? ids.count { |one| one.is_a?(Array) ? one[1] : one } : 0)]
+      return @places if @places_key == key
+      @places_key = key
+      found = pbLoadMapInfos.keys.select { |id| ids[id] && !on_map(id).empty? }
+      return @places = found.group_by { |id| DeckItems.area_name(id) }.reject { |name, _ids| name =~ ONCE }
+    end
+
+    # [map, kind of ground, entry] for who lives on land there
+    def on_map(id)
+      data = GameData::Encounter.get(id, $PokemonGlobal.encounter_version)
+      return [] if !data
+      return data.types.flat_map do |type, list|
+        next [] if AWAY.include?(type) || type.to_s.start_with?("Water")
+        list.reject { |entry| GameData::Species.get(entry[1]).isLegendary? }.map { |entry| [id, type, entry] }
+      end
+    end
+
+    def living(name); return (places[name] || []).flat_map { |id| on_map(id) }; end
+
+    # Someone you haven't caught yet half of the time, and never the same place twice in a row
+    def choose
+      chance = DeckThree.luck("spotted")
+      before = $PokemonGlobal.instance_variable_get(:@deck_spotted)
+      names = places.keys.sort
+      names -= [before[:name]] if before.is_a?(Hash) && names.length > 1
+      kept = nil
+      names = names.select { |name| living(name).map { |one| one[2][1] }.uniq.length >= 3 }   # Where a crowd is something to see
+      if !names.empty?
+        everyone = names.flat_map { |name| living(name).map { |map, type, entry| [name, map, type, entry[1]] } }
+        fresh = everyone.reject { |one| $Trainer.owned?(GameData::Species.get(one[3]).species) }
+        pool = !fresh.empty? && chance.rand(2) == 0 ? fresh : everyone
+        place = pool.map(&:first).uniq.sample(:random => chance)   # Every place as likely as another
+        name, map, type, species = pool.select { |one| one[0] == place }.sample(:random => chance)
+        kept = { :day => DeckThree.day, :name => name, :map => map, :type => type, :species => species }
+      end
+      $PokemonGlobal.instance_variable_set(:@deck_spotted, kept)
+    end
+
+    def data; return today && GameData::Species.try_get(today[:species]); end
+    def name; return data ? data.name : ""; end
+    def here?(map = $game_map.map_id); return today && DeckItems.area_name(map) == today[:name] ? true : false; end
+
+    # The one for this step, or nil for anyone
+    def meet(list)
+      return nil if !today || !here? || !list || $game_temp.in_menu
+      return nil if DeckChain.focused && DeckChain.focused[0] != data.species   # You're looking for somebody else
+      entry = list.find { |one| one[1] == today[:species] }
+      return nil if !entry || rand(100) >= PART
+      return [entry[1], rand(entry[2]..entry[3])]
+    rescue StandardError => e
+      DeckUI.note_error("Spotted Today", e)
+      return nil
+    end
+
+    # Once, the first time you're there that day
+    def tick
+      @look = (@look || 0) + 1
+      return if @look % Graphics.frame_rate != 0 || !today || today[:told] || !here?
+      today[:told] = true
+      DeckUI.banner(_INTL("Spotted Today"), _INTL("Lots of {1} are here!", name), icon)
+    rescue StandardError => e
+      DeckUI.note_error("Spotted Today", e)
+    end
+
+    # Its small picture, a frame of it, as wide as a banner's place for one
+    def icon
+      whole = Bitmap.new(GameData::Species.icon_filename(data.species, data.form))
+      one = Bitmap.new(44, 54)
+      side = whole.height
+      one.blt(0, 0, whole, Rect.new((side - 44) / 4 * 2, (side - 54) / 4 * 2, 44, 54))
+      whole.dispose
+      return one
+    end
+
+    def mark
+      return @mark if @mark && !@mark.disposed?
+      bmp = Bitmap.new(32, 32)
+      [[-2, 0], [2, 0], [0, -2], [0, 2]].each { |dx, dy| DeckUI.paint(bmp, PAW, 8 + dx, 8 + dy, 2, Color.new(24, 24, 34), nil) }
+      DeckUI.paint(bmp, PAW, 8, 8, 2, Color.new(255, 255, 255), nil)
+      return @mark = bmp
+    end
+  end
+end
+
+class PokemonEncounters
+  alias_method :deck_choose_before_crowd, :choose_wild_pokemon if !method_defined?(:deck_choose_before_crowd)
+  def choose_wild_pokemon(enc_type, chance_rolls = 1)
+    return DeckSpotted.meet(@encounter_tables[enc_type]) || deck_choose_before_crowd(enc_type, chance_rolls)
+  end
+end
+
+# On the Town Map: a paw print, and its name in the heading
+class DeckRegionMap
+  alias_method :deck_stamps_before_spotted, :add_stamps if !method_defined?(:deck_stamps_before_spotted)
+  def add_stamps
+    DeckSpotted.instance_variable_set(:@mark, nil)
+    deck_stamps_before_spotted
+    return if !DeckSpotted.today
+    spot = (DeckRegionMap.maps_at || {}).select { |(number, _x, _y), _maps| number == @number }.find { |_at, maps| maps.any? { |id| DeckSpotted.here?(id) } }
+    @spotted_at = spot ? spot[0][1, 2] : nil
+    add_mark("spotted", DeckSpotted.mark, *@spotted_at, 4) if @spotted_at
+  rescue StandardError => e
+    DeckUI.note_error("Spotted on the map", e)
+  end
+
+  alias_method :deck_top_before_spotted, :deck_draw_top if !method_defined?(:deck_top_before_spotted)
+  def deck_draw_top(bmp)
+    here = DeckSpotted.today && maps_here.any? { |id| DeckSpotted.here?(id) }
+    return deck_top_before_spotted(bmp) if !here
+    pbSetSystemFont(bmp)
+    words = _INTL("Lots of {1}!", DeckSpotted.name)
+    side = bmp.text_size(words).width
+    DeckStyle.write(bmp, 494 - side - 2, 12, side + 2, words, :good, 2)
+    DeckEffects.write(bmp, 18, 12, 494 - side - 18 - 14, pbGetMapLocation(@mapX, @mapY), :accent)
+  end
+end
+
+# In the DexNav: the same paw print on its tile
+class DeckDexNav
+  alias_method :deck_row_before_spotted, :draw_row if !method_defined?(:deck_row_before_spotted)
+  def draw_row(bmp, row, y)
+    deck_row_before_spotted(bmp, row, y)
+    return if !DeckSpotted.today || @place != DeckSpotted.today[:name] || (@rows[row][5] && DeckTrainers.name_of(DeckSpotted.today[:map]) != @rows[row][0] && @rows[row][0] != _INTL("Elsewhere"))
+    step = 488 / @across / 2 * 2
+    @rows[row][3].each_with_index do |data, i|
+      next if data.id != DeckSpotted.data.id
+      DeckUI.paint(bmp, DeckSpotted::PAW, 14 + i * step + step - 6 - 20, y + 72, 2, DeckTheme[:good], nil)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.84: ALMOST THERE. After a battle, a catch or something found, a pop-up when you're one
+# step from something: an Area star, someone evolving, or the next rank of an achievement. Once for each
+#===============================================================================
+module DeckAlmost
+  KINDS = { :wild => "1 Pokémon left for a star here!", :trainers => "1 trainer left for a star here!", :items => "1 item left for a star here!" }.freeze unless const_defined?(:KINDS, false)
+
+  class << self
+    def said
+      kept = $PokemonGlobal.instance_variable_get(:@deck_almost)
+      $PokemonGlobal.instance_variable_set(:@deck_almost, kept = []) if !kept.is_a?(Array)
+      return kept
+    end
+
+    def tick
+      @look = (@look || 0) + 1
+      return if @look % (Graphics.frame_rate * 2) != 0 || !$PokemonGlobal || !$Trainer
+      area = DeckItems.area_name
+      now = [$PokemonGlobal.object_id, area, $Trainer.pokedex.owned_count, DeckToday.battles, DeckPlus.count(:found), $Trainer.party.map { |one| [one.personalID, one.level] }]
+      before = @before
+      return if now == before
+      @before = now
+      @parts, parts = parts_of(area), @parts
+      @goals, goals = goals_now, @goals
+      return if !before || before[0] != now[0]   # Just opened
+      words, key = news(area, before, now, parts, goals)
+      return if !words || said.include?(key)
+      said.push(key)
+      said.shift if said.length > 300
+      DeckUI.banner(_INTL("Almost There"), words, :plain)
+    rescue StandardError => e
+      DeckUI.note_error("Almost There", e)
+    end
+
+    def parts_of(area); return DeckMastery.parts(area).each_with_object({}) { |(kind, done, of), all| all[kind] = [done, of] }; end
+
+    def goals_now
+      return DeckPlus.ranked.each_with_object({}) { |(_tab, name, now, steps, _words), all| all[name] = [now.to_i, steps] }
+    end
+
+    def news(area, before, now, parts, goals)
+      if area == before[1]
+        @parts.each do |kind, (done, of)|
+          old = parts && parts[kind]
+          return [_INTL(KINDS[kind]), "#{area}:#{kind}"] if old && done > old[0] && of - done == 1 && of >= 3 && KINDS[kind]
+        end
+      end
+      levels = before[5].to_h
+      $Trainer.party.each do |one|
+        next if one.egg? || !levels[one.personalID] || one.level <= levels[one.personalID]
+        return [_INTL("{1} evolves at the next level!", one.name), "evolve:#{one.personalID}:#{one.level}"] if DeckThree.next_form(one) == one.level + 1
+      end
+      @goals.each do |name, (count, steps)|
+        old = goals && goals[name]
+        rank = steps.index { |step| count < step }
+        next if !old || !rank || count <= old[0] || steps[rank] - count != 1 || steps[rank] < 5
+        return [_INTL("{1}: 1 to go for {2}", name, DeckPlus::RANKS[rank][0]), "goal:#{name}:#{rank}"]
+      end
+      return nil
+    end
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_tick_before_three, :tick if !method_defined?(:deck_tick_before_three)
+    def tick
+      deck_tick_before_three
+      return if !$PokemonGlobal || !$Trainer || !$game_map
+      DeckThree.tick
+      DeckSpotted.tick
+      DeckAlmost.tick
+    end
+  end
+end
+
+# A banner with no picture and no more words than it was given
+module DeckUI
+  class << self
+    alias_method :deck_open_banner_before_plain, :open_banner if !method_defined?(:deck_open_banner_before_plain)
+    def open_banner(heading, text, kind)
+      @plain_banner = kind == :plain
+      return deck_open_banner_before_plain(heading, text, @plain_banner ? :medal : kind)
+    ensure
+      @plain_banner = false
+    end
+
+    alias_method :deck_words_before_plain, :achievement_words if !method_defined?(:deck_words_before_plain)
+    def achievement_words(name); return @plain_banner ? nil : deck_words_before_plain(name); end
+
+    # Photos count by the photo, as the album's own number goes down when one is deleted
+    alias_method :deck_photo_before_three, :take_photo if !method_defined?(:deck_photo_before_three)
+    def take_photo
+      deck_photo_before_three
+      DeckPlus.add(:deck_snaps) if $PokemonGlobal
+    end
+  end
+end
+
+#===============================================================================
+# Records, Today: the three goals, the stamps and who's been spotted. X is Today's Adventure
+#===============================================================================
+class DeckGoalsPage
+  include DeckSheet
+
+  def main
+    DeckThree.check
+    open_sheet([[8, 40], [52, 184], [240, 66], [310, 70]])
+    show_hints
+    DeckUI.during(:goals) do
+      loop do
+        Graphics.update
+        Input.update
+        pbUpdateSpriteHash(@sprites)
+        if Input.trigger?(Input::BACK) then break
+        elsif Input.trigger?(Input::USE) && DeckThree.full?
+          pbPlayDecisionSE
+          DeckThree.claim
+          again
+        elsif Input.trigger?(Input::ACTION)
+          pbPlayDecisionSE
+          pbFadeOutIn { DeckTodayScreen.new.main }
+        elsif Input.trigger?(Input::SPECIAL) && can_swap?
+          pbPlayDecisionSE
+          if pbConfirmMessage(_INTL("Swap this goal for another? You can do that once a day."))
+            DeckThree.swap(@here)
+            again
+          end
+        elsif (Input.trigger?(Input::UP) || Input.trigger?(Input::DOWN)) && DeckThree.goals.length > 1
+          @here = (@here + (Input.trigger?(Input::UP) ? -1 : 1)) % DeckThree.goals.length
+          pbPlayCursorSE
+          again
+        end
+      end
+    end
+    pbPlayCloseMenuSE
+    close_sheet
+  end
+
+  def again
+    draw_sheet
+    show_hints
+  end
+
+  def can_swap?
+    one = DeckThree.goals[@here]
+    return one && !one[:done] && !DeckThree.book[:swapped] ? true : false
+  end
+
+  def show_hints
+    list = []
+    list.push([:A, "Open Gift"]) if DeckThree.full?
+    list.push([:X, "Your Day"])
+    list.push([:Y, "Swap"]) if can_swap?
+    DeckUI::HINTS[:goals] = list + [[:B, "Back"]]
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 240, _INTL("Today's Three"), :accent)
+    DeckStyle.write(bmp, 260, 12, 234, (Time.now - DeckThree::EARLY).strftime("%A, %b %-d"), :soft, 2)
+    goals = DeckThree.goals
+    DeckStyle.write(bmp, 18, 128, 476, _INTL("Goals start after a few more areas."), :soft, 1) if goals.empty?
+    goals.each_with_index do |one, i|
+      y = 58 + i * 58
+      here = i == @here
+      DeckStyle.box(bmp, 10, y, 492, 56, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
+      DeckThree.line(bmp, 22, y + 4, 468, one)
+      bmp.fill_rect(22, y + 40, 468, 8, DeckTheme[here ? :box : :line])
+      DeckLively.fill(bmp, 22, y + 40, 468 * DeckThree.progress(one) / one[:need] / 2 * 2, 8, DeckTheme[one[:done] ? :good : :edge])
+    end
+    draw_stamps(bmp)
+    draw_spotted(bmp)
+  end
+
+  def draw_stamps(bmp)
+    full = DeckThree.full?
+    DeckStyle.write(bmp, 18, 256, 130, full ? _INTL("Card full!") : _INTL("Stamps"), full ? :good : :accent)
+    DeckThree::CARD.times do |i|
+      x = 154 + i * 48
+      got = i < DeckThree.stamps
+      DeckStyle.box(bmp, x, 252, 42, 42, DeckTheme[got ? :edge : :line], DeckTheme[got ? :lit : :slot])
+      DeckUI.paint(bmp, DeckMastery::STAR, x + 10, 264, 2, DeckTheme[:accent], nil) if got
+    end
+  end
+
+  def draw_spotted(bmp)
+    data = DeckSpotted.data
+    return DeckStyle.write(bmp, 18, 328, 476, _INTL("Nobody's been spotted today."), :soft, 1) if !data
+    picture = Bitmap.new(GameData::Species.icon_filename(data.species, data.form))
+    bmp.blt(16, 310, picture, Rect.new(0, 0, picture.height, picture.height))
+    picture.dispose
+    DeckStyle.write(bmp, 90, 316, 400, _INTL("Spotted Today: {1}", data.name), :accent)
+    DeckEffects.write(bmp, 90, 342, 404, _INTL("Lots of them in {1}", DeckSpotted.today[:name]), :text)
+  end
+end
+
+# The Welcome Back card is taller with the goals on it. What's New comes first after an update
+class DeckWelcome
+  GOALS = 126 unless const_defined?(:GOALS, false)
+
+  def goals?; return (@notes.nil? || @notes.empty?) && !(@goals || []).empty?; end
+
+  alias_method :deck_tall_before_goals, :bottom_tall if !method_defined?(:deck_tall_before_goals)
+  def bottom_tall; return goals? ? BOTTOM + GOALS : deck_tall_before_goals; end
+
+  alias_method :deck_open_before_goals, :open_card if !method_defined?(:deck_open_before_goals)
+  def open_card
+    DeckThree.check
+    @goals = DeckThree.goals
+    @notes = DeckNotes.unseen rescue []
+    if !goals?
+      DeckUI.banner(_INTL("Today's Three"), _INTL("Your goals are in Records, Today"), :plain) if !(@goals || []).empty? && @goals.none? { |one| one[:done] }
+      return deck_open_before_goals
+    end
+    @age = 0
+    @top_view = Viewport.new(0, 0, Graphics.width, TOP)
+    @bottom_view = Viewport.new(0, Graphics.height - bottom_tall, Graphics.width, bottom_tall)
+    @top_view.z = @bottom_view.z = 99_999
+    @sprites = [panel(@top_view, 4, 58), panel(@bottom_view, 4, 142 + GOALS)]
+    draw_top(@sprites[0].bitmap)
+    @party = []
+    bmp = @sprites[1].bitmap
+    draw_bottom(bmp)
+    bmp.fill_rect(16, 136, bmp.width - 32, 2, DeckTheme[:line])
+    pbSetSystemFont(bmp)
+    @goals.each_with_index { |one, i| DeckThree.line(bmp, 18, 142 + i * 27, bmp.width - 36, one) }
+    if DeckSpotted.today
+      y = 142 + @goals.length * 27
+      DeckUI.paint(bmp, DeckSpotted::PAW, 16, y + 8, 2, DeckTheme[:accent], nil)
+      words = _INTL("Lots of {1} in {2}", DeckSpotted.name, DeckSpotted.today[:name])
+      words = _INTL("{1} in {2}", DeckSpotted.name, DeckSpotted.today[:name]) if bmp.text_size(words).width > (bmp.width - 60) * 6 / 5
+      DeckEffects.write(bmp, 42, y, bmp.width - 60, words, :accent)
+    end
+    place(0)
+  end
 end
