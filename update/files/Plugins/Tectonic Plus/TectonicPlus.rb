@@ -7797,7 +7797,7 @@ class PokemonSave_Scene
     rows.push([_INTL("Time"), minutes >= 60 ? "#{minutes / 60}h #{minutes % 60}m" : "#{minutes}m"])
     rows.push([_INTL("Badges"), $Trainer.badge_count.to_s])
     dex = $Trainer.pokedex
-    rows.push([_INTL("MasterDex"), "#{dex.owned_count}/#{dex.seen_count}"]) if $Trainer.has_pokedex
+    rows.push([_INTL("Dex"), DeckCollections.caught_of(dex)]) if $Trainer.has_pokedex
     @viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
     @viewport.z = 99_999
     card = Sprite.new(@viewport)
@@ -11039,9 +11039,9 @@ class PokemonPokedex_Scene
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 12, 200, @searchResults ? _INTL("Search results") : _INTL("MasterDex"), :accent)
     region = pbGetPokedexRegion
-    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Caught #{$Trainer.pokedex.owned_count(region)}"
+    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Caught #{$Trainer.pokedex.owned_count(region)}/#{DeckCollections.total}"
     words = "#{@dexlist.length} found" if @searchResults
-    DeckStyle.write(bmp, 220, 12, 274, words, :text, 2)
+    DeckStyle.write(bmp, 160, 12, 334, words, :text, 2)
     @portrait_in = nil
     data = deck_shown
     if !data
@@ -15626,7 +15626,7 @@ class PokemonTrainerCard_Scene
     $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
     dex = $Trainer.pokedex
     facts = [[_INTL("Time"), getSaveDurationLabel], [_INTL("Money"), "$#{$Trainer.money.to_s_formatted}"],
-             ["Dex", "#{dex.owned_count}/#{dex.seen_count}"]]
+             ["Dex", DeckCollections.caught_of(dex)]]
     facts.each_with_index do |(name, value), i|
       DeckStyle.pair(bmp, 16, 267 + i * 26, 146, name, value)
     end
@@ -26028,7 +26028,7 @@ class PokemonTrainerCard_Scene
     $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
     dex = $Trainer.pokedex
     facts = [[_INTL("Time"), getSaveDurationLabel], [_INTL("Money"), "$#{$Trainer.money.to_s_formatted}"],
-             ["Dex", "#{dex.owned_count}/#{dex.seen_count}"]]
+             ["Dex", DeckCollections.caught_of(dex)]]
     facts.each_with_index do |(name, value), i|
       DeckStyle.pair(bmp, 16, 267 + i * 26, 146, name, value)
     end
@@ -33040,9 +33040,9 @@ class PokemonPokedex_Scene
     pbSetSystemFont(bmp)
     DeckStyle.write(bmp, 18, 12, 200, @searchResults ? _INTL("Search results") : _INTL("MasterDex"), :accent)
     region = pbGetPokedexRegion
-    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Caught #{$Trainer.pokedex.owned_count(region)}"
+    words = "Seen #{$Trainer.pokedex.seen_count(region)}   Caught #{$Trainer.pokedex.owned_count(region)}/#{DeckCollections.total}"
     words = "#{@dexlist.length} found" if @searchResults
-    DeckStyle.write(bmp, 220, 12, 274, words, :text, 2)
+    DeckStyle.write(bmp, 160, 12, 334, words, :text, 2)
     @portrait_in = nil
     data = deck_shown
     if !data
@@ -33677,7 +33677,7 @@ module DeckSaveCard
     if DeckStyle.on?   # The player, badges, Pokédex and time in one row under the party, in regular letters
       bmp.fill_rect(36, top + 86, 440, 2, DeckTheme[:line])
       facts = [["Player", $Trainer.name], ["Time", "#{minutes / 60}h #{minutes % 60}m"], ["Badges", $Trainer.badge_count.to_s]]
-      facts.push(["MasterDex", $Trainer.pokedex.owned_count.to_s]) if $Trainer.has_pokedex
+      facts.push(["Caught", DeckCollections.caught_of]) if $Trainer.has_pokedex
       facts.each_with_index do |(label, value), i|   # Two columns, each label with its value at the column's right
         x = 40 + (i % 2) * 226
         y = top + 88 + (i / 2) * 24
@@ -33688,7 +33688,7 @@ module DeckSaveCard
       who = DeckUI.tiny_width($Trainer.name) > 90 || $Trainer.name =~ /[^A-Za-z0-9 .-]/ ? "" : $Trainer.name
       DeckUI.tiny_text(bmp, 40, top + 72, [who, format("%d:%02d", minutes / 60, minutes % 60)].reject(&:empty?).join("  "), DeckTheme[:soft])
       facts = ["BADGES #{$Trainer.badge_count}"]
-      facts.push("DEX #{$Trainer.pokedex.owned_count}/#{$Trainer.pokedex.seen_count}") if $Trainer.has_pokedex
+      facts.push("DEX #{DeckCollections.caught_of}") if $Trainer.has_pokedex
       DeckUI.tiny_text(bmp, 40, top + 86, facts.join("  "), DeckTheme[:soft])
     end
     DeckTeamRow.stand(bmp, top + 20, $Trainer.party)
@@ -39620,7 +39620,7 @@ class PokemonTrainerCard_Scene
     $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
     dex = $Trainer.pokedex
     rows = [[CLOCK, getSaveDurationLabel], [COIN, "$#{$Trainer.money.to_s_formatted}"],
-            [BALL, "#{dex.owned_count}/#{dex.seen_count}"], [DAYS, $PokemonGlobal.startTime.strftime("%b %Y")]]
+            [BALL, DeckCollections.caught_of(dex)], [DAYS, $PokemonGlobal.startTime.strftime("%b %Y")]]
     rows.each_with_index do |(art, value), i|
       y = 262 + i * 28
       DeckUI.paint(bmp, art, 16, y + 7, 2, DeckTheme[:soft], nil)
@@ -64183,4 +64183,33 @@ class DeckAchievements
     said = deck_beside_before_once(entry)
     return said || (!entry[:done] && ONCE.include?(DeckPin.key(entry)) ? [_INTL("Once a journey"), DeckTheme[:soft]] : nil)
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.4.0: ONE NUMBER FOR THE WHOLE DEX. Everything but Arceus can be had, 1,060 kinds. What
+# can't be, and the game's own test entries, never count as seen or caught, so every total agrees
+#===============================================================================
+module DeckCollections
+  class << self
+    def left_out; return @left_out ||= (NOT_IN_GAME + %i[TESTPOKEMON TESTPOKEMON2]).select { |id| GameData::Species.exists?(id) }; end
+
+    # How many kinds there are to catch
+    def total; return @total ||= GameData::Species::DATA.values.uniq.count { |data| data.form == 0 && !left_out.include?(data.species) }; end
+
+    # As it's said everywhere: what you've caught out of all there are
+    def caught_of(dex = $Trainer.pokedex); return "#{dex.owned_count}/#{total}"; end
+
+    def dex; return @whole_dex ||= deck_dex_before_real - left_out; end
+    def legends; return @whole_legends ||= deck_legends_before_real - left_out; end
+  end
+end
+
+class Player::Pokedex
+  alias_method :deck_count_before_whole, :count_species if !method_defined?(:deck_count_before_whole) && !private_method_defined?(:deck_count_before_whole)
+  def count_species(list, region = -1)
+    extra = DeckCollections.left_out.select { |id| list[id] }
+    return deck_count_before_whole(list, region) if extra.empty?
+    return deck_count_before_whole(list.reject { |id, _v| extra.include?(id) }, region)
+  end
+  private :count_species if private_method_defined?(:deck_count_before_whole)
 end
