@@ -1,10 +1,16 @@
+Version 1.3.88
+- Achievements are called Medals now, everywhere, and they're in Records, right under Today. Next Up in Collections still shows the ones you're close to.
+- The Trainer Card turns over: it opens from its back, and [Y] turns it to your Trainer Level. A partner's card turns to Head to Head. With Motion set to Reduced, it changes right away.
+- When a Trainer Level reward is ready, claim it with [R1] right on your Trainer Card.
+- The Trainer Card counts all of your medals now, not just Tectonic's.
+
 Version 1.3.87
-- Achievements: a Poké Ball medal you haven't earned shows the ball's line and button now, so you can tell what it is.
+- Medals: a Poké Ball medal you haven't earned shows the ball's line and button now, so you can tell what it is.
 
 Version 1.3.86
-- Achievements: every achievement has its own medal now, all on one grid. One you haven't earned is a silhouette, and it turns full color once you earn it. Medals with ranks go from bronze to silver to gold.
-- Achievements: [L1] and [R1] go through the pages, and [R2] sorts. The one you've pinned has a star on it.
-- The achievement pop-up shows the medal you just earned.
+- Medals: they're real medals now, all on one grid. One you haven't earned is a silhouette, and it turns full color once you earn it. Medals with ranks go from bronze to silver to gold.
+- Medals: [L1] and [R1] go through the pages, and [R2] sorts. The one you've pinned has a star on it.
+- The pop-up shows the medal you just earned.
 
 Version 1.3.85
 - Ribbons: your Pokémon earn one for the first of each big moment with you, like a Gym Badge, an Avatar or evolving. There are twelve. They're on the Summary's Info page, and [R2] there shows them all, with what each is for and where it was earned.
@@ -12,7 +18,7 @@ Version 1.3.85
 Version 1.3.84
 - Today's Three: three small goals a day, picked from what you're close to. Each one is a stamp, and seven stamps are a gift. Nothing is lost by missing a day, and you can swap one goal a day. They're on the Welcome Back card, and in Records, Today.
 - Spotted Today: each day, lots of one Pokémon are in one of the places you've been. A paw print shows it on the Town Map and in the DexNav.
-- Almost There: a pop-up when you're one step from an Area star, an evolution or an achievement.
+- Almost There: a pop-up when you're one step from an Area star, an evolution or a medal.
 
 Version 1.3.83
 - Your Ledyba and Ledian now show their own color on the Partner Card, in the Mailbox, the donation log and the Journey, and in the Summary's small picture.
@@ -23,7 +29,7 @@ Version 1.3.82
 
 Version 1.3.81
 - MasterDex: press [X] on the main page to see every Pokémon shiny, and again to go back. A Pokémon's own page matches it.
-- New achievement: It's Morphin' Time. Have a Ledyba or Ledian of each color. Shiny ones don't count.
+- New medal: It's Morphin' Time. Have a Ledyba or Ledian of each color. Shiny ones don't count.
 
 Version 1.3.80
 - The rare Green Ledian is now green all over, like Green Ledyba.
@@ -78,7 +84,7 @@ Version 1.3.68
 - Poison Avatars glow in a deeper violet.
 
 Version 1.3.67
-- The Trainer Card shows ten numbers: caught, seen, shinies, Legendaries, perfected trainers, areas, quests, achievements, your best chain and donations. Your team is one row of smaller pictures.
+- The Trainer Card shows ten numbers: caught, seen, shinies, Legendaries, perfected trainers, areas, quests, medals, your best chain and donations. Your team is one row of smaller pictures.
 Version 1.3.66
 - Home Link shares every Pokémon you catch and every trainer you perfect.
 Version 1.3.65
@@ -116,7 +122,7 @@ Version 1.3.55
 Version 1.3.54
 - The ItemDex tells you where to find an item: press [A] on it. It lists the areas, shops, wild Pokémon, donations and rewards that have it, with a check on what you already picked up. [A] there opens the Town Map or the MasterDex. Places you haven't been to and Pokémon you haven't seen stay a surprise.
 Version 1.3.53
-- New achievement: Scavenger, for drops from 50, 150 and 300 kinds of wild Pokémon.
+- New medal: Scavenger, for drops from 50, 150 and 300 kinds of wild Pokémon.
 - The two big collecting titles have a reward that's yours for good. Dex Guardian makes wild shinies a little more common. Curator gets a Daily Find at the clerks in Pokémon Centers: one rare item a day, from what your ItemDex is missing first.
 Version 1.3.52
 - Every kind of wild Pokémon has something it can drop now. One that carries nothing may leave a small thing behind that's like it, such as a Berry, a treat or a Ball. The more it's worth, the rarer it is.
@@ -124,7 +130,7 @@ Version 1.3.52
 Version 1.3.51
 - The ItemDex is a look-up of every item now, like an encyclopedia. An item gets a check once you've had it, and [Y] has filters that add up: found or not, type, what it helps with, held by wild Pokémon, and what it sells for.
 - A button opens an item in the ItemDex from the Bag, shops, Restock, the Donation Log, your Trainer Level, Collections rewards, the DexNav, the MasterDex, a Trainer's team, the item PC, and Item in the menu of a Pokémon.
-- Eight new achievements, for items found and for a living dex.
+- Eight new medals, for items found and for a living dex.
 - The Dex Rewards open again if you have a Deoxys or an Unown.
 Version 1.3.50
 - New in Guides: the ItemDex. It has every item in the game, with its picture, what it does and where you have it. Turn through the groups or search by name, or by what an item does.
@@ -200,7 +206,7 @@ Version 1.3.35
 - Move Tutors: what a move does has the whole width.
 - MasterDex: a long place has its own line on the Area page.
 - Battle: the longest names keep still in their boxes, and the battle info list fits two more lines.
-- Shop, donations, Town Map, achievements and titles: shorter words and more room.
+- Shop, donations, Town Map, medals and titles: shorter words and more room.
 
 Version 1.3.34
 - Bag: press Y and pick On Your Pokémon to see everything your Pokémon are holding, in your party and every box. A takes one back.
@@ -227,27 +233,27 @@ Version 1.3.31
 Version 1.3.30
 - Areas with Avatars open faster, most of all The Shelf. Their auras are kept instead of drawn again each time.
 - In battle, a move you can't choose, for example because of Taunt, is grey in the menu.
-- Achievements: those you've earned have a tick, so their names have room, and Collections counts Tectonic's and Tectonic+'s together.
+- Medals: those you've earned have a tick, so their names have room, and Collections counts Tectonic's and Tectonic+'s together.
 - The Quest Log says so when every quest is done.
 - A MasterDex entry always says Total beside the total of the stats.
 - Fixed small mistakes in the text, and "Exp.", "Avatar" and "Pokémon Center" are written the same way everywhere.
 
 Version 1.3.29
 - PC: sort a box, or all of them, by Can Evolve. Those that can evolve now come first, with your items counted, and then those your level cap allows.
-- The longest names of moves, Abilities, items, quests and achievements are shorter, so they fit without scrolling. For example, Transcendent Energy is Transcendence.
+- The longest names of moves, Abilities, items, quests and medals are shorter, so they fit without scrolling. For example, Transcendent Energy is Transcendence.
 - When someone shows you a Pokémon's page, like your starter's, A goes on.
-- Title screen: Achievements has its whole name, under More.
+- Title screen: Medals has its whole name, under More.
 - Battles with many Pokémon: the HP boxes of the two sides stand side by side, so they no longer cover a name.
 - In battle, the name of a move that would fail or is out of PP can be read on every color.
 
 Version 1.3.28
 - Long names have more room in the MasterDex, the MoveDex, Move Tutors and the battle info, so far fewer of them scroll.
 - In battle, Docs is now called Guides, like in the menu.
-- A new save starts at Trainer Level 1. It used to count achievements from your other saves. Saves you already have keep their level.
+- A new save starts at Trainer Level 1. It used to count medals from your other saves. Saves you already have keep their level.
 - The save screen shows long place names whole, and the MoveDex has room for its facts above long descriptions.
 
 Version 1.3.27
-- EXP and stat bars in the Summary and the MasterDex stay still too. Only bars for your progress fill up, like in Collections and Achievements.
+- EXP and stat bars in the Summary and the MasterDex stay still too. Only bars for your progress fill up, like in Collections and Medals.
 
 Version 1.3.26
 - HP bars in menus show your HP right away, instead of filling up every time. They still move when you heal.
@@ -321,7 +327,7 @@ Version 1.3.13
 - Lights at night fade out with the screen when you enter a house, instead of flickering.
 - Type tags on moves are whole again in battle.
 - The Focus Search tag fades away in areas where that Pokémon doesn't live.
-- The money symbol shows correctly in the Big Spender achievement.
+- The money symbol shows correctly in the Big Spender medal.
 - People notice a shiny Pokémon only now and then.
 - Grass no longer bends as you walk.
 
@@ -360,15 +366,15 @@ Version 1.3.9
 - At the Pokémon Center each Poké Ball lights up, and a warm glow passes over your team.
 - Signs with a place's name have a touch of the place: leaves, snowflakes, bubbles and more.
 - Today's Adventure: your team hops more slowly.
-- The achievement banner leaves a little sooner.
+- The medal banner leaves a little sooner.
 - With Motion on Reduced, only the puddles and the light in rooms stay.
 
 Version 1.3.8
 - Saving takes one step: Save goes to the file you're playing. Save to Another File is its own choice.
 - Quit to Menu is now Quit Without Saving, and it asks first.
-- Y pins everywhere: Settings, Collections and Achievements. In Collections, X opens the Town Map.
-- In Achievements, A shows a title you've earned on your Trainer Card.
-- Collections and Achievements say what each page is for.
+- Y pins everywhere: Settings, Collections and Medals. In Collections, X opens the Town Map.
+- In Medals, A shows a title you've earned on your Trainer Card.
+- Collections and Medals say what each page is for.
 - Clearer names: Documents is Guides, Modify is Edit, and Level is Level Up.
 - Levels show the cap only once you've reached it.
 - The MasterDex says Caught instead of Owned.
@@ -379,7 +385,7 @@ Version 1.3.8
 Version 1.3.7
 - Every menu that turns pages slides now: the Bag's pockets, PC boxes and the PC's info pages, the
   Photo Album, the donation pages and the naming keyboard too. Your party and the pockets stay put.
-- Collections and Achievements: the box at the bottom is bigger, and longer descriptions take two
+- Collections and Medals: the box at the bottom is bigger, and longer descriptions take two
   lines instead of scrolling.
 
 Version 1.3.6
@@ -388,7 +394,7 @@ Version 1.3.6
 - Fixed: Old Friend only counted time you spent standing still. It counts all the time you play.
 - With a partner in battle, only your own Pokémon count for Clutch, Comeback and Clean Sweep.
 - MasterDex: L2 and R2 play the next Pokémon's cry on every page, and it hops with it, big ones too.
-- Collections: X hides or shows what's finished and Y sorts, like in Achievements. R1 claims your
+- Collections: X hides or shows what's finished and Y sorts, like in Medals. R1 claims your
   Trainer Level reward.
 - Fixed: a scrolling name could wipe the tops of the letters below it.
 - The start menu no longer has your Pokémon beside it.
@@ -482,7 +488,7 @@ Version 1.2.97
 - Next Up: the first page of Collections shows the three things you're closest to finishing, and opens them
 - Town Map: a place with all its stars has a star of its own. The old stamps only showed when you were choosing where to fly
 - Finding the last item in an area gets a little party too, and the card shows the area's stars
-- New achievement: Stargazer, for earning Area stars
+- New medal: Stargazer, for earning Area stars
 - Items that come back each time, like the Glacial Labyrinth's, aren't counted anymore. The DexNav could never show them as found
 - Collections said there were no trainers in areas that have some
 
@@ -491,7 +497,7 @@ Version 1.2.96
 - Trainer Card: a gleam goes from badge to badge. Not with Motion on Reduced
 - Shops say goodbye after you buy or sell something
 - Your Pokémon notices a new name, its own or a teammate's
-- The achievement banner says what it's for, and two or three at once each get their own
+- The medal banner says what it's for, and two or three at once each get their own
 
 Version 1.2.95
 - Talking to your Pokémon: it keeps one thought instead of a new one every time. Ask again and it says the same, then it only shows how it feels, until a few minutes pass, you go somewhere new or something happens
@@ -535,7 +541,7 @@ Version 1.2.90
 - Empty pages say how to start: Quest Log, Tags, My Teams and the Photo Album
 
 Version 1.2.89
-- Collections: Pokémon, Legendaries, Shiny Record, Quests and Achievements fill their side of the screen. Each has a bar of how far along you are, then your six latest catches, the quests you're on, or the achievements you're closest to
+- Collections: Pokémon, Legendaries, Shiny Record, Quests and Medals fill their side of the screen. Each has a bar of how far along you are, then your six latest catches, the quests you're on, or the medals you're closest to
 
 Version 1.2.88
 - Evolving: the card at the top only names who's evolving. Who it becomes shows once it has
@@ -548,11 +554,11 @@ Version 1.2.88
 - Page arrows on the Summary and MasterDex sit inside the box, and Text Speed's choices are evenly spaced
 
 Version 1.2.87
-- Achievements are words only: no medal picture in banners or Your Journey, and no more talk of medals. In Your Journey, an achievement shows you, on the day you earned it
-- 18 new achievements for more of the game: Prime Time, Fine Tuning, Filing System, Groundskeeper, Tracker, First Try, Tribal Leader, Untouchable, First Aid, Strategist, Never Give Up, Walking Buddy, Thorough, Rain or Shine, Wishmaker, Well Read, and two hidden ones
+- Medals are words only in banners and Your Journey. In Your Journey, a medal shows you, on the day you earned it
+- 18 new medals for more of the game: Prime Time, Fine Tuning, Filing System, Groundskeeper, Tracker, First Try, Tribal Leader, Untouchable, First Aid, Strategist, Never Give Up, Walking Buddy, Thorough, Rain or Shine, Wishmaker, Well Read, and two hidden ones
 - Full House in Tectonic+ is now Full Box, as Tectonic has a Full House of its own
 - Party: 3-digit HP shows whole again. It was scrolling, so 146/146 could read as 46/146. No number scrolls anymore, on any screen
-- Achievements: the Monument page's name stands still
+- Medals: the Monument page's name stands still
 
 Version 1.2.86
 - New style: every line is in Chicago now. A line too long for its room scrolls in place, where it used to switch to other, squeezed letters
@@ -560,33 +566,33 @@ Version 1.2.86
 - The team Showcase keeps its small letters, so a whole team still fits
 
 Version 1.2.85
-- Achievements and Collections: no more blocks of wrapped text. Each line is one line, and anything too long scrolls, every row too
-- Achievements: the panes are taller, so more fits. The bottom says how it's sorted and what's pinned, and the top says how many are earned
+- Medals and Collections: no more blocks of wrapped text. Each line is one line, and anything too long scrolls, every row too
+- Medals: the panes are taller, so more fits. The bottom says how it's sorted and what's pinned, and the top says how many are earned
 - Collections: the top says how many are finished. Sort and Finished show their choices on the right, and Pokémon, Legendaries and the others show their count there
 - Both open where you left them
 
 Version 1.2.84
-- Collections on one screen, like Achievements: Areas, Trainers, Pokémon, Legendaries, Shiny Record, Quests and Achievements down the left, the list on the right
-- Areas and Trainers: A opens one, Y shows it on the Town Map, X pins it to the Field Report (one pin, shared with Achievements). It lets go once that place is finished
+- Collections on one screen, like Medals: Areas, Trainers, Pokémon, Legendaries, Shiny Record, Quests and Medals down the left, the list on the right
+- Areas and Trainers: A opens one, Y shows it on the Town Map, X pins it to the Field Report (one pin, shared with Medals). It lets go once that place is finished
 - Under the list, Sort (Default, Least done, A to Z) and Finished (Shown or Hidden). A changes them, and they're remembered
 - Your Journey: Y now also shows just the shinies, badges, medals or photos
 - Shiny Record: Y sorts by MasterDex number, caught first, or newest
 
 Version 1.2.83
-- Achievements on one screen: the pages down the left (Pinned, In progress, then Tectonic's and Tectonic+'s), the page's achievements on the right, and the one you're on described below. Left and Right go between the sides
+- Medals on one screen: the pages down the left (Pinned, In progress, then Tectonic's and Tectonic+'s), the page's medals on the right, and the one you're on described below. Left and Right go between the sides
 - Y sorts: the game's order, closest to done, recently earned, or A to Z. It remembers your choice
 - X hides what's earned (medals still on their way to Gold stay)
-- A pins one achievement: it's in Pinned, marked with a star, and on the Field Report with how far along you are. It lets go of itself once earned. On an earned title, A also offers Show on Card
+- A pins one medal: it's in Pinned, marked with a star, and on the Field Report with how far along you are. It lets go of itself once earned. On an earned title, A also offers Show on Card
 
 Version 1.2.82
-- Achievements works like Settings: a page opens on its own, with no L1 and R1 between pages. B goes back to the list
+- Medals works like Settings: a page opens on its own, with no L1 and R1 between pages. B goes back to the list
 - The bottom of each page counts its whole part (Tectonic or Tectonic+), as the page's own count is at the top
 - Pathfinder and Trailblazer count every one of Makya's 78 areas with wild Pokémon, been there or not
 - Town Map place panel: counts are short (3/3), so they never run into Trainers or Perfected. The bar shows one Close
 
 Version 1.2.81
-- Achievements opens on one list like Settings: Tectonic's pages, then Tectonic+'s, each with its count. A opens a page, L1 and R1 go through that part's pages, B comes back
-- The count along the bottom of Achievements sits inside its box, so the border is closed
+- Medals opens on one list like Settings: Tectonic's pages, then Tectonic+'s, each with its count. A opens a page, L1 and R1 go through that part's pages, B comes back
+- The count along the bottom of Medals sits inside its box, so the border is closed
 - Collections, Areas: Y opens the Town Map on that place. So does Trainers
 - Tags in a menu's title bar stay clear of its shaded band, so the band runs unbroken
 - No shiny mark on Pokémon in Collections: the Shiny Record has them
@@ -611,16 +617,16 @@ Version 1.2.78
 - Each new rank gets its own banner
 
 Version 1.2.77
-- 16 more Tectonic+ achievements (73 in all): Evolutionist, Family Tree, Heavyweight, Featherweight, Ball Collector, Myth Hunter, Hat Trick, Shiny Box, Sweep, Comeback, Super Effective, Angler, Big Spender, Treasure Hunter, Fully Stocked and Well Rested
+- 16 more Tectonic+ medals (73 in all): Evolutionist, Family Tree, Heavyweight, Featherweight, Ball Collector, Myth Hunter, Hat Trick, Shiny Box, Sweep, Comeback, Super Effective, Angler, Big Spender, Treasure Hunter, Fully Stocked and Well Rested
 - Evolving, super-effective hits, fishing catches, shopping, items found and Pokémon Center visits count from this update on
 
 Version 1.2.76
-- No Tectonic+ achievement needs another player: Good Friend and Trade Partner are gone
-- Explore & Fun is now Explore, and achievement wording is shorter
+- No Tectonic+ medal needs another player: Good Friend and Trade Partner are gone
+- Explore & Fun is now Explore, and medal wording is shorter
 - Running on Fumes is gone
 
 Version 1.2.75
-- Tectonic+ achievements now have four pages: Collecting, Hunting, Battle, and Explore & Fun (60 in all)
+- Tectonic+ medals now have four pages: Collecting, Hunting, Battle, and Explore & Fun (60 in all)
 - Ranks climb the same way everywhere, with Legend only on the hardest step: Chain Starter, Expert, Master, Elite (100), Legend (200); Trainer Level 100 is now Living Legend
 - New titles: Shutterbug (50 photos) and Trade Partner (10 trades)
 - 20 new medals: Rainbow Team, Birds of a Feather, Full House, Name Dropper, Old Friend, Double Take, Beginner's Luck, Night Light, Shiny Squad, Solo Act, Lucky Strike, Clutch, Lightning Round, Marathon, Tourist, Interior Designer, and a few hidden ones
@@ -631,15 +637,15 @@ Version 1.2.74
 - Chain titles now climb Starter (10), Expert (30), Master (50), Legend (100), Champion (200)
 
 Version 1.2.73
-- The 200-chain achievement and title is now Chain Champion
+- The 200-chain medal and title is now Chain Champion
 
 Version 1.2.72
-- New Tectonic+ achievements for long Focus Search chains: Chain Expert (50), Chain Legend (100) and Unbroken (200, where the odds are best)
+- New Tectonic+ medals for long Focus Search chains: Chain Expert (50), Chain Legend (100) and Unbroken (200, where the odds are best)
 
 Version 1.2.71
-- The Titles page in Achievements is now the Tectonic+ page: 35 achievements, each showing how far along you are, and each earns its title
+- The Titles page in Medals is now the Tectonic+ page: 35 medals, each showing how far along you are, and each earns its title
 - New: Shiny Collector (25 kinds of shiny), Lucky Star (a shiny Legendary), Chain Specialist (a 30 chain with 5 different Pokémon) and Photographer (10 photos)
-- Earning one shows a Tectonic+ achievement banner
+- Earning one shows a Tectonic+ medal banner
 
 Version 1.2.70
 - Picking up or getting an item uses the text box again, like the official games: Tectonic's jingle, the pocket it went in, and the item's picture in a small box above the words
@@ -893,7 +899,7 @@ Version 1.2.12
 - Glossary: each page holds as many terms as fit, and a long one uses the whole box
 - Catch card: taller panels with no line of help under the buttons. The ability has room for its whole description, the held item is under the types, and the gifts are one to a row. "New!" marks a Pokémon new to your MasterDex, and asking before a donation, the question is the heading
 - Town Map details: the place's name is in the heading only, and Wild, Trainers and Quests Here each have their count on their own row, with room between them
-- Collections and Achievements: no L1 and R1 beside the page's name (the button bar says them), and a long page name like Battle Monument fits its tag
+- Collections and Medals: no L1 and R1 beside the page's name (the button bar says them), and a long page name like Battle Monument fits its tag
 - PC: tags are taller pills with their names in the regular letters, and only on the Tags page at the right. The box under a Pokémon's name always shows its types
 - PC, Moves: the four moves one under the other, each with a mark in its type's color, so every name is whole and lined up
 - PC, Evolves: a Pokémon with many evolutions says how many and its level, names them, and shows the button for its MasterDex
@@ -918,12 +924,12 @@ Version 1.2.10
 - On the day your journey began, a year or more later, the Start menu says so
 - Your Pokémon shows a heart when you earn a badge, and is happy when you catch a new kind or find an item
 - The Hall of Fame takes a photo of your team for the Photo Album
-- Trainer Card: a title under your picture, with 32 to earn: badges (Challenger, Rising Star, Gym Master, Champion), catching (Catcher, Dex Keeper, Researcher, Professor, Dex Master), legends (Myth Seeker, Myth Keeper), shinies (Shiny Hunter, Shiny Star), chains (Chain Starter, Chain Master), battles (Ace Trainer, Battle Legend, Perfectionist), areas (Explorer, Pathfinder, Trailblazer), quests (Helper, Local Hero), donations (Kind Soul, Benefactor), achievements (Achiever, Completionist), trading nearby (Good Friend) and your Trainer Level (Veteran, Elite Trainer, Grand Master). A picks which one it shows
+- Trainer Card: a title under your picture, with 32 to earn: badges (Challenger, Rising Star, Gym Master, Champion), catching (Catcher, Dex Keeper, Researcher, Professor, Dex Master), legends (Myth Seeker, Myth Keeper), shinies (Shiny Hunter, Shiny Star), chains (Chain Starter, Chain Master), battles (Ace Trainer, Battle Legend, Perfectionist), areas (Explorer, Pathfinder, Trailblazer), quests (Helper, Local Hero), donations (Kind Soul, Benefactor), medals (Achiever, Completionist), trading nearby (Good Friend) and your Trainer Level (Veteran, Elite Trainer, Grand Master). A picks which one it shows
 - Field Report: the time of day as a picture beside where you are: the sun, a sunset or the moon
 - Trainer Card in the regular letters: the card's color and level, Badges and Level Cap over the badges, numbered empty badge spaces, and small pictures for time, money, Pokédex and the day you began. The team has the whole box
 - Trainer Level page: the card's color in a full-size label, and a bar across the whole box
 - DexNav in the regular letters: the tabs, each kind of place with its count, abilities and best chain, trainers' levels, and Found or Not found yet for items. The tiles show only pictures, and the one that's picked is named below, as in Omega Ruby and Alpha Sapphire
-- Titles are achievements now: Collections, Achievements has a Titles page with every title, what it takes and how close you are. Earning one gives you its title, and A there shows it on your Trainer Card
+- Titles are medals now: Collections, Medals has a Titles page with every title, what it takes and how close you are. Earning one gives you its title, and A there shows it on your Trainer Card
 - A banner says when you've earned a new title, and New! marks it in the list until you've looked
 - Trainer Card: Select opens Appearance, to change your character and colors right from your card
 - Appearance: the three characters are shown by their faces, the one you picked in your colors, in place of their names in small letters
@@ -958,12 +964,12 @@ Version 1.2.5
 - Collections: Legendaries sits beside Pokémon, and the Ultra Beasts page's name fits its tag
 - Collections: Legendaries are by region like Pokémon, with Ultra Beasts on their own page, and both open on the region you looked at last. Catching every Pokémon from a region earns a Master Ball (a Comet Shard for little Paldea), and every Legendary of a region earns Gleam Powder; each page shows its reward at the top, lit once earned. The Pokémon and Legendaries cards have a pip for each region, gold once it's finished
 - Collections only count what the game can give: Arceus isn't in Tectonic, so it's left out, and failed quests leave the Quests total, so every card can reach 100%
-- Achievements and the Trainers and Areas pages show their page name and count the same way the Pokémon pages do
+- Medals and the Trainers and Areas pages show their page name and count the same way the Pokémon pages do
 - PC: tags have a darker edge of their own color, show under a Pokémon's name only on the Tags page (R2), and the Tags page lists them a row each with PROTECTED beside protected ones. Details is three tidy rows: Level, Ability, Item
 - Focus Search keeps to its Pokémon's own ground: it only appears in the grass, water or cave it really lives in. The tag fades in wherever wild Pokémon live, with the chain and odds where yours lives and No sign of it where it doesn't, and shrinks to a small FOCUS badge away from wild Pokémon so you always know it's on
 - Collections: the Pokémon card is now every species by region, Makya first and then Kanto to Paldea, as a grid of icons like Pokémon HOME. L1 and R1 change region, the bar at the bottom names the one picked and whether it's caught, shinies you own have a gold star, and A opens it in the MasterDex
 - Collections cards each show a real item from the game beside the name, at full size and in line with the name and count
-- Achievements: a medal beside each one, gold once earned and marked EARNED. The one picked shows a large medal, its name and what to do in the regular letters, and the bottom shows this page's count and the whole count
+- Medals: a picture beside each one, gold once earned and marked EARNED. The one picked shows a large medal, its name and what to do in the regular letters, and the bottom shows this page's count and the whole count
 - Collections: Areas is now only about wild Pokémon. Each area you've visited shows how many of its wild Pokémon you've caught, and it's complete when you have them all. Trainers stay on the Trainers page, sorted by area
 - Collections is tidier: each card shows just its name, how many of how many and a bar, the top shows your Trainer Level with Reward! when one's ready, and the extra lines of small text are gone
 - A wild shiny Pokémon arrives with a burst of sparkles and the shiny chime, and the battle waits a moment, even with battle animations off. Its info box shows a gold star
@@ -982,9 +988,9 @@ Version 1.2.5
 - The Trainer Card fits names like Volratos on one line, and the Areas tiles' progress bars no longer touch the edge
 - Trainer Level eggs skip dragons you've already caught, and the Amulet Coin counts one held by a Pokémon
 - The PokÉstate is now called the Retreat, everywhere: talk, signs, map names, the PC menu and the box label. Saves aren't touched
-- Collections, in the start menu: how far along you are with Pokémon, trainers, areas, legendaries, quests and achievements, on one page. A opens each one, and Y changes what a list shows
-- Collections: Pokémon are your 25 newest catches (or your shinies), and every species is in the MasterDex. Quests and Achievements open the Quest Log and Achievements, so nothing is listed twice
-- Game State: Quest Log and Achievements moved to Collections, so each is in one place
+- Collections, in the start menu: how far along you are with Pokémon, trainers, areas, legendaries, quests and medals, on one page. A opens each one, and Y changes what a list shows
+- Collections: Pokémon are your 25 newest catches (or your shinies), and every species is in the MasterDex. Quests and Medals open the Quest Log and Medals, so nothing is listed twice
+- Game State: Quest Log and Medals moved to Collections, so each is in one place
 - Same tabs everywhere: Collections and the Donation Log have the Quest Log's tabs, and L1 / R1 change them like on every other screen
 - Donation Log: only the next reward says how many are left, and the top says "Next reward at"
 - PC: the box count and the picking mode have room between them
@@ -1009,8 +1015,8 @@ Version 1.2.5
 - Battles: moves are two by two too, each with its name, its type and its PP on the tile
 - DexNav chains: X in the DexNav registers a Pokémon you've caught (a gold flag), and A on it searches right away. Beating or catching what you searched for again and again builds a chain, shown on the search box and in a toast, and each link raises the shiny odds, up to four times DexNav's own at 30. Running away or searching for another one ends it, and the DexNav asks first. The DexNav's own double shiny odds now really happen too: they were being set after the Pokémon was already made
 - DexNav best chains: each Pokémon remembers its longest chain, shown in the DexNav (and your longest of all on Collections' Pokémon card). The first time a Pokémon's chain reaches 10, 20 and 30 there's a reward (a Nugget, a Nugget, then a Big Nugget), and at 30 it gets a gold crown on its DexNav tile
-- Trainer Level counts everything now: areas completed, quests, achievements, Avatars and DexNav chain milestones as well. Every five levels there's a reward, claimed with Y in Collections: berries, a starter token, strong held items like Leftovers, Life Orb and Fragile Locket, the EXP and Catching Charms, two dragon eggs, Gleam Powder and a Master Ball at 100 (none the same as the Donation Log's), which shows your level at the top. These replace Collections' own rewards, so there's one place for them
-- Achievements and Dex Rewards: the page's name is a gold tab like everywhere else, with a dot for each page, instead of arrows and "1 OF 9"
+- Trainer Level counts everything now: areas completed, quests, medals, Avatars and DexNav chain milestones as well. Every five levels there's a reward, claimed with Y in Collections: berries, a starter token, strong held items like Leftovers, Life Orb and Fragile Locket, the EXP and Catching Charms, two dragon eggs, Gleam Powder and a Master Ball at 100 (none the same as the Donation Log's), which shows your level at the top. These replace Collections' own rewards, so there's one place for them
+- Medals and Dex Rewards: the page's name is a gold tab like everywhere else, with a dot for each page, instead of arrows and "1 OF 9"
 - Shop: a long item name stops short of its price instead of touching it
 - Battle move info: the facts are spaced by what's in them, so PP and Priority no longer run together ("30/300")
 - Collections: a little picture on each card, a mark at every quarter of the bars, and how far along you are overall at the top
@@ -1025,7 +1031,7 @@ Version 1.2.3
 - Fewer settings, now that it's Steam Deck only. Gone: Screen Size, Button Layout (Steam Input does this), the keyboard key looks, Text Entry and Bar on Top; the classic Title, Main Menu, Intro, Talking, pop-up and Area Name choices; and Party Style, Start Menu, Boxes, Menu Shading, type tag and type outline looks. Each stays the way the game looks now
 - Sprite outlines are gone, except the line around your team's icons along the side in battle
 - No recommended settings for now: no stars, and no Use Recommended
-- Achievements always show as a banner: that choice is gone too
+- Medals always show as a banner: that choice is gone too
 - MasterDex: the tabs are shorter (INFO, STATS, TYPES, MOVES, EVOLVES, AREA), so they have room between them
 - Bag: the pocket list fits on the screen, three across, every name in full-size letters
 - Party and Trainer Card: the thin gaps between cards and tiles are back

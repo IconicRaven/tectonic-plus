@@ -3740,7 +3740,7 @@ class AchievementsTracker
   deck_popup = instance_method(:showAchievementPopup)
   define_method(:showAchievementPopup) do |name|
     if DeckUI.active? && DeckUI.setting(:banner) == 0
-      DeckUI.banner("Achievement unlocked", name)
+      DeckUI.banner("Medal unlocked", name)
     else
       deck_popup.bind(self).call(name)
     end
@@ -4139,7 +4139,7 @@ module DeckOptions
     when :area_card
       return choice(key, "Area Complete", "A little party when you earn an Area star.", %w[On Off])
     when :banner
-      return choice(key, "Achievements", "Show new achievements in a banner, or stop for a text box.", ["Banner", "Text Box"])
+      return choice(key, "Medals", "Show new medals in a banner, or stop for a text box.", ["Banner", "Text Box"])
     when :resume
       return choice(key, "Quick Resume", "Open the game right where you last saved, or at the title screen.", %w[On Off])
     when :smooth
@@ -14101,7 +14101,7 @@ module DeckCards
   # As wide as their names, with what's left shared out
   def draw_tabs(bmp)
     names = @groups.map(&:first)
-    title = is_a?(AchievementsListScene) ? "Achievements" : "Rewards"
+    title = is_a?(AchievementsListScene) ? "Medals" : "Rewards"
     left, step = DeckUI.header(bmp, title, names.length)
     if names.length > 5 || names.any? { |name| DeckUI.tiny_width(name) + 10 > step }   # Too many to show: the page's tab, and a dot for each page
       name = names[@tab]
@@ -15891,7 +15891,7 @@ class PokemonGameInfoMenu_Scene
     next deck_commands.bind(self).call(commands) if DeckUI.true_classic?
     spot = commands.length - 1   # Above Cancel
     loop do
-      more = { "Today" => DeckGoalsPage, "Your Journey" => DeckJourneyScreen, "Donation Log" => DeckDonateLog, "Photo Album" => DeckAlbum }
+      more = { "Today" => DeckGoalsPage, "Medals" => DeckAchievements, "Your Journey" => DeckJourneyScreen, "Donation Log" => DeckDonateLog, "Photo Album" => DeckAlbum }
       more = { "Photo Album" => DeckAlbum } if !DeckStyle.on?
       picked = deck_commands.bind(self).call(commands[0...spot] + more.keys + commands[spot..-1])
       break picked >= spot + more.length ? picked - more.length : picked if !picked.between?(spot, spot + more.length - 1)
@@ -17542,7 +17542,7 @@ end
 #===============================================================================
 class PokemonLoad_Scene
   ROW = ["New Game", "Load Game", "Options"] unless const_defined?(:ROW, false)
-  ROW_NAMES = { "Load Game" => "Load", "Achievements" => "Awards" } unless const_defined?(:ROW_NAMES, false)
+  ROW_NAMES = { "Load Game" => "Load", "Achievements" => "Medals" } unless const_defined?(:ROW_NAMES, false)
 
   %w[pbStartScene pbStartScene2 pbUpdate pbChoose pbEndScene pbCloseScene].each do |name|
     game_way = instance_method(name)
@@ -20306,7 +20306,7 @@ module DeckAbout
     :resume => ["The game opens right where you last saved.", "The game opens at the title screen."],
     :breaks => ["No reminders, however long you play.", "A small banner after every hour of playing.", "A small banner after every two hours of playing."],
     :prime => ["Pokémon that are ready to evolve can stay as they are, with an evolution's stats.", "Pokémon only get an evolution's stats by evolving."],
-    :banner => ["New achievements show in a banner, without stopping you.", "New achievements stop you for a text box."],
+    :banner => ["New medals show in a banner, without stopping you.", "New medals stop you for a text box."],
     :level_panel => ["Levels, stats and new moves of everyone on one page.", "A message for everyone's Exp., level, stats and moves."],
     :catch_card => ["One card for a new Pokémon: its Ability, its item, and if it joins you, goes to the PC or is donated.", "A text box for each thing about a new Pokémon."],
     :area_card => ["A little party when you earn an Area star.", "Nothing special when you've finished an area."],
@@ -30878,7 +30878,7 @@ class PokemonGameInfoMenu_Scene
   define_method(:pbShowCommands) do |commands|
     next deck_commands_fewer.bind(self).call(commands) if !DeckStyle.on?
     hide = [_INTL("Level Cap"), _INTL("What Next?")]
-    hide += [_INTL("Quest Log"), _INTL("Achievements")] if defined?(DeckCollections)   # In Collections now, so they're in one place
+    hide += [_INTL("Quest Log"), _INTL("Medals")] if defined?(DeckCollections)   # The Quest Log is in Collections, and Achievements has its own row under Today
     keep = commands.each_index.reject { |i| hide.include?(commands[i]) }
     picked = deck_commands_fewer.bind(self).call(keep.map { |i| commands[i] })
     next picked < 0 ? picked : (keep[picked] || picked + (commands.length - keep.length))
@@ -34466,7 +34466,7 @@ end
 module DeckCollections
   # Quests and Achievements open the game's own Quest Log and Achievements, so nothing is listed twice
   KINDS = [[:pokemon, "Pokémon"], [:trainers, "Trainers"], [:areas, "Areas"], [:legends, "Legendaries"],
-           [:quests, "Quests"], [:achievements, "Achievements"]].freeze unless const_defined?(:KINDS, false)
+           [:quests, "Quests"], [:achievements, "Medals"]].freeze unless const_defined?(:KINDS, false)
   RECENT = 25 unless const_defined?(:RECENT, false)
   FILTERS = { :pokemon => %w[Recent Shiny], :trainers => %w[All Perfected Beaten Left],
               :areas => %w[All Complete Left], :legends => %w[All Caught Missing] }.freeze unless const_defined?(:FILTERS, false)
@@ -36238,9 +36238,35 @@ end
 
 class PokemonTrainerCard_Scene
   def explain_level
+    DeckFlip.start(@sprites["card"].bitmap)   # It's the other side of the card
     sprite = Sprite.new(@viewport)
     sprite.z = 50
     bmp = sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    deck_draw_level(bmp)
+    DeckFlip.finish(bmp)
+    loop do
+      Graphics.update
+      Input.update
+      pbUpdate
+      if Input.trigger?(Input::JUMPDOWN) && DeckTrainerLevel.reward_ready?
+        DeckTrainerLevel.claim
+        deck_draw_level(bmp)
+      elsif Input.trigger?(Input::BACK) || Input.trigger?(Input::USE) || Input.trigger?(Input::SPECIAL)
+        pbPlayCloseMenuSE
+        break
+      end
+    end
+    DeckFlip.start(bmp)
+    sprite.visible = false
+    DeckFlip.finish(@sprites["card"].bitmap)
+    Input.update
+  ensure
+    DeckFlip.drop
+    sprite.bitmap.dispose if sprite && sprite.bitmap
+    sprite.dispose if sprite
+  end
+
+  def deck_draw_level(bmp)
     score = DeckTrainerLevel.points
     level = DeckTrainerLevel.level(score)
     most = DeckTrainerLevel::MOST
@@ -36292,7 +36318,7 @@ class PokemonTrainerCard_Scene
     # The next reward
     DeckStyle.box(bmp, 4, 344, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     if DeckTrainerLevel.reward_ready?
-      DeckStyle.write(bmp, 18, 346, 476, "Reward ready! Claim it with R1 in Collections", :good)
+      DeckStyle.write(bmp, 18, 346, 476, "Reward ready! Press #{DeckUI::ICONS[:R1] rescue "R1"} to claim it", :good)
     elsif (at = DeckTrainerLevel.next_reward)
       tag = "Next reward at Lv. #{at}:"
       DeckStyle.write(bmp, 18, 346, 476, tag, :soft)
@@ -36301,19 +36327,6 @@ class PokemonTrainerCard_Scene
     else
       DeckStyle.write(bmp, 18, 346, 476, "Every reward claimed", :soft)
     end
-    loop do
-      Graphics.update
-      Input.update
-      pbUpdate
-      if Input.trigger?(Input::BACK) || Input.trigger?(Input::USE) || Input.trigger?(Input::SPECIAL)
-        pbPlayCloseMenuSE
-        break
-      end
-    end
-    Input.update
-  ensure
-    sprite.bitmap.dispose if sprite && sprite.bitmap
-    sprite.dispose if sprite
   end
 end
 
@@ -37143,7 +37156,7 @@ class AchievementsListScene
     list = @groups[@tab][1]
     all = @groups.flat_map { |group| group[1] }
     pbSetSystemFont(bmp)
-    DeckStyle.pair(bmp, 18, 347, 476, "All achievements", "#{all.count { |e| e[:done] }}/#{all.length}")   # The page's own count is at the top
+    DeckStyle.pair(bmp, 18, 347, 476, "All medals", "#{all.count { |e| e[:done] }}/#{all.length}")   # The page's own count is at the top
   end
 end
 
@@ -37588,12 +37601,12 @@ class AchievementsListScene
   def draw_tabs(bmp)
     names = @groups.map { |group| group[2] || group[0] }
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 18, 12, 190, _INTL("Achievements"), :accent)
+    DeckStyle.write(bmp, 18, 12, 190, _INTL("Medals"), :accent)
     name = names[@tab].to_s
     pill = [bmp.text_size(name).width + 28, 110].max
     px = [300 - pill / 2, 214].max
     if DeckStyle.on?   # Between the title and the count, never over either
-      left = 18 + bmp.text_size(_INTL("Achievements")).width + 12
+      left = 18 + bmp.text_size(_INTL("Medals")).width + 12
       right = 494 - bmp.text_size("00/00").width - 12
       pill = [pill, right - left].min
       px = [[300 - pill / 2, left].max, right - pill].min / 2 * 2
@@ -37738,7 +37751,7 @@ end
 module DeckCollections
   remove_const(:KINDS) if const_defined?(:KINDS, false)
   KINDS = [[:pokemon, "Pokémon"], [:legends, "Legendaries"], [:trainers, "Trainers"], [:areas, "Areas"],
-           [:quests, "Quests"], [:achievements, "Achievements"]].freeze
+           [:quests, "Quests"], [:achievements, "Medals"]].freeze
 end
 
 #===============================================================================
@@ -39314,7 +39327,7 @@ end
 
 class DeckBattleGuide
   entries = ENTRIES + [[:stars, "Trainer Card Stars", "Your Trainer Card has five stars to earn: all eight badges, becoming Champion, catching a shiny Pokémon, a Focus Search chain of 30, and Trainer Level 100."],
-                       [:titles, "Trainer Titles", "Your Trainer Card shows a title under your picture. There are titles for badges, catching, Legendaries, shinies, chains, battles, areas, quests, donations, photos, achievements and your Trainer Level. [A] on the card picks which one it shows."]]
+                       [:titles, "Trainer Titles", "Your Trainer Card shows a title under your picture. There are titles for badges, catching, Legendaries, shinies, chains, battles, areas, quests, donations, photos, medals and your Trainer Level. [A] on the card picks which one it shows."]]
   remove_const(:ENTRIES)
   ENTRIES = entries.freeze
 end
@@ -39518,7 +39531,7 @@ module DeckCharm
 end
 
 class PokemonTrainerCard_Scene
-  def deck_hints; return [[:A, "Title"], [:X, "Link"], [:Y, "Trainer Level"], [:VIEW, "Look"], [:B, "Back"]]; end
+  def deck_hints; return [[:A, "Title"], [:X, "Link"], [:Y, "Trainer Level"], [:VIEW, "Look"]] + (DeckTrainerLevel.reward_ready? ? [[:R1, "Claim"]] : []) + [[:B, "Back"]]; end
 
   def deck_card_loop
     before = DeckStyle.reader
@@ -39534,6 +39547,9 @@ class PokemonTrainerCard_Scene
       elsif Input.trigger?(Input::USE)
         pbPlayDecisionSE
         deck_redraw if DeckCharm.pick_title
+      elsif Input.trigger?(Input::JUMPDOWN) && DeckTrainerLevel.reward_ready?
+        DeckTrainerLevel.claim
+        deck_redraw
       elsif Input.trigger?(Input::SPECIAL)
         pbPlayDecisionSE
         explain_level
@@ -39773,9 +39789,9 @@ module DeckCharm
       return if fresh.empty?
       new_titles.concat(fresh - new_titles)
       if fresh.length <= 3
-        fresh.each { |one| DeckUI.banner(_INTL("Achievement unlocked"), one) }
+        fresh.each { |one| DeckUI.banner(_INTL("Medal unlocked"), one) }
       else
-        DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
+        DeckUI.banner(_INTL("{1} medals unlocked", fresh.length), _INTL("See them in Records, Medals"))
       end
     end
 
@@ -39858,8 +39874,8 @@ module DeckCharm
               goal.call(_INTL("Local Hero"), quests[0], [quests[1], 1].max, _INTL("Finish every quest.")),
               goal.call(_INTL("Kind Soul"), donated, 50, _INTL("Donate 50 Pokémon.")),
               goal.call(_INTL("Benefactor"), donated, 250, _INTL("Donate 250 Pokémon.")),
-              goal.call(_INTL("Achiever"), medals[0], 10, _INTL("Earn 10 of Tectonic's achievements.")),
-              goal.call(_INTL("Completionist"), medals[0], [medals[1], 1].max, _INTL("Earn all of Tectonic's achievements.")),
+              goal.call(_INTL("Achiever"), medals[0], 10, _INTL("Earn 10 of Tectonic's medals.")),
+              goal.call(_INTL("Completionist"), medals[0], [medals[1], 1].max, _INTL("Earn all of Tectonic's medals.")),
               [_INTL("Good Friend"), $PokemonGlobal.instance_variable_get(:@deck_link_traded) ? true : false, _INTL("Trade with someone nearby."), nil],
               goal.call(_INTL("Veteran"), level, 50, _INTL("Reach Trainer Level 50.")),
               goal.call(_INTL("Elite Trainer"), level, 75, _INTL("Reach Trainer Level 75.")),
@@ -39937,7 +39953,7 @@ class AchievementsListScene
       DeckStyle.pair(bmp, 18, 347, 476, "Tectonic+ earned", "#{list.count { |e| e[:done] }}/#{list.length}")
     else
       all = @groups.reject { |group| group[0] == "TITLES" }.flat_map { |group| group[1] }
-      DeckStyle.pair(bmp, 18, 347, 476, "All achievements", "#{all.count { |e| e[:done] }}/#{all.length}")
+      DeckStyle.pair(bmp, 18, 347, 476, "All medals", "#{all.count { |e| e[:done] }}/#{all.length}")
     end
   end
 end
@@ -45209,9 +45225,9 @@ module DeckPlus
     known.concat(fresh)
     return if fresh.empty?
     if fresh.length <= 3
-      fresh.each { |one| DeckUI.banner(_INTL("Achievement unlocked"), one) }
+      fresh.each { |one| DeckUI.banner(_INTL("Medal unlocked"), one) }
     else
-      DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
+      DeckUI.banner(_INTL("{1} medals unlocked", fresh.length), _INTL("See them in Records, Medals"))
     end
   rescue StandardError => e
     DeckUI.note_error("Tectonic+ medals", e)
@@ -45274,7 +45290,7 @@ class AchievementsListScene
       DeckStyle.pair(bmp, 18, 347, 476, "Tectonic+ earned", "#{plus.count { |e| e[:done] }}/#{plus.length}")
     else
       all = @groups.reject { |group| group[0].to_s.start_with?("TITLES") }.flat_map { |group| group[1] }
-      DeckStyle.pair(bmp, 18, 347, 476, "All achievements", "#{all.count { |e| e[:done] }}/#{all.length}")
+      DeckStyle.pair(bmp, 18, 347, 476, "All medals", "#{all.count { |e| e[:done] }}/#{all.length}")
     end
   end
 end
@@ -45661,9 +45677,9 @@ module DeckPlus
       end
       return if fresh.empty?
       if fresh.length <= 3
-        fresh.each { |one| DeckUI.banner(_INTL("Achievement unlocked"), one) }
+        fresh.each { |one| DeckUI.banner(_INTL("Medal unlocked"), one) }
       else
-        DeckUI.banner(_INTL("{1} achievements unlocked", fresh.length), _INTL("See them in Collections, Achievements"))
+        DeckUI.banner(_INTL("{1} medals unlocked", fresh.length), _INTL("See them in Records, Medals"))
       end
     rescue StandardError => e
       DeckUI.note_error("Tectonic+ ranks", e)
@@ -45851,7 +45867,7 @@ module DeckJourney
     return deck_about_before_plus(one) if one[:kind] != :plus
     return "A new title for your Trainer Card." if one[:title]
     return "#{DeckPlus::RANKS[one[:rank] - 1][0]} rank of #{one[:name]}." if one[:rank] && one[:rank] > 0
-    return "A Tectonic+ achievement."
+    return "A Tectonic+ medal."
   end
   end
 end
@@ -46011,7 +46027,7 @@ class DeckAchievementHub
     all = @lines.select { |line| line[0] == :head }.flat_map { |line| line[2] }
     DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
-    DeckStyle.write(bmp, 18, 12, 300, _INTL("Achievements"), :accent)
+    DeckStyle.write(bmp, 18, 12, 300, _INTL("Medals"), :accent)
     DeckStyle.write(bmp, 330, 9, 164, "#{all.count { |e| e[:done] }}/#{all.length}", :text, 2)
     DeckStyle.box(bmp, 4, 48, 504, 290, DeckTheme[:edge], DeckTheme[:box])
     @above = @here - SHOWN + 1 if @here - @above >= SHOWN
@@ -46031,7 +46047,7 @@ class DeckAchievementHub
     end
     DeckStyle.box(bmp, 4, 342, 504, 34, DeckTheme[:edge], DeckTheme[:box])
     line = @lines[@here]
-    words = line && line[3] == :plus ? _INTL("Tectonic+ titles and achievements.") : _INTL("Tectonic's own achievements.")
+    words = line && line[3] == :plus ? _INTL("Tectonic+ titles and medals.") : _INTL("Tectonic's own medals.")
     DeckStyle.write(bmp, 18, 343, 476, words, :soft)
   end
 end
@@ -46481,7 +46497,7 @@ class DeckAchievements
     pbSetSystemFont(bmp)
     # Header: the page, and how many are earned in it
     DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
-    DeckStyle.write(bmp, 18, 12, 200, _INTL("Achievements"), :accent)
+    DeckStyle.write(bmp, 18, 12, 200, _INTL("Medals"), :accent)
     entries = cat[2]
     done = entries.count { |entry| entry[:done] }
     DeckStyle.write(bmp, 220, 12, 274, _INTL("{1}/{2} earned", done, entries.length), :text, 2)
@@ -46629,7 +46645,7 @@ class DeckCollectionsTwo
   ROW = 26 unless const_defined?(:ROW, false)
   SHOWN = 9 unless const_defined?(:SHOWN, false)
   CATS = [[:next, "Next Up"], [:areas, "Areas"], [:trainers, "Trainers"], [:pokemon, "Pokémon"], [:legends, "Legendaries"],
-          [:shiny, "Shiny Record"], [:quests, "Quests"], [:achievements, "Achievements"]].freeze unless const_defined?(:CATS, false)
+          [:shiny, "Shiny Record"], [:quests, "Quests"]].freeze unless const_defined?(:CATS, false)   # Achievements are in Records
   LISTS = [:next, :areas, :trainers].freeze unless const_defined?(:LISTS, false)
   ABOUT = { :next => "What you're closest to finishing.", :areas => "Earn up to three stars in every area.",
             :trainers => "Beat every trainer without a faint.", :pokemon => "Catch every kind of Pokémon.",
@@ -46851,7 +46867,7 @@ class DeckCollectionsTwo
     end
     more = more.to_s.downcase.gsub("avatar", "Avatar").gsub(/\s{2,}/, ", ").sub(/\A./) { |c| c.upcase }
     more = more.gsub("best chain", "best chain").gsub("masterdex", "MasterDex")
-    return ["#{done}/#{of} #{{ :pokemon => _INTL("caught"), :legends => _INTL("caught"), :quests => _INTL("done"), :achievements => _INTL("earned") }[cat]}", more.empty? ? nil : more]
+    return ["#{done}/#{of} #{{ :pokemon => _INTL("caught"), :legends => _INTL("caught"), :quests => _INTL("done"), :medals => _INTL("earned") }[cat]}", more.empty? ? nil : more]
   rescue StandardError
     return ["", nil]
   end
@@ -46933,7 +46949,7 @@ end
 #===============================================================================
 class DeckJourneyScreen
   remove_const(:SORTS) if const_defined?(:SORTS, false)
-  SORTS = ["Newest", "Oldest", "Milestones", "Pokémon", "Shinies", "Badges", "Achievements", "Photos"].freeze
+  SORTS = ["Newest", "Oldest", "Milestones", "Pokémon", "Shinies", "Badges", "Medals", "Photos"].freeze
 
   alias_method :deck_sorted_before_kinds, :sorted if !method_defined?(:deck_sorted_before_kinds)
   def sorted
@@ -47296,7 +47312,9 @@ end
 # a Pokémon's item menu just says Item, like the main series
 #===============================================================================
 module DeckRename
-  EXACT = { "Item Bag" => "Bag", "Game State" => "Records", "Do what with an item?" => "Item", "Documents" => "Guides", "Modify" => "Edit" }.freeze unless const_defined?(:EXACT, false)
+  EXACT = { "Item Bag" => "Bag", "Game State" => "Records", "Do what with an item?" => "Item", "Documents" => "Guides", "Modify" => "Edit",
+            "Achievements" => "Medals", "Achievement hidden." => "Medal hidden.",
+            "Enable randomizer? This will disable some achievements." => "Enable randomizer? This will disable some medals." }.freeze unless const_defined?(:EXACT, false)
 end
 
 alias deck_intl_before_shorter _INTL if !defined?(deck_intl_before_shorter)
@@ -47857,7 +47875,7 @@ module DeckToday
       plus = list.count { |one| one[:kind] == :plus }
       if plus > 1   # Together on one line
         list.reject! { |one| one[:kind] == :plus }
-        extra = [[_INTL("Earned {1} achievements", plus), :text]]
+        extra = [[_INTL("Earned {1} medals", plus), :text]]
       end
       return (list.map { |one| [words(one), [:champion, :badge, :legend, :shiny].include?(one[:kind]) ? :accent : :text] } + (extra || [])).reject { |line| line[0].to_s.empty? }.uniq
     end
@@ -56967,7 +56985,7 @@ module DeckPlusDocs
       [:teams, "My Teams", "In the PC, save up to six parties and switch to any of them at once. Everyone gets back what they held."],
       [:donate, "Donations", "In the PC, press [Y] and choose Donate, then pick as many as you like. They bring you gifts, and a shiny one always brings a Gleam Powder."],
       [:next, "Collections", "In the Start menu: everything there is to catch, find and finish. Next Up shows the three things you're closest to."],
-      [:medals, "Achievements", "New ones for all of Tectonic+. They raise your Trainer Level, which has rewards, and earn titles for your Trainer Card."]]],
+      [:medals, "Medals", "New ones for all of Tectonic+, under Records. They raise your Trainer Level, which has rewards, and earn titles for your Trainer Card."]]],
     ["Make It Yours", "How the game looks and plays, and what you'll remember.", [
       [:looks, "Colors", "Settings, under Display, changes the color of every menu. It can also follow your first Pokémon or the area you're in."],
       [:screen, "Screen Types", "Settings, under Display, can make it look like an old TV or handheld, from the Game Boy to the PSP."],
@@ -57648,7 +57666,8 @@ module DeckUI
     def hints_now
       hints = deck_hints_before_item_link
       button, ids = DeckItemLink.now if hints && !DeckItemLink.places.empty?
-      hints = [[:B, "Back"]] if DeckItemLink.places[-1] && DeckItemLink.places[-1][3] && context == :card   # Not the Trainer Card's under it
+      hints = [[:B, "Back"]] if DeckItemLink.places[-1] && DeckItemLink.places[-1][3] && context == :card && !DeckTrainerLevel.reward_ready?   # Not the Trainer Card's under it
+      hints = [[:R1, "Claim"], [:B, "Back"]] if DeckItemLink.places[-1] && DeckItemLink.places[-1][3] && context == :card && DeckTrainerLevel.reward_ready?
       return ids ? in_order(hints.reject { |one, _text| one == button } + [[button, "ItemDex"]]) : hints
     end
   end
@@ -58492,10 +58511,13 @@ class DeckPartnerCard
       break pbPlayCloseMenuSE if !flip
       pbPlayCursorSE
       versus = !versus
+      DeckFlip.start(bmp)
       bmp.clear
       versus ? draw_versus(bmp) : draw(bmp)
+      DeckFlip.finish(bmp)
     end
   ensure
+    DeckFlip.drop
     page.bitmap.dispose if page && page.bitmap
     page.dispose if page
     view.dispose if view
@@ -60055,7 +60077,7 @@ class PokemonTrainerCard_Scene
     return [["Caught", dex.owned_count], ["Seen", dex.seen_count],
             ["Shinies", DeckShiny.log.count { |one| one[:caught] }], ["Legends", done.call(:legends)],
             ["Perfect", (getGlobalVariable(TRAINERS_PERFECTED_GLOBAL_VAR) rescue 0).to_i], ["Areas", done.call(:areas)],
-            ["Quests", done.call(:quests)], ["Awards", done.call(:achievements)],
+            ["Quests", done.call(:quests)], ["Medals", DeckPin.groups.sum { |_key, list, _name| list.count { |entry| entry[:done] } }],
             ["Chain", DeckChain.longest], ["Donated", DeckTrainerLevel.donated]]
   end
 
@@ -62257,6 +62279,20 @@ module DeckMedals
   end
 end
 
+module DeckPlus
+  class << self
+    alias_method :deck_medals_before_title, :medals if !method_defined?(:deck_medals_before_title)
+    def medals(*args); return $PokemonGlobal && $Trainer ? deck_medals_before_title(*args) : []; end
+  end
+end
+
+module DeckCharm
+  class << self
+    alias_method :deck_goals_before_title, :title_goals if !method_defined?(:deck_goals_before_title)
+    def title_goals(*args); return $PokemonGlobal && $Trainer ? deck_goals_before_title(*args) : []; end
+  end
+end
+
 class DeckAchievements
   WIDE = 8 unless const_defined?(:WIDE, false)
   TALL = 4 unless const_defined?(:TALL, false)
@@ -62279,7 +62315,9 @@ class DeckAchievements
     going = @all.select { |entry| !DeckPin.finished?(entry) && (far = DeckPin.progress(entry)) && far[0] > 0 }
     first, rest = going.partition { |entry| DeckPin.key(entry) == DeckPin.pinned }
     own, mine = groups.partition { |key, _list, _name| AchievementsListScene.deck_part(key) == :tectonic }
-    @cats = [[:page, _INTL("All"), @all], [:progress, _INTL("In progress"), first + rest]]
+    @cats = [[:page, _INTL("All Medals"), @all]]
+    return if !$PokemonGlobal   # On the title screen it's only Tectonic's, which every save shares
+    @cats.push([:progress, _INTL("In progress"), first + rest])
     @cats.push([:page, _INTL("Tectonic"), own.flat_map { |_k, list, _n| list }]) if !own.empty?
     mine.each { |key, list, name| @cats.push([:page, (name || key).to_s, list]) }
   end
@@ -62287,6 +62325,7 @@ class DeckAchievements
   def hints
     entry = shown_list[@right]
     hints = [[:L1, ""], [:R1, "Page"]]
+    return DeckUI::HINTS[:achievements2] = hints + [[:B, "Back"]] if !$PokemonGlobal   # From the title screen, before a save
     hints.push([:A, "Show on Card"]) if entry && entry[:title] && entry[:done] && !entry[:shown]
     hints.push([:X, DeckPin.hide? ? "Show Earned" : "Hide Earned"])
     mine = entry && DeckPin.key(entry) == DeckPin.pinned
@@ -62315,13 +62354,14 @@ class DeckAchievements
           DeckAchievements.last = [@left, @right]
           pbPlayCloseMenuSE
           break
+        elsif !$PokemonGlobal && [Input::USE, Input::SPECIAL, Input::ACTION].any? { |key| Input.trigger?(key) } then next
         elsif Input.trigger?(Input::USE) then choose(list[@right])
         elsif Input.trigger?(Input::SPECIAL) then pin(list[@right])
         elsif Input.trigger?(Input::ACTION)
           DeckPin.store(:@deck_ach_hide, !DeckPin.hide?)
           stay_on(list[@right])
           pbPlayDecisionSE
-        elsif DeckUI.trigger?(DeckUI.shown(:R2))
+        elsif $PokemonGlobal && DeckUI.trigger?(DeckUI.shown(:R2))
           DeckPin.store(:@deck_ach_sort, (DeckPin.sort + 1) % DeckPin::SORTS.length)
           @said = _INTL("Sorted by: {1}", _INTL(DeckPin::SORTS[DeckPin.sort]))
           @right = 0
@@ -62451,5 +62491,121 @@ class DeckAchievements
     else
       DeckStyle.write(bmp, 18, 332, 476, lines[0].to_s, :soft)
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.88: THE TRAINER CARD TURNS OVER. It opens from its back, and Y turns it to the Trainer
+# Level page and back. A partner's card turns to Head to Head. With Motion off, or on Reduced, it
+# changes right away. (Achievements are in Records now, under Today)
+#===============================================================================
+module DeckFlip
+  FRAMES = 7 unless const_defined?(:FRAMES, false)   # For each half
+
+  class << self
+    def on?; return DeckStyle.on? && DeckUI.setting(:motion) != 1; end
+
+    # What's there now, as a picture of its own, over it while something else is drawn
+    def start(picture)
+      drop
+      return if !on? || !picture
+      @from = picture.clone
+      @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      @view.z = 9_999_999
+      @cover = Sprite.new(@view)
+      @cover.bitmap = picture.clone
+    rescue StandardError => e
+      DeckUI.note_error("Card flip", e)
+      drop
+    end
+
+    # Then turn it over to that
+    def finish(picture)
+      return if !@cover
+      (1..FRAMES * 2).each do |i|
+        part = i / (FRAMES * 2 + 1.0)
+        turned(part < 0.5 ? @from : picture, Math.cos(part * Math::PI).abs)
+        Graphics.update
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Card flip", e)
+    ensure
+      drop
+    end
+
+    # As wide as it looks from here, in the same dots of 2 as everything else, and darker edge-on
+    def turned(picture, wide)
+      bmp = @cover.bitmap
+      bmp.fill_rect(bmp.rect, DeckTheme[:page])
+      cols = picture.width / 2
+      many = [(cols * wide / 2).round * 2, 2].max
+      left = cols - many
+      from = run = 0
+      spots = Array.new(many) { |i| i * cols / many }
+      while from < many   # Columns that are side by side go together
+        run = 1
+        run += 1 while from + run < many && spots[from + run] == spots[from] + run
+        bmp.blt(left + from * 2, 0, picture, Rect.new(spots[from] * 2, 0, run * 2, picture.height))
+        from += run
+      end
+      shade = ((1 - wide) * 120).round
+      @cover.color = Color.new(0, 0, 0, shade)
+    end
+
+    def drop
+      @from.dispose if @from && !@from.disposed?
+      if @cover && !@cover.disposed?
+        @cover.bitmap.dispose
+        @cover.dispose
+      end
+      @view.dispose if @view && !@view.disposed?
+      @from = @cover = @view = nil
+    end
+
+    # The back of your card, in its own color
+    def back
+      bmp = Bitmap.new(Graphics.width, Graphics.height)
+      tint = DeckTrainerLevel.rank_color
+      bmp.fill_rect(bmp.rect, DeckTheme[:page])
+      DeckStyle.box(bmp, 4, 8, 504, 368, DeckTheme[:edge], DeckTheme[:box])
+      (0...88).each do |row|   # Slanted stripes
+        (0...15).each do |i|
+          x = 16 + (i * 32 + row * 2) % 480
+          bmp.fill_rect(x, 20 + row * 4, [16, 496 - x].min, 4, DeckTheme[:slot])
+        end
+      end
+      [[14, 18, 484, 2], [14, 364, 484, 2], [14, 18, 2, 348], [496, 18, 2, 348]].each { |rim| bmp.fill_rect(*rim, tint) }
+      disc(bmp, 100, DeckTheme[:box])
+      disc(bmp, 92, tint)
+      disc(bmp, 80, DeckTheme[:box])
+      bmp.fill_rect(168, 186, 176, 12, tint)
+      disc(bmp, 34, tint)
+      disc(bmp, 22, DeckTheme[:box])
+      disc(bmp, 12, tint)
+      return bmp
+    end
+
+    def disc(bmp, size, color)
+      (-size / 2...size / 2).each do |row|
+        half = Math.sqrt([size * size / 4.0 - (row + 0.5)**2, 0].max).round
+        bmp.fill_rect(256 - half * 2, 192 + row * 2, half * 4, 2, color) if half > 0
+      end
+    end
+  end
+end
+
+class PokemonTrainerCard_Scene
+  alias_method :deck_fade_before_flip, :pbFadeInAndShow if !method_defined?(:deck_fade_before_flip) && !private_method_defined?(:deck_fade_before_flip)
+  def pbFadeInAndShow(sprites, *args, &block)
+    return deck_fade_before_flip(sprites, *args, &block) if !@deck || !DeckFlip.on? || sprites["back"]
+    back = sprites["back"] = Sprite.new(@viewport)
+    back.bitmap = DeckFlip.back
+    back.z = 100
+    deck_fade_before_flip(sprites, *args, &block)
+    DeckFlip.start(back.bitmap)
+    sprites.delete("back")
+    back.bitmap.dispose
+    back.dispose
+    DeckFlip.finish(sprites["card"].bitmap)
   end
 end
