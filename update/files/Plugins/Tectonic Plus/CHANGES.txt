@@ -1,3 +1,7 @@
+Version 1.3.82
+- MasterDex: Ledyba and Ledian show all six colors as forms. Press Up or Down to go through them.
+- Green Ledyba and Ledian are as common as the other colors now.
+
 Version 1.3.81
 - MasterDex: press [X] on the main page to see every Pokémon shiny, and again to go back. A Pokémon's own page matches it.
 - New achievement: It's Morphin' Time. Have a Ledyba or Ledian of each color. Shiny ones don't count.

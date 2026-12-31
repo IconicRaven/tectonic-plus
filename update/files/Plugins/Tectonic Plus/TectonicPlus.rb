@@ -40890,7 +40890,7 @@ class PokemonPokedexInfo_Scene
     return deck_ability_page_tight(bmp) if !DeckStyle.on?
     label(bmp, 62, "ABILITIES")
     if @available && @available.length > 1
-      words = "FORM #{form_place + 1}/#{@available.length}"
+      words = deck_form_words
       DeckUI.tiny_text(bmp, 486 - DeckUI.tiny_width(words), 62, words, DeckTheme[:soft])
     end
     abilities = @data.abilities.compact.uniq.first(2).map { |id| GameData::Ability.get(id) }
@@ -60901,15 +60901,15 @@ class PokeBattle_Scene
 end
 
 #===============================================================================
-# Ledyba and Ledian come in five colors: red, blue, yellow, pink and black. Each one has its own for
+# Ledyba and Ledian come in six colors: red, blue, yellow, pink, black and green. Each one has its own for
 # good, when it evolves and when it's traded too, since it comes from its number. Males and females
-# have pictures of their own. One in twenty is green. Shiny ones
-# are a rainbow of them all
+# have pictures of their own. Shiny ones are a rainbow
+# of them all
 #===============================================================================
 module DeckTeamColors
   SPECIES = %i[LEDYBA LEDIAN].freeze unless const_defined?(:SPECIES, false)
   COLORS = [nil, "blue", "yellow", "pink", "black"].freeze unless const_defined?(:COLORS, false)   # Red is the usual picture
-  GREEN = 20 unless const_defined?(:GREEN, false)   # One in this many is green instead
+  GREEN = 6 unless const_defined?(:GREEN, false)   # One in this many is green instead, as many as each of the others
 
   class << self
     attr_reader :now
@@ -60919,6 +60919,15 @@ module DeckTeamColors
       number = pokemon.instance_variable_get(:@deck_color) || pokemon.personalID.to_i >> 8
       return "green" if (number / COLORS.length) % GREEN == 0
       return COLORS[number % COLORS.length]
+    end
+
+    # While a page shows one of the colors
+    def as(color)
+      before = @now
+      @now = color
+      return yield
+    ensure
+      @now = before
     end
 
     # While someone's picture is looked for
@@ -61139,4 +61148,71 @@ class PokemonPokedex_Scene
   rescue StandardError => e
     DeckUI.note_error("MasterDex sparkle", e)
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.82: LEDYBA'S AND LEDIAN'S COLORS ARE FORMS IN THE MASTERDEX. Up and down go through all six
+# for the males, then the females. Shiny ones are all the same rainbow, so there it's only those two
+#===============================================================================
+class PokemonPokedexInfo_Scene
+  def deck_colorful?; return DeckTeamColors::SPECIES.include?(@species) && !@showShinyForms; end
+  def deck_color; return deck_colorful? ? @deck_color : nil; end
+
+  def deck_form_words
+    return @available[form_place][0] if deck_colorful?
+    return "FORM #{form_place + 1}/#{@available.length}"
+  end
+
+  alias_method :deck_forms_before_colors, :pbGetAvailableForms if !method_defined?(:deck_forms_before_colors)
+  def pbGetAvailableForms
+    list = deck_forms_before_colors
+    return list if !deck_colorful?
+    return list.flat_map do |name, gender, form|
+      (DeckTeamColors::COLORS + ["green"]).map { |color| [_INTL("{1} {2}", _INTL((color || "red").capitalize), name), gender, form, color] }
+    end
+  end
+
+  alias_method :deck_place_before_colors, :form_place if !method_defined?(:deck_place_before_colors)
+  def form_place
+    return deck_place_before_colors if !deck_colorful?
+    return @available.index { |_name, gender, form, color| gender == @gender && form == @form && color == @deck_color } || 0
+  end
+
+  alias_method :deck_go_before_colors, :go_through if !method_defined?(:deck_go_before_colors)
+  def go_through(step)
+    return deck_go_before_colors(step) if !deck_colorful? || kind != :draw_entry_pages
+    there = form_place + step
+    if !there.between?(0, @available.length - 1)   # Around to the other end, but not while it's held
+      return if !Input.trigger?(Input::UP) && !Input.trigger?(Input::DOWN)
+      there %= @available.length
+    end
+    pbPlayCursorSE
+    _name, @gender, @form, @deck_color = @available[there]
+    $Trainer.pokedex.set_last_form_seen(@species, @gender, @form)
+    show_form
+    draw_page
+  end
+
+  alias_method :deck_species_before_colors, :show_species if !method_defined?(:deck_species_before_colors)
+  def show_species
+    @deck_color = nil   # Red first
+    deck_species_before_colors
+  end
+
+  # Shiny or not: the list of forms is another one
+  alias_method :deck_other_before_colors, :other_button if !method_defined?(:deck_other_before_colors)
+  def other_button
+    return deck_other_before_colors if !DeckTeamColors::SPECIES.include?(@species) || kind != :draw_entry_pages
+    pbPlayDecisionSE
+    $PokemonGlobal.dex_forms_shows_shinies = @showShinyForms = !@showShinyForms
+    @available = pbGetAvailableForms
+    show_form
+    draw_page
+  end
+
+  alias_method :deck_form_before_colors, :show_form if !method_defined?(:deck_form_before_colors)
+  def show_form; DeckTeamColors.as(deck_color) { deck_form_before_colors }; end
+
+  alias_method :deck_page_before_team, :draw_page if !method_defined?(:deck_page_before_team)
+  def draw_page; DeckTeamColors.as(deck_color) { deck_page_before_team }; end
 end
