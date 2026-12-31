@@ -63916,7 +63916,7 @@ module DeckRibbons
       copy.raw_data = picture.raw_data.unpack("N*").each_with_index.map do |dot, i|
         next 0 if dot & 0xFF <= 90
         x, y = i % wide % WIDE / 2, i / wide / 2
-        sign = x.between?(8, 14) && y.between?(7, 13) && (dot >> 24) >= 226 && (dot >> 16 & 0xFF) >= 226 && (dot >> 8 & 0xFF) >= 240
+        sign = x.between?(8, 14) && y.between?(8, 14) && (dot >> 24) >= 226 && (dot >> 16 & 0xFF) >= 226 && (dot >> 8 & 0xFF) >= 240
         inks[sign ? 1 : 0]
       end.pack("N*")
       return @shapes = copy
