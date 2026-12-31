@@ -45094,7 +45094,7 @@ end
 #===============================================================================
 module DeckPlus
   TABS = [["TITLES:COLLECT", "Collecting"], ["TITLES:HUNT", "Hunting"], ["TITLES:BATTLE", "Battle"],
-          ["TITLES:FUN", "Explore"]].freeze unless const_defined?(:TABS, false)
+          ["TITLES:FUN", "Explore"], ["TITLES:MON", "Pokémon"]].freeze unless const_defined?(:TABS, false)
   TAB_OF = {
     "Catcher" => 0, "Dex Keeper" => 0, "Researcher" => 0, "Professor" => 0, "Dex Master" => 0,
     "Myth Seeker" => 0, "Myth Keeper" => 0, "Kind Soul" => 0, "Benefactor" => 0,
@@ -62218,7 +62218,11 @@ module DeckMedals
     "P:Elite Trainer" => 184, "P:Living Legend" => 185, "P:Night Owl" => 186, "P:Early Bird" => 187, "P:Fully Stocked" => 188, "P:Around the Clock" => 189,
     "P:Anniversary" => 190, "P:Holiday Spirit" => 191, "P:Marathon" => 192, "P:Globetrotter" => 195, "P:Tourist" => 198, "P:Well Rested" => 201,
     "P:Treasure Hunter" => 204, "P:Big Spender" => 207, "P:Fast Learner" => 210, "P:Photo Tour" => 213, "P:Interior Designer" => 216, "P:Walking Buddy" => 219,
-    "P:Thorough" => 222, "P:Rain or Shine" => 225, "P:Wishmaker" => 228, "P:Well Read" => 231, "P:Stargazer" => 234
+    "P:Thorough" => 222, "P:Rain or Shine" => 225, "P:Wishmaker" => 228, "P:Well Read" => 231, "P:Stargazer" => 234, "P:Eeveelution" => 237, "P:Classic Trio" => 238,
+    "P:Powerhouse" => 239, "P:Against All Odds" => 240, "P:Slacking Off" => 241, "P:Mighty Splash" => 242, "P:Glass Cannon" => 243, "P:Royal Couple" => 244,
+    "P:Knight and Lady" => 245, "P:Cheer Squad" => 246, "P:Day and Night" => 247, "P:Natural Enemies" => 248, "P:Hitmon Trio" => 249, "P:Winged Trio" => 250,
+    "P:Beast Mode" => 251, "P:Dog Show" => 252, "P:Cat Burglar" => 253, "P:Bird Watcher" => 254, "P:Sweet Tooth" => 255, "P:Halloween Party" => 256, "P:Pika Pals" => 257,
+    "P:Stone Age" => 258, "P:Makya's Own" => 259
   }.freeze unless const_defined?(:PLACES, false)
   QUESTION = %w[.####. ##..## ....## ...##. ..##.. ..##.. ...... ..##.. ..##..].freeze unless const_defined?(:QUESTION, false)
 
@@ -62898,5 +62902,207 @@ module DeckBattle
     ensure
       DeckThree.linked = false
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.90: MEDALS FOR CERTAIN POKÉMON, on a page of their own. Some want everyone in a group to
+# battle in a win, one at a time or all at once, and some want a whole team together. The big ones
+# count Gym wins, and the Battle Monument's too, as a Gym Leader battles only once. A shows who's left
+#===============================================================================
+module DeckSets
+  # name => [what for, one by one or all on the team, any trainer or a big one, who]
+  ALL = {
+    "Eeveelution" =>
+      ["Win Gym or Monument battles with each of Eevee's 9 evolutions.", :each, :big, %i[VAPOREON JOLTEON FLAREON ESPEON UMBREON LEAFEON GLACEON SYLVEON GIGANTEON]],
+    "Classic Trio" =>
+      ["Win a Gym or Monument battle with Venusaur, Charizard and Blastoise.", :team, :big, %i[VENUSAUR CHARIZARD BLASTOISE]],
+    "Powerhouse" =>
+      ["Win Gym or Monument battles with each of these 9 late bloomers.", :each, :big, %i[DRAGONITE TYRANITAR SALAMENCE METAGROSS GARCHOMP HYDREIGON GOODRA KOMMOO DRAGAPULT]],
+    "Against All Odds" =>
+      ["Use a Sunkern in a Gym or Monument battle, and win.", :each, :big, %i[SUNKERN]],
+    "Slacking Off" =>
+      ["Use a Slaking in a Gym or Monument battle, and win.", :each, :big, %i[SLAKING]],
+    "Mighty Splash" =>
+      ["Use a Magikarp in a trainer battle, and win.", :each, :any, %i[MAGIKARP]],
+    "Glass Cannon" =>
+      ["Use a Shedinja in a trainer battle, and win.", :each, :any, %i[SHEDINJA]],
+    "Royal Couple" =>
+      ["Beat a trainer with Nidoking and Nidoqueen on your team.", :team, :any, %i[NIDOKING NIDOQUEEN]],
+    "Knight and Lady" =>
+      ["Beat a trainer with Gardevoir and Gallade on your team.", :team, :any, %i[GARDEVOIR GALLADE]],
+    "Cheer Squad" =>
+      ["Beat a trainer with Plusle and Minun on your team.", :team, :any, %i[PLUSLE MINUN]],
+    "Day and Night" =>
+      ["Beat a trainer with Solrock and Lunatone on your team.", :team, :any, %i[SOLROCK LUNATONE]],
+    "Natural Enemies" =>
+      ["Beat a trainer with Zangoose and Seviper on your team.", :team, :any, %i[ZANGOOSE SEVIPER]],
+    "Hitmon Trio" =>
+      ["Beat a trainer with Hitmonlee, Hitmonchan and Hitmontop on your team.", :team, :any, %i[HITMONLEE HITMONCHAN HITMONTOP]],
+    "Winged Trio" =>
+      ["Beat a trainer with Articuno, Zapdos and Moltres on your team.", :team, :any, %i[ARTICUNO ZAPDOS MOLTRES]],
+    "Beast Mode" =>
+      ["Beat a trainer with Raikou, Entei and Suicune on your team.", :team, :any, %i[RAIKOU ENTEI SUICUNE]],
+    "Dog Show" =>
+      ["Beat trainers using each of these 8 dogs.", :each, :any, %i[ARCANINE GRANBULL HOUNDOOM MANECTRIC STOUTLAND FURFROU LYCANROC BOLTUND]],
+    "Cat Burglar" =>
+      ["Beat trainers using each of these 8 cats.", :each, :any, %i[PERSIAN DELCATTY PURUGLY LUXRAY LIEPARD PYROAR MEOWSTIC INCINEROAR]],
+    "Bird Watcher" =>
+      ["Beat trainers using each of these 9 birds.", :each, :any, %i[PIDGEOT FEAROW NOCTOWL SWELLOW STARAPTOR UNFEZANT TALONFLAME TOUCANNON CORVIKNIGHT]],
+    "Sweet Tooth" =>
+      ["Beat trainers using each of these 6 treats.", :each, :any, %i[SLURPUFF ALCREMIE VANILLUXE APPLETUN CHERRIM TROPIUS]],
+    "Halloween Party" =>
+      ["Beat trainers using each of these 8 ghosts.", :each, :any, %i[GENGAR MISMAGIUS BANETTE DUSKNOIR CHANDELURE TREVENANT GOURGEIST MIMIKYU]],
+    "Pika Pals" =>
+      ["Beat trainers using each of these 8 electric rodents.", :each, :any, %i[PIKACHU PLUSLE MINUN PACHIRISU EMOLGA DEDENNE TOGEDEMARU MORPEKO]],
+    "Stone Age" =>
+      ["Beat trainers using each of these 11 fossils.", :each, :any, %i[OMASTAR KABUTOPS AERODACTYL CRADILY ARMALDO RAMPARDOS BASTIODON CARRACOSTA ARCHEOPS TYRANTRUM AURORUS]],
+    "Makya's Own" =>
+      ["Beat trainers using each of these 12 found only in Tectonic.", :each, :any, %i[GIGACHU NIBELONG TITANIX KLAWSAR TEAMUJIN REAVOR ATLACROSS SAURENAID PTEROFLYTE RUBARIOR PALMANTRA RIOJIN]]
+  }.freeze unless const_defined?(:ALL, false)
+  MONUMENT = [131, 357].freeze unless const_defined?(:MONUMENT, false)
+
+  class << self
+    def won(name); return DeckPlus.seen_set("set_#{name}".to_sym); end
+    def done?(name); return DeckPlus.earned[name] ? true : false; end
+
+    # A battle over a link isn't a trainer of the game's
+    def big?(battle)
+      return true if battle.opponent.any? { |one| one.trainer_type.to_s.start_with?("LEADER") }
+      return $game_map && MONUMENT.include?($game_map.map_id) ? true : false
+    end
+
+    def battle_over(battle, decision)
+      return if decision != 1 || !battle.opponent || DeckThree.linked
+      used = battle.deck_ribbon_sent.map(&:species).uniq
+      team = battle.deck_own_team.map(&:species)
+      big = big?(battle)
+      news = []
+      ALL.each do |name, (_words, how, where, who)|
+        next if done?(name) || (where == :big && !big)
+        if how == :team
+          DeckPlus.mark(name) if (who - team).empty?
+          next
+        end
+        fresh = (who & used) - won(name)
+        next if fresh.empty?
+        won(name).concat(fresh)
+        if (who - won(name)).empty? then DeckPlus.mark(name)
+        else news.push(name)
+        end
+      end
+      news.first(2).each { |name| DeckUI.banner(_INTL(name), _INTL("{1} of {2} so far", won(name).length, ALL[name][3].length), :plain) }
+    rescue StandardError => e
+      DeckUI.note_error("Pokémon medals", e)
+    end
+
+    def rows
+      return ALL.map do |name, (words, how, _where, who)|
+        got = done?(name)
+        far = !got && how == :each && who.length > 1 ? "#{won(name).length}/#{who.length}" : nil
+        [4, _INTL(name), got, _INTL(words), far, false]
+      end
+    end
+
+    # Everyone in it, in color once they count
+    def show(name)
+      words, how, _where, who = ALL[name]
+      view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      view.z = 100_000
+      page = Sprite.new(view)
+      bmp = page.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      team = $Trainer.party.reject(&:egg?).map(&:species)
+      count = done?(name) ? who : how == :team ? who & team : won(name)
+      bmp.fill_rect(bmp.rect, DeckTheme[:page])
+      DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
+      pbSetSystemFont(bmp)
+      DeckStyle.write(bmp, 18, 12, 340, _INTL(name), :accent)
+      DeckStyle.write(bmp, 360, 12, 134, "#{count.length}/#{who.length}", :text, 2)
+      DeckStyle.box(bmp, 4, 48, 504, 244, DeckTheme[:edge], DeckTheme[:box])
+      cols = who.length > 9 ? 4 : [who.length, 3].min
+      down = (who.length + cols - 1) / cols
+      wide, tall = 496 / cols / 2 * 2, 236 / down / 2 * 2
+      who.each_with_index do |species, i|
+        x = 8 + i % cols * wide
+        y = 52 + i / cols * tall + (tall - [tall, 96].min) / 4 * 2
+        got = count.include?(species)
+        picture(bmp, species, x + wide / 4 * 2, y, got)
+        called, line = GameData::Species.get(species).name, y + [tall, 96].min - 24
+        if bmp.text_size(called).width > wide - 4 then DeckEffects.write(bmp, x + 2, line, wide - 4, called, got ? :text : :soft)
+        else DeckStyle.write(bmp, x, line, wide, called, got ? :text : :soft, 1)
+        end
+      end
+      told = done?(name) ? _INTL("Everyone's done their part!") : how == :team ? _INTL("Grey: not on your team right now.") : _INTL("Grey: hasn't won one yet.")
+      lines = DeckStyle.wrap(bmp, _INTL(words), 476)
+      lines = lines.length > 1 ? lines.first(2) : lines + [told]
+      DeckFoot.draw(bmp, _INTL(name), lines, :accent, :soft)
+      DeckUI::HINTS[:medal_set] = [[:B, "Back"]]
+      DeckUI.during(:medal_set) do
+        loop do
+          Graphics.update
+          Input.update
+          break if Input.trigger?(Input::BACK) || Input.trigger?(Input::USE)
+        end
+      end
+      pbPlayCancelSE
+      Input.update
+    ensure
+      page.bitmap.dispose if page && page.bitmap
+      page.dispose if page
+      view.dispose if view
+    end
+
+    # Its small picture, or only its shape
+    def picture(bmp, species, middle, y, got)
+      sheet = Bitmap.new(GameData::Species.icon_filename(species, 0))
+      side = sheet.height
+      one = Bitmap.new(side, side)
+      one.blt(0, 0, sheet, Rect.new(0, 0, side, side))
+      if !got
+        tint = DeckTheme[:faint]
+        ink = (tint.red.to_i << 24) | (tint.green.to_i << 16) | (tint.blue.to_i << 8) | 255
+        one.raw_data = one.raw_data.unpack("N*").map { |dot| dot & 0xFF > 90 ? ink : 0 }.pack("N*")
+      end
+      bmp.blt(middle - side / 4 * 2, y - 4, one, one.rect)
+      one.dispose
+      sheet.dispose
+    end
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_medals_before_sets, :medals if !method_defined?(:deck_medals_before_sets)
+    def medals(*args)
+      list = deck_medals_before_sets(*args)
+      return list if !$PokemonGlobal || !$Trainer
+      return list + DeckSets.rows
+    end
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_end_before_sets, :pbEndOfBattle if !method_defined?(:deck_end_before_sets)
+  def pbEndOfBattle(*args)
+    DeckSets.battle_over(self, @decision) if $PokemonGlobal && $Trainer
+    return deck_end_before_sets(*args)
+  end
+end
+
+class DeckAchievements
+  def set_of(entry); return entry && $PokemonGlobal && DeckSets::ALL.keys.find { |name| DeckPin.key(entry) == "P:#{_INTL(name)}" }; end
+
+  alias_method :deck_choose_before_sets, :choose if !method_defined?(:deck_choose_before_sets)
+  def choose(entry)
+    name = set_of(entry)
+    return deck_choose_before_sets(entry) if !name
+    pbPlayDecisionSE
+    DeckSets.show(name)
+  end
+
+  alias_method :deck_hints_before_sets, :hints if !method_defined?(:deck_hints_before_sets)
+  def hints
+    deck_hints_before_sets
+    DeckUI::HINTS[:achievements2].insert(2, [:A, "Who"]) if set_of(shown_list[@right])
   end
 end
