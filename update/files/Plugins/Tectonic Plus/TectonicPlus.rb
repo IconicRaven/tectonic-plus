@@ -62235,20 +62235,20 @@ module DeckMedals
     "T:WIN_BATTLE_MONUMENT_ALL_SAME_GENERATION" => 30, "T:WIN_BATTLE_MONUMENT_NO_TRIBE_OVERLAP" => 31, "T:ACHIEVE_TRIBAL_BONUS" => 32,
     "T:BATTLE_ACTIVE_MANY_HAZARDS" => 33, "T:BATTLE_ACTIVE_WEATHER_ROOM_SCREEN" => 34, "T:DEAL_LARGE_DAMAGE_1" => 35, "T:DEAL_LARGE_DAMAGE_2" => 36,
     "T:HOLD_LOTS_OF_MONEY" => 37, "T:STORE_LOTS_OF_EXP" => 38, "T:WIN_FISHING_CONTEST" => 39, "T:ZZ_ICONIC_GOLD_CARD" => 40, "P:Catcher" => 41, "P:Dex Keeper" => 42,
-    "P:Researcher" => 43, "P:Professor" => 44, "P:Dex Master" => 45, "P:Myth Seeker" => 46, "P:Myth Keeper" => 47, "P:Kind Soul" => 48, "P:Benefactor" => 49,
+    "P:Researcher" => 43, "P:Professor" => 44, "P:Dex Master" => 439, "P:Myth Seeker" => 46, "P:Myth Keeper" => 442, "P:Kind Soul" => 48, "P:Benefactor" => 463,
     "P:Curator" => 50, "P:Dex Guardian" => 51, "P:Rainbow Team" => 52, "P:Birds of a Feather" => 53, "P:It's Morphin' Time" => 54, "P:Full Box" => 55,
     "P:Family Tree" => 56, "P:Heavyweight" => 57, "P:Featherweight" => 58, "P:Pair Up" => 59, "P:Evolutionist" => 60, "P:Type Master" => 63, "P:Ball Collector" => 66,
     "P:Name Dropper" => 69, "P:Old Friend" => 72, "P:Prime Time" => 75, "P:Fine Tuning" => 78, "P:Filing System" => 81, "P:Groundskeeper" => 84, "P:Item Collector" => 87,
     "P:Berry Basket" => 90, "P:Move Library" => 93, "P:Ball Shelf" => 96, "P:Jeweler" => 99, "P:Living Collection" => 102, "P:Shiny Hunter" => 105, "P:Shiny Star" => 106,
-    "P:Shiny Collector" => 107, "P:Lucky Star" => 108, "P:Myth Hunter" => 109, "P:Chain Starter" => 110, "P:Chain Expert" => 111, "P:Chain Master" => 112,
-    "P:Chain Elite" => 113, "P:Chain Legend" => 114, "P:Chain Specialist" => 115, "P:Double Take" => 116, "P:Beginner's Luck" => 117, "P:Night Light" => 118,
+    "P:Shiny Collector" => 448, "P:Lucky Star" => 108, "P:Myth Hunter" => 451, "P:Chain Starter" => 110, "P:Chain Expert" => 111, "P:Chain Master" => 112,
+    "P:Chain Elite" => 113, "P:Chain Legend" => 445, "P:Chain Specialist" => 115, "P:Double Take" => 116, "P:Beginner's Luck" => 117, "P:Night Light" => 118,
     "P:Shiny Squad" => 119, "P:Patience Pays" => 120, "P:Hat Trick" => 121, "P:Shiny Box" => 122, "P:First Try" => 123, "P:Shiny Spectrum" => 124, "P:Tracker" => 127,
-    "P:Scavenger" => 130, "P:Challenger" => 133, "P:Rising Star" => 134, "P:Gym Master" => 135, "P:Champion" => 136, "P:Ace Trainer" => 137, "P:Battle Legend" => 138,
+    "P:Scavenger" => 130, "P:Challenger" => 133, "P:Rising Star" => 134, "P:Gym Master" => 454, "P:Champion" => 136, "P:Ace Trainer" => 137, "P:Battle Legend" => 457,
     "P:Perfectionist" => 139, "P:Solo Act" => 140, "P:Clutch" => 141, "P:Lightning Round" => 142, "P:Sweep" => 143, "P:Comeback" => 144, "P:Clean Sweep" => 145,
     "P:Never Give Up" => 146, "P:Lucky Strike" => 147, "P:Super Effective" => 150, "P:Heavy Hitter" => 153, "P:Status Expert" => 156, "P:Weather Watcher" => 159,
     "P:Tribal Leader" => 162, "P:Untouchable" => 165, "P:First Aid" => 168, "P:Strategist" => 171, "P:Explorer" => 174, "P:Pathfinder" => 175, "P:Trailblazer" => 436,
-    "P:Helper" => 177, "P:Local Hero" => 178, "P:Achiever" => 179, "P:Completionist" => 180, "P:Photographer" => 181, "P:Shutterbug" => 182, "P:Veteran" => 183,
-    "P:Elite Trainer" => 184, "P:Living Legend" => 185, "P:Night Owl" => 186, "P:Early Bird" => 187, "P:Fully Stocked" => 188, "P:Around the Clock" => 189,
+    "P:Helper" => 177, "P:Local Hero" => 460, "P:Achiever" => 179, "P:Completionist" => 466, "P:Photographer" => 181, "P:Shutterbug" => 469, "P:Veteran" => 183,
+    "P:Elite Trainer" => 184, "P:Living Legend" => 472, "P:Night Owl" => 186, "P:Early Bird" => 187, "P:Fully Stocked" => 188, "P:Around the Clock" => 189,
     "P:Anniversary" => 190, "P:Holiday Spirit" => 191, "P:Marathon" => 192, "P:Globetrotter" => 195, "P:Tourist" => 198, "P:Well Rested" => 201,
     "P:Treasure Hunter" => 204, "P:Big Spender" => 207, "P:Fast Learner" => 210, "P:Photo Tour" => 213, "P:Interior Designer" => 216, "P:Walking Buddy" => 219,
     "P:Thorough" => 222, "P:Rain or Shine" => 225, "P:Wishmaker" => 228, "P:Well Read" => 231, "P:Stargazer" => 234, "P:Eeveelution" => 237, "P:Classic Trio" => 238,
@@ -64462,40 +64462,72 @@ module Graphics
 end
 
 #===============================================================================
-# Tectonic+ 1.4.3: ONE MEDAL WHERE THERE WERE THREE. Explorer, Pathfinder and Trailblazer were 10 areas,
-# half of them and all of them, so they're Trailblazer's bronze, silver and gold. All three are still
-# titles for the Trainer Card
+# Tectonic+ 1.4.3 and 1.4.4: ONE MEDAL FOR EACH GOAL. Catching 25, 100, 250 and 500 kinds and all of them
+# were five medals, and many more were like that. Each is now one that climbs through bronze, silver and
+# gold. All of them are still titles for the Trainer Card
 #===============================================================================
 module DeckPin
-  # The medal => the titles it takes the place of, in the order of its ranks
-  STEPS = { "Trailblazer" => ["Explorer", "Pathfinder", "Trailblazer"] }.freeze unless const_defined?(:STEPS, false)
+  # The medal => the titles it takes the place of, in order. Of five, three are its ranks. Of two,
+  # they're silver and gold
+  STEPS = {
+    "Trailblazer" => ["Explorer", "Pathfinder", "Trailblazer"], "Dex Master" => ["Catcher", "Researcher", "Dex Master"],
+    "Myth Keeper" => ["Myth Seeker", "Myth Keeper"], "Chain Legend" => ["Chain Starter", "Chain Master", "Chain Legend"],
+    "Shiny Collector" => ["Shiny Hunter", "Shiny Star", "Shiny Collector"], "Myth Hunter" => ["Lucky Star", "Myth Hunter"],
+    "Gym Master" => ["Challenger", "Rising Star", "Gym Master"], "Battle Legend" => ["Ace Trainer", "Battle Legend"],
+    "Local Hero" => ["Helper", "Local Hero"], "Benefactor" => ["Kind Soul", "Benefactor"], "Completionist" => ["Achiever", "Completionist"],
+    "Shutterbug" => ["Photographer", "Shutterbug"], "Living Legend" => ["Veteran", "Elite Trainer", "Living Legend"]
+  }.freeze unless const_defined?(:STEPS, false)
+  # Only titles, on the way from one rank to the next. Champion's medal is Tectonic's own
+  BETWEEN = { "Dex Keeper" => "Dex Master", "Professor" => "Dex Master", "Chain Expert" => "Chain Legend", "Chain Elite" => "Chain Legend",
+              "Champion" => nil }.freeze unless const_defined?(:BETWEEN, false)
 
   class << self
+    def first_rank(medal); return 4 - STEPS[medal].length; end
+
     # "Pathfinder" => ["Trailblazer", 2], or nil
     def step_of(name)
-      STEPS.each { |medal, names| at = names.index(name.to_s); return [medal, at + 1] if at }
+      STEPS.each { |medal, names| at = names.index(name.to_s); return [medal, at + first_rank(medal)] if at }
       return nil
+    end
+
+    # What's there now for a medal by its old name
+    def now_called(key)
+      name = key.to_s.sub("P:", "")
+      return key if !key.to_s.start_with?("P:")
+      return "T:BECOME_CHAMPION" if name == "Champion"
+      medal = step_of(name) ? step_of(name)[0] : BETWEEN[name]
+      return medal ? "P:#{medal}" : key
     end
 
     alias_method :deck_groups_before_steps, :groups if !method_defined?(:deck_groups_before_steps)
     def groups
-      return deck_groups_before_steps.map do |key, list, name|
-        mine = list.select { |entry| entry[:title] && step_of(entry[:title]) }
-        next [key, list, name] if mine.empty?
-        merged = STEPS.map { |medal, names| merge(medal, names.map { |one| mine.find { |entry| entry[:title] == one } }.compact) }.compact
-        first = list.index(mine[0])
-        [key, list[0...first] + merged + (list[first..-1] - mine), name]
+      list = deck_groups_before_steps
+      olds = list.flat_map { |_k, all, _n| all }.select { |entry| entry[:data].respond_to?(:name) && old?(entry) }
+      by_name = olds.to_h { |entry| [entry[:data].name.to_s, entry] }
+      return list.map do |key, all, name|
+        [key, all.map { |entry| next entry if !old?(entry); called = entry[:data].name.to_s; STEPS[called] ? merge(called, by_name) : nil }.compact, name]
       end
     end
 
-    # Its rank is how many of them are earned. The words are the next one's, the title the best one's
-    def merge(medal, steps)
-      return nil if steps.empty?
-      rank = steps.take_while { |entry| entry[:done] }.length
-      coming = steps[[rank, steps.length - 1].min]
-      best = steps[[rank - 1, 0].max]
-      return { :data => DeckCharm::TitleData.new(medal, coming[:data].description.sub(/\s*Title: .+\.\s*\z/, ""), false), :done => rank > 0,
-               :rank => rank, :title => best[:title], :shown => best[:shown] }
+    def old?(entry)
+      return false if !key(entry).start_with?("P:")
+      name = entry[:data].name.to_s
+      return step_of(name) || BETWEEN.key?(name) ? true : false
+    end
+
+    # Its rank is the best one earned. The words are the next one's, the title the best of them all
+    def merge(medal, by_name)
+      steps = STEPS[medal].map { |name| by_name[name] }
+      return by_name[medal] if steps.any?(&:nil?)
+      best = steps.rindex { |entry| entry[:done] }
+      rank = best ? best + first_rank(medal) : 0
+      coming = steps[[(best || -1) + 1, steps.length - 1].min]
+      titles = (steps + BETWEEN.select { |_name, into| into == medal }.keys.map { |name| by_name[name] }).compact.select { |entry| entry[:title] }
+      worn = titles.find { |entry| entry[:shown] }
+      title = worn || (best ? steps[0..best].reverse.find { |entry| entry[:title] } : titles[0])
+      words = coming[:data].description.to_s.sub(/\s*Title: .+\.\s*\z/, "")
+      return { :data => DeckCharm::TitleData.new(medal, words, false), :done => rank > 0, :rank => rank,
+               :title => title && title[:title], :shown => worn ? true : false }
     end
   end
 end
@@ -64506,6 +64538,11 @@ module DeckUI
     def banner(heading, text, kind = :medal)
       step = kind == :medal ? DeckPin.step_of(text) : nil
       text = "#{step[0]} (#{DeckPlus::RANKS[step[1] - 1][0]})" if step
+      return if kind == :medal && text.to_s == "Champion"   # Tectonic's own medal says it
+      if kind == :medal && DeckPin::BETWEEN[text.to_s]   # Not a medal any more, but a title to wear
+        heading = _INTL("New title")
+        kind = :plain
+      end
       return deck_banner_before_steps(heading, text, kind)
     end
 
@@ -64513,7 +64550,8 @@ module DeckUI
     def achievement_words(name)
       if name.to_s =~ /\A(.+) \((.+)\)\z/ && DeckPin::STEPS[$1]
         medal, rank = $1, DeckPlus::RANKS.index { |one| one[0] == $2 }
-        return deck_medal_words_before_steps(DeckPin::STEPS[medal][rank]) if rank
+        at = rank ? rank + 1 - DeckPin.first_rank(medal) : -1
+        return deck_medal_words_before_steps(DeckPin::STEPS[medal][at]) if at >= 0
       end
       return deck_medal_words_before_steps(name)
     end
@@ -64527,7 +64565,7 @@ module DeckMedals
     def picked
       mine = deck_picked_before_steps
       return mine if !mine.is_a?(Array)
-      return mine.map { |key| (step = DeckPin.step_of(key.to_s.sub("P:", ""))) ? "P:#{step[0]}" : key }.uniq
+      return mine.map { |key| DeckPin.now_called(key) }.uniq
     end
   end
 end
@@ -64537,8 +64575,7 @@ module DeckPin
     alias_method :deck_pinned_before_steps, :pinned if !method_defined?(:deck_pinned_before_steps)
     def pinned
       key = deck_pinned_before_steps
-      step = key ? step_of(key.to_s.sub("P:", "")) : nil
-      return step ? "P:#{step[0]}" : key
+      return key ? now_called(key) : key
     end
   end
 end
