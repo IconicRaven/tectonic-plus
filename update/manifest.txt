@@ -1,5 +1,5 @@
-version 1.3.86
-Data/PluginScripts.rxdata	2384779	579903714
+version 1.3.87
+Data/PluginScripts.rxdata	2384779	1484486787
 Graphics/Characters/Followers shiny/ARCANINE.png	5080	2821951609
 Graphics/Characters/Followers shiny/AZUMARILL.png	3885	4066683062
 Graphics/Characters/Followers shiny/AZURILL.png	2797	2993466296
@@ -40,7 +40,7 @@ Graphics/Pictures/Town Map/Map Extras/Volcanic Shore.png	968	528627011
 Graphics/Pictures/Town Map/Map Extras/Windborn Island.png	5383	3812893060
 Graphics/Pictures/Town Map/Region Maps/Map_Makya.png	31811	4177305756
 Graphics/Pictures/medals_plus.png	136417	4002571321
-Graphics/Pictures/medals_plus_shapes.png	20747	3152622805
+Graphics/Pictures/medals_plus_shapes.png	21026	2437674000
 Graphics/Pictures/ribbons_plus.png	12977	2677203867
 Graphics/Pokemon/Back shiny/ARCANINE.png	3106	3933398888
 Graphics/Pokemon/Back shiny/AZUMARILL.png	1886	347902790
@@ -141,7 +141,7 @@ Graphics/Pokemon/Icons/LEDYBA_blue.png	1368	332401668
 Graphics/Pokemon/Icons/LEDYBA_green.png	1304	447238402
 Graphics/Pokemon/Icons/LEDYBA_pink.png	1358	3491473551
 Graphics/Pokemon/Icons/LEDYBA_yellow.png	1350	3757201973
-Plugins/Tectonic Plus/CHANGES.txt	98646	2842021605
+Plugins/Tectonic Plus/CHANGES.txt	98782	220275452
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
 Plugins/Tectonic Plus/Examples/area_card_0.png	8198	2757380141
@@ -294,5 +294,5 @@ Plugins/Tectonic Plus/Title/plate_7.png	8211	2091225651
 Plugins/Tectonic Plus/Title/plate_8.png	7321	2640614584
 Plugins/Tectonic Plus/Title/plate_9.png	3255	4288915458
 Plugins/Tectonic Plus/Title/splash.png	3334	167410691
-Plugins/Tectonic Plus/meta.txt	100	651227021
+Plugins/Tectonic Plus/meta.txt	100	1048198633
 Plugins/Tectonic Plus/screen.frag	12570	3989000312
