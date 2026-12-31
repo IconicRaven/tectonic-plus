@@ -10,7 +10,7 @@
 # What it does, in order. Nothing is changed unless something is new.
 #   1. Checks for a new Pokemon Tectonic, and downloads it next to the game.
 #   2. Checks GitHub for new Tectonic+ files, by each file's checksum.
-#   3. If anything is new: asks the game to save and close (if it's open), backs up the
+#   3. If anything is new: has the game save itself and close (if it's open), backs up the
 #      saves (the last 10 backups are kept in ~/Tectonic Deck Saves), puts it all in place
 #      and adds the mod to the game.
 #   4. Makes sure Steam lists the game once, and opens the game again if it was open.
@@ -544,21 +544,30 @@ back_up_saves() {
   ls -1d "$SAVES"/20* 2>/dev/null | sort | head -n -"$KEEP" | while IFS= read -r old; do rm -rf -- "$old"; done
 }
 
-# The game asks the player: a card shows what's coming, and A saves and closes it.
+# The game saves itself to the slot being played, shows what's coming, and closes. In a battle
+# or a menu it waits until you're back on the map. Versions before 1.4.3 wait for A first.
 ask_game_to_close() {
-  local waited=0
+  local waited=0 how="" saved="$GAME/$MOD/update_saved.txt"
   running || return 0
   WAS_OPEN=1
+  rm -f "$saved"
   { printf 'Version %s\n' "$NEXT_MOD"; sed -n '2,40p' "$WORK/mod/$MOD/CHANGES.txt" 2>/dev/null; } > "$GAME/$MOD/update_waiting.txt" 2>/dev/null
-  say "Tectonic is open. It's showing what's new: press A there to save and close."
+  say "Tectonic is open. It saves your game and closes by itself."
+  note "In a battle or a menu? Go back to the map and it happens there."
+  case "$HAVE_MOD" in ""|0.*|1.[0-3].*|1.4.[0-2]) note "This one time, press A on its card.";; esac
   while running; do
-    sleep 2; waited=$((waited + 2))
+    sleep 1; waited=$((waited + 1))
     if [ "$waited" -ge 300 ]; then
       rm -f "$GAME/$MOD/update_waiting.txt"
       stop "the game stayed open for 5 minutes, so I left everything as it was." "Run it again when you're ready."
     fi
   done
-  note "It saved and closed."
+  how="$(cat "$saved" 2>/dev/null)"; rm -f "$saved"
+  case "$how" in
+    saved) note "Your game is saved."; log "Game: saved itself before the update";;
+    title) note "It was on the title screen, so there was nothing to save.";;
+    *)     note "It closed.";;
+  esac
 }
 
 get_artwork() {
@@ -607,7 +616,7 @@ main() {
   trap 'rm -rf "$WORK"' EXIT
   WAS_OPEN=0
   local have_game have_mod latest listing changes count got_game=0
-  have_game="$(game_version "$GAME")"; have_mod="$(mod_version "$GAME")"
+  have_game="$(game_version "$GAME")"; have_mod="$(mod_version "$GAME")"; HAVE_MOD="$have_mod"
   say "$NAME: Tectonic $have_game, Tectonic+ ${have_mod:-none} ($BRANCH)"
 
   # 1. Tectonic

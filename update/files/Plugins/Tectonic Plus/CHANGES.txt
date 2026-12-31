@@ -1,3 +1,8 @@
+Version 1.4.3
+- Updating from your phone now saves your game by itself. When an update comes in, the game saves to the slot you're playing, shows what's new for a few seconds, and closes. You don't need to press anything.
+- In a battle or a menu, it waits until you're back on the map. On the title screen it closes right away.
+- Explorer, Pathfinder and Trailblazer are now one medal, Trailblazer: complete 10 areas for bronze, 39 for silver and all 78 for gold. All three are still titles for your Trainer Card.
+
 Version 1.4.2
 - Lugia is now guaranteed in Aquatopia Menagerie's boat contest. Every wild Pokémon there that isn't Lugia raises the chance a little, and by the 40th it's certain. If it gets away, it comes back within 20. Your progress is kept between contests.
 

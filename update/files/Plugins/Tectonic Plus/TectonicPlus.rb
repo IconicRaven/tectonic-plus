@@ -62246,7 +62246,7 @@ module DeckMedals
     "P:Scavenger" => 130, "P:Challenger" => 133, "P:Rising Star" => 134, "P:Gym Master" => 135, "P:Champion" => 136, "P:Ace Trainer" => 137, "P:Battle Legend" => 138,
     "P:Perfectionist" => 139, "P:Solo Act" => 140, "P:Clutch" => 141, "P:Lightning Round" => 142, "P:Sweep" => 143, "P:Comeback" => 144, "P:Clean Sweep" => 145,
     "P:Never Give Up" => 146, "P:Lucky Strike" => 147, "P:Super Effective" => 150, "P:Heavy Hitter" => 153, "P:Status Expert" => 156, "P:Weather Watcher" => 159,
-    "P:Tribal Leader" => 162, "P:Untouchable" => 165, "P:First Aid" => 168, "P:Strategist" => 171, "P:Explorer" => 174, "P:Pathfinder" => 175, "P:Trailblazer" => 176,
+    "P:Tribal Leader" => 162, "P:Untouchable" => 165, "P:First Aid" => 168, "P:Strategist" => 171, "P:Explorer" => 174, "P:Pathfinder" => 175, "P:Trailblazer" => 436,
     "P:Helper" => 177, "P:Local Hero" => 178, "P:Achiever" => 179, "P:Completionist" => 180, "P:Photographer" => 181, "P:Shutterbug" => 182, "P:Veteran" => 183,
     "P:Elite Trainer" => 184, "P:Living Legend" => 185, "P:Night Owl" => 186, "P:Early Bird" => 187, "P:Fully Stocked" => 188, "P:Around the Clock" => 189,
     "P:Anniversary" => 190, "P:Holiday Spirit" => 191, "P:Marathon" => 192, "P:Globetrotter" => 195, "P:Tourist" => 198, "P:Well Rested" => 201,
@@ -64355,3 +64355,190 @@ Events.onWildPokemonCreate += proc { |_sender, e|
     DeckUI.note_error("Lugia", error)
   end
 }
+
+#===============================================================================
+# Tectonic+ 1.4.3: AN UPDATE SAVES THE GAME BY ITSELF. It saves to the slot being played the moment
+# you're free on the map, says so, and closes. From the title screen there's nothing to save, so it
+# just closes. Tells the updater that it saved
+#===============================================================================
+module DeckUpdateWaiting
+  SAVED = "Plugins/Tectonic Plus/update_saved.txt" unless const_defined?(:SAVED, false)
+  STAY = 5 unless const_defined?(:STAY, false)   # Seconds
+
+  class << self
+    def check
+      @tick = @tick.to_i + 1
+      return if @tick % 60 != 0 || !File.exist?(DeckNotes::WAITING)
+      return if !$Trainer || $game_temp.in_menu || $game_temp.in_battle || $game_temp.message_window_showing || $game_player.moving?
+      return if $game_player.move_route_forcing || $game_system.map_interpreter.running?
+      if !savingAllowed?
+        DeckUI.banner(_INTL("Update ready"), _INTL("It saves once you leave here"), :plain) if !@told
+        @told = true
+        return
+      end
+      show
+    end
+
+    # Before a game is picked there's nothing to save. The Welcome Back card has one, so that's saved first
+    def check_title
+      return if @busy
+      @title_tick = @title_tick.to_i + 1
+      return if @title_tick % 60 != 0 || !File.exist?(DeckNotes::WAITING)
+      if DeckUI.context == :welcome && $Trainer && $game_map
+        return if !savingAllowed?
+        done = card(_INTL("Your game is saved. Closing to update...")) { (properlySave rescue false) ? "saved" : nil }
+      elsif defined?(Scene_Intro) && $scene.is_a?(Scene_Intro)
+        done = card(_INTL("Closing to update...")) { "title" }
+      end
+      return if !done
+      DeckUI.finish_save
+      exit
+    end
+
+    def show
+      saved = card(_INTL("Your game is saved. Closing to update...")) { (properlySave rescue false) ? "saved" : nil }
+      if saved
+        $scene = nil   # Closes the game, so the update can come in
+      else
+        pbMessage(_INTL("The game couldn't save here. Save it yourself, then close the game to update."))
+      end
+    end
+
+    # What's new, while the block saves. Closes by itself, or at once with A
+    def card(words)
+      @busy = true
+      text = File.read(DeckNotes::WAITING) rescue ""
+      File.delete(DeckNotes::WAITING) rescue nil
+      list = DeckNotes.sections(text)
+      coming = list.first ? list.first[0] : DeckNotes.version
+      view = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      view.z = 999_999
+      sprite = Sprite.new(view)
+      bmp = sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      draw = lambda do |line|
+        bmp.clear
+        DeckStyle.box(bmp, 16, 24, Graphics.width - 32, Graphics.height - 48)
+        pbSetSystemFont(bmp)
+        DeckStyle.write(bmp, 34, 40, Graphics.width - 68, _INTL("Updating to Tectonic+ {1}", coming), :accent)
+        bmp.fill_rect(32, 80, Graphics.width - 64, 2, DeckTheme[:line])
+        DeckNotes.draw(bmp, 34, 92, Graphics.width - 68, 220, list.map { |v, c| [v, c] })
+        bmp.fill_rect(32, 318, Graphics.width - 64, 2, DeckTheme[:line])
+        pbSetSystemFont(bmp)
+        DeckStyle.write(bmp, 34, 324, Graphics.width - 68, line, :text)
+      end
+      draw.call(_INTL("Saving your game..."))
+      2.times { Graphics.update }
+      done = yield
+      if done
+        File.write(SAVED, done) rescue nil
+        draw.call(words)
+        pbPlayDecisionSE
+        (Graphics.frame_rate * STAY).times do
+          Graphics.update
+          Input.update
+          break if Input.trigger?(Input::USE)
+        end
+      end
+      return done
+    ensure
+      sprite.bitmap.dispose if sprite && sprite.bitmap && !sprite.bitmap.disposed?
+      sprite.dispose if sprite
+      view.dispose if view
+      Input.update
+      @busy = false
+    end
+  end
+end
+
+module Graphics
+  class << self
+    alias_method :deck_update_before_title_check, :update if !method_defined?(:deck_update_before_title_check)
+    def update(*args)
+      result = deck_update_before_title_check(*args)
+      DeckUpdateWaiting.check_title if $scene
+      return result
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.4.3: ONE MEDAL WHERE THERE WERE THREE. Explorer, Pathfinder and Trailblazer were 10 areas,
+# half of them and all of them, so they're Trailblazer's bronze, silver and gold. All three are still
+# titles for the Trainer Card
+#===============================================================================
+module DeckPin
+  # The medal => the titles it takes the place of, in the order of its ranks
+  STEPS = { "Trailblazer" => ["Explorer", "Pathfinder", "Trailblazer"] }.freeze unless const_defined?(:STEPS, false)
+
+  class << self
+    # "Pathfinder" => ["Trailblazer", 2], or nil
+    def step_of(name)
+      STEPS.each { |medal, names| at = names.index(name.to_s); return [medal, at + 1] if at }
+      return nil
+    end
+
+    alias_method :deck_groups_before_steps, :groups if !method_defined?(:deck_groups_before_steps)
+    def groups
+      return deck_groups_before_steps.map do |key, list, name|
+        mine = list.select { |entry| entry[:title] && step_of(entry[:title]) }
+        next [key, list, name] if mine.empty?
+        merged = STEPS.map { |medal, names| merge(medal, names.map { |one| mine.find { |entry| entry[:title] == one } }.compact) }.compact
+        first = list.index(mine[0])
+        [key, list[0...first] + merged + (list[first..-1] - mine), name]
+      end
+    end
+
+    # Its rank is how many of them are earned. The words are the next one's, the title the best one's
+    def merge(medal, steps)
+      return nil if steps.empty?
+      rank = steps.take_while { |entry| entry[:done] }.length
+      coming = steps[[rank, steps.length - 1].min]
+      best = steps[[rank - 1, 0].max]
+      return { :data => DeckCharm::TitleData.new(medal, coming[:data].description.sub(/\s*Title: .+\.\s*\z/, ""), false), :done => rank > 0,
+               :rank => rank, :title => best[:title], :shown => best[:shown] }
+    end
+  end
+end
+
+module DeckUI
+  class << self
+    alias_method :deck_banner_before_steps, :banner if !method_defined?(:deck_banner_before_steps)
+    def banner(heading, text, kind = :medal)
+      step = kind == :medal ? DeckPin.step_of(text) : nil
+      text = "#{step[0]} (#{DeckPlus::RANKS[step[1] - 1][0]})" if step
+      return deck_banner_before_steps(heading, text, kind)
+    end
+
+    alias_method :deck_medal_words_before_steps, :achievement_words if !method_defined?(:deck_medal_words_before_steps)
+    def achievement_words(name)
+      if name.to_s =~ /\A(.+) \((.+)\)\z/ && DeckPin::STEPS[$1]
+        medal, rank = $1, DeckPlus::RANKS.index { |one| one[0] == $2 }
+        return deck_medal_words_before_steps(DeckPin::STEPS[medal][rank]) if rank
+      end
+      return deck_medal_words_before_steps(name)
+    end
+  end
+end
+
+# One pinned or on the card under its old name is there as what it is now
+module DeckMedals
+  class << self
+    alias_method :deck_picked_before_steps, :picked if !method_defined?(:deck_picked_before_steps)
+    def picked
+      mine = deck_picked_before_steps
+      return mine if !mine.is_a?(Array)
+      return mine.map { |key| (step = DeckPin.step_of(key.to_s.sub("P:", ""))) ? "P:#{step[0]}" : key }.uniq
+    end
+  end
+end
+
+module DeckPin
+  class << self
+    alias_method :deck_pinned_before_steps, :pinned if !method_defined?(:deck_pinned_before_steps)
+    def pinned
+      key = deck_pinned_before_steps
+      step = key ? step_of(key.to_s.sub("P:", "")) : nil
+      return step ? "P:#{step[0]}" : key
+    end
+  end
+end
