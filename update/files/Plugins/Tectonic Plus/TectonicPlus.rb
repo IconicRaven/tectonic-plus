@@ -9352,12 +9352,13 @@ class PokemonSummary_Scene
       DeckStyle.write(bmp, 218, 228, 276, met, :soft) if met
     end
     bmp.fill_rect(216, 258, 280, 2, DeckTheme[:line])
-    draw_fact(bmp, 262, _INTL("Exp. Points"), @pokemon.exp.to_s_formatted)
-    return if @pokemon.level >= GameData::GrowthRate.max_level
-    needed = @pokemon.growth_rate.minimum_exp_for_level(@pokemon.level + 1) - @pokemon.exp
-    draw_fact(bmp, 290, _INTL("To Next Lv."), needed.to_s_formatted)
-    bmp.fill_rect(218, 336, 276, 10, DeckTheme[:slot])
-    bmp.fill_rect(218, 336, (@pokemon.exp_fraction * 138).round * 2, 10, DeckTheme[:edge])
+    most = @pokemon.level >= GameData::GrowthRate.max_level
+    needed = most ? 0 : @pokemon.growth_rate.minimum_exp_for_level(@pokemon.level + 1) - @pokemon.exp
+    most ? draw_fact(bmp, 262, _INTL("Exp. Points"), @pokemon.exp.to_s_formatted) : draw_fact(bmp, 262, _INTL("To Next Lv."), needed.to_s_formatted)
+    bmp.fill_rect(218, 296, 276, 8, DeckTheme[:slot])
+    bmp.fill_rect(218, 296, most ? 276 : (@pokemon.exp_fraction * 138).round * 2, 8, DeckTheme[:edge])
+    bmp.fill_rect(216, 312, 280, 2, DeckTheme[:line])
+    DeckRibbons.row(bmp, 218, 320, 276, @pokemon)
   end
 
   def draw_personality(bmp)
@@ -22620,7 +22621,7 @@ module DeckTrade
       end
       owner = pokemon.owner
       return { :fields => fields, :stats => pokemon.ev.dup, :moves => pokemon.moves.map { |move| [move.id, move.ppup, move.pp, move.pp_mult] },
-               :owner => [owner.id, owner.name, owner.gender, owner.language], :look => [pokemon.hueShift, pokemon.shadeShift] }
+               :owner => [owner.id, owner.name, owner.gender, owner.language], :look => [pokemon.hueShift, pokemon.shadeShift], :ribbons => DeckRibbons.of(pokemon) }
     end
 
     def unpack(parcel)
@@ -22642,6 +22643,7 @@ module DeckTrade
       pokemon.calc_stats
       pokemon.hp = [hurt || pokemon.totalhp, pokemon.totalhp].min
       keep_look(pokemon, parcel[:look])
+      DeckRibbons.keep(pokemon, parcel[:ribbons])
       return pokemon
     rescue Broken
       raise
@@ -61840,14 +61842,318 @@ class DeckWelcome
     draw_bottom(bmp)
     bmp.fill_rect(16, 136, bmp.width - 32, 2, DeckTheme[:line])
     pbSetSystemFont(bmp)
-    @goals.each_with_index { |one, i| DeckThree.line(bmp, 18, 142 + i * 27, bmp.width - 36, one) }
+    @goals.each_with_index { |one, i| DeckThree.line(bmp, 18, 142 + i * 28, bmp.width - 36, one) }
     if DeckSpotted.today
-      y = 142 + @goals.length * 27
+      y = 142 + @goals.length * 28
       DeckUI.paint(bmp, DeckSpotted::PAW, 16, y + 8, 2, DeckTheme[:accent], nil)
       words = _INTL("Lots of {1} in {2}", DeckSpotted.name, DeckSpotted.today[:name])
       words = _INTL("{1} in {2}", DeckSpotted.name, DeckSpotted.today[:name]) if bmp.text_size(words).width > (bmp.width - 60) * 6 / 5
       DeckEffects.write(bmp, 42, y, bmp.width - 60, words, :accent)
     end
     place(0)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.85: RIBBONS. A Pokémon earns one for the first of each big moment with you, with the
+# day and the place on it. They're along the bottom of the Summary's Info page, and R2 there shows all
+# twelve. They go along when it's traded, and they do nothing in battle
+#===============================================================================
+module DeckRibbons
+  WIDE = 48 unless const_defined?(:WIDE, false)
+  TALL = 52 unless const_defined?(:TALL, false)
+  # key => [name, how it's earned, how many it takes], in the order of the picture they're in
+  ALL = {
+    :gym     => ["Gym Ribbon", "Was on your team when you earned a Badge.", 1],
+    :avatar  => ["Avatar Ribbon", "Battled an Avatar with you and won.", 1],
+    :crown   => ["Champion Ribbon", "Became Champion with you.", 1],
+    :legend  => ["Legend Ribbon", "Helped you catch a Legendary.", 1],
+    :battle  => ["Battle Ribbon", "Battled in 50 wins against Trainers.", 50],
+    :growth  => ["Growth Ribbon", "Evolved while it was with you.", 1],
+    :road    => ["Road Ribbon", "Led your team for 5,000 steps.", 5000],
+    :come    => ["Comeback Ribbon", "Won a Trainer battle as your last one standing.", 1],
+    :perfect => ["Perfect Ribbon", "On your team for 10 Trainer wins where nobody fainted.", 10],
+    :friend  => ["Old Friend Ribbon", "Spent 10 hours on your team.", 36_000],
+    :travel  => ["Traveler Ribbon", "Came to you from another Trainer.", 1],
+    :shiny   => ["Shiny Ribbon", "Shines like few others do.", 1]
+  }.freeze unless const_defined?(:ALL, false)
+  # What an earlier version had counted for a while
+  BEFORE = { :wins => :battle, :steps => :road, :clutch => :come, :perfect => :perfect, :avatar_ko => :avatar, :badges => :gym }.freeze unless const_defined?(:BEFORE, false)
+
+  class << self
+    # { ribbon => [when, where] }, or [nil, nil] for one from before there were any
+    def of(pokemon)
+      kept = pokemon.instance_variable_get(:@deck_ribbons)
+      return kept.is_a?(Hash) ? kept : {}
+    end
+
+    def counts(pokemon)
+      kept = pokemon.instance_variable_get(:@deck_ribbon_counts)
+      if !kept.is_a?(Hash)
+        kept = {}
+        old = pokemon.instance_variable_get(:@deck_stats)
+        BEFORE.each { |stat, key| kept[key] = old[stat].to_i if old[stat].to_i > 0 } if old.is_a?(Hash)
+        pokemon.instance_variable_set(:@deck_ribbon_counts, kept)
+      end
+      return kept
+    end
+
+    def give(pokemon, key, quiet = false)
+      return if !pokemon || pokemon.egg? || of(pokemon)[key]
+      stamp = quiet ? [nil, nil] : [Time.now.to_i, DeckItems.area_name.to_s]
+      pokemon.instance_variable_set(:@deck_ribbons, of(pokemon).merge(key => stamp))
+      (@fresh ||= []).push([pokemon.name, key]) if !quiet
+    end
+
+    def add(pokemon, key, quiet = false)
+      return if !pokemon || pokemon.egg? || of(pokemon)[key]
+      counts(pokemon)[key] = counts(pokemon)[key].to_i + 1
+      give(pokemon, key, quiet) if counts(pokemon)[key] >= ALL[key][2]
+    end
+
+    def far(pokemon, key)
+      return pokemon.instance_variable_get(:@deck_party_secs).to_i if key == :friend
+      return counts(pokemon)[key].to_i
+    end
+
+    # The day this began, so what happened before it isn't news
+    def start
+      return Time.now.to_i if !$PokemonGlobal
+      return $PokemonGlobal.instance_variable_get(:@deck_ribbon_day) || $PokemonGlobal.instance_variable_set(:@deck_ribbon_day, Time.now.to_i)
+    end
+
+    # What follows from the Pokémon itself
+    def check(pokemon)
+      return if !pokemon || pokemon.egg?
+      first = !pokemon.instance_variable_get(:@deck_ribbons_seen)
+      old = first && pokemon.timeReceived.to_i < start
+      pokemon.instance_variable_set(:@deck_ribbons_seen, true) if first
+      give(pokemon, :shiny, old) if pokemon.shiny?
+      give(pokemon, :travel, old) if $Trainer && !pokemon.owner.name.to_s.empty? && pokemon.foreign?($Trainer)
+      give(pokemon, :growth, true) if pokemon.instance_variable_get(:@deck_first_stage) && pokemon.species_data.get_previous_species != pokemon.species
+      give(pokemon, :crown, true) if (pokemon.instance_variable_get(:@deck_titles) || []).include?(:champion)
+      ALL.each { |key, (_name, _words, need)| give(pokemon, key, old) if !of(pokemon)[key] && far(pokemon, key) >= need }
+    rescue StandardError => e
+      DeckUI.note_error("Ribbons", e)
+    end
+
+    # On the map: anything new, told once and together
+    def tick
+      @look = (@look || 0) + 1
+      return if @look % (Graphics.frame_rate * 2) != 0 || !$Trainer || !$PokemonGlobal
+      start
+      $Trainer.party.each { |one| check(one) }
+      fresh, @fresh = @fresh || [], []
+      return if fresh.empty?
+      kinds = fresh.group_by(&:last)
+      return DeckUI.banner(_INTL("Ribbons"), _INTL("Your team earned {1} ribbons!", fresh.length), banner_picture(kinds.keys[0])) if kinds.length > 2
+      kinds.each do |key, list|
+        words = list.length > 1 ? _INTL("Your team earned a ribbon!") : _INTL("{1} earned a ribbon!", list[0][0])
+        DeckUI.banner(_INTL(ALL[key][0]), words, banner_picture(key))
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Ribbons", e)
+    end
+
+    def battle_over(battle, decision)
+      team = battle.deck_own_team
+      sent = battle.deck_ribbon_sent & team
+      if decision == 1 && battle.opponent
+        sent.each { |one| add(one, :battle) }
+        standing = team.reject(&:fainted?)
+        add(standing[0], :come) if team.length >= 2 && standing.length == 1
+        team.each { |one| add(one, :perfect) } if standing.length == team.length
+      end
+      foes = battle.pbParty(1).compact
+      sent.each { |one| add(one, :avatar) } if decision == 1 && foes.any? { |one| one.boss? }
+      sent.each { |one| add(one, :legend) } if decision == 4 && foes.any? { |one| one.species_data.isLegendary? }
+    rescue StandardError => e
+      DeckUI.note_error("Ribbons", e)
+    end
+
+    # From a trade: only what there really is
+    def keep(pokemon, list)
+      return if !list.is_a?(Hash)
+      good = list.select do |key, stamp|
+        ALL.key?(key) && stamp.is_a?(Array) && stamp.length == 2 && (stamp[0].nil? || stamp[0].is_a?(Integer) && stamp[0].between?(0, 2**33)) &&
+          (stamp[1].nil? || stamp[1].is_a?(String) && stamp[1].length <= 40 && stamp[1] !~ /[[:cntrl:]]/)
+      end
+      pokemon.instance_variable_set(:@deck_ribbons, good.to_h { |key, stamp| [key, [stamp[0], stamp[1] && DeckTrade.harmless(stamp[1])]] }) if !good.empty?
+    end
+
+    #--- Drawing
+
+    def picture
+      return @picture if @picture && !@picture.disposed?
+      return @picture = Bitmap.new("Graphics/Pictures/ribbons_plus")
+    end
+
+    # Only their shape, in a color of the menu
+    def shapes
+      tint = DeckTheme[:line]
+      ink = (tint.red.to_i << 24) | (tint.green.to_i << 16) | (tint.blue.to_i << 8) | 255
+      return @shapes if @shapes && !@shapes.disposed? && @ink == ink
+      @ink = ink
+      copy = Bitmap.new(picture.width, picture.height)
+      copy.raw_data = picture.raw_data.unpack("N*").map { |dot| dot & 0xFF > 90 ? ink : 0 }.pack("N*")
+      return @shapes = copy
+    end
+
+    def draw(bmp, x, y, key, got = true)
+      bmp.blt(x, y, got ? picture : shapes, Rect.new(ALL.keys.index(key) * WIDE, 0, WIDE, TALL))
+    end
+
+    # Up to six in a row. With more, it's the newest five and how many others there are
+    def row(bmp, x, y, wide, pokemon)
+      check(pokemon)
+      mine = ALL.keys & of(pokemon).keys
+      return DeckStyle.write(bmp, x, y + 10, wide, pokemon.egg? ? "" : _INTL("No ribbons yet"), :faint, 1) if mine.empty?
+      shown = mine.length > 6 ? mine.sort_by { |key| [-of(pokemon)[key][0].to_i, ALL.keys.index(key)] }.first(5) : mine
+      step = (wide - WIDE) / 5 / 2 * 2
+      shown.each_with_index { |key, i| draw(bmp, x + i * step, y, key) }
+      DeckStyle.write(bmp, x + 5 * step + 10, y + 10, wide - 5 * step - 10, "+#{mine.length - 5}", :soft) if mine.length > 6
+    rescue StandardError => e
+      DeckUI.note_error("Ribbons", e)
+    end
+
+    def banner_picture(key)
+      one = Bitmap.new(44, 54)
+      one.blt(0, 0, picture, Rect.new(ALL.keys.index(key) * WIDE + 2, 0, 44, TALL))
+      return one
+    end
+  end
+end
+
+class PokeBattle_Battle
+  def deck_ribbon_sent; return @deck_ribbon_sent ||= []; end
+
+  alias_method :deck_end_before_ribbons, :pbEndOfBattle if !method_defined?(:deck_end_before_ribbons)
+  def pbEndOfBattle(*args)
+    DeckRibbons.battle_over(self, @decision) if $PokemonGlobal
+    return deck_end_before_ribbons(*args)
+  end
+end
+
+class PokeBattle_Battler
+  alias_method :deck_initialize_before_ribbons, :pbInitialize if !method_defined?(:deck_initialize_before_ribbons)
+  def pbInitialize(pkmn, *args)
+    result = deck_initialize_before_ribbons(pkmn, *args)
+    @battle.deck_ribbon_sent.push(pkmn) if pkmn && @index.even? && !@battle.deck_ribbon_sent.include?(pkmn)
+    return result
+  end
+end
+
+class PokemonEvolutionScene
+  deck_success_before_ribbons = instance_method(:pbEvolutionSuccess)
+  define_method(:pbEvolutionSuccess) do |*args|
+    result = deck_success_before_ribbons.bind(self).call(*args)
+    DeckRibbons.give(@pokemon, :growth) if @pokemon
+    result
+  end
+end
+
+Events.onBadgeEarned += proc { |_sender, _earned| $Trainer.party.each { |one| DeckRibbons.give(one, :gym) } }
+Events.onStepTaken += proc { |_sender, _e| DeckRibbons.add($Trainer.party.find { |one| !one.egg? }, :road) if $PokemonGlobal && $Trainer }
+
+class Object
+  deck_fame_ribbons = instance_method(:pbHallOfFameEntry)
+  define_method(:pbHallOfFameEntry) do |*args|
+    $Trainer.party.each { |one| DeckRibbons.give(one, :crown) }
+    deck_fame_ribbons.bind(self).call(*args)
+  end
+  private :pbHallOfFameEntry
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_tick_before_ribbons, :tick if !method_defined?(:deck_tick_before_ribbons)
+    def tick
+      deck_tick_before_ribbons
+      DeckRibbons.tick
+    end
+  end
+end
+
+DeckUI::HINTS[:ribbons] = [[:DPAD, "Look"], [:B, "Back"]]
+
+# R2 on the Info page
+class PokemonSummary_Scene
+  def deck_ribbons_here?; return @page == 1 && @pokemon && !@pokemon.egg? && !@swapping; end
+
+  alias_method :deck_hints_before_ribbons, :deck_hints if !method_defined?(:deck_hints_before_ribbons)
+  def deck_hints
+    hints = deck_hints_before_ribbons
+    return hints if !deck_ribbons_here?
+    return hints[0...-1] + [[:R2, "Ribbons"]] + hints[-1, 1]
+  end
+
+  alias_method :deck_update_before_ribbons, :pbUpdate if !method_defined?(:deck_update_before_ribbons)
+  def pbUpdate(*args)
+    if @deck && !@ribbons_open && deck_ribbons_here? && DeckStyle.reader == self && DeckUI.trigger?(DeckUI.shown(:R2))
+      deck_show_ribbons
+      Input.update
+      return
+    end
+    deck_update_before_ribbons(*args)
+  end
+
+  def deck_show_ribbons
+    pbPlayDecisionSE
+    @ribbons_open = true
+    keys = DeckRibbons::ALL.keys
+    here = keys.index((keys & DeckRibbons.of(@pokemon).keys)[0]) || 0
+    sheet = Sprite.new(@viewport)
+    sheet.z = 20
+    sheet.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    deck_draw_ribbons(sheet.bitmap, keys, here)
+    DeckUI.during(:ribbons) do
+      loop do
+        Graphics.update
+        Input.update
+        pbUpdate
+        break if Input.trigger?(Input::BACK)
+        step = Input.repeat?(Input::LEFT) ? -1 : Input.repeat?(Input::RIGHT) ? 1 : 0
+        there = step != 0 ? (here + step) % keys.length : Input.repeat?(Input::UP) ? DeckWrap.row(here, -1, 4, keys.length) : Input.repeat?(Input::DOWN) ? DeckWrap.row(here, 1, 4, keys.length) : here
+        next if there == here
+        here = there
+        pbPlayCursorSE
+        deck_draw_ribbons(sheet.bitmap, keys, here)
+      end
+    end
+    pbPlayCancelSE
+  ensure
+    sheet.bitmap.dispose if sheet && sheet.bitmap
+    sheet.dispose if sheet
+    @ribbons_open = false
+  end
+
+  def deck_draw_ribbons(bmp, keys, here)
+    bmp.clear
+    DeckStyle.box(bmp, 204, 52, 304, 324, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    mine = DeckRibbons.of(@pokemon)
+    keys.each_with_index do |key, i|
+      x, y = 212 + i % 4 * 72, 60 + i / 4 * 62   # Everything on an even spot, so it's sharp in every screen filter
+      DeckStyle.box(bmp, x, y, 70, 58, DeckTheme[i == here ? :edge : :slot], DeckTheme[i == here ? :lit : :slot])
+      DeckRibbons.draw(bmp, x + 12, y + 4, key, !mine[key].nil?)
+    end
+    key = keys[here]
+    name, words, need = DeckRibbons::ALL[key]
+    got = mine[key]
+    bmp.fill_rect(216, 248, 280, 2, DeckTheme[:line])
+    DeckStyle.write(bmp, 218, 252, 278, _INTL(name), got ? :accent : :soft)
+    DeckStyle.wrap(bmp, _INTL(words), 276).first(3).each_with_index { |line, i| DeckStyle.write(bmp, 218, 276 + i * 22, 278, line, :text) }
+    if got   # The day and the place, or nothing for one from before
+      return if !got[0]
+      day = Time.at(got[0])
+      day = day.strftime(day.year == Time.now.year ? "%b %-d" : "%b %-d, %Y")
+      DeckEffects.write(bmp, 218, 346, 278, got[1].to_s.empty? ? day : "#{day}, #{got[1]}", :soft)
+    elsif need > 1
+      now = DeckRibbons.far(@pokemon, key)
+      told = key == :friend ? _INTL("{1} of 10 hours", now / 3600) : _INTL("{1} of {2}", DeckPlus.commas([now, need].min), DeckPlus.commas(need))
+      DeckStyle.write(bmp, 218, 346, 278, told, :soft)
+    else
+      DeckStyle.write(bmp, 218, 346, 278, _INTL("Not yet"), :soft)
+    end
   end
 end

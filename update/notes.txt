@@ -1,3 +1,6 @@
+Version 1.3.85
+- Ribbons: your Pokémon earn one for the first of each big moment with you, like a Gym Badge, an Avatar or evolving. There are twelve. They're on the Summary's Info page, and [R2] there shows them all, with what each is for and where it was earned.
+
 Version 1.3.84
 - Today's Three: three small goals a day, picked from what you're close to. Each one is a stamp, and seven stamps are a gift. Nothing is lost by missing a day, and you can swap one goal a day. They're on the Welcome Back card, and in Records, Today.
 - Spotted Today: each day, lots of one Pokémon are in one of the places you've been. A paw print shows it on the Town Map and in the DexNav.
