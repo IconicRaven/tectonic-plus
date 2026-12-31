@@ -1,5 +1,5 @@
-version 1.3.77
-Data/PluginScripts.rxdata	2364984	2629161402
+version 1.3.78
+Data/PluginScripts.rxdata	2364984	3615064507
 Graphics/Characters/Followers shiny/ARCANINE.png	5080	2821951609
 Graphics/Characters/Followers shiny/AZUMARILL.png	3885	4066683062
 Graphics/Characters/Followers shiny/AZURILL.png	2797	2993466296
@@ -8,8 +8,8 @@ Graphics/Characters/Followers shiny/GROWLITHE.png	3516	3915302729
 Graphics/Characters/Followers shiny/HARCANINE.png	5201	1969292071
 Graphics/Characters/Followers shiny/HGROWLITHE.png	3405	3155549907
 Graphics/Characters/Followers shiny/LANTURN.png	4379	4134788080
-Graphics/Characters/Followers shiny/LEDIAN.png	6272	1657011627
-Graphics/Characters/Followers shiny/LEDYBA.png	6251	552778782
+Graphics/Characters/Followers shiny/LEDIAN.png	6422	12498812
+Graphics/Characters/Followers shiny/LEDYBA.png	6061	4058108867
 Graphics/Characters/Followers shiny/MARILL.png	3018	1873131694
 Graphics/Characters/Followers shiny/MEWTWO.png	5010	2766304834
 Graphics/Characters/Followers/LEDIAN_black.png	5950	2932133420
@@ -45,10 +45,10 @@ Graphics/Pokemon/Back shiny/GROWLITHE.png	2280	3564786460
 Graphics/Pokemon/Back shiny/HARCANINE.png	3435	3278996657
 Graphics/Pokemon/Back shiny/HGROWLITHE.png	2397	154871173
 Graphics/Pokemon/Back shiny/LANTURN.png	2265	3807538712
-Graphics/Pokemon/Back shiny/LEDIAN.png	1955	4277168275
-Graphics/Pokemon/Back shiny/LEDIAN_female.png	1914	2362329957
-Graphics/Pokemon/Back shiny/LEDYBA.png	2107	1162060772
-Graphics/Pokemon/Back shiny/LEDYBA_female.png	2091	1806655848
+Graphics/Pokemon/Back shiny/LEDIAN.png	1963	3547380980
+Graphics/Pokemon/Back shiny/LEDIAN_female.png	1927	4003288303
+Graphics/Pokemon/Back shiny/LEDYBA.png	1694	2552399910
+Graphics/Pokemon/Back shiny/LEDYBA_female.png	1679	4287633057
 Graphics/Pokemon/Back shiny/MARILL.png	1729	2132493439
 Graphics/Pokemon/Back shiny/MEWTWO.png	2642	521186468
 Graphics/Pokemon/Back shiny/MEWTWO_1.png	2511	745214864
@@ -78,10 +78,10 @@ Graphics/Pokemon/Front shiny/GROWLITHE.png	1972	2169808582
 Graphics/Pokemon/Front shiny/HARCANINE.png	3759	315965072
 Graphics/Pokemon/Front shiny/HGROWLITHE.png	2711	1125611641
 Graphics/Pokemon/Front shiny/LANTURN.png	1964	1808526782
-Graphics/Pokemon/Front shiny/LEDIAN.png	2638	3699772700
-Graphics/Pokemon/Front shiny/LEDIAN_female.png	2596	1556803832
-Graphics/Pokemon/Front shiny/LEDYBA.png	2408	2451463688
-Graphics/Pokemon/Front shiny/LEDYBA_female.png	2395	722107800
+Graphics/Pokemon/Front shiny/LEDIAN.png	2546	2692127972
+Graphics/Pokemon/Front shiny/LEDIAN_female.png	2508	3415793368
+Graphics/Pokemon/Front shiny/LEDYBA.png	2476	3563797278
+Graphics/Pokemon/Front shiny/LEDYBA_female.png	2459	1340770996
 Graphics/Pokemon/Front shiny/MARILL.png	1566	34023794
 Graphics/Pokemon/Front shiny/MEWTWO.png	2353	3890084698
 Graphics/Pokemon/Front shiny/MEWTWO_1.png	2595	1941564611
@@ -111,8 +111,8 @@ Graphics/Pokemon/Icons shiny/GROWLITHE.png	1363	3927525120
 Graphics/Pokemon/Icons shiny/HARCANINE.png	1531	757568169
 Graphics/Pokemon/Icons shiny/HGROWLITHE.png	1254	3635192864
 Graphics/Pokemon/Icons shiny/LANTURN.png	1615	3196924881
-Graphics/Pokemon/Icons shiny/LEDIAN.png	1480	3833069476
-Graphics/Pokemon/Icons shiny/LEDYBA.png	1323	3588672402
+Graphics/Pokemon/Icons shiny/LEDIAN.png	1444	4128759373
+Graphics/Pokemon/Icons shiny/LEDYBA.png	1304	447238402
 Graphics/Pokemon/Icons shiny/MARILL.png	1783	459886080
 Graphics/Pokemon/Icons shiny/MEWTWO.png	1605	2621883069
 Graphics/Pokemon/Icons shiny/MEWTWO_1.png	1434	1062527268
@@ -126,7 +126,7 @@ Graphics/Pokemon/Icons/LEDYBA_black.png	1374	555639715
 Graphics/Pokemon/Icons/LEDYBA_blue.png	1368	332401668
 Graphics/Pokemon/Icons/LEDYBA_pink.png	1358	3491473551
 Graphics/Pokemon/Icons/LEDYBA_yellow.png	1350	3757201973
-Plugins/Tectonic Plus/CHANGES.txt	96462	4274628909
+Plugins/Tectonic Plus/CHANGES.txt	96609	3115531968
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
 Plugins/Tectonic Plus/Examples/area_card_0.png	8198	2757380141
@@ -279,5 +279,5 @@ Plugins/Tectonic Plus/Title/plate_7.png	8211	2091225651
 Plugins/Tectonic Plus/Title/plate_8.png	7321	2640614584
 Plugins/Tectonic Plus/Title/plate_9.png	3255	4288915458
 Plugins/Tectonic Plus/Title/splash.png	3334	167410691
-Plugins/Tectonic Plus/meta.txt	100	720724746
+Plugins/Tectonic Plus/meta.txt	100	2767703830
 Plugins/Tectonic Plus/screen.frag	12570	3989000312

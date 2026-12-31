@@ -1,3 +1,6 @@
+Version 1.3.78
+- Shiny Ledian redrawn: a white helmet, a green suit and boots, white gloves and gold. Shiny Ledyba's green and gold now match it.
+
 Version 1.3.77
 - Ledyba and Ledian come in five colors: Red, Blue, Yellow, Pink and Black. Each one keeps its color for good, even when it evolves or is traded.
 - New shiny colors: Ledyba is green and gold, and evolves into a white Ledian with green gloves and boots.
