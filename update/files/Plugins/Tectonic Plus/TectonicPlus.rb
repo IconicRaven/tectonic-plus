@@ -61807,7 +61807,7 @@ class DeckGoalsPage
       here = i == @here
       DeckStyle.box(bmp, 10, y, 492, 56, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
       DeckThree.line(bmp, 22, y + 4, 468, one)
-      bmp.fill_rect(22, y + 40, 468, 8, DeckTheme[here ? :box : :line])
+      bmp.fill_rect(22, y + 40, 468, 8, DeckTheme[:box])   # Dark, so an empty bar doesn't look like a full one
       DeckLively.fill(bmp, 22, y + 40, 468 * DeckThree.progress(one) / one[:need] / 2 * 2, 8, DeckTheme[one[:done] ? :good : :edge])
     end
     draw_stamps(bmp)
@@ -62607,5 +62607,296 @@ class PokemonTrainerCard_Scene
     back.bitmap.dispose
     back.dispose
     DeckFlip.finish(sprites["card"].bitmap)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.89: MORE TO TODAY'S THREE. One goal takes you somewhere, one is for your team, and one
+# is a challenge, never the same kind two days in a row. A trainer goal is only for someone you haven't
+# beaten yet, and a goal that can't be done anymore is swapped by itself
+#===============================================================================
+module DeckThree
+  CLOSE = %i[trainers wild].freeze unless const_defined?(:CLOSE, false)
+  TRAVEL = %i[here photo_at places].freeze unless const_defined?(:TRAVEL, false)
+  TEAM = %i[evolve level lead streak buddy many few unhurt].freeze unless const_defined?(:TEAM, false)
+  DARES = %i[type ball first full fast crits super status chain spotted].freeze unless const_defined?(:DARES, false)
+  PLAIN = %i[wish catch steps photo].freeze unless const_defined?(:PLAIN, false)   # Only when there's nothing else
+  COUNTED = { :crits => :crits, :super => :super, :status => :statuses, :buddy => :buddy }.freeze unless const_defined?(:COUNTED, false)
+  TALLIED = %i[here photo_at places lead streak many few unhurt type ball first full fast].freeze unless const_defined?(:TALLIED, false)
+  USUAL = %i[POKEBALL GREATBALL ULTRABALL MASTERBALL].freeze unless const_defined?(:USUAL, false)
+  LOOK = 2 unless const_defined?(:LOOK, false)
+
+  class << self
+    attr_accessor :linked   # During a battle over a link
+
+    alias_method :deck_check_before_dares, :check if !method_defined?(:deck_check_before_dares)
+    def check
+      return false if !ready?
+      if book[:day] != day
+        book[:last] = goals.map { |one| one[:kind] }
+        book[:look] = LOOK
+        return deck_check_before_dares
+      end
+      renew if book[:look] != LOOK
+      mend
+      return false
+    rescue StandardError => e
+      DeckUI.note_error("Today's Three", e)
+      return false
+    end
+
+    # The first day with these: whatever hasn't been started is picked again
+    def renew
+      book[:look] = LOOK
+      return if goals.empty?
+      kept = goals.select { |one| one[:done] || progress(one) > 0 }
+      fresh = pick(luck("renew")).reject { |one| kept.any? { |old| group(old[:kind]) == group(one[:kind]) } }
+      book[:goals] = (kept + fresh).first(3)
+    end
+
+    def group(kind); return [CLOSE + TRAVEL, TEAM].find { |list| list.include?(kind) } || DARES; end
+
+    # One that can't be done anymore gives its place to another, for free
+    def mend
+      goals.each_with_index do |one, i|
+        next if one[:done] || !stuck?(one)
+        fresh = another(one, luck("mend#{i}#{one[:kind]}"))
+        goals[i] = fresh if fresh
+      end
+    end
+
+    def stuck?(one)
+      case one[:kind]
+      when :trainers then return unbeaten(one[:name]).length < one[:need] - far(one)
+      when :wild
+        done, of = wild_of(one[:name])
+        return of - done < one[:need] - far(one)
+      when :evolve, :level, :lead then return !someone(one[:who])
+      when :ball then return $PokemonBag.pbQuantity(one[:ball]) < 1
+      end
+      return false
+    end
+
+    def unbeaten(name)
+      return DeckTrainers.in_area(name).select { |one| $PokemonGlobal.visitedMaps[one.map] && ![:perfect, :beaten].include?(DeckTrainers.state(one)) }
+    end
+
+    def pick(chance)
+      old = book[:last] || []
+      near, away = CLOSE.shuffle(:random => chance), TRAVEL.shuffle(:random => chance)
+      where = chance.rand(2) == 0 ? near + away : away + near
+      team = [:evolve] + (TEAM - [:evolve]).shuffle(:random => chance)
+      found = [where, team, DARES.shuffle(:random => chance)].map { |kinds| first_of(kinds - old, chance) || first_of(kinds, chance) }.compact
+      (DARES.shuffle(:random => chance) + PLAIN.shuffle(:random => chance)).each do |kind|
+        break if found.length >= 3
+        one = found.any? { |got| got[:kind] == kind } ? nil : make(kind, chance)
+        found.push(one) if one
+      end
+      return found
+    end
+
+    def first_of(kinds, chance)
+      kinds.each { |kind| one = make(kind, chance); return one if one }
+      return nil
+    end
+
+    # Something else of the same sort, or of any
+    def another(old, chance)
+      taken = goals.map { |one| one[:kind] }
+      mine = group(old[:kind]) - taken
+      return first_of(mine.shuffle(:random => chance), chance) || first_of(DARES.shuffle(:random => chance) - taken, chance) || first_of(PLAIN - taken, chance)
+    end
+
+    def swap(at)
+      old = goals[at]
+      return false if !old || old[:done] || book[:swapped]
+      fresh = another(old, luck("swap"))
+      return false if !fresh
+      goals[at] = fresh
+      book[:swapped] = true
+      return true
+    end
+
+    # One of a kind, or nil when there's nothing for it today
+    def make(kind, chance)
+      party = $Trainer.party.reject(&:egg?)
+      case kind
+      when :trainers
+        open = visited.keys.map { |name| [name, unbeaten(name).length] }.select { |_name, left| left > 0 }
+        return nil if open.empty?
+        name, left = open.sort_by { |one| [one[1], one[0]] }.first(5).sample(:random => chance)
+        return goal(kind, left > 3 ? 2 : 1, :name => name)
+      when :wild then return wild_goal(chance)
+      when :here, :photo_at
+        name = (visited.keys - [DeckItems.area_name]).sort.sample(:random => chance)
+        return name ? goal(kind, kind == :here ? 2 : 1, :name => name) : nil
+      when :places then return visited.length >= 4 ? goal(kind, 3, :seen => []) : nil
+      when :evolve
+        one, level = party.map { |who| [who, next_form(who)] }.select { |who, at| at && at - who.level <= 3 }.min_by { |who, at| at - who.level }
+        return one ? goal(kind, 1, :who => one.personalID, :was => one.species, :name => one.name, :at => level) : nil
+      when :level, :lead
+        list = kind == :lead ? party : party.select { |one| one.level + 2 <= getLevelCap }
+        one = list.sample(:random => chance)
+        return one ? goal(kind, kind == :lead ? 4 : 2, :who => one.personalID, :name => one.name) : nil
+      when :streak then return goal(kind, 5)
+      when :many then return party.length >= 3 ? goal(kind, 2) : nil
+      when :few then return party.length >= 3 ? goal(kind, 3) : nil
+      when :unhurt then return goal(kind, 3)
+      when :buddy
+        one = (DeckCharm.follower rescue nil)
+        return one ? goal(kind, 500) : nil
+      when :type
+        counts = Hash.new(0)
+        visited.keys.flat_map { |name| DeckSpotted.living(name) }.map { |_map, _type, entry| GameData::Species.get(entry[1]) }.uniq.each { |one| [one.type1, one.type2].uniq.each { |type| counts[type] += 1 if type } }
+        type = counts.select { |_type, many| many >= 3 }.keys.sort.sample(:random => chance)
+        return type ? goal(kind, 2, :type => type) : nil
+      when :ball
+        ball = DeckThree.balls.sample(:random => chance)
+        return ball ? goal(kind, 1, :ball => ball) : nil
+      when :first then return goal(kind, 2)
+      when :full then return goal(kind, 1)
+      when :fast then return goal(kind, 5)
+      when :crits then return goal(kind, 4)
+      when :super then return goal(kind, 10)
+      when :status then return goal(kind, 4)
+      end
+      return easy(kind)
+    end
+
+    def wild_goal(chance)
+      open = visited.keys.map { |name| [name, *wild_of(name)] }.select { |_name, done, of| of > done }
+      return nil if open.empty?
+      name, done, of = open.sort_by { |one| [-DeckNext.near(one[1], one[2]), one[0]] }.first(5).sample(:random => chance)
+      return goal(:wild, of - done > 3 ? 2 : 1, :name => name)
+    end
+
+    # The uncommon ones you have a few of
+    def balls
+      return GameData::Item.keys.select { |id| id.is_a?(Symbol) && !USUAL.include?(id) && GameData::Item.get(id).is_poke_ball? && $PokemonBag.pbQuantity(id) >= 3 }.sort
+    end
+
+    alias_method :deck_far_before_dares, :far if !method_defined?(:deck_far_before_dares)
+    def far(one)
+      return one[:best].to_i if TALLIED.include?(one[:kind])
+      return DeckPlus.count(COUNTED[one[:kind]]) - one[:from].to_i if COUNTED[one[:kind]]
+      return deck_far_before_dares(one)
+    end
+
+    alias_method :deck_words_before_dares, :words if !method_defined?(:deck_words_before_dares)
+    def words(one)
+      need, name = one[:need], one[:name]
+      case one[:kind]
+      when :here then return _INTL("Catch {1} in {2}", need, name)
+      when :photo_at then return _INTL("Take a photo in {1}", name)
+      when :places then return _INTL("Catch in {1} different places", need)
+      when :lead then return _INTL("Win {1} battles led by {2}", need, name)
+      when :streak then return _INTL("Win {1} in a row, no fainting", need)
+      when :many then return _INTL("Win {1} battles using 3 Pokémon", need)
+      when :few then return _INTL("Win {1} battles with a team of 3", need)
+      when :unhurt then return _INTL("Win {1} without losing any HP", need)
+      when :buddy then return _INTL("Walk {1} steps with a partner", need)
+      when :type then return _INTL("Catch {1} {2} types", need, GameData::Type.get(one[:type]).name)
+      when :ball
+        ball = GameData::Item.get(one[:ball]).name
+        return ball =~ /\A[AEIOU]/ ? _INTL("Catch one in an {1}", ball) : _INTL("Catch one in a {1}", ball)
+      when :first then return _INTL("Catch {1} on your first throw", need)
+      when :full then return _INTL("Catch one without hurting it")
+      when :fast then return _INTL("Win {1} battles on turn one", need)
+      when :crits then return _INTL("Land {1} critical hits", need)
+      when :super then return _INTL("Land {1} super-effective hits", need)
+      when :status then return _INTL("Inflict {1} status conditions", need)
+      end
+      return deck_words_before_dares(one)
+    end
+
+    alias_method :deck_short_before_dares, :short if !method_defined?(:deck_short_before_dares)
+    def short(one); return one[:kind] == :photo_at ? _INTL("Photo in {1}", one[:name]) : deck_short_before_dares(one); end
+
+    # Something that counts for one of them just happened
+    def tally(kind)
+      goals.each do |one|
+        one[:best] = one[:best].to_i + 1 if one[:kind] == kind && !one[:done] && (!block_given? || yield(one))
+      end
+    end
+
+    def battle_over(battle, decision)
+      foes = battle.pbParty(1).compact
+      team = battle.deck_own_team
+      if decision == 4 && foes[0]
+        foe = foes.find { |one| !one.fainted? } || foes[0]
+        area = DeckItems.area_name
+        tally(:here) { |one| one[:name] == area }
+        tally(:type) { |one| foe.hasType?(one[:type]) }
+        tally(:ball) { |one| one[:ball] == battle.deck_last_ball }
+        tally(:first) if battle.instance_variable_get(:@deck_thrown) == 1
+        tally(:full) if foe.hp >= foe.totalhp
+        tally(:places) { |one| !(one[:seen] ||= []).include?(area) && one[:seen].push(area) }
+      elsif decision == 1
+        lead = team.find { |one| one.personalID == battle.deck_lead }
+        tally(:lead) { |one| lead && one[:who] == lead.personalID }
+        tally(:fast) if battle.turnCount == 0
+        tally(:many) if battle.deck_used >= 3
+        tally(:few) if team.length <= 3
+        tally(:unhurt) if battle.deck_hp_then && team.sum(&:hp) >= battle.deck_hp_then
+      end
+      if team.any?(&:fainted?) || [2, 5].include?(decision) then goals.each { |one| one[:best] = 0 if one[:kind] == :streak && !one[:done] }
+      elsif decision == 1 then tally(:streak)
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Today's Three", e)
+    end
+  end
+end
+
+class PokeBattle_Battle
+  attr_reader :deck_last_ball
+
+  alias_method :deck_throw_before_dares, :pbThrowPokeBall if !method_defined?(:deck_throw_before_dares)
+  def pbThrowPokeBall(idxBattler, ball, *args)
+    @deck_last_ball = (GameData::Item.get(ball).id rescue ball)
+    return deck_throw_before_dares(idxBattler, ball, *args)
+  end
+
+  # Who was first in your team when it began
+  def deck_lead; return @deck_lead_id; end
+  def deck_hp_then; return @deck_hp_then; end
+
+  alias_method :deck_start_before_dares, :pbStartBattle if !method_defined?(:deck_start_before_dares)
+  def pbStartBattle(*args)
+    first = deck_own_team.find { |one| !one.fainted? } rescue nil
+    @deck_lead_id = first && first.personalID
+    @deck_hp_then = deck_own_team.sum(&:hp) rescue nil
+    return deck_start_before_dares(*args)
+  end
+
+  alias_method :deck_end_before_dares, :pbEndOfBattle if !method_defined?(:deck_end_before_dares)
+  def pbEndOfBattle(*args)
+    DeckThree.battle_over(self, @decision) if $PokemonGlobal && DeckThree.ready? && !DeckThree.linked
+    return deck_end_before_dares(*args)
+  end
+
+end
+
+module DeckUI
+  class << self
+    alias_method :deck_photo_before_dares, :take_photo if !method_defined?(:deck_photo_before_dares)
+    def take_photo
+      deck_photo_before_dares
+      DeckThree.tally(:photo_at) { |one| one[:name] == DeckItems.area_name } if $PokemonGlobal && $Trainer
+    rescue StandardError => e
+      DeckUI.note_error("Today's Three", e)
+    end
+  end
+end
+
+module DeckBattle
+  class Meeting
+    alias_method :deck_play_before_dares, :play_battle if !method_defined?(:deck_play_before_dares)
+    def play_battle(*args)
+      DeckThree.linked = true
+      return deck_play_before_dares(*args)
+    ensure
+      DeckThree.linked = false
+    end
   end
 end
