@@ -62514,7 +62514,13 @@ class DeckAchievements
     # The page, which of them it is, and how many are earned in it
     DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
     DeckStyle.write(bmp, 18, 12, 200, cat[1], :accent)
-    @cats.each_index { |i| bmp.fill_rect(256 - @cats.length * 7 + i * 14, 24, 8, 4, DeckTheme[i == @left ? :accent : :line]) }
+    # In the middle of what the longest page name and the longest count leave, so they never move and never touch
+    most = @cats.map { |one| one[2].length }.max
+    from = 18 + @cats.map { |one| bmp.text_size(one[1]).width }.max
+    to = 494 - [bmp.text_size(heading).width, bmp.text_size(_INTL("{1}/{2} earned", most, most)).width].max
+    step = ((to - from - 32) / @cats.length / 2 * 2).clamp(8, 14)
+    left = (from + to - (@cats.length * step - 4)) / 4 * 2
+    @cats.each_index { |i| bmp.fill_rect(left + i * step, 24, step - 4, 4, DeckTheme[i == @left ? :accent : :line]) }
     DeckStyle.write(bmp, 320, 12, 174, heading, :text, 2)
     # The medals
     DeckStyle.box(bmp, 4, 48, 504, 244, DeckTheme[:edge], DeckTheme[:box])
