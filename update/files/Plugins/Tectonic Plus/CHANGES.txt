@@ -1,3 +1,7 @@
+Version 1.3.79
+- Shiny Ledyba and Ledian are now a rainbow of all the colors.
+- Green Ledyba is now a rare color, about one in twenty. It evolves into a Ledian with a white helmet and a green suit.
+
 Version 1.3.78
 - Shiny Ledian redrawn: a white helmet, a green suit and boots, white gloves and gold. Shiny Ledyba's green and gold now match it.
 

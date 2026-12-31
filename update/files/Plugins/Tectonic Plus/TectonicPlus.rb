@@ -60903,18 +60903,22 @@ end
 #===============================================================================
 # Ledyba and Ledian come in five colors: red, blue, yellow, pink and black. Each one has its own for
 # good, when it evolves and when it's traded too, since it comes from its number. Males and females
-# have pictures of their own. Shiny ones are green, and white once they evolve
+# have pictures of their own. One in twenty is green, with a white head once it evolves. Shiny ones
+# are a rainbow of them all
 #===============================================================================
 module DeckTeamColors
   SPECIES = %i[LEDYBA LEDIAN].freeze unless const_defined?(:SPECIES, false)
   COLORS = [nil, "blue", "yellow", "pink", "black"].freeze unless const_defined?(:COLORS, false)   # Red is the usual picture
+  GREEN = 20 unless const_defined?(:GREEN, false)   # One in this many is green instead
 
   class << self
     attr_reader :now
 
     def of(pokemon)
       return nil if !pokemon.is_a?(Pokemon) || pokemon.boss? || pokemon.shiny?
-      return COLORS[(pokemon.instance_variable_get(:@deck_color) || pokemon.personalID.to_i >> 8) % COLORS.length]
+      number = pokemon.instance_variable_get(:@deck_color) || pokemon.personalID.to_i >> 8
+      return "green" if (number / COLORS.length) % GREEN == 0
+      return COLORS[number % COLORS.length]
     end
 
     # While someone's picture is looked for
