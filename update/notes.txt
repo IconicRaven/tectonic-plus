@@ -1,3 +1,7 @@
+Version 1.4.1
+- No Pokémon can be missed for good. If you say no to Mew, Heatran or Jirachi at the end of their quests, their aura now waits in the Uplifted Abysm after the story, until you have one. This works for ones you've already turned down.
+- If you're given a Pokémon while your party and every Box are full, it waits and joins you once there's room, instead of being lost.
+
 Version 1.4.0
 - Every dex total now says the same thing: how many you've caught out of the 1,060 Pokémon you can get. Only Arceus can't be had in Tectonic, so it never counts. That goes for the MasterDex, Trainer Card, save screen, Collections, medals and Trainer Level.
 

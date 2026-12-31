@@ -64213,3 +64213,105 @@ class Player::Pokedex
   end
   private :count_species if private_method_defined?(:deck_count_before_whole)
 end
+
+#===============================================================================
+# Tectonic+ 1.4.1: NO POKEMON CAN BE MISSED. Tectonic has auras in the Uplifted Abysm for the ones whose
+# quests you never finished. Now those you said no to are there too: Mew, Heatran and Jirachi, until
+# you own one. And one you're given with no room anywhere waits until there is some
+#===============================================================================
+module DeckUnmissed
+  # Its aura in the Uplifted Abysm => who it is, and how you know its quest ended without it
+  ABYSM = 315 unless const_defined?(:ABYSM, false)
+  AURAS = {
+    11 => [:MEW, proc { $game_self_switches[[326, 18, "B"]] }],
+    12 => [:HEATRAN, proc { $game_variables[52].to_i >= 5 }],
+    13 => [:JIRACHI, proc { $game_variables[53].to_i >= 5 && !($game_self_switches[[121, 30, "B"]] && !$game_self_switches[[121, 30, "C"]]) }]
+  }.freeze unless const_defined?(:AURAS, false)
+
+  class << self
+    # Turned down, and none since
+    def refused?(event)
+      species, over = AURAS[event]
+      return false if !species || !$Trainer || !$PokemonGlobal || $Trainer.owned?(species)
+      return over.call ? true : false
+    end
+
+    # Says once where it went
+    def tell
+      told = DeckPlus.seen_set(:waiting_in_abysm)
+      AURAS.each do |event, (species, _over)|
+        next if told.include?(species) || !refused?(event)
+        told.push(species)
+        DeckUI.banner(_INTL("{1} isn't gone", GameData::Species.get(species).name), _INTL("Its aura is in the Uplifted Abysm"), :plain)
+      end
+    end
+
+    def waiting
+      list = $PokemonGlobal.instance_variable_get(:@deck_waiting_for_room)
+      $PokemonGlobal.instance_variable_set(:@deck_waiting_for_room, list = []) if !list.is_a?(Array)
+      return list
+    end
+
+    # Those who waited for room, as soon as there's some
+    def join
+      return if waiting.empty? || pbBoxesFull? || ($game_system && $game_system.map_interpreter.running?)
+      while !waiting.empty? && !pbBoxesFull?
+        one = waiting.shift
+        pbMessage(_INTL("There's room now for {1}, who was waiting for you.", one.name))
+        pbNicknameAndStore(one)
+      end
+    end
+  end
+end
+
+class Game_Event
+  alias_method :deck_refresh_before_unmissed, :refresh if !method_defined?(:deck_refresh_before_unmissed)
+  def refresh
+    if @map_id == DeckUnmissed::ABYSM && @event && DeckUnmissed::AURAS[@event.id]
+      page = @event.pages[1]
+      page.condition.switch1_valid = !DeckUnmissed.refused?(@event.id) if page   # Without its quest having failed. After the story still counts
+    end
+    return deck_refresh_before_unmissed
+  end
+end
+
+# "Forever" isn't, any more
+class Interpreter
+  alias_method :deck_choices_before_unmissed, :command_102 if !method_defined?(:deck_choices_before_unmissed)
+  def command_102
+    if $game_map && [120, 121, 326].include?($game_map.map_id)
+      choices = @list[@index].parameters[0]
+      choices.map! { |one| one.sub(/\A(Refuse|Release) (.+) forever\.\z/, '\1 \2 for now.') } if choices.is_a?(Array) && !choices.frozen?
+    end
+    return deck_choices_before_unmissed
+  end
+end
+
+class Object
+  alias_method :deck_add_before_waiting, :pbAddPokemon if !method_defined?(:deck_add_before_waiting) && !private_method_defined?(:deck_add_before_waiting)
+  def pbAddPokemon(pkmn, level = 1)
+    return deck_add_before_waiting(pkmn, level) if !pkmn || !$PokemonGlobal || !pbBoxesFull?
+    pkmn = randomizeSpecies(pkmn, false, true)
+    pkmn = Pokemon.new(pkmn, level) if !pkmn.is_a?(Pokemon)
+    DeckUnmissed.waiting.push(pkmn)
+    pbMessage(_INTL("Your party and your Boxes are full, so {1} will wait for you.", pkmn.speciesName))
+    pbMessage(_INTL("Make some room, and it joins you after a few steps."))
+    return true
+  end
+end
+
+Events.onStepTaken += proc { |_sender, _e| DeckUnmissed.join if $PokemonGlobal && $Trainer }
+
+module DeckPlus
+  class << self
+    alias_method :deck_tick_before_unmissed, :tick if !method_defined?(:deck_tick_before_unmissed)
+    def tick
+      result = deck_tick_before_unmissed
+      DeckUnmissed.tell if $PokemonGlobal && $Trainer && $game_variables && Graphics.frame_count % 200 == 0
+      return result
+    rescue StandardError => e
+      DeckUI.note_error("Unmissed", e)
+      return result
+    end
+  end
+end
