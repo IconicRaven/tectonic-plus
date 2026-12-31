@@ -45098,7 +45098,7 @@ end
 #===============================================================================
 module DeckPlus
   TABS = [["TITLES:COLLECT", "Collecting"], ["TITLES:HUNT", "Hunting"], ["TITLES:BATTLE", "Battle"],
-          ["TITLES:FUN", "Explore"], ["TITLES:MON", "Pokémon"], ["TITLES:TEAM", "Teams"], ["TITLES:STORY", "Stories"]].freeze unless const_defined?(:TABS, false)
+          ["TITLES:FUN", "Explore"], ["TITLES:MON", "Pokémon"], ["TITLES:TEAM", "Teams"], ["TITLES:STORY", "Stories"], ["TITLES:TYPE", "Types"]].freeze unless const_defined?(:TABS, false)
   TAB_OF = {
     "Catcher" => 0, "Dex Keeper" => 0, "Researcher" => 0, "Professor" => 0, "Dex Master" => 0,
     "Myth Seeker" => 0, "Myth Keeper" => 0, "Kind Soul" => 0, "Benefactor" => 0,
@@ -45595,7 +45595,7 @@ module DeckPlus
     def ranked
       return [
         [0, _INTL("Evolutionist"), count(:evolved), [10, 50, 150], _INTL("Evolve {1} Pokémon.")],
-        [0, _INTL("Type Master"), slow(:types) { type_count(owned_kinds) }.to_i, [6, 12, 18], _INTL("Catch Pokémon of {1} types.")],
+        [7, _INTL("Type Master"), slow(:types) { type_count(owned_kinds) }.to_i, [6, 12, 18], _INTL("Catch Pokémon of {1} types.")],
         [0, _INTL("Ball Collector"), kept.map(&:poke_ball).uniq.length, [3, 6, 10], _INTL("Own Pokémon in {1} kinds of Poké Ball.")],
         [0, _INTL("Name Dropper"), kept.count(&:nicknamed?), [3, 10, 30], _INTL("Nickname {1} Pokémon.")],
         [0, _INTL("Old Friend"), best_hours, [1, 10, 50], _INTL("Keep a Pokémon in your party for {1} hours.")],
@@ -62275,7 +62275,10 @@ module DeckMedals
     "P:On the Level" => 360, "P:The Right Tool" => 361, "P:Quick Draw" => 362, "P:In No Hurry" => 363, "P:Dream Catcher" => 364, "P:Banana Split" => 365,
     "P:Dojo Masters" => 366, "P:Pirate Crew" => 367, "P:Construction Crew" => 368, "P:Power Plant" => 369, "P:Mad Tea Party" => 370, "P:Fortune Teller" => 371,
     "P:Beauty and the Brute" => 372, "P:Fire and Lightning" => 373, "P:Tunnel Team" => 374, "P:Post Office" => 375, "P:Nurse's Office" => 376, "P:Moth to a Flame" => 377,
-    "P:Knock Knock" => 378
+    "P:Knock Knock" => 378, "P:Everyday Heroes" => 379, "P:Playing with Fire" => 382, "P:Deep End" => 385, "P:Green Thumb" => 388, "P:Live Wire" => 391,
+    "P:Cold Snap" => 394, "P:Black Belt" => 397, "P:Pick Your Poison" => 400, "P:Down to Earth" => 403, "P:Frequent Flyer" => 406, "P:Mind Over Matter" => 409,
+    "P:Creepy Crawlies" => 412, "P:Rock Collection" => 415, "P:Ghost Stories" => 418, "P:Dragon Hoard" => 421, "P:Dark Side" => 424, "P:Nerves of Steel" => 427,
+    "P:Fairy Tale" => 430, "P:Original 151" => 433
   }.freeze unless const_defined?(:PLACES, false)
   QUESTION = %w[.####. ##..## ....## ...##. ..##.. ..##.. ...... ..##.. ..##..].freeze unless const_defined?(:QUESTION, false)
 
@@ -64062,5 +64065,116 @@ class Object
   def unlockAchievement(id, *args)
     $Trainer.party.each { |one| DeckRibbons.give(one, :crown) } if $Trainer && $PokemonGlobal && [:BECOME_CHAMPION, :WIN_BATTLE_MONUMENT].include?(id)
     return deck_unlock_before_ribbons(id, *args)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.98: MEDALS FOR EACH TYPE. Every catch counts for both of its types. What you already own
+# is what each starts from, and a kind you got another way counts too. Gold is 100, not 151: owning
+# the whole dex gives 63 (Ice) to 136 (Water), so 100 is about all there is, and a few more for the rare
+# ones. 151 is for the original 151
+#===============================================================================
+module DeckTypeMedals
+  ALL = {
+    :NORMAL => "Everyday Heroes", :FIRE => "Playing with Fire", :WATER => "Deep End", :GRASS => "Green Thumb", :ELECTRIC => "Live Wire",
+    :ICE => "Cold Snap", :FIGHTING => "Black Belt", :POISON => "Pick Your Poison", :GROUND => "Down to Earth", :FLYING => "Frequent Flyer",
+    :PSYCHIC => "Mind Over Matter", :BUG => "Creepy Crawlies", :ROCK => "Rock Collection", :GHOST => "Ghost Stories", :DRAGON => "Dragon Hoard",
+    :DARK => "Dark Side", :STEEL => "Nerves of Steel", :FAIRY => "Fairy Tale"
+  }.freeze unless const_defined?(:ALL, false)
+  STEPS = [10, 50, 100].freeze unless const_defined?(:STEPS, false)
+  FIRST = [50, 100, 151].freeze unless const_defined?(:FIRST, false)
+
+  class << self
+    # How many kinds of each type you own
+    def count_kinds
+      counts = {}
+      DeckPlus.owned_kinds.each do |species|
+        data = GameData::Species.get(species)
+        [data.type1, data.type2].compact.uniq.each { |type| counts[type] = counts[type].to_i + 1 }
+      end
+      return counts
+    end
+
+    def kinds; return DeckPlus.slow(:type_kinds) { count_kinds } || {}; end
+
+    # Your catches of each type, from what you owned when this began
+    def caught
+      kept = DeckPlus.counts[:type_catches]
+      kept = DeckPlus.counts[:type_catches] = count_kinds if !kept.is_a?(Hash)
+      return kept
+    end
+
+    def now(type); return [caught[type].to_i, kinds[type].to_i].max; end
+
+    def add(pokemon)
+      mine = caught
+      pokemon.types.compact.uniq.each { |type| mine[type] = now(type) + 1 if ALL[type] }
+    end
+
+    def original
+      return DeckPlus.slow(:original) { DeckPlus.owned_kinds.count { |species| GameData::Species.get(species).id_number.between?(1, 151) } }.to_i
+    end
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_ranked_before_types, :ranked if !method_defined?(:deck_ranked_before_types)
+    def ranked
+      list = deck_ranked_before_types
+      begin
+        return list + DeckTypeMedals::ALL.map { |type, name|
+          [7, _INTL(name), DeckTypeMedals.now(type), DeckTypeMedals::STEPS, _INTL("Catch {1} #{GameData::Type.get(type).name}-type Pokémon.")]
+        } + [[7, _INTL("Original 151"), DeckTypeMedals.original, DeckTypeMedals::FIRST, _INTL("Own {1} of the original 151 Pokémon, Bulbasaur to Mew.")]]
+      rescue StandardError => e
+        DeckUI.note_error("Type medals", e)
+        return list
+      end
+    end
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_end_before_types, :pbEndOfBattle if !method_defined?(:deck_end_before_types)
+  def pbEndOfBattle(*args)
+    begin
+      DeckTypeMedals.add(deck_caught) if $PokemonGlobal && @decision == 4 && deck_caught
+    rescue StandardError => e
+      DeckUI.note_error("Type medals", e)
+    end
+    return deck_end_before_types(*args)
+  end
+end
+
+# The ones that come by once in a journey say so, and a few say exactly what they need
+class DeckAchievements
+  ONCE = (%w[CREDITS_BELOW_10_HOURS DEFEAT_ZAIN_PRIZCA_WEST_SHINY_SKITTY DECLINE_MAVIS_PHONE_CALL PERFECT_CURSED_CATACOMBS_YEZERA
+             REACH_PRIZCA_WEST_BEFORE_TERRAKION] + (1..8).map { |i| "PERFECT_CURSED_GYM_#{i}" }).map { |id| "T:#{id}" }.freeze unless const_defined?(:ONCE, false)
+  EXACT = {
+    "P:Curator" => "Find 450 items. Clerks then have a rare find every day.",
+    "P:Dex Guardian" => "Have 900 kinds at once. Wild shinies are then more common.",
+    "T:WIN_FISHING_CONTEST" => "Catch a Pokémon worth 90 or more in Aquatopia Menagerie's boat contest.",
+    "P:Night Owl" => "Play between midnight and 4 AM.",
+    "P:Early Bird" => "Play between 4 AM and 6 AM.",
+    "P:Anniversary" => "Play on the date your journey began, a year or more later.",
+    "P:Holiday Spirit" => "Play on Christmas Eve, Christmas Day or New Year's Day.",
+    "P:Completionist" => "Earn all of Tectonic's medals. Every save file adds to them.",
+    "P:Never Give Up" => "Lose to a trainer, choose Try Again, and win.",
+    "P:Local Hero" => "Finish every quest. Ones you can no longer do don't count."
+  }.freeze unless const_defined?(:EXACT, false)
+
+  alias_method :deck_about_before_exact, :about if !method_defined?(:deck_about_before_exact)
+  def about(entry)
+    words = deck_about_before_exact(entry)
+    exact = EXACT[DeckPin.key(entry)]
+    return words if !exact
+    far = words[/[\d,]+\/[\d,]+ so far\./]
+    return _INTL(exact) + (far ? " " + far : "")
+  end
+
+  alias_method :deck_beside_before_once, :beside if !method_defined?(:deck_beside_before_once)
+  def beside(entry)
+    said = deck_beside_before_once(entry)
+    return said || (!entry[:done] && ONCE.include?(DeckPin.key(entry)) ? [_INTL("Once a journey"), DeckTheme[:soft]] : nil)
   end
 end
