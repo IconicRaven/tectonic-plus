@@ -21945,7 +21945,7 @@ class DeckJourneyScreen
       return picture
     elsif one[:pokemon] then return DeckStyle.portrait(one[:pokemon], 180, 140)
     elsif one[:to]
-      source = GameData::Species.front_sprite_bitmap(one[:kind] == :prime ? one[:from] : one[:to], one[:form].to_i)
+      source = DeckTeamColors.as(one[:color]) { GameData::Species.front_sprite_bitmap(one[:kind] == :prime ? one[:from] : one[:to], one[:form].to_i) }
       return source && DeckStyle.trim(source, 180, 140)
     elsif one[:kind] == :badge   # It's a small picture, so every dot is three
       whole = Bitmap.new("Graphics/Pictures/Trainer Card/DISPLAY_BADGE_#{one[:number]}")
@@ -21955,8 +21955,8 @@ class DeckJourneyScreen
       return picture
     elsif one[:team]
       picture = Bitmap.new(192, 128)
-      one[:team].first(6).each_with_index do |(species, form), i|
-        icon = GameData::Species.icon_bitmap(species, form.to_i)
+      one[:team].first(6).each_with_index do |(species, form, color), i|
+        icon = DeckTeamColors.as(color) { GameData::Species.icon_bitmap(species, form.to_i) }
         next if !icon
         picture.blt(i % 3 * 64, i / 3 * 64, icon, Rect.new(0, 0, 64, 64))
         icon.dispose
@@ -22135,7 +22135,7 @@ Events.onBadgeEarned += proc { |_sender, earned| DeckJourney.note(:badge, :numbe
 class Object
   deck_fame = instance_method(:pbHallOfFameEntry)
   define_method(:pbHallOfFameEntry) do
-    DeckJourney.note(:champion, :team => $Trainer.party.map { |pokemon| [pokemon.species, pokemon.form] })
+    DeckJourney.note(:champion, :team => $Trainer.party.map { |pokemon| [pokemon.species, pokemon.form, DeckTeamColors.of(pokemon)] })
     deck_fame.bind(self).call
   end
   private :pbHallOfFameEntry
@@ -23362,7 +23362,7 @@ module DeckTrade
 
     def show(mine, theirs)
       $Trainer.pokedex.register(theirs)
-      DeckJourney.note(:trade, :name => theirs.name, :to => theirs.species, :form => theirs.form, :gave => mine.name, :with => @name, :who => theirs.personalID) if !mine.equal?(theirs)
+      DeckJourney.note(:trade, :name => theirs.name, :to => theirs.species, :form => theirs.form, :color => DeckTeamColors.of(theirs), :gave => mine.name, :with => @name, :who => theirs.personalID) if !mine.equal?(theirs)
       pbFadeOutInWithMusic do
         scene = PokemonTrade_Scene.new
         scene.pbStartScreen(mine, theirs, $Trainer.name, @name)
@@ -24131,7 +24131,7 @@ module DeckDonate
 
   def entry(pokemon, at, items)
     return { :species => pokemon.species, :form => pokemon.form, :gender => pokemon.gender, :name => pokemon.name.to_s, :level => pokemon.level,
-             :shiny => pokemon.shiny? ? true : false, :met => pokemon.obtain_map.to_i, :at => at, :got => items }
+             :shiny => pokemon.shiny? ? true : false, :met => pokemon.obtain_map.to_i, :at => at, :got => items, :color => DeckTeamColors.of(pokemon) }
   end
 
   def record(pokemon)
@@ -24412,7 +24412,7 @@ class DeckDonateLog
   end
 
   def picture_of(one)
-    source = GameData::Species.front_sprite_bitmap(one[:species], one[:form].to_i, one[:gender].to_i, one[:shiny])
+    source = DeckTeamColors.as(one[:color]) { GameData::Species.front_sprite_bitmap(one[:species], one[:form].to_i, one[:gender].to_i, one[:shiny]) }
     return source && DeckStyle.trim(source, 180, 112)
   rescue StandardError => e
     DeckUI.note_error("Donation picture", e)
@@ -38150,7 +38150,7 @@ module DeckLink
     held = kept.reject { |one| one.egg? }.map { |one| one.species.to_s }.uniq
     owned = GameData::Species.keys.select { |s| GameData::Species.get(s).form == 0 && $Trainer.owned?(s) }.map(&:to_s)
     cards = (DeckCollections::KINDS.map { |kind, name| done, of, _l = DeckCollections.summary(kind); [name, done.to_i, of.to_i] } rescue [])
-    team = $Trainer.party.map { |one| [one.species.to_s, one.form.to_i, one.shiny? ? true : false, one.level.to_i, one.egg? ? true : false] }
+    team = $Trainer.party.map { |one| [one.species.to_s, one.form.to_i, one.shiny? ? true : false, one.level.to_i, one.egg? ? true : false, DeckTeamColors.of(one)] }
     return { :name => $Trainer.name, :id => $Trainer.public_ID($Trainer.id), :level => DeckTrainerLevel.level, :badges => $Trainer.badge_count,
              :owned => owned, :held => held, :cards => cards, :team => team }
   end
@@ -38539,10 +38539,10 @@ class DeckPartnerCard
     # Both teams
     [[@mine, 270], [@theirs, 326]].each do |who, y|
       DeckStyle.box(bmp, 4, y, 504, 54, DeckTheme[:edge], DeckTheme[:box])
-      (who[:team] || []).first(6).each_with_index do |(species, form, shiny, _level, egg), i|
+      (who[:team] || []).first(6).each_with_index do |(species, form, shiny, _level, egg, color), i|
         key = species.to_s.to_sym
         next if !GameData::Species.exists?(key)
-        file = egg ? GameData::Species.icon_filename(key, form, 0, false, false, true) : GameData::Species.icon_filename(key, form, 0, shiny) rescue nil
+        file = egg ? GameData::Species.icon_filename(key, form, 0, false, false, true) : DeckTeamColors.as(color) { GameData::Species.icon_filename(key, form, 0, shiny) } rescue nil
         icon = file ? (Bitmap.new(file) rescue nil) : nil
         next if !icon
         bmp.blt(132 + i * 62, y - 6, icon, Rect.new(0, 0, icon.height, icon.height))
@@ -41254,7 +41254,7 @@ module DeckPrime
   # A Pokémon's party picture at half size, its first frame, cropped to the part that's drawn
   def self.mini_icon(bmp, x, y, species, pokemon = nil)
     data = GameData::Species.get(species)
-    file = GameData::Species.icon_filename(data.species, data.form, pokemon ? pokemon.gender : 0, pokemon ? pokemon.shiny? : false)
+    file = DeckTeamColors.during(pokemon) { GameData::Species.icon_filename(data.species, data.form, pokemon ? pokemon.gender : 0, pokemon ? pokemon.shiny? : false) }
     return if !file
     icon = RPG::Cache.load_bitmap("", file)
     frame = [icon.height, icon.width].min
@@ -58352,7 +58352,7 @@ if !Object.private_method_defined?(:deck_snapshot_before_champion) && !Object.me
     def takeTournamentSnapshot
       begin
         if DeckJourney.data[:moments].none? { |one| one[:kind] == :champion }
-          DeckJourney.note(:champion, :team => $Trainer.party.map { |pokemon| [pokemon.species, pokemon.form] })
+          DeckJourney.note(:champion, :team => $Trainer.party.map { |pokemon| [pokemon.species, pokemon.form, DeckTeamColors.of(pokemon)] })
           $Trainer.party.each { |pokemon| DeckTitles.give(pokemon, :champion) if !pokemon.egg? }
         end
       rescue StandardError => e
@@ -59781,7 +59781,7 @@ class DeckMailPage
       elsif letter[:kind] == :pokemon
         fields = letter[:pokemon][:fields] rescue {}
         egg = fields[:steps_to_hatch].to_i > 0
-        icon = Bitmap.new(egg ? GameData::Species.icon_filename(fields[:species], 0, 0, false, false, true) : GameData::Species.icon_filename(fields[:species], fields[:form].to_i, 0, fields[:shiny] ? true : false)) rescue nil
+        icon = Bitmap.new(egg ? GameData::Species.icon_filename(fields[:species], 0, 0, false, false, true) : DeckTeamColors.as(DeckTeamColors.by_number(fields[:personalID])) { GameData::Species.icon_filename(fields[:species], fields[:form].to_i, 0, fields[:shiny] ? true : false) }) rescue nil
         bmp.blt(22, y - 10, icon, Rect.new(0, 0, icon.height, icon.height)) if icon
       else
         DeckUI.paint(bmp, DeckHome::HEART, 46, y + 20, 2, Color.new(255, 120, 160), nil)
@@ -60916,15 +60916,19 @@ module DeckTeamColors
 
     def of(pokemon)
       return nil if !pokemon.is_a?(Pokemon) || pokemon.boss? || pokemon.shiny?
-      number = pokemon.instance_variable_get(:@deck_color) || pokemon.personalID.to_i >> 8
+      return by_number(pokemon.personalID, pokemon.instance_variable_get(:@deck_color))
+    end
+
+    def by_number(personal, number = nil)
+      number ||= personal.to_i >> 8
       return "green" if (number / COLORS.length) % GREEN == 0
       return COLORS[number % COLORS.length]
     end
 
-    # While a page shows one of the colors
+    # While a page shows one of the colors. It can come from another Deck, so only real ones count
     def as(color)
       before = @now
-      @now = color
+      @now = color == "green" || COLORS.include?(color) ? color : nil
       return yield
     ensure
       @now = before
