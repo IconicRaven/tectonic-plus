@@ -886,7 +886,7 @@ if !DeckUI.const_defined?(:INPUT_HOOKED, false)
         define_method(name) do |button|
           native = engine.bind(self).call(button)
           next native if DeckUI.asking_engine?
-          next false if button == Input::SPECIAL && DeckUI.context == :dex && !DeckUI.true_classic?   # It only starred things there
+          next false if button == Input::SPECIAL && DeckUI.context == :dex && !DeckUI.true_classic? && !DeckUI.for_shiny   # It only starred things there
           next native if !DeckUI.pad_on?
           if button == Input::BACK && name == :trigger? && DeckUI.skip_back
             DeckUI.skip_back = false
@@ -60996,4 +60996,147 @@ end
 alias deck_page_before_colors createPokemonInteractionEventPage if !defined?(deck_page_before_colors)
 def createPokemonInteractionEventPage(pokemon, *rest)
   return DeckTeamColors.during(pokemon) { deck_page_before_colors(pokemon, *rest) }
+end
+
+# One of each color. A color stays counted once you've had it, and Ledyba and Ledian count the same
+module DeckPlus
+  class << self
+    def team_colors
+      had = seen_set(:team_colors)
+      kept.each do |pokemon|
+        next if pokemon.egg? || pokemon.shiny? || !DeckTeamColors::SPECIES.include?(pokemon.species)
+        color = DeckTeamColors.of(pokemon) || "red"
+        had.push(color) if !had.include?(color)
+      end
+      return had.length
+    end
+
+    alias_method :deck_medals_before_colors, :medals if !method_defined?(:deck_medals_before_colors)
+    def medals
+      list = deck_medals_before_colors
+      begin
+        name = _INTL("It's Morphin' Time")
+        now, need = team_colors, DeckTeamColors::COLORS.length + 1
+        mark(name) if now >= need
+        done = earned[name] ? true : false
+        row = [0, name, done, _INTL("Have a Ledyba or Ledian of each color."), done ? nil : "#{now}/#{need}", false]
+        at = list.index { |one| one[1] == _INTL("Birds of a Feather") }
+        at ? list.insert(at + 1, row) : list.unshift(row)
+      rescue StandardError => e
+        DeckUI.note_error("Color achievement", e)
+      end
+      return list
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.81: X ON THE MASTERDEX'S MAIN PAGE SHOWS EVERYONE SHINY, and X again puts them back. It's
+# the same choice as on a Pokémon's own page, so the two always match
+#===============================================================================
+module DeckUI
+  class << self
+    attr_accessor :for_shiny   # While the MasterDex asks about X, which does nothing else there
+  end
+end
+
+class DeckDexGrid
+  def shiny?; return $PokemonGlobal && $PokemonGlobal.dex_forms_shows_shinies ? true : false; end
+
+  # Each look keeps its own pictures
+  def look_again
+    @looks ||= {}
+    @looks[@look] = @icons if !@look.nil?
+    @look = shiny?
+    @icons = @looks.delete(@look) || {}
+    refresh
+  end
+
+  alias_method :deck_icon_before_shiny, :icon_of if !method_defined?(:deck_icon_before_shiny)
+  def icon_of(species)
+    @look = shiny? if @look.nil?
+    return deck_icon_before_shiny(species) if !@look || @icons.key?(species)
+    if @icons.length >= KEPT   # Lets go of the oldest that isn't showing
+      showing = (@commands[@top * across, across * down] || []).map { |entry| entry[:species] }
+      old = @icons.keys.find { |one| !showing.include?(one) }
+      @icons.delete(old).dispose if old
+    end
+    return @icons[species] = Bitmap.new(GameData::Species.icon_filename(species, 0, 0, true))
+  end
+
+  alias_method :deck_dispose_before_shiny, :dispose if !method_defined?(:deck_dispose_before_shiny)
+  def dispose
+    (@looks || {}).each_value { |icons| icons.each_value { |picture| picture.dispose if picture } } if !disposed?
+    @looks = nil
+    deck_dispose_before_shiny
+  end
+end
+
+class PokemonPokedex_Scene
+  def deck_shiny?; return $PokemonGlobal.dex_forms_shows_shinies ? true : false; end
+
+  def deck_shiny_hints
+    DeckUI::HINTS[:dex] = [[:A, "View"], [:Y, deck_shiny? ? "Normal" : "Shiny"], [:X, "Search"], *DeckUI::PAGING, [:B, "Back"]].sort_by { |button, _text| DeckUI::ORDER[button] || 5 }   # X and Y trade places here
+  end
+
+  alias_method :deck_start_before_shiny, :deck_pbStartScene if !method_defined?(:deck_start_before_shiny)
+  def deck_pbStartScene
+    @shiny_now = deck_shiny?
+    deck_shiny_hints
+    deck_start_before_shiny
+  end
+
+  alias_method :deck_update_before_shiny, :deck_pbUpdate if !method_defined?(:deck_update_before_shiny)
+  def deck_pbUpdate
+    if DeckUI.context == :dex
+      DeckUI.for_shiny = true
+      pressed = Input.trigger?(Input::SPECIAL)
+      DeckUI.for_shiny = false
+      if pressed
+        pbPlayDecisionSE
+        $PokemonGlobal.dex_forms_shows_shinies = !deck_shiny?
+      end
+      deck_look_again if @shiny_now != deck_shiny?   # Here, or on the page that was just closed
+    end
+    deck_update_before_shiny
+  ensure
+    DeckUI.for_shiny = false
+  end
+
+  def deck_look_again
+    @shiny_now = deck_shiny?
+    deck_shiny_hints
+    @portraits.each_value { |picture| picture.dispose if picture }
+    @portraits.clear
+    @sprites["pokedex"].look_again
+    pbRefresh
+    draw_portrait(deck_shown)
+    @portrait_in = nil
+  end
+
+  def draw_portrait(data)
+    return if !data
+    @portraits.delete(@portraits.keys[0])&.dispose if @portraits.length > 60
+    @portraits[data.id] = DeckStyle.half_portrait(data, 96, 80, deck_shiny?) if !@portraits.key?(data.id)
+    picture = @portraits[data.id]
+    return if !picture
+    # In the middle of its part of the box, both ways
+    x = (58 - picture.width / 2) / 2 * 2
+    y = (330 - picture.height / 2) / 2 * 2
+    @sprites["overlay"].bitmap.blt(x, y, picture, picture.rect)
+  end
+
+  # The sparkle after the title, while they're shiny
+  alias_method :deck_refresh_before_shiny, :deck_pbRefresh if !method_defined?(:deck_refresh_before_shiny)
+  def deck_pbRefresh
+    deck_refresh_before_shiny
+    return if !deck_shiny?
+    bmp = @sprites["overlay"].bitmap
+    star = DeckShiny.gold_star
+    title = @searchResults ? _INTL("Search results") : _INTL("MasterDex")
+    pbSetSystemFont(bmp)
+    bmp.blt((18 + bmp.text_size(title).width + 8) / 2 * 2, 16, star, star.rect)
+  rescue StandardError => e
+    DeckUI.note_error("MasterDex sparkle", e)
+  end
 end
