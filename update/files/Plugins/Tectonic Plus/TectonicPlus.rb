@@ -61891,8 +61891,8 @@ module DeckRibbons
   TALL = 52 unless const_defined?(:TALL, false)
   # key => [name, how it's earned, how many it takes], in the order of the picture they're in
   ALL = {
-    :gym     => ["Gym Ribbon", "Was on your team when you earned a Badge.", 1],
-    :avatar  => ["Avatar Ribbon", "Battled an Avatar with you and won.", 1],
+    :gym     => ["Gym Ribbon", "Won a Gym battle, or was there for a Badge.", 1],
+    :avatar  => ["Avatar Ribbon", "Beat an Avatar or a summoned Legendary.", 1],
     :crown   => ["Champion Ribbon", "Became Champion with you.", 1],
     :legend  => ["Legend Ribbon", "Helped you catch a Legendary.", 1],
     :battle  => ["Battle Ribbon", "Battled in 50 wins against Trainers.", 50],
@@ -61902,7 +61902,35 @@ module DeckRibbons
     :perfect => ["Perfect Ribbon", "On your team for 10 Trainer wins where nobody fainted.", 10],
     :friend  => ["Old Friend Ribbon", "Spent 10 hours on your team.", 36_000],
     :travel  => ["Traveler Ribbon", "Came to you from another Trainer.", 1],
-    :shiny   => ["Shiny Ribbon", "Shines like few others do.", 1]
+    :shiny   => ["Shiny Ribbon", "Shines like few others do.", 1],
+    :tarot   => ["Tarot Ribbon", "Beat a Trainer with the Tarot Amulet active.", 1],
+    :tribe   => ["Tribe Ribbon", "Won a battle with its tribe's bonus.", 1],
+    :monument => ["Monument Ribbon", "Won in the Battle Monument.", 1],
+    :primeval => ["Primeval Ribbon", "Used a Primeval move.", 1],
+    :totem   => ["Totem Ribbon", "Traveled by Avatar Totem with you 10 times.", 10],
+    :style   => ["Style Ribbon", "Had its Style Points changed.", 1],
+    :weather => ["Weather Ribbon", "Won in 5 kinds of weather.", 5],
+    :home    => ["Homecoming Ribbon", "Won a battle back where you two met.", 1],
+    :places  => ["Explorer Ribbon", "Saw 25 areas of Makya with you.", 25],
+    :midnight => ["Midnight Ribbon", "Won a battle between midnight and 4 AM.", 1],
+    :sunrise => ["Sunrise Ribbon", "Won a battle between 5 and 7 AM.", 1],
+    :month   => ["One Month Ribbon", "Has been with you for 30 days.", 30],
+    :peak    => ["Summit Ribbon", "Made it all the way to Level 70.", 1],
+    :evergreen => ["Evergreen Ribbon", "Reached Level 40 without evolving, though it could.", 1],
+    :first   => ["Day One Ribbon", "Joined you on the first day of your journey.", 1],
+    :lucky   => ["Lucky Ribbon", "Was on your team when you caught a shiny.", 1],
+    :type    => ["Target Ribbon", "Knocked out a foe of all 18 types.", 18],
+    :hundred => ["Hundred Ribbon", "Knocked out 100 foes.", 100],
+    :sweep   => ["Sweep Ribbon", "Knocked out a Trainer's whole team by itself.", 1],
+    :crit    => ["Bullseye Ribbon", "Landed 25 critical hits.", 25],
+    :phoenix => ["Phoenix Ribbon", "Fainted 10 times, and came back to win again.", 1],
+    :laugh   => ["Last Laugh Ribbon", "Went down, and took a foe with it.", 1],
+    :giant   => ["Giant Ribbon", "Knocked out a foe 10 times its weight.", 1],
+    :berry   => ["Snack Ribbon", "Ate 10 berries in battle.", 10],
+    :medal   => ["Medal Ribbon", "Was there when you earned 5 medals.", 5],
+    :photo   => ["Photo Ribbon", "Walked beside you in 5 photos.", 5],
+    :nap     => ["Sleepy Ribbon", "Won a battle while fast asleep.", 1],
+    :candle  => ["Candle Ribbon", "Braved the Catacombs with you.", 1]
   }.freeze unless const_defined?(:ALL, false)
   # What an earlier version had counted for a while
   BEFORE = { :wins => :battle, :steps => :road, :clutch => :come, :perfect => :perfect, :avatar_ko => :avatar, :badges => :gym }.freeze unless const_defined?(:BEFORE, false)
@@ -61992,7 +62020,8 @@ module DeckRibbons
         team.each { |one| add(one, :perfect) } if standing.length == team.length
       end
       foes = battle.pbParty(1).compact
-      sent.each { |one| add(one, :avatar) } if decision == 1 && foes.any? { |one| one.boss? }
+      sent.each { |one| add(one, :avatar) } if decision == 1 && foes.any? { |one| one.boss? || (!battle.opponent && one.species_data.isLegendary?) }   # One from a totem can come back
+      sent.each { |one| give(one, :gym) } if decision == 1 && battle.opponent && battle.opponent.any? { |one| one.trainer_type.to_s.start_with?("LEADER") }
       sent.each { |one| add(one, :legend) } if decision == 4 && battle.deck_caught && battle.deck_caught.species_data.isLegendary?
     rescue StandardError => e
       DeckUI.note_error("Ribbons", e)
@@ -63768,7 +63797,7 @@ class PokeBattle_Battler
   def pbFaint(*args)
     hit = @deck_hit
     if hit && fainted? && !@fainted && hit[3] == @battle.turnCount && @pokemon && hit[0]
-      @battle.deck_kos.push([hit[0], @pokemon, hit[1], hit[2]])
+      @battle.deck_kos.push([hit[0], @pokemon, hit[1], hit[2], hit[3]])
       @deck_hit = nil
     end
     return deck_faint_before_stories(*args)
@@ -63778,4 +63807,228 @@ end
 # Who was just caught. The game takes them off the other side right away, so they aren't there anymore
 class PokeBattle_Battle
   def deck_caught; return (@caughtPokemon || [])[0]; end
+end
+
+#===============================================================================
+# Tectonic+ 1.3.95: FORTY RIBBONS, with the medals' gold octagon on them. The new ones are for what a
+# Pokémon goes through in Makya: the Tarot Amulet, its tribe, the totems, the Catacombs, the sky it
+# fights under and the hour. Almost all of them can be earned any time
+#===============================================================================
+module DeckRibbons
+  SETS = %i[weather places type].freeze unless const_defined?(:SETS, false)   # How many different ones
+
+  class << self
+    # One more kind of something, for those that count how many there are
+    def also(pokemon, key, what)
+      return if !pokemon || pokemon.egg? || of(pokemon)[key]
+      list = counts(pokemon)["#{key}_set".to_sym] ||= []
+      return if list.include?(what)
+      list.push(what)
+      give(pokemon, key) if list.length >= ALL[key][2]
+    end
+
+    alias_method :deck_far_before_forty, :far if !method_defined?(:deck_far_before_forty)
+    def far(pokemon, key)
+      return (counts(pokemon)["#{key}_set".to_sym] || []).length if SETS.include?(key)
+      return [days(pokemon), 0].max if key == :month
+      return deck_far_before_forty(pokemon, key)
+    end
+
+    def days(pokemon); return ((Time.now - pokemon.timeReceived) / 86_400).to_i rescue 0; end
+
+    alias_method :deck_check_before_forty, :check if !method_defined?(:deck_check_before_forty)
+    def check(pokemon)
+      return if !pokemon || pokemon.egg?
+      deck_check_before_forty(pokemon)
+      old = !pokemon.instance_variable_get(:@deck_ribbons_forty) && pokemon.timeReceived.to_i < start   # From before there were these
+      pokemon.instance_variable_set(:@deck_ribbons_forty, true)
+      give(pokemon, :peak, old) if pokemon.level >= 70
+      give(pokemon, :evergreen, old) if pokemon.level >= 40 && !pokemon.species_data.get_evolutions.empty? && pokemon.species_data.get_previous_species == pokemon.species
+      give(pokemon, :style, old) if DeckPlus.styled?(pokemon)
+      began = $PokemonGlobal && $PokemonGlobal.startTime
+      give(pokemon, :first, old) if began && !pokemon.foreign?($Trainer) && pokemon.timeReceived.to_i - began.to_i < 86_400
+    rescue StandardError => e
+      DeckUI.note_error("Ribbons", e)
+    end
+
+    alias_method :deck_tick_before_forty, :tick if !method_defined?(:deck_tick_before_forty)
+    def tick
+      @walk = (@walk || 0) + 1
+      if @walk % (Graphics.frame_rate * 2) == 1 && $Trainer && $PokemonGlobal && $game_map
+        place = DeckItems.area_name.to_s
+        deep = CATACOMBS_MAPS_IDS.include?($game_map.map_id)
+        earned = DeckPlus.earned.length
+        was = $PokemonGlobal.instance_variable_get(:@deck_ribbon_medals)
+        $PokemonGlobal.instance_variable_set(:@deck_ribbon_medals, earned) if was != earned
+        more = was ? [earned - was, 0].max : 0
+        $Trainer.party.each do |one|
+          also(one, :places, place) if !place.empty?
+          give(one, :candle) if deep
+          [more, 5].min.times { add(one, :medal) }
+        end
+      end
+      deck_tick_before_forty
+    rescue StandardError => e
+      DeckUI.note_error("Ribbons", e)
+    end
+
+    alias_method :deck_over_before_forty, :battle_over if !method_defined?(:deck_over_before_forty)
+    def battle_over(battle, decision)
+      deck_over_before_forty(battle, decision)
+      return if DeckThree.linked
+      story = DeckSets.told(battle, decision)
+      team = battle.deck_own_team
+      sent = battle.deck_ribbon_sent & team
+      story.kos.each do |me, foe, *_rest|
+        next if !team.include?(me)
+        add(me, :hundred)
+        foe.types.each { |type| also(me, :type, type) }
+        give(me, :giant) if foe.species_data.weight >= me.species_data.weight * 10
+      end
+      # Both of them went down in the same turn
+      battle.deck_falls.each { |mine, turn| give(mine, :laugh) if story.kos.any? { |me, _foe, _move, _asleep, at| me.equal?(mine) && at == turn } }
+      team.each { |one| give(one, :lucky) } if story.caught && story.caught.shiny?
+      return if decision != 1
+      whole = battle.pbParty(1).compact.length
+      sent.each do |one|
+        give(one, :tarot) if story.trainer && $PokemonGlobal.tarot_amulet_active
+        give(one, :tribe) if one.tribes.any? { |tribe| playerTribalBonus.hasTribeBonus?(tribe) }
+        give(one, :monument) if $game_map.map_id == DeckSets::MONUMENT[0]
+        (story.weathers - [:None]).each { |sky| also(one, :weather, sky) }
+        give(one, :home) if one.obtain_map.to_i > 0 && DeckItems.area_name(one.obtain_map) == DeckItems.area_name
+        give(one, :midnight) if story.hour < 4
+        give(one, :sunrise) if story.hour.between?(5, 6)
+        give(one, :nap) if one.status == :SLEEP && !one.fainted?
+        give(one, :sweep) if story.trainer && whole >= 3 && story.kos.count { |me, *_| me.equal?(one) } >= whole
+        give(one, :phoenix) if counts(one)[:falls].to_i >= 10 && !one.fainted?
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Ribbons", e)
+    end
+
+    # One not earned yet: its shape, with the sign on it, as they're all alike otherwise
+    def shapes
+      inks = [DeckTheme[:line], DeckTheme[:faint]].map { |tint| (tint.red.to_i << 24) | (tint.green.to_i << 16) | (tint.blue.to_i << 8) | 255 }
+      return @shapes if @shapes && !@shapes.disposed? && @ink == inks
+      @ink = inks
+      wide = picture.width
+      copy = Bitmap.new(wide, picture.height)
+      copy.raw_data = picture.raw_data.unpack("N*").each_with_index.map do |dot, i|
+        next 0 if dot & 0xFF <= 90
+        x, y = i % wide % WIDE / 2, i / wide / 2
+        sign = x.between?(8, 14) && y.between?(7, 13) && (dot >> 24) >= 226 && (dot >> 16 & 0xFF) >= 226 && (dot >> 8 & 0xFF) >= 240
+        inks[sign ? 1 : 0]
+      end.pack("N*")
+      return @shapes = copy
+    end
+  end
+end
+
+class PokeBattle_Battle
+  def deck_falls; return @deck_falls ||= []; end   # [yours that fainted, the turn]
+end
+
+class PokeBattle_Battler
+  alias_method :deck_faint_before_forty, :pbFaint if !method_defined?(:deck_faint_before_forty)
+  def pbFaint(*args)
+    if fainted? && !@fainted && @pokemon && pbOwnedByPlayer?
+      @battle.deck_falls.push([@pokemon, @battle.turnCount])
+      DeckRibbons.counts(@pokemon)[:falls] = DeckRibbons.counts(@pokemon)[:falls].to_i + 1 if !DeckThree.linked
+    end
+    return deck_faint_before_forty(*args)
+  end
+
+  alias_method :deck_consume_before_forty, :consumeItem if !method_defined?(:deck_consume_before_forty)
+  def consumeItem(item, *args, **opts)
+    ate = item && hasItem?(item) && GameData::Item.get(item).is_berry?
+    result = deck_consume_before_forty(item, *args, **opts)
+    DeckRibbons.add(@pokemon, :berry) if ate && @pokemon && pbOwnedByPlayer? && !DeckThree.linked
+    return result
+  end
+
+  alias_method :deck_after_before_forty, :pbEffectsAfterMove if !method_defined?(:deck_after_before_forty) && method_defined?(:pbEffectsAfterMove)
+  def pbEffectsAfterMove(user, targets, move, *args)
+    DeckRibbons.give(user.pokemon, :primeval) if user && user.pokemon && user.pbOwnedByPlayer? && move && move.id.to_s =~ /\A(PRIMEVAL|EMPOWERED)/
+    return deck_after_before_forty(user, targets, move, *args)
+  end
+end
+
+class PokeBattle_Move
+  alias_method :deck_calc_before_forty, :pbCalcDamage if !method_defined?(:deck_calc_before_forty)
+  def pbCalcDamage(user, target, *args)
+    result = deck_calc_before_forty(user, target, *args)
+    begin
+      DeckRibbons.add(user.pokemon, :crit) if target.damageState.critical && user.pbOwnedByPlayer? && !target.pbOwnedByPlayer? && !DeckThree.linked
+    rescue StandardError
+    end
+    return result
+  end
+end
+
+module DeckUI
+  class << self
+    alias_method :deck_photo_before_forty, :take_photo if !method_defined?(:deck_photo_before_forty)
+    def take_photo
+      deck_photo_before_forty
+      DeckRibbons.add((DeckCharm.follower rescue nil), :photo) if $PokemonGlobal && $Trainer
+    rescue StandardError => e
+      DeckUI.note_error("Ribbons", e)
+    end
+  end
+end
+
+# A trip by totem is one where you end up somewhere else
+ObjectSpace.each_object(Class).select { |one| one != Object && one.instance_methods(false).include?(:warpByWaypoints) }.each do |keeper|
+  keeper.class_eval do
+    alias_method :deck_warp_before_forty, :warpByWaypoints if !method_defined?(:deck_warp_before_forty)
+    def warpByWaypoints(*args)
+      before = $game_map && [$game_map.map_id, $game_player.x, $game_player.y]
+      result = deck_warp_before_forty(*args)
+      after = [$game_temp.player_transferring ? -1 : $game_map.map_id, $game_player.x, $game_player.y]
+      $Trainer.party.each { |one| DeckRibbons.add(one, :totem) } if before && after != before
+      return result
+    end
+  end
+end
+
+class PokemonSummary_Scene
+  # Three rows at a time
+  def deck_draw_ribbons(bmp, keys, here)
+    bmp.clear
+    DeckStyle.box(bmp, 204, 52, 304, 324, DeckTheme[:edge], DeckTheme[:box])
+    pbSetSystemFont(bmp)
+    mine = DeckRibbons.of(@pokemon)
+    rows = (keys.length + 3) / 4
+    @ribbon_top = (here / 4).clamp([here / 4 - 2, 0].max, here / 4) if !@ribbon_top
+    @ribbon_top = here / 4 if here / 4 < @ribbon_top
+    @ribbon_top = here / 4 - 2 if here / 4 > @ribbon_top + 2
+    @ribbon_top = @ribbon_top.clamp(0, [rows - 3, 0].max)
+    keys.each_with_index.to_a[@ribbon_top * 4, 12].each_with_index do |(key, i), spot|
+      x, y = 210 + spot % 4 * 72, 60 + spot / 4 * 62   # Everything on an even spot, so it's sharp in every screen filter
+      DeckStyle.box(bmp, x, y, 70, 58, DeckTheme[i == here ? :edge : :slot], DeckTheme[i == here ? :lit : :slot])
+      DeckRibbons.draw(bmp, x + 12, y + 4, key, !mine[key].nil?)
+    end
+    bmp.fill_rect(500, 60, 4, 182, DeckTheme[:slot])
+    bmp.fill_rect(500, 60 + 126 * @ribbon_top / [rows - 3, 1].max / 2 * 2, 4, 56, DeckTheme[:edge])
+    key = keys[here]
+    name, words, need = DeckRibbons::ALL[key]
+    got = mine[key]
+    bmp.fill_rect(216, 248, 280, 2, DeckTheme[:line])
+    count = "#{(keys & mine.keys).length}/#{keys.length}"
+    DeckStyle.write(bmp, 218, 252, 220, _INTL(name), got ? :accent : :soft)
+    DeckStyle.write(bmp, 438, 252, 58, count, :soft, 2)
+    DeckStyle.wrap(bmp, _INTL(words), 276).first(3).each_with_index { |line, i| DeckStyle.write(bmp, 218, 276 + i * 22, 278, line, :text) }
+    if got   # The day and the place, or nothing for one from before
+      return if !got[0]
+      day = Time.at(got[0])
+      day = day.strftime(day.year == Time.now.year ? "%b %-d" : "%b %-d, %Y")
+      DeckEffects.write(bmp, 218, 346, 278, got[1].to_s.empty? ? day : "#{day}, #{got[1]}", :soft)
+    elsif need > 1
+      now = DeckRibbons.far(@pokemon, key)
+      told = key == :friend ? _INTL("{1} of 10 hours", now / 3600) : _INTL("{1} of {2}", DeckPlus.commas([now, need].min), DeckPlus.commas(need))
+      DeckStyle.write(bmp, 218, 346, 278, told, :soft)
+    else
+      DeckStyle.write(bmp, 218, 346, 278, _INTL("Not yet"), :soft)
+    end
+  end
 end

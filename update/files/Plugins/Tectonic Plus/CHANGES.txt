@@ -1,3 +1,8 @@
+Version 1.3.95
+- 28 new ribbons for your Pokémon, forty in all, for things like winning with its tribe's bonus, traveling by totem, braving the Catacombs, or winning back where you two met.
+- Every ribbon is redrawn to go with the medals. Press [R2] on the Summary's Info page to see them.
+- The Avatar Ribbon counts a summoned Legendary too, and the Gym Ribbon counts rematches.
+
 Version 1.3.94
 - Today's Three: goals about catching count every real catch now. They were missing them. Medals for a certain catch and the Legend Ribbon had the same problem.
 
