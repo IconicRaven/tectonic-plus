@@ -64315,3 +64315,43 @@ module DeckPlus
     end
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.4.2: LUGIA ALWAYS COMES IN THE END. The boat contest's own chance is as it was. Every wild
+# Pokémon there that isn't Lugia also brings it a little closer, slowly at first, and the 40th without it
+# is always Lugia. If it gets away, it's back within 20
+#===============================================================================
+module DeckLugia
+  SURE = 40 unless const_defined?(:SURE, false)
+  AGAIN = 20 unless const_defined?(:AGAIN, false)
+
+  class << self
+    def misses; return DeckPlus.counts[:lugia_misses].to_i; end
+    def misses=(value); DeckPlus.counts[:lugia_misses] = value; end
+
+    def contest?; return $game_map && $game_map.map_id == 239 && $catching_minigame && $catching_minigame.active? && !$Trainer.owned?(:LUGIA); end
+
+    # A chance out of 1, after this many without it
+    def chance(count = misses); return [(count / SURE.to_f)**3, 1.0].min; end
+
+    def met(pokemon)
+      return if pokemon.species == :WINGULL || !contest?
+      if pokemon.species != :LUGIA
+        self.misses += 1
+        return if rand(100_000) >= chance * 100_000   # Here a plain rand is only 0 or 1
+        overwriteWildPokemonSpecies(pokemon, :LUGIA)
+        pokemon.set_starting_level([getLevelCap, 45].min)
+        pokemon.reset_moves
+      end
+      self.misses = [misses, SURE - AGAIN].max
+    end
+  end
+end
+
+Events.onWildPokemonCreate += proc { |_sender, e|
+  begin
+    DeckLugia.met(e[0]) if $PokemonGlobal && $Trainer
+  rescue StandardError => error
+    DeckUI.note_error("Lugia", error)
+  end
+}

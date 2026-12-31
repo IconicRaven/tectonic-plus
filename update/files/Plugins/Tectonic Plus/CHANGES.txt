@@ -1,3 +1,6 @@
+Version 1.4.2
+- Lugia is now guaranteed in Aquatopia Menagerie's boat contest. Every wild Pokémon there that isn't Lugia raises the chance a little, and by the 40th it's certain. If it gets away, it comes back within 20. Your progress is kept between contests.
+
 Version 1.4.1
 - No Pokémon can be missed for good. If you say no to Mew, Heatran or Jirachi at the end of their quests, their aura now waits in the Uplifted Abysm after the story, until you have one. This works for ones you've already turned down.
 - If you're given a Pokémon while your party and every Box are full, it waits and joins you once there's room, instead of being lost.
