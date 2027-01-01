@@ -1,3 +1,6 @@
+Version 1.5.2
+- The Field Report shows your pinned medal properly: the medal itself, what it asks for, and a bar with how far along you are. A pinned area has its own heading and bar.
+
 Version 1.5.1
 - Retreat News: once a day, Alondra writes about what your Pokémon at the Retreat have been up to. Now and then one of them has found something for you. It's in Records, Today, with [R1].
 - Show and Tell: each day, somebody by the PC in every town's Pokémon Center wants to see a certain kind of Pokémon. Show one of yours for a small gift. You always have one that fits.

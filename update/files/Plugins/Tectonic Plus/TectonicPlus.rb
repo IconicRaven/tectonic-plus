@@ -65110,11 +65110,23 @@ module DeckQuestLog
         way = way ? DeckStyle.wrap(bmp, way, wide - (arrow ? 22 : 0)) : []
       end
       counts = DeckFieldReport.counts
-      pinned = (DeckPin.words rescue nil)
-      part = one ? 66 + (help.length + way.length) * 24 : 0
-      tall = 46 + part + (counts.empty? ? 0 : 58) + (pinned ? 58 : 0)
-      bare = !counts.empty? && tall > 380   # No room for its heading
-      tall -= 24 if bare
+      pin = DeckPin.shown
+      pitch = 24
+      goal = pin ? DeckStyle.wrap(bmp, pin[:words].to_s, 352).first(4) : []
+      # When it's all too tall, the area's heading goes, then the lines move closer, then the area (the DexNav
+      # has it too), and only then what the pin asks for
+      bare = false
+      part = low = tall = 0
+      5.times do |try|
+        bare = true if try == 1 && !counts.empty?
+        pitch = 22 if try == 2
+        counts = [] if try == 3 && pin
+        goal = [] if try == 4
+        part = one ? 66 + (help.length + way.length) * pitch : 0
+        low = pin ? [56 + goal.length * 22 + (pin[:far] ? 14 : 0), 76].max + 6 : 0
+        tall = 46 + part + (counts.empty? ? 0 : bare ? 34 : 58) + low
+        break if tall <= 380
+      end
       top = [(Graphics.height - tall) / 2, 12].min / 2 * 2
       top = [top, 2].max
       DeckStyle.box(bmp, 28, top, 456, tall, DeckTheme[:edge], DeckTheme[:box])
@@ -65131,10 +65143,10 @@ module DeckQuestLog
         DeckStyle.write(bmp, x, y + 4, wide - 20, heading, color)
         DeckEffects.write(bmp, left, y + 28, wide, name, :text)
         y += 54
-        help.each { |line| DeckStyle.write(bmp, left, y, wide, line, :soft); y += 24 }
+        help.each { |line| DeckStyle.write(bmp, left, y, wide, line, :soft); y += pitch }
         DeckUI.paint(bmp, arrow, left, y + 8, 2, DeckTheme[:accent], nil) if arrow
         x = arrow ? left + 22 : left
-        way.each { |line| DeckStyle.write(bmp, x, y, left + wide - x + 4, line, :text); y += 24 }
+        way.each { |line| DeckStyle.write(bmp, x, y, left + wide - x + 4, line, :text); y += pitch }
         y += 12
       end
       if !counts.empty?
@@ -65150,10 +65162,53 @@ module DeckQuestLog
         y -= 24 if bare
         y += 58
       end
-      return if !pinned
-      bmp.fill_rect(left - 4, y - 2, wide + 8, 2, DeckTheme[:line])
-      DeckStyle.write(bmp, left, y, wide, _INTL("Pinned"), :good)
-      DeckEffects.write(bmp, left, y + 24, wide, pinned, :text)
+      draw_pin(bmp, pin, goal, y, low - 6) if pin
+    end
+
+    # The pinned medal itself, what it asks for, and a bar of how far along you are
+    def draw_pin(bmp, pin, goal, y, tall)
+      DeckStyle.box(bmp, 34, y, 444, tall, DeckTheme[:good], DeckTheme[:lit])
+      middle = y + tall / 4 * 2
+      if pin[:medal] then bmp.blt(40, middle - 34, DeckMedals.picture, pin[:medal])
+      else DeckUI.paint(bmp, DeckMastery::STAR, 48, middle - 24, 6, DeckStyle[:gold], nil)
+      end
+      count = pin[:far] ? "#{DeckPlus.commas(pin[:far][0])}/#{DeckPlus.commas(pin[:far][1])}" : ""
+      side = count.empty? ? 0 : bmp.text_size(count).width + 12
+      y += 2
+      DeckStyle.write(bmp, 116, y, 352 - side, pin[:heading], :good)
+      DeckStyle.write(bmp, 468 - side, y, side + 2, count, :text, 2) if side > 0
+      DeckEffects.write(bmp, 116, y + 22, 352, pin[:name], :text)
+      goal.each_with_index { |line, i| DeckStyle.write(bmp, 116, y + 44 + i * 22, 354, line, :soft) }
+      return if !pin[:far]
+      y += 54 + goal.length * 22
+      bmp.fill_rect(116, y, 352, 8, DeckTheme[:page])
+      bmp.fill_rect(116, y, 352 * pin[:far][0].clamp(0, pin[:far][1]) / pin[:far][1] / 2 * 2, 8, DeckTheme[:good])
+    end
+  end
+end
+
+module DeckPin
+  class << self
+    # What the Field Report shows of it, or nil
+    def shown
+      key = pinned
+      return nil if !key
+      if key.to_s.start_with?("C:")
+        name, done, of, words = collection(key)
+        return name ? { :heading => _INTL("Pinned Area"), :name => name, :words => words, :far => of.to_i > 0 ? [done, of] : nil } : nil
+      end
+      entry = find(key)
+      return nil if !entry
+      name = entry[:data].name.to_s
+      rank = entry[:rank] ? [entry[:rank], 2].min : nil   # The one you're working on
+      rank = first_rank(name) - 1 if rank == 0 && STEPS[name]   # A medal with two ranks starts at silver
+      name = "#{name} (#{DeckPlus::RANKS[rank][0]})" if rank
+      words = entry[:data].description.to_s.sub(/\s*[\d,]+\/[\d,]+ so far\./, "").sub(/\s*Title: .+\.\s*\z/, "")
+      place = DeckMedals::PLACES[key] || DeckMedals::PLACES["P:Achiever"]
+      return { :heading => _INTL("Pinned Medal"), :name => name, :words => words, :far => progress(entry), :medal => DeckMedals.spot(place + rank.to_i) }
+    rescue StandardError => e
+      DeckUI.note_error("Pin", e)
+      return nil
     end
   end
 end
