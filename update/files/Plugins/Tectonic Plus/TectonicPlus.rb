@@ -27322,7 +27322,7 @@ class QuestList_Scene
   def deck_hints
     hints = [[:L1, ""], [:R1, "Page"]]
     quest = @quests && @quests[@tab] && @quests[@tab][@here]
-    hints.push([:Y, tracked?(quest) ? "Untrack" : "Track"]) if @tab == 0 && quest
+    hints.push([:Y, tracked?(quest) ? "Unpin" : "Pin"]) if @tab == 0 && quest
     return hints + [[:B, "Back"]]
   end
 
@@ -30993,7 +30993,7 @@ class QuestList_Scene
   def deck_hints
     hints = [[:L1, ""], [:R1, "Page"]]
     quest = @quests && @quests[@tab] && @quests[@tab][@here]
-    hints.push([:Y, tracked?(quest) ? "Untrack" : "Track"]) if list_tab == 0 && quest
+    hints.push([:Y, tracked?(quest) ? "Unpin" : "Pin"]) if list_tab == 0 && quest
     return hints + [[:B, "Back"]]
   end
 
@@ -65949,7 +65949,7 @@ class DeckCollectionsBook < DeckCollectionsTwo
     hints.push([:X, "Town Map"]) if item && item[:map]
     if cat == :next && (DeckTrainerLevel.reward_ready? rescue false) then hints.push([:Y, "Claim"])
     elsif item && item[:key] && (!finished?(item) || DeckPin.pinned == item[:key]) then hints.push([:Y, DeckPin.pinned == item[:key] ? "Unpin" : "Pin"])
-    elsif item && item[:state] == :active then hints.push([:Y, tracked?(item) ? "Untrack" : "Track"])
+    elsif item && item[:state] == :active then hints.push([:Y, tracked?(item) ? "Unpin" : "Pin"])
     end
     hints.push([:R2, "Sort"]) if sorts?
     DeckUI::HINTS[:collections2] = hints + [[:B, "Back"]]
@@ -66164,9 +66164,10 @@ class DeckCollectionsBook < DeckCollectionsTwo
     if cat == :quests
       if item[:state] == :story then DeckUI.paint(bmp, MARK, 28, y + 12, 2, DeckStyle[:gold], nil)
       elsif item[:state] == :done then DeckUI.paint(bmp, DeckThree::TICK, 24, y + 14, 2, DeckTheme[:good], nil)
+      elsif item[:state] == :active && tracked?(item) then DeckUI.pushpin(bmp, 24, y + 11)
       else DeckUI.paint(bmp, MARK, 28, y + 12, 2, DeckTheme[item[:state] == :failed ? :faint : :accent], nil)
       end
-      tag, color = { :story => [_INTL("Main Story"), :gold], :done => [_INTL("Done"), :good], :failed => [_INTL("Failed"), :faint] }[item[:state]] || (tracked?(item) ? [_INTL("Tracking"), :good] : [_INTL("Active"), :text])
+      tag, color = { :story => [_INTL("Main Story"), :gold], :done => [_INTL("Done"), :good], :failed => [_INTL("Failed"), :faint] }[item[:state]] || (tracked?(item) ? [_INTL("Pinned"), :good] : [_INTL("Active"), :text])
       side = bmp.text_size(tag).width + 4
       DeckStyle.write(bmp, 486 - side, y + 5, side, tag, color, 2)
       return DeckEffects.write(bmp, 52, y + 5, 424 - side, item[:name], ink)
@@ -72146,6 +72147,123 @@ module DeckHome
       when :trainer_odd then return _INTL("Sent a trainer from another version.")
       end
       return deck_words_before_trainers(one)
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.14: A FIELD REPORT ON ONE PAGE: the main story, and the one quest you've pinned. With every
+# active quest to flip through it was too much. They're all still in Collections, where Y pins one
+#===============================================================================
+module DeckQuestLog
+  class << self
+    def pages; return [:story]; end   # Only one, whatever's on it
+
+    def pinned_quest
+      return nil if DeckUI.setting(:report_quest).to_i != 0
+      return quests.find { |quest| quest.id == $PokemonGlobal.quests.selected_quest_id }
+    end
+
+    # What the story or a quest takes up: [it, heading, color, name, what to do, the way there, its arrow]
+    def block(bmp, one)
+      return nil if !one
+      heading, color, name, help, way, arrow = told(one, [one], 0)
+      heading, color = _INTL("Pinned Quest"), :good if one != :story
+      return { :one => one, :heading => heading, :color => color, :name => name, :help => DeckStyle.wrap(bmp, help.to_s, 420), :arrow => arrow,
+               :way => way ? DeckStyle.wrap(bmp, way, 420 - (arrow ? 22 : 0)) : [] }
+    end
+
+    # With :slim its name goes where the heading was, beside the same picture
+    def tall_of(block, pitch); return block ? (block[:slim] ? 38 : 62) + (block[:help].length + block[:way].length) * pitch : 0; end
+
+    # Everything that fits, and the least important goes first: the medal's words, the area's heading, room
+    # between lines, the area (the DexNav has it, too), the medal, and last the quest's words. Never the way there
+    def plan(story, quest, counts, pin, goal)
+      all = { :pitch => 24, :counts => counts, :bare => false, :pin => pin ? :whole : nil, :hint => !quest && !quests.empty? && DeckUI.setting(:report_quest).to_i == 0 }
+      measure = proc do
+        low = all[:pin] == :whole ? [56 + goal.length * 22 + (pin[:far] ? 14 : 0), 76].max + 6 : all[:pin] ? 38 : 0
+        all[:low] = low
+        all[:tall] = 42 + (story ? tall_of(story, all[:pitch]) : 0) + (quest ? tall_of(quest, all[:pitch]) : 0) + (all[:hint] ? 28 : 0) +
+                     (all[:counts].empty? ? 0 : all[:bare] ? 32 : 56) + low + 2
+        all[:tall] <= 380
+      end
+      [proc { all[:pin] = :name if pin && quest }, proc { all[:bare] = true }, proc { all[:pitch] = 22 }, proc { all[:counts] = [] }, proc { all[:hint] = false },
+       proc { all[:pin] = :name if pin }, proc { quest[:slim] = true if quest }, proc { story[:slim] = true if quest && story }, proc { all[:pin] = nil if quest },
+       proc { all[:pitch] = 20 }, proc { quest[:help] = [] if quest }].each do |less|
+        break if measure.call
+        less.call
+      end
+      measure.call
+      return all
+    end
+
+    def draw(bmp, _list = nil, _here = 0)
+      bmp.clear
+      pbSetSystemFont(bmp)
+      left, wide = 46, 420
+      story = DeckStory.stage ? block(bmp, :story) : nil
+      quest = block(bmp, pinned_quest)
+      counts = DeckFieldReport.counts
+      pin = DeckPin.shown
+      goal = pin ? DeckStyle.wrap(bmp, pin[:words].to_s, 352).first(4) : []
+      all = plan(story, quest, counts, pin, goal)
+      counts = all[:counts]
+      top = [[(Graphics.height - all[:tall]) / 2, 12].min / 2 * 2, 2].max
+      DeckStyle.box(bmp, 28, top, 456, all[:tall], DeckTheme[:edge], DeckTheme[:box])
+      DeckEffects.write(bmp, left, top + 7, wide - 40, here_name, :text)
+      DeckCharm.paint_sky(bmp, left + wide - 28, top + 9)
+      y = top + 40
+      [story, quest].compact.each { |one| y = draw_block(bmp, one, y, all[:pitch]) }
+      if all[:hint]
+        DeckStyle.write(bmp, left, y - 3, wide, _INTL("Pin a quest with Y, in Collections."), :faint)
+        y += 28
+      end
+      if !counts.empty?
+        DeckStyle.write(bmp, left, y - 2, wide, _INTL("In this area"), :soft) if !all[:bare]
+        y += all[:bare] ? 0 : 24
+        sizes = counts.map { |words, _done| bmp.text_size(words).width }
+        part = [1.0, (wide + 6 - (counts.length - 1) * 16).to_f / sizes.sum].min   # All of them in narrow letters, or none
+        x = left
+        counts.each_with_index do |(words, done), i|
+          room = (sizes[i] * part).to_i
+          DeckEffects.write(bmp, x, y - 2, part < 1 ? room : room + 4, words, done ? :good : :text)
+          x = (x + room + 16) / 2 * 2
+        end
+        y += 32
+      end
+      draw_pin(bmp, pin, goal, y, all[:low] - 6) if all[:pin] == :whole
+      draw_pin_name(bmp, pin, y) if all[:pin] == :name
+    end
+
+    def draw_block(bmp, one, y, pitch)
+      tall = tall_of(one, pitch)
+      story = one[:one] == :story
+      DeckStyle.box(bmp, 34, y, 444, tall - 4, DeckTheme[one[:color]] || DeckStyle[one[:color]], DeckTheme[:lit])
+      if story then DeckUI.paint(bmp, MARK, 46, y + 9, 2, DeckStyle[:gold], nil)
+      else DeckUI.pushpin(bmp, 46, y + 8)
+      end
+      x = story ? 66 : 72
+      if one[:slim] then DeckEffects.write(bmp, x, y + 2, 468 - x, one[:name], one[:color])
+      else
+        DeckStyle.write(bmp, x, y + 2, 380, one[:heading], one[:color])
+        DeckEffects.write(bmp, 46, y + 26, 420, one[:name], :text)
+      end
+      line = y + (one[:slim] ? 26 : 50)
+      one[:help].each { |words| DeckStyle.write(bmp, 46, line, 420, words, :soft); line += pitch }
+      DeckUI.paint(bmp, one[:arrow], 46, line + 8, 2, DeckTheme[:accent], nil) if one[:arrow]
+      x = one[:arrow] ? 68 : 46
+      one[:way].each { |words| DeckStyle.write(bmp, x, line, 470 - x, words, :text); line += pitch }
+      return y + tall
+    end
+
+    # A pinned medal or area in one row, when there's a quest as well
+    def draw_pin_name(bmp, pin, y)
+      DeckStyle.box(bmp, 34, y, 444, 32, DeckTheme[:edge], DeckTheme[:lit])
+      DeckUI.pushpin(bmp, 46, y + 6)
+      count = pin[:far] ? "#{DeckPlus.commas(pin[:far][0])}/#{DeckPlus.commas(pin[:far][1])}" : ""
+      side = count.empty? ? 0 : bmp.text_size(count).width + 12
+      DeckEffects.write(bmp, 72, y, 394 - side, pin[:name], :text)
+      DeckStyle.write(bmp, 468 - side, y, side, count, :soft, 2) if side > 0
     end
   end
 end
