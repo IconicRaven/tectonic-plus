@@ -37320,7 +37320,7 @@ module DeckRegionGrid
         else
           DeckStyle.write(bmp, x, y + 12, TILE_W, "?", :faint, 1)
         end
-        DeckShiny.mark(bmp, x + TILE_W - 18, y + 2) if shiny[species] && ![:pokemon, :legends].include?(kind)   # The Shiny Record shows those
+        DeckShiny.mark(bmp, x + TILE_W - 22, y + 4) if shiny[species] && ![:pokemon, :legends].include?(kind)   # The Shiny Record shows those
       end
     end
     count = (list.length + COLS - 1) / COLS
@@ -43850,7 +43850,7 @@ module DeckShinyGrid
         else
           DeckStyle.write(bmp, x, y + 12, G::TILE_W, "?", :faint, 1)
         end
-        DeckShiny.mark(bmp, x + G::TILE_W - 18, y + 2) if shiny
+        DeckShiny.mark(bmp, x + G::TILE_W - 22, y + 4) if shiny
       end
     end
     rows = (list.length + G::COLS - 1) / G::COLS
@@ -60096,7 +60096,7 @@ class PokemonTrainerCard_Scene
       picture = Bitmap.new(side, side)
       picture.blt(0, 0, sheet, Rect.new(0, 0, side, side))
       sheet.dispose
-      star = proc { DeckShiny.mark(bmp, x + 34, 18) } if pokemon.shiny? && defined?(DeckShiny)
+      star = proc { DeckShiny.mark(bmp, x + 28, 18) } if pokemon.shiny? && defined?(DeckShiny)
       DeckLively.draw(bmp, x + (49 - side) / 4 * 2, 74 - side, picture, bow && !pokemon.egg? && !pokemon.fainted? ? 22 + i * 4 : nil, &star)
       picture.dispose
     end

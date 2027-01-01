@@ -1,3 +1,6 @@
+Version 1.6.8
+- The sparkles on a shiny Pokémon stay inside its tile on the Trainer Card, and in Collections.
+
 Version 1.6.7
 - The Battle Simulator looks better all over. Every row has its own card, Gym Leaders show their badge and type, and a long team name no longer runs into the medals.
 - Moves say how strong they are. Each one has its power beside it, green for the strongest, and the one you're on shows Physical or Special, its power with a bar, how often it hits, and its PP.
