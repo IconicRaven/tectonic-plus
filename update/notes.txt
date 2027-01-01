@@ -1,3 +1,6 @@
+Version 1.5.4
+- New shiny sparkles: one big and two small, with a glow and a thin edge so they stand out on any color. The burst when a shiny Pokémon appears uses them too.
+
 Version 1.5.3
 - Collections has a new look, like the Bag: one wide page at a time, with a row of pictures to go between them. [L1] and [R1] change pages.
 - Areas show their stars in gold and a picture of the place. Trainers, regions and Legendaries show who's left at a glance.

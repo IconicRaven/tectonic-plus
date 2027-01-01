@@ -8043,7 +8043,7 @@ module DeckStyle
 
   def write_star(bmp, x, y, pokemon)
     star = Bitmap.new(pokemon.shiny_variant? ? "Graphics/Pictures/shiny_variant" : "Graphics/Pictures/shiny")
-    bmp.blt(x - 2, y - 2, star, star.rect)
+    bmp.blt(x, y - 4, star, star.rect)
     star.dispose
   end
 
@@ -24381,7 +24381,7 @@ class DeckDonateLog
 
   def draw_star(bmp, x, y)
     star = Bitmap.new("Graphics/Pictures/shiny")
-    bmp.blt(x - 2, y - 2, star, star.rect)
+    bmp.blt(x, y - 4, star, star.rect)
     star.dispose
   end
 
@@ -36768,7 +36768,16 @@ module DeckShiny
   end
 
   # The sparkles, in the middle of where the small one used to be
-  def mark(bmp, x, y); bmp.blt((x - 4) / 2 * 2, (y - 2) / 2 * 2, gold_star, gold_star.rect); end
+  def mark(bmp, x, y)
+    art = piece("shiny_big") || gold_star
+    bmp.blt((x - 8) / 2 * 2, (y - 2) / 2 * 2, art, art.rect)
+  end
+
+  def piece(name)
+    @pieces ||= {}
+    return @pieces[name] if @pieces[name] && !@pieces[name].disposed?
+    return @pieces[name] = (Bitmap.new("Plugins/Tectonic Plus/Icons/#{name}") rescue nil)
+  end
 
   # The usual star, in gold with a dark edge
   def gold_star
@@ -36814,7 +36823,7 @@ class DeckDataBox
   alias_method :deck_put_before_gold, :put if !method_defined?(:deck_put_before_gold)
   def put(bmp, name, x, y)
     return deck_put_before_gold(bmp, name, x, y) if name != "shiny"
-    DeckShiny.mark(bmp, x, y - 1)
+    bmp.blt((x - 3) / 2 * 2, (y - 3) / 2 * 2, DeckShiny.gold_star, DeckShiny.gold_star.rect)
   end
 end
 
@@ -40067,7 +40076,7 @@ module DeckCharm
       @glints.each { |one| one[0].dispose if !one[0].disposed? } if @glints
       @glint_view = Viewport.new(0, 0, Graphics.width, Graphics.height) if !@glint_view || @glint_view.disposed?
       @glint_view.z = 99_000
-      @glint_art = Bitmap.new("Graphics/Pictures/shiny") if !@glint_art || @glint_art.disposed?
+      @glint_art = (Bitmap.new("Plugins/Tectonic Plus/Icons/shiny_one") rescue Bitmap.new("Graphics/Pictures/shiny")) if !@glint_art || @glint_art.disposed?
       picture = @glint_art
       @glints = 6.times.map do |i|
         sprite = Sprite.new(@glint_view)
@@ -41550,7 +41559,7 @@ module DeckStyle
     return write_name(bmp, 16, 214, pokemon.shiny? ? 158 : 176, pokemon) if named + signs <= 176
     write(bmp, 16, 214, 178, pokemon.name)   # The signs go in the picture's top corner, and the name has the row
     write(bmp, 172, 54, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female) if signs % 18 == 4 || signs == 22
-    write_star(bmp, 170, 244, pokemon) if pokemon.shiny?   # Beside the level, where no picture covers it
+    write_star(bmp, 168, 244, pokemon) if pokemon.shiny?   # Beside the level, where no picture covers it
   end
 end
 
@@ -43490,12 +43499,16 @@ module DeckShiny
     [[6, 0, 2, 14], [0, 6, 14, 2]].each { |x, y, w, h| star.fill_rect(x, y, w, h, gold) }
     [[4, 4, 6, 6]].each { |x, y, w, h| star.fill_rect(x, y, w, h, gold) }
     star.fill_rect(6, 6, 2, 2, white)
+    if (glow = piece("shiny_one"))
+      star.dispose
+      star = glow.clone
+    end
     cx = $game_player.screen_x
     cy = $game_player.screen_y - 16
     stars = (0...8).map do |i|
       s = Sprite.new(view)
       s.bitmap = star
-      s.ox = s.oy = 7
+      s.ox = s.oy = star.width / 2
       s.opacity = 0
       s.z = i
       s
@@ -66463,10 +66476,27 @@ end
 class DeckPartyCard
   def write_signs(right, y)
     return super if !@pokemon.shiny? || @pokemon.egg? || !bitmap || bitmap.height < 116
-    DeckStyle.write_star(name_label.bitmap, 216, 8, @pokemon)
+    DeckShiny.mark(name_label.bitmap, 222, 6)
     status = @currentStatusIndex || @pokemon.getStatusImageIndex
     return right if status <= 0
     DeckStyle.status_badge(bitmap, right - 44, y, status)
     return right - 48
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.4: SPARKLES WITH A GLOW. One big and two small, with curved points, a white middle and a
+# thin edge so they show on any color. The burst when a shiny Pokémon appears is made of the same ones
+#===============================================================================
+module DeckShiny
+  class << self
+    alias_method :deck_sparkle_before_glow, :sparkle_bitmap if !method_defined?(:deck_sparkle_before_glow)
+    def sparkle_bitmap(size, color)
+      art = piece(size >= 18 ? "shiny_one" : "shiny_dot")
+      return deck_sparkle_before_glow(size, color) if !art || size < art.width
+      bmp = Bitmap.new(size, size)
+      bmp.blt((size - art.width) / 2, (size - art.height) / 2, art, art.rect)
+      return bmp
+    end
   end
 end
