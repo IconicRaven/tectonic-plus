@@ -67283,6 +67283,15 @@ module DeckSim
       return @foes[foe.key] = []
     end
 
+    # The type most of their team has, when it's at least half of it
+    def best_type(foe)
+      @best_types ||= {}
+      return @best_types[foe.key] if @best_types.key?(foe.key)
+      list = team(foe)
+      type, many = list.flat_map { |data, *_| [data.type1, data.type2].compact.uniq }.tally.max_by { |_type, count| count }
+      return @best_types[foe.key] = many.to_i * 2 >= list.length && many.to_i > 1 ? type : nil
+    end
+
     def title(foe); return foe.group == :trainer ? "#{GameData::TrainerType.get(foe.type).name} #{foe.name}" : foe.name; end
 
     # Whether they're up to it: a Gym Leader or Champion with six who are all fully evolved
@@ -67762,6 +67771,49 @@ class DeckSimPage
     bmp.fill_rect(498, y + (tall - size) * top / (count - shown) / 2 * 2, 4, size, DeckTheme[:soft])
   end
 
+  # A row in a list as a card of its own, the one you're on lit
+  def card(bmp, x, y, wide, tall, here, rim = nil)
+    DeckStyle.box(bmp, x, y, wide, tall, DeckTheme[rim || (here ? :edge : :slot)], DeckTheme[here ? :lit : :slot])
+  end
+
+  # How strong a move is, in a color: a big one, a good one, or a small one
+  def power_of(move)
+    power = move.base_damage.to_i
+    return [_INTL("Status"), :faint, 0] if power == 0
+    return [_INTL("Varies"), :text, 0] if power == 1
+    return [power.to_s, power >= 90 ? :good : power >= 60 ? :gold : :low, power]
+  end
+
+  # What counts about a move, in one row: its kind, its strength with a bar, how often it hits, and its PP
+  def move_facts(bmp, move, y)
+    DeckStyle.category_badge(bmp, 14, y + 1, move.category)
+    words, ink, power = power_of(move)
+    words, ink = "---", :faint if power == 0 && move.base_damage.to_i == 0
+    hits = move.accuracy.to_i == 0 ? _INTL("Always") : "#{move.accuracy}%"
+    [[86, 142, _INTL("Power"), words, ink], [232, 144, _INTL("Hits"), hits, :text], [380, 118, _INTL("PP"), move.total_pp.to_s, :text]].each do |x, wide, name, value, color|
+      DeckStyle.box(bmp, x, y, wide, 28, DeckTheme[:slot], DeckTheme[:slot])
+      DeckStyle.write(bmp, x + 8, y - 2, wide - 16, name, :soft)
+      DeckStyle.write(bmp, x + 8, y - 2, wide - 16, value, color, 2)
+    end
+    return if power == 0
+    bmp.fill_rect(94, y + 22, 126, 4, DeckTheme[:line])
+    bmp.fill_rect(94, y + 22, [126 * power / 150, 126].min / 2 * 2, 4, DeckTheme[ink] || DeckStyle[ink])
+  end
+
+  # Four moves with their strength, under a list of who has them
+  def move_grid(bmp, moves, y)
+    4.times do |i|
+      move = moves[i] && GameData::Move.get(moves[i])
+      x, top = 14 + i % 2 * 246, y + i / 2 * 32
+      next DeckEffects.write(bmp, x + 74, top, 160, "---", :faint) if !move
+      DeckStyle.type_badge(bmp, x, top + 1, move.type)
+      words, ink, power = power_of(move)
+      side = power > 0 ? 46 : 0
+      DeckEffects.write(bmp, x + 72, top, 164 - side, move.name, :text)
+      DeckStyle.write(bmp, x + 198, top, 38, words, ink, 2) if power > 0
+    end
+  end
+
   # Up and down a list, and if it moved
   def walk(count, shown, wide = 1)
     return false if count < 1
@@ -68012,7 +68064,7 @@ class DeckSimHome < DeckSimPage
     all[@top, ROWS].each_with_index do |one, i|
       y = TOP + i * TALL
       here = @top + i == @here
-      DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+      card(bmp, 12, y, all.length > ROWS ? 480 : 488, 40, here)
       kind == :teams ? draw_team(bmp, one, y, here) : kind == :hunt ? draw_goal(bmp, one, y, here) : kind == :cups ? draw_cup(bmp, one, y, here) : draw_foe(bmp, one, y, here)
     end
     bar_at(bmp, 90, 164, @top, all.length, ROWS)
@@ -68031,9 +68083,9 @@ class DeckSimHome < DeckSimPage
   end
 
   def draw_team(bmp, team, y, here)
-    return DeckStyle.write(bmp, 28, y + 5, 300, _INTL("New Team"), here ? :here : :faint) if !team
-    DeckEffects.write(bmp, 28, y + 5, 136, team[:name], team.equal?(DeckSim.using) ? :good : here ? :here : :soft)
-    team[:sets].each_with_index { |set, i| blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 168 + i * 54, y, 54, 42) }
+    return DeckStyle.write(bmp, 24, y + 4, 300, _INTL("New Team"), here ? :here : :faint) if !team
+    DeckEffects.write(bmp, 24, y + 4, 136, team[:name], team.equal?(DeckSim.using) ? :good : here ? :here : :text)
+    team[:sets].each_with_index { |set, i| blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 164 + i * 53 / 2 * 2, y, 52, 40) }
   end
 
   def about_team(bmp, team)
@@ -68056,24 +68108,49 @@ class DeckSimHome < DeckSimPage
   end
 
   def draw_foe(bmp, foe, y, here)
-    return DeckStyle.write(bmp, 28, y + 5, 300, _INTL("New Trainer"), here ? :here : :faint) if !foe
-    note(bmp, :medal, 26, y + 7) if DeckSim.strong?(foe)
+    return DeckStyle.write(bmp, 24, y + 4, 300, _INTL("New Trainer"), here ? :here : :faint) if !foe
+    left = foe_icon(bmp, foe, y) ? 62 : 24
+    edge = 482
     won = DeckSim.book[:won][foe.key].to_i
     tag = won > 0 ? _INTL("Won {1}", won) : DeckSim.book[:lost][foe.key] ? _INTL("Not yet") : ""
-    side = tag.empty? ? 0 : bmp.text_size(tag).width + 8
-    DeckStyle.write(bmp, 486 - side, y + 5, side, tag, won > 0 ? :good : :faint, 2) if side > 0
-    if foe.again
-      again = _INTL("Rematch")
-      wide = bmp.text_size(again).width + 8
-      DeckStyle.write(bmp, 476 - side - wide, y + 5, wide, again, :soft, 2)
-      side += wide + 10
+    if !tag.empty?
+      side = bmp.text_size(tag).width + 4
+      DeckStyle.write(bmp, edge - side, y + 4, side, tag, won > 0 ? :good : :faint, 2)
+      edge -= side + 10
     end
-    left = %i[trainer own].include?(foe.group) ? 28 : 62
-    DeckStyle.write(bmp, left, y + 5, 478 - left - side, DeckSim.title(foe), here ? :here : :soft)
+    if DeckSim.strong?(foe)
+      note(bmp, :medal, (edge - 28) / 2 * 2, y + 6)
+      edge -= 38
+    end
+    if foe.again
+      side = bmp.text_size(_INTL("Rematch")).width + 4
+      DeckStyle.write(bmp, edge - side, y + 4, side, _INTL("Rematch"), :soft, 2)
+      edge -= side + 10
+    end
+    title = DeckSim.title(foe)
+    wide = bmp.text_size(title).width
+    DeckEffects.write(bmp, left, y + 4, edge - left, title, here ? :here : :text)
+    type = %i[leader champion].include?(foe.group) && DeckSim.best_type(foe)
+    spot = [left + wide + 14, 190].max / 2 * 2
+    DeckStyle.type_badge(bmp, spot, y + 7, type) if type && spot + 70 <= edge
+  end
+
+  # A Gym Leader's badge, or a Champion's crown
+  def foe_icon(bmp, foe, y)
+    if foe.group == :champion then note(bmp, :crown, 24, y + 6)
+    elsif foe.group == :leader
+      one = DeckSim::LEADERS.find { |badge| badge[1] == foe.type }
+      return false if !one
+      @art[:badges] ||= Bitmap.new("Graphics/Pictures/Trainer Card/icon_badges")
+      bmp.blt(22, y + 4, @art[:badges], Rect.new(one[0] * 32, [pbGetCurrentRegion(0), 0].max * 32, 32, 32))
+    else return false
+    end
+    return true
   end
 
   def about_foe(bmp, foe)
     return DeckStyle.write_block(bmp, 24, 276, 464, 92, _INTL("Make anyone you like, with a name, a look and a team, and battle them just for fun."), true) if !foe
+    DeckStyle.box(bmp, 10, 270, 92, 100, DeckTheme[:slot], DeckTheme[:slot])
     picture = hologram(foe)
     bmp.blt(12 + (88 - picture.width) / 4 * 2, 372 - picture.height, picture, picture.rect) if picture
     team = DeckSim.team(foe)
@@ -68082,12 +68159,14 @@ class DeckSimHome < DeckSimPage
     return DeckStyle.write_block(bmp, 108, 318, 388, 54, @said) if @said
     even = DeckSim.book[:even] || foe.group == :own
     levels = team.map { |one| one[1] }
-    size = even ? _INTL("Everyone at Lv. {1}", DeckSim.level) : levels.min == levels.max ? _INTL("You {1}, them {2}", DeckSim.level, levels.max) : _INTL("You {1}, them {2} to {3}", DeckSim.level, levels.min, levels.max)
-    DeckStyle.write(bmp, 108, 316, 100, _INTL(DeckSim::FORMATS[DeckSim.book[:format]][0]), :accent)
-    DeckStyle.write(bmp, 194, 316, 300, size, :text, 2)
-    medals = foe.group == :own ? [_INTL("Just for fun"), :soft] : !DeckSim.medals? ? [_INTL("No medals"), :soft] : DeckSim.strong?(foe) ? [_INTL("All medals count"), :good] : [_INTL("Some medals count"), :soft]
-    DeckStyle.write(bmp, 108, 344, 200, mine ? _INTL("Team: {1}", mine[:name]) : _INTL("No team yet"), mine ? :soft : :low)
-    DeckStyle.write(bmp, 286, 344, 208, medals[0], medals[1], 2)
+    size = even ? _INTL("Lv. {1}", DeckSim.level) : levels.min == levels.max ? _INTL("you {1}, them {2}", DeckSim.level, levels.max) : _INTL("you {1}, them {2} to {3}", DeckSim.level, levels.min, levels.max)
+    medals = foe.group == :own ? [_INTL("Just for fun"), :soft] : !DeckSim.medals? ? [_INTL("No medals"), :soft] : DeckSim.strong?(foe) ? [_INTL("All medals"), :good] : [_INTL("Some medals"), :soft]
+    side = bmp.text_size(medals[0]).width + 4
+    DeckStyle.write(bmp, 494 - side, 316, side, medals[0], medals[1], 2)
+    DeckEffects.write(bmp, 112, 316, 374 - side, "#{_INTL(DeckSim::FORMATS[DeckSim.book[:format]][0])}, #{size}", :text)
+    return DeckStyle.write(bmp, 112, 344, 380, _INTL("No team yet"), :low) if !mine
+    DeckStyle.write(bmp, 112, 344, 122, _INTL("Your team"), :soft)
+    DeckStyle.write(bmp, 236, 344, 258, mine[:name].strip, :accent, 2)
   end
 
   # Them, as light
@@ -68222,12 +68301,7 @@ class DeckSimTeam < DeckSimPage
     end
     set = sets[@here]
     return DeckStyle.write(bmp, 18, 320, 476, @anyone ? _INTL("Anyone at all can join.") : _INTL("Anyone you've caught can join."), :soft, 1) if !set
-    4.times do |i|
-      move = set[:moves][i] && GameData::Move.get(set[:moves][i])
-      x, y = 18 + i % 2 * 244, 304 + i / 2 * 32
-      DeckStyle.type_badge(bmp, x, y - 2, move.type) if move
-      DeckEffects.write(bmp, x + 74, y, 160, move ? move.name : "---", move ? :text : :faint)
-    end
+    move_grid(bmp, set[:moves], 302)
   end
 end
 
@@ -68414,39 +68488,57 @@ class DeckSimSet < DeckSimPage
 
   def draw(bmp)
     title(bmp, DeckSim.name_of(@set), nil, "Lv. #{DeckSim.level}")
-    box(bmp, 4, 48, 176, 220)
-    box(bmp, 184, 48, 324, 220)
-    box(bmp, 4, 272, 504, 104)
+    box(bmp, 4, 48, 192, 212)
+    box(bmp, 200, 48, 308, 212)
+    box(bmp, 4, 264, 504, 112)
     data = DeckSim.data_of(@set)
     key = [:big, data.id, @set[:shiny]]
-    @art[key] = (DeckStyle.half_portrait(data, 160, 74, @set[:shiny]) rescue nil) if !@art.key?(key)
+    @art[key] = (DeckStyle.half_portrait(data, 160, 62, @set[:shiny]) rescue nil) if !@art.key?(key)
     picture = @art[key]
-    bmp.blt(12 + (160 - picture.width) / 4 * 2, 50 + (74 - picture.height) / 4 * 2, picture, picture.rect) if picture
-    [[_INTL("HP"), made.totalhp], [_INTL("Attack"), made.attack], [_INTL("Defense"), made.defense], [_INTL("Sp. Atk"), made.spatk], [_INTL("Sp. Def"), made.spdef], [_INTL("Speed"), made.speed]].each_with_index do |(name, value), i|
-      DeckStyle.write(bmp, 16, 120 + i * 24, 100, name, :soft)
-      DeckStyle.write(bmp, 112, 120 + i * 24, 56, value.to_s, :text, 2)
+    bmp.blt(20 + (160 - picture.width) / 4 * 2, 50 + (62 - picture.height) / 4 * 2, picture, picture.rect) if picture
+    types = made.types.uniq.first(2)
+    types.each_with_index { |type, i| DeckStyle.type_badge(bmp, types.length == 1 ? 66 : 28 + i * 76, 114, type) }
+    numbers = [[_INTL("HP"), made.totalhp], [_INTL("Attack"), made.attack], [_INTL("Defense"), made.defense], [_INTL("Sp. Atk"), made.spatk], [_INTL("Sp. Def"), made.spdef], [_INTL("Speed"), made.speed]]
+    most = [numbers.map { |one| one[1] }.max, 1].max
+    numbers.each_with_index do |(name, value), i|   # Each with a bar, so its strong side shows
+      y = 136 + i * 20
+      DeckStyle.write(bmp, 12, y - 2, 94, name, :soft)
+      bmp.fill_rect(108, y + 10, 32, 6, DeckTheme[:slot])
+      bmp.fill_rect(108, y + 10, [32 * value / most / 2 * 2, 2].max, 6, DeckTheme[value == most ? :good : :edge])
+      DeckStyle.write(bmp, 140, y - 2, 50, value.to_s, :text, 2)
     end
     all = rows
     settle(all.length, 8)
-    bar_at(bmp, 54, 208, @top, all.length, 8)
+    bar_at(bmp, 54, 200, @top, all.length, 8)
+    wide = all.length > 8 ? 288 : 296
     all[@top, 8].each_with_index do |(kind, place), i|
       y = 50 + i * 26
       here = @top + i == @here
-      DeckPoint.mid(bmp, 188, y + 15) if here
+      DeckStyle.box(bmp, 206, y, wide, 26, DeckTheme[:edge], DeckTheme[:lit]) if here
+      bmp.fill_rect(214, y - 1 + y % 2, wide - 16, 2, DeckTheme[:line]) if kind == :ability && i > 0 && !here && @top + i - 1 != @here   # The moves end here
       draw_line(bmp, kind, place, y, here ? :here : :text)
     end
-    name, words = about(*all[@here])
-    DeckStyle.write(bmp, 18, 272, 476, name, :accent)
+    kind, place = all[@here]
+    name, words = about(kind, place)
+    move = kind == :move && @set[:moves][place] && GameData::Move.get(@set[:moves][place])
+    if move then move_facts(bmp, move, 268)
+    else DeckStyle.write(bmp, 18, 266, 476, name, :accent)
+    end
     lines = DeckStyle.wrap(bmp, words, 476)
     step = lines.length > 3 ? 18 : 24
-    lines.first(4).each_with_index { |line, i| DeckStyle.write(bmp, 18, (lines.length > 3 ? 292 : 298) + i * step, 476, line, :soft) }
+    lines.first(4).each_with_index { |line, i| DeckStyle.write(bmp, 18, 296 + i * step, 476, line, :soft) }
   end
 
   def draw_line(bmp, kind, place, y, ink)
+    y -= 1 - y % 2
     if kind == :move
       move = @set[:moves][place] && GameData::Move.get(@set[:moves][place])
-      DeckStyle.type_badge(bmp, 210, y + 2, move.type) if move
-      return DeckEffects.write(bmp, 284, y, 216, move ? move.name : _INTL("Add a move"), move ? ink : :faint)
+      return DeckEffects.write(bmp, 288, y, 170, _INTL("Add a move"), :faint) if !move
+      DeckStyle.type_badge(bmp, 212, y + 1, move.type)
+      words, color, power = power_of(move)
+      side = power > 0 ? 42 : 74
+      DeckEffects.write(bmp, 286, y, 204 - side, move.name, ink)
+      return DeckStyle.write(bmp, 492 - side, y, side, words, color, 2)
     end
     name, value = case kind
                   when :ability then [_INTL("Ability"), GameData::Ability.get(@set[:ability]).name]
@@ -68457,8 +68549,8 @@ class DeckSimSet < DeckSimPage
                   when :prime then [_INTL("Prime"), @set[:prime] ? GameData::Species.get(@set[:prime]).name : _INTL("No")]
                   when :shiny then [_INTL("Shiny"), @set[:shiny] ? _INTL("Yes") : _INTL("No")]
                   end
-    DeckStyle.write(bmp, 210, y, 72, name, :soft)
-    DeckEffects.write(bmp, 284, y, 216, value || _INTL("None"), value ? ink : :faint)
+    DeckStyle.write(bmp, 214, y, 76, name, :soft)
+    DeckEffects.write(bmp, 290, y, 204, value || _INTL("None"), value ? ink : :faint)
   end
 
   POINTS_WORDS = proc { |set| DeckSim::POINTS.map { |stat| set[:points][stat].to_i }.join(" / ") } unless const_defined?(:POINTS_WORDS, false)
@@ -68563,14 +68655,15 @@ class DeckSimChoose < DeckSimPage
     list[@top, ROWS].each_with_index do |one, i|
       y = 52 + i * 32
       here = @top + i == @here
-      DeckPoint.mid(bmp, 8, y + 16) if here
+      DeckStyle.box(bmp, 10, y, 480, 32, DeckTheme[:edge], DeckTheme[:lit]) if here
       ink = @taken.include?(one.id) ? :faint : one.id == @now ? :good : here ? :here : :soft
       case @kind
       when :move
-        DeckStyle.type_badge(bmp, 30, y + 3, one.type)
-        DeckStyle.category_badge(bmp, 102, y + 3, one.category)
-        DeckStyle.write(bmp, 178, y, 230, one.name, ink)
-        DeckStyle.write(bmp, 410, y, 76, one.base_damage == 0 ? "---" : one.base_damage == 1 ? "?" : one.base_damage.to_s, :text, 2)
+        DeckStyle.type_badge(bmp, 20, y + 3, one.type)
+        DeckStyle.category_badge(bmp, 92, y + 1, one.category)
+        DeckStyle.write(bmp, 168, y + 1, 240, one.name, ink)
+        words, color = power_of(one)
+        DeckStyle.write(bmp, 408, y + 1, 74, words, color, 2)
       when :item
         draw_small(bmp, one.id, 30, y)
         DeckStyle.write(bmp, 72, y, 410, one.name, ink)
@@ -68582,14 +68675,12 @@ class DeckSimChoose < DeckSimPage
     end
     bar_at(bmp, 54, 188, @top, list.length, ROWS)
     one = list[@here]
-    DeckStyle.write(bmp, 18, 256, 230, one.name, :accent)
-    if @taken.include?(one.id) then DeckStyle.write(bmp, 250, 256, 244, _INTL("It has this one already"), :low, 2)
-    elsif @kind == :move
-      hit = one.accuracy.to_i == 0 ? _INTL("Always hits") : _INTL("Hits {1}%", one.accuracy)
-      DeckStyle.write(bmp, 250, 256, 244, hit, :text, 2)
+    if @kind == :move then move_facts(bmp, one, 258)
+    else DeckStyle.write(bmp, 18, 256, 476, one.name, :accent)
     end
+    return DeckStyle.write(bmp, 18, 312, 476, _INTL("It has this one already."), :low, 1) if @taken.include?(one.id)
     words = @kind == :type ? _INTL("Its item makes it this type.") : one.description.to_s
-    DeckStyle.write_block(bmp, 18, 284, 476, 88, words)
+    DeckStyle.write_block(bmp, 18, 290, 476, 84, words)
   end
 
   # An item's picture, its middle only, to fit a row
@@ -68653,8 +68744,8 @@ class DeckSimPoints < DeckSimPage
     DeckSim::POINTS.each_with_index do |stat, i|
       y = 58 + i * 46
       here = i == @here
-      DeckPoint.mid(bmp, 10, y + 16) if here
-      DeckStyle.write(bmp, 30, y, 96, _INTL(NAMES[i]), here ? :here : :soft)
+      card(bmp, 10, y - 5 - y % 2 + 1, 492, 42, here)
+      DeckStyle.write(bmp, 22, y, 104, _INTL(NAMES[i]), here ? :here : :soft)
       20.times { |n| bmp.fill_rect(130 + n * 12, y + 10, 10, 14, DeckTheme[n < @points[stat] ? :edge : :slot]) }
       DeckStyle.write(bmp, 374, y, 36, @points[stat].to_s, :text, 2)
       DeckStyle.write(bmp, 416, y, 76, i == 1 ? "#{one.attack}/#{one.spatk}" : values[i].to_s, :accent, 2)
@@ -68869,7 +68960,7 @@ class DeckSimMaker < DeckSimPage
     ROWS.each_with_index do |what, i|
       y = 52 + i * 48
       here = i == @here
-      DeckPoint.mid(bmp, 188, y + 20) if here
+      card(bmp, 190, y, 312, 44, here)
       name, value = case what
                     when :name then [_INTL("Name"), @one[:name]]
                     when :look then [_INTL("Look"), GameData::TrainerType.get(@one[:look]).name]
@@ -68877,10 +68968,10 @@ class DeckSimMaker < DeckSimPage
                     when :place then [_INTL("Place"), @one[:place] ? _INTL(DeckSim::PLACES[@one[:place]][0]) : _INTL("From Options")]
                     when :said then [_INTL("Says"), (many = @one[:said].length) == 0 ? nil : many == 1 ? _INTL("1 thing") : _INTL("{1} things", many)]
                     end
-      DeckStyle.write(bmp, 210, y + 4, 66, name, :soft)
+      DeckStyle.write(bmp, 200, y + 6, 74, name, :soft)
       if what == :team && !@one[:sets].empty?
         @one[:sets].each_with_index { |set, n| blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 276 + n * 38, y, 38, 42) }
-      else DeckStyle.write(bmp, 280, y + 4, 218, value.to_s.empty? ? _INTL("Not yet") : value, value.to_s.empty? ? :faint : here ? :here : :text)
+      else DeckStyle.write(bmp, 276, y + 6, 218, value.to_s.empty? ? _INTL("Not yet") : value, value.to_s.empty? ? :faint : here ? :here : :text)
       end
     end
     words = { :name => _INTL("A friend, a rival, anybody you like."), :look => _INTL("How they look in battle."),
@@ -68988,8 +69079,8 @@ class DeckSimLooks < DeckSimMaker
     list[@top, SHOWN].each_with_index do |(kind, types), i|
       y = 54 + i * 46
       here = @top + i == @here
-      DeckPoint.mid(bmp, 232, y + 20) if here
-      DeckStyle.write(bmp, 254, y + 4, 234, kind, types.include?(@now) ? :good : here ? :here : :soft)
+      card(bmp, 234, y, list.length > SHOWN ? 258 : 268, 42, here)
+      DeckStyle.write(bmp, 246, y + 5, 238, kind, types.include?(@now) ? :good : here ? :here : :soft)
     end
     bar_at(bmp, 54, 316, @top, list.length, SHOWN)
   end
@@ -69049,13 +69140,13 @@ class DeckSimOptions < DeckSimPage
     ROWS.each_with_index do |(what, name), i|
       y = 52 + i * 30
       here = i == @here
-      DeckPoint.mid(bmp, 12, y + 16) if here
-      DeckStyle.write(bmp, 36, y, 180, _INTL(name), here ? :here : :soft)
+      card(bmp, 10, y, 492, 28, here)
+      DeckStyle.write(bmp, 24, y - 2, 192, _INTL(name), here ? :here : :soft)
       if here
-        DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 232, y + 9, 2, DeckTheme[:accent], nil)
-        DeckUI.paint(bmp, DeckPoint::ARROW, 480, y + 9, 2, DeckTheme[:accent], nil)
+        DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 232, y + 8, 2, DeckTheme[:accent], nil)
+        DeckUI.paint(bmp, DeckPoint::ARROW, 480, y + 8, 2, DeckTheme[:accent], nil)
       end
-      DeckStyle.write(bmp, 250, y, 222, choices(what)[now(what)], here ? :text : :soft, 1)
+      DeckStyle.write(bmp, 250, y - 2, 222, choices(what)[now(what)], here ? :text : :soft, 1)
     end
     book = DeckSim.book
     words = case ROWS[@here][0]
@@ -69116,10 +69207,11 @@ class DeckSimWords < DeckSimPage
     box(bmp, 4, 48, 504, 220)
     box(bmp, 4, 272, 504, 104)
     ROWS.each_with_index do |(key, name, _question), i|
-      y = 54 + i * 35
+      y = 52 + i * 36
       here = i == @here
-      DeckPoint.mid(bmp, 12, y + 16) if here
-      DeckStyle.write(bmp, 36, y, 320, _INTL(name), here ? :here : said[key] ? :text : :soft)
+      card(bmp, 10, y / 2 * 2, 492, 32, here)
+      y = y / 2 * 2
+      DeckStyle.write(bmp, 24, y, 332, _INTL(name), here ? :here : said[key] ? :text : :soft)
       DeckUI.paint(bmp, DeckThree::TICK, 470, y + 10, 2, DeckTheme[:good], nil) if said[key]
     end
     words = said[ROWS[@here][0]]
@@ -69194,21 +69286,16 @@ class DeckSimCopy < DeckSimPage
     return DeckStyle.write(bmp, 4, 154, 504, _INTL("Nobody you've caught"), :faint, 1) if @list.empty?
     settle(@list.length, SHOWN)
     @list[@top, SHOWN].each_with_index do |(set, name), i|
-      y = 52 + i * 47
+      y = 50 + i * 48
       here = @top + i == @here
-      DeckPoint.mid(bmp, 10, y + 23) if here
-      blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 26, y, 64, 46)
-      DeckStyle.write(bmp, 98, y + 7, 200, DeckSim.name_of(set), here ? :here : :text)
+      card(bmp, 10, (y + 1) / 2 * 2, 480, 44, here)
+      blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 16, y, 64, 46)
+      DeckStyle.write(bmp, 88, y + 7, 210, DeckSim.name_of(set), here ? :here : :text)
       DeckStyle.write(bmp, 304, y + 7, 180, name, :soft, 2)
     end
     bar_at(bmp, 54, 232, @top, @list.length, SHOWN)
     set = @list[@here][0]
-    4.times do |i|
-      move = set[:moves][i] && GameData::Move.get(set[:moves][i])
-      x, y = 18 + i % 2 * 244, 304 + i / 2 * 32
-      DeckStyle.type_badge(bmp, x, y - 2, move.type) if move
-      DeckEffects.write(bmp, x + 74, y, 160, move ? move.name : "---", move ? :text : :faint)
-    end
+    move_grid(bmp, set[:moves], 302)
   end
 end
 
@@ -69673,10 +69760,10 @@ class DeckSimHuntPage < DeckSimPage
     settle(@goal.foes.length, SHOWN)
     picky = @goal.plan[:foe] || @goal.plan[:type] || @goal.plan[:mirror] || @goal.plan[:heavy]
     @goal.foes[@top, SHOWN].each_with_index do |foe, i|
-      y = 232 + i * 47
+      y = 232 + i * 46
       here = @top + i == @here
-      DeckPoint.mid(bmp, 10, y + 22) if here
-      DeckEffects.write(bmp, 28, y + 6, picky ? 264 : 300, DeckSim.title(foe), here ? :here : :soft)
+      card(bmp, 10, (y + 1) / 2 * 2, @goal.foes.length > SHOWN ? 482 : 492, 44, here)
+      DeckEffects.write(bmp, 22, y + 6, picky ? 264 : 300, DeckSim.title(foe), here ? :here : :soft)
       if picky   # The ones it's about
         shown = DeckSim.team(foe).select { |data, *_| wanted?(data) }.uniq { |data, *_| data.species }.first(3)
         shown.each_with_index { |(data, _level, shiny), at| blt_face(bmp, face(data.species, data.form, shiny ? true : false), 490 - (shown.length - at) * 64, y, 64, 46) }
@@ -69729,8 +69816,8 @@ class DeckSimHome
                else [_INTL("Later"), :faint]
                end
     side = bmp.text_size(tag).width + 8
-    DeckStyle.write(bmp, 486 - side, y + 5, side, tag, ink, 2)
-    DeckStyle.write(bmp, 28, y + 5, 446 - side, _INTL(goal.name), here ? :here : :soft)
+    DeckStyle.write(bmp, 482 - side, y + 4, side, tag, ink, 2)
+    DeckStyle.write(bmp, 24, y + 4, 446 - side, _INTL(goal.name), here ? :here : :text)
   end
 
   def about_goal(bmp, goal)
@@ -70175,8 +70262,8 @@ class DeckSimInvite < DeckSimPage
       all[@top, SHOWN].each_with_index do |foe, i|
         y = 54 + i * 42
         here = @top + i == @here
-        DeckPoint.mid(bmp, 8, y + 20) if here
-        DeckStyle.write(bmp, 28, y + 4, 420, DeckSim.title(foe), in?(foe) ? :good : here ? :here : :soft)
+        card(bmp, 10, y, all.length > SHOWN ? 482 : 492, 40, here)
+        DeckStyle.write(bmp, 24, y + 4, 424, DeckSim.title(foe), in?(foe) ? :good : here ? :here : :soft)
         DeckUI.paint(bmp, DeckThree::TICK, 468, y + 12, 2, DeckTheme[:good], nil) if in?(foe)
       end
       bar_at(bmp, 54, 208, @top, all.length, SHOWN)
@@ -70247,17 +70334,17 @@ class DeckSimHome
 
   def draw_cup(bmp, cup, y, here)
     if cup == :now
-      DeckStyle.write(bmp, 28, y + 5, 260, _INTL(DeckSimCups.now[:name]), here ? :here : :good)
-      return DeckStyle.write(bmp, 290, y + 5, 196, _INTL(DeckSimCups::ROUNDS[DeckSimCups.round]), :good, 2)
+      DeckStyle.write(bmp, 24, y + 4, 260, _INTL(DeckSimCups.now[:name]), here ? :here : :good)
+      return DeckStyle.write(bmp, 286, y + 4, 196, _INTL(DeckSimCups::ROUNDS[DeckSimCups.round]), :good, 2)
     end
     shut = DeckSimCups.closed(cup[0])
     won = DeckSimCups.wins[cup[0]].to_i
-    DeckStyle.write(bmp, 28, y + 5, 300, _INTL(cup[1]), shut ? :faint : here ? :here : :soft)
+    DeckStyle.write(bmp, 24, y + 4, 300, _INTL(cup[1]), shut ? :faint : here ? :here : :text)
     if cup[0] == :types
       many = DeckSimCups.type_wins.length
-      return DeckStyle.write(bmp, 330, y + 5, 156, _INTL("{1} of 18", many), many > 0 ? :gold : :faint, 2)
+      return DeckStyle.write(bmp, 326, y + 4, 156, _INTL("{1} of 18", many), many > 0 ? :gold : :faint, 2)
     end
-    DeckStyle.write(bmp, 330, y + 5, 156, won == 1 ? _INTL("Won once") : _INTL("Won {1} times", won), :gold, 2) if won > 0
+    DeckStyle.write(bmp, 326, y + 4, 156, won == 1 ? _INTL("Won once") : _INTL("Won {1} times", won), :gold, 2) if won > 0
   end
 
   def about_cup(bmp, cup)
@@ -70414,8 +70501,8 @@ class DeckSimPlaces < DeckSimMaker
     @list[@top, SHOWN].each_with_index do |one, i|
       y = 52 + i * 40
       here = @top + i == @here
-      DeckPoint.mid(bmp, 10, y + 18) if here
-      DeckStyle.write(bmp, 30, y + 2, 172, one ? _INTL(DeckSim::PLACES[one][0]) : _INTL("From Options"), one == @now ? :good : here ? :here : :soft)
+      card(bmp, 8, y, 196, 38, here)
+      DeckStyle.write(bmp, 18, y + 3, 182, one ? _INTL(DeckSim::PLACES[one][0]) : _INTL("From Options"), one == @now ? :good : here ? :here : :soft)
     end
     size = [320 * SHOWN / @list.length / 2 * 2, 12].max
     bmp.fill_rect(208, 52, 4, 320, DeckTheme[:slot])
@@ -70992,12 +71079,7 @@ class DeckSimDraft < DeckSimPage
     end
     set = @sets[@here]
     return facts(bmp, set) if @facts
-    4.times do |i|
-      move = set[:moves][i] && GameData::Move.get(set[:moves][i])
-      x, y = 18 + i % 2 * 244, 304 + i / 2 * 32
-      DeckStyle.type_badge(bmp, x, y - 2, move.type) if move
-      DeckEffects.write(bmp, x + 74, y, 160, move ? move.name : "---", move ? :text : :faint)
-    end
+    move_grid(bmp, set[:moves], 302)
   end
 
   def facts(bmp, set)
@@ -71407,7 +71489,7 @@ class DeckSimShopping < DeckSimPage
     rows.each_with_index do |row, i|
       y = top + i * step
       here = i == @here
-      DeckPoint.mid(bmp, 10, y + step / 2 / 2 * 2) if here
+      card(bmp, 10, y, 492, step - 2, here)
       DeckEffects.write(bmp, 28, y + (step - 28) / 2 / 2 * 2, 230, row.name, here ? :here : :text)
       DeckEffects.write(bmp, 264, y + (step - 28) / 2 / 2 * 2, 200, row.short, row.done ? :good : :gold, 2) rescue DeckStyle.write(bmp, 264, y + (step - 28) / 2 / 2 * 2, 200, row.short, row.done ? :good : :gold, 2)
       DeckUI.paint(bmp, DeckThree::TICK, 476, y + step / 2 / 2 * 2 - 6, 2, DeckTheme[:good], nil) if row.done
