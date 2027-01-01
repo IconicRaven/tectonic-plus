@@ -1,3 +1,9 @@
+Version 1.6.3
+- New in the Battle Simulator: the Draft Cup! Six Pokémon you've caught are on the table, and you pick three. Your first rival gets the other three. Every battle is three on three, and after a win you can swap one of yours for one of theirs.
+- New medal, Luck of the Draw, for winning the Draft Cup.
+- Test This Team: press [X] on one of your simulator teams, and the computer plays it against Gym Leaders, Champions, or others. See who gets the KOs, who keeps fainting, and who gives the team trouble.
+- Shopping List, also with [X]: what it takes to have a simulator team for real. Who to catch or evolve, how to get each move, and where the items are.
+
 Version 1.6.2
 - Share the trainers you make! Open one in My Trainers and press [X] for its code. Anyone with the same version of the game can type it in, and that trainer is theirs to battle. Each line is checked as it's typed.
 - The code can also be copied, or saved to the Trainer Codes folder, with everything the trainer says.
