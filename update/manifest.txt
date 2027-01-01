@@ -1,5 +1,5 @@
 version 1.6.19
-Data/PluginScripts.rxdata	2529097	1921275787
+Data/PluginScripts.rxdata	2542359	1518256794
 Graphics/Characters/Followers shiny/ARCANINE.png	5080	2821951609
 Graphics/Characters/Followers shiny/AZUMARILL.png	3885	4066683062
 Graphics/Characters/Followers shiny/AZURILL.png	2797	2993466296
@@ -144,7 +144,7 @@ Graphics/Pokemon/Icons/LEDYBA_blue.png	1368	332401668
 Graphics/Pokemon/Icons/LEDYBA_green.png	1304	447238402
 Graphics/Pokemon/Icons/LEDYBA_pink.png	1358	3491473551
 Graphics/Pokemon/Icons/LEDYBA_yellow.png	1350	3757201973
-Plugins/Tectonic Plus/CHANGES.txt	116462	3736317698
+Plugins/Tectonic Plus/CHANGES.txt	117041	3243712961
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
 Plugins/Tectonic Plus/Examples/area_card_0.png	8198	2757380141
@@ -271,7 +271,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	3268859	1053352053
+Plugins/Tectonic Plus/TectonicPlus.rb	3315913	1518580746
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844

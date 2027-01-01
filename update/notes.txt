@@ -1,5 +1,11 @@
 Version 1.6.19
-- test
+- Play with friends anywhere! Link in the Start menu has a new Online page. Get a Friend Code, add friends, and trade or battle over the internet.
+- Mail: send Pokémon, items, notes and trainers to online friends, even while they're not playing.
+- Home Link works from anywhere with a partner who's also an online friend.
+- Wonder Trade: send a Pokémon to somebody you don't know, and get one of theirs.
+- Watch a friend's battle while they play it.
+- Tournaments with friends, for three to eight players.
+- The Trainer Board: battle trainers other players made, and put up your own.
 
 Version 1.6.18
 - A check of every screen for words that don't fit. In the Battle Simulator, move names have more room, so they're no longer squeezed.
