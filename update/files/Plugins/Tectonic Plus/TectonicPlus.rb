@@ -18159,7 +18159,7 @@ class PokemonPartyShowcase_Scene
 
   def deck_card(pokemon, i, x, y)
     pbSetSmallFont(@overlay)
-    DeckStyle.write_name(@overlay, x + 10, y + 2, 172, pokemon)
+    DeckStyle.write_name(@overlay, x + 10, y + 2, 180, pokemon)
     words = "LV #{pokemon.level}"
     DeckUI.tiny_text(@overlay, x + 240 - DeckUI.tiny_width(words), y + 11, words, DeckTheme[:soft])
     icon = @sprites["pokemon#{i}"] = PokemonIconSprite.new(pokemon, @viewport)
@@ -18178,7 +18178,7 @@ class PokemonPartyShowcase_Scene
     moves.each_with_index do |move, place|
       data = GameData::Move.get(move)
       @overlay.fill_rect(x + 66, y + 30 + place * step, 4, 8, GameData::Type.get(data.type).color || DeckTheme[:soft])
-      deck_small(x + 73, y + 29 + place * step, 120, data.name, :text)
+      deck_small(x + 72, y + 29 + place * step, 124, data.name, :text)
     end
     @overlay.fill_rect(x + 10, y + 94, 178, 2, DeckTheme[:line])
     deck_small(x + 10, y + 101, 180, deck_abilities(pokemon), :accent)
@@ -21026,8 +21026,8 @@ class DeckDonatePage
   include DeckItemPictures
   include DeckReader
 
-  NOTES = [["EXTRAS", "On each kind's MasterDex page."], ["NO LUCK?", "A Berry Juice."],
-           ["EXP", "Back as candies."], ["SHINY", "A Gleam Powder."], ["NOT ACCEPTED", "Eggs, starters, one-time Legendaries."]].freeze unless const_defined?(:NOTES, false)
+  NOTES = [["Exp. Points", "Back as candies"], ["Shiny", "A Gleam Powder"], ["No Luck?", "A Berry Juice"],
+           ["Not Accepted", "Eggs, starters and one-time Legendaries"]].freeze unless const_defined?(:NOTES, false)
 
   def main
     open_sheet([[8, 40], [4, 52, 284, 324], [292, 52, 216, 324]])
@@ -21060,7 +21060,14 @@ class DeckDonatePage
       DeckStyle.write(bmp, 214, y + 6, 60, "#{DeckDonate::CHANCE[i]}%", :accent, 2)
       DeckStyle.write(bmp, 74, y + 28, 202, GameData::Item.get(item).name)
     end
-    DeckNotes.draw(bmp, 304, 56, 200, 316, NOTES.map { |title, words| [title, [DeckUI.iconize(words)]] }, false)
+    y = 56
+    NOTES.each_with_index do |(title, words), i|
+      bmp.fill_rect(304, y - 1, 192, 2, DeckTheme[:line]) if i > 0
+      DeckStyle.write(bmp, 304, y + 4, 192, _INTL(title), :soft)
+      lines = DeckStyle.wrap(bmp, _INTL(words), 192)
+      lines.each_with_index { |line, n| DeckStyle.write(bmp, 304, y + 28 + n * 22, 192, line, :text) }
+      y += 40 + lines.length * 22
+    end
     pbSetSystemFont(bmp)
   end
 end
@@ -64069,8 +64076,9 @@ class PokemonSummary_Scene
     got = mine[key]
     bmp.fill_rect(216, 248, 280, 2, DeckTheme[:line])
     count = "#{(keys & mine.keys).length}/#{keys.length}"
-    DeckEffects.write(bmp, 218, 252, 200, _INTL(name), got ? :accent : :soft)   # Narrow letters for the longest few
-    DeckStyle.write(bmp, 426, 252, 70, count, :soft, 2)
+    room = bmp.text_size(count).width
+    DeckEffects.write(bmp, 218, 252, 268 - room, _INTL(name), got ? :accent : :soft)
+    DeckStyle.write(bmp, 496 - room, 252, room, count, :soft, 2)
     DeckStyle.wrap(bmp, _INTL(words), 276).first(3).each_with_index { |line, i| DeckStyle.write(bmp, 218, 276 + i * 22, 278, line, :text) }
     if got   # The day and the place, or nothing for one from before
       return if !got[0]
@@ -65438,10 +65446,18 @@ class DeckNewsPage
     DeckNews.book[:notes].each_with_index do |note, i|
       y = 52 + i * 78
       faces = note[:who].map { |file| face(file) }.compact
-      x = faces.length == 1 ? 38 : 8
+      # One face leaves more room for the words, so they stay on two lines
+      x, left = faces.length == 1 ? [16, 92] : [8, 136]
       faces.each_with_index { |one, n| bmp.blt(x + n * 58, y, one, Rect.new(0, 0, one.height, one.height)) }
-      words = DeckStyle.wrap(bmp, note[:text], 358).first(3)
-      words.each_with_index { |line, n| DeckStyle.write(bmp, 140, y + 22 - (words.length - 1) * 12 + n * 24, 362, line, :text) }
+      wide = 496 - left
+      words = DeckStyle.wrap(bmp, note[:text], wide).first(3)
+      (0...words.length - 1).each do |n|   # "H. Samurott" stays in one piece
+        next if words[n] !~ / ([A-Z]\.) ?\z/
+        words[n + 1] = "#{$1} #{words[n + 1]}"
+        words[n] = words[n].sub(/ [A-Z]\. ?\z/, "")
+      end
+      step = words.length > 2 ? 22 : 24
+      words.each_with_index { |line, n| DeckStyle.write(bmp, left, y + 22 - (words.length - 1) * step / 2 + n * step, wide, line, :text) }
     end
     draw_find(bmp)
   end
@@ -65451,7 +65467,9 @@ class DeckNewsPage
     return DeckStyle.write(bmp, 18, 318, 476, _INTL("Nobody found anything today."), :soft, 1) if !one
     draw_icon(bmp, one[:item], 40, 334)
     name = GameData::Item.get(one[:item]).name
-    DeckEffects.write(bmp, 76, 302, 420, one[:taken] ? _INTL("You took what {1} found.", one[:name]) : _INTL("{1} found this {2}!", one[:name], one[:where]), one[:taken] ? :soft : :accent)
+    words = one[:taken] ? _INTL("You took what {1} found.", one[:name]) : _INTL("{1} found this {2}!", one[:name], one[:where])
+    words = _INTL("{1} found this!", one[:name]) if !one[:taken] && bmp.text_size(words).width > 420
+    DeckStyle.write(bmp, 76, 302, 420, words, one[:taken] ? :soft : :accent)
     DeckStyle.write(bmp, 76, 330, 216, one[:count] > 1 ? "#{name} x#{one[:count]}" : name, one[:taken] ? :soft : :text)
     DeckStyle.write(bmp, 294, 330, 200, _INTL("In your Bag"), :good, 2) if one[:taken]
   end
@@ -67830,11 +67848,11 @@ class DeckSimPage
     4.times do |i|
       move = moves[i] && GameData::Move.get(moves[i])
       x, top = 14 + i % 2 * 246, y + i / 2 * 32
-      next DeckEffects.write(bmp, x + 74, top, 160, "---", :faint) if !move
-      DeckStyle.type_badge(bmp, x, top + 1, move.type)
+      next DeckEffects.write(bmp, x + 42, top, 160, "---", :faint) if !move
+      DeckStyle.short_type(bmp, x, top + 8, move.type)   # The short one, so the move's name has room
       words, ink, power = power_of(move)
-      side = power > 0 ? 46 : 0
-      DeckEffects.write(bmp, x + 72, top, 164 - side, move.name, :text)
+      side = power > 0 ? 42 : 0
+      DeckEffects.write(bmp, x + 42, top, 196 - side, move.name, :text)
       DeckStyle.write(bmp, x + 198, top, 38, words, ink, 2) if power > 0
     end
   end
@@ -68548,8 +68566,8 @@ class DeckSimSet < DeckSimPage
     numbers.each_with_index do |(name, value), i|   # Each with a bar, so its strong side shows
       y = 136 + i * 20
       DeckStyle.write(bmp, 12, y - 2, 94, name, :soft)
-      bmp.fill_rect(108, y + 10, 32, 6, DeckTheme[:slot])
-      bmp.fill_rect(108, y + 10, [32 * value / most / 2 * 2, 2].max, 6, DeckTheme[value == most ? :good : :edge])
+      bmp.fill_rect(112, y + 10, 30, 6, DeckTheme[:slot])
+      bmp.fill_rect(112, y + 10, [30 * value / most / 2 * 2, 2].max, 6, DeckTheme[value == most ? :good : :edge])
       DeckStyle.write(bmp, 140, y - 2, 50, value.to_s, :text, 2)
     end
     all = rows
@@ -68570,19 +68588,19 @@ class DeckSimSet < DeckSimPage
     else DeckStyle.write(bmp, 18, 266, 476, name, :accent)
     end
     lines = DeckStyle.wrap(bmp, words, 476)
-    step = lines.length > 3 ? 18 : 24
-    lines.first(4).each_with_index { |line, i| DeckStyle.write(bmp, 18, 296 + i * step, 476, line, :soft) }
+    step = lines.length > 3 ? 20 : 24
+    lines.first(4).each_with_index { |line, i| DeckStyle.write(bmp, 18, (lines.length > 3 ? 290 : 294) + i * step, 476, line, :soft) }
   end
 
   def draw_line(bmp, kind, place, y, ink)
     y -= 1 - y % 2
     if kind == :move
       move = @set[:moves][place] && GameData::Move.get(@set[:moves][place])
-      return DeckEffects.write(bmp, 288, y, 170, _INTL("Add a move"), :faint) if !move
-      DeckStyle.type_badge(bmp, 212, y - 1, move.type)
+      return DeckEffects.write(bmp, 254, y, 200, _INTL("Add a move"), :faint) if !move
+      DeckStyle.short_type(bmp, 212, y + 7, move.type)
       words, color, power = power_of(move)
       side = power > 0 || move.base_damage.to_i == 0 ? 46 : 74
-      DeckEffects.write(bmp, 286, y, 204 - side, move.name, ink)
+      DeckEffects.write(bmp, 254, y, 236 - side, move.name, ink)
       return DeckStyle.write(bmp, 492 - side, y, side, words, color, 2)
     end
     name, value = case kind
@@ -69044,7 +69062,7 @@ class DeckSimMaker < DeckSimPage
       else DeckStyle.write(bmp, 276, y + 6, 218, value.to_s.empty? ? _INTL("Not yet") : value, value.to_s.empty? ? :faint : here ? :here : :text)
       end
     end
-    words = { :name => _INTL("A friend, a rival, anybody you like."), :look => DeckSim.base?(@one[:look]) ? _INTL("Press Y to pick their skin, hair and clothes.") : _INTL("How they look in battle."),
+    words = { :name => _INTL("A friend, a rival, anybody you like."), :look => DeckSim.base?(@one[:look]) ? _INTL("Press Y to change their colors.") : _INTL("How they look in battle."),
               :team => _INTL("Any Pokémon at all, caught or not."),
               :said => _INTL("What they say before, during and after."),
               :place => _INTL("Where you battle them.") }[ROWS[@here]]
