@@ -1,3 +1,9 @@
+Version 1.4.7
+Fixes from a full sweep of the game:
+- Long ribbon names, like Homecoming Ribbon, no longer run into the count next to them.
+- A cloned Pokémon now counts toward its ribbons separately from the original.
+- The partner Home page can't be opened by mistake when nobody is linked, which used to cause an error.
+
 Version 1.4.6
 - The ribbons on the Info page and the medals on your Trainer Card are now marked with a green check when you pick them, instead of a pink star.
 

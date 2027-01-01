@@ -59537,6 +59537,7 @@ class DeckHomePage
   ROWS = [[:link, "Link"], [:race, "Shiny Race"], [:rival, "Rival Team"], [:wish, "Wish List"], [:mail, "Mailbox"], [:versus, "Head to Head"]].freeze unless const_defined?(:ROWS, false)
 
   def main
+    return false if !DeckHome.partner
     DeckUI::HINTS[:home_page] = [[:A, "Choose"], [:B, "Back"]]
     open_sheet([[4, 8, 504, 40], [4, 52, 504, 180], [4, 236, 504, 144]])
     link = false
@@ -64043,8 +64044,8 @@ class PokemonSummary_Scene
     got = mine[key]
     bmp.fill_rect(216, 248, 280, 2, DeckTheme[:line])
     count = "#{(keys & mine.keys).length}/#{keys.length}"
-    DeckStyle.write(bmp, 218, 252, 220, _INTL(name), got ? :accent : :soft)
-    DeckStyle.write(bmp, 438, 252, 58, count, :soft, 2)
+    DeckEffects.write(bmp, 218, 252, 200, _INTL(name), got ? :accent : :soft)   # Narrow letters for the longest few
+    DeckStyle.write(bmp, 426, 252, 70, count, :soft, 2)
     DeckStyle.wrap(bmp, _INTL(words), 276).first(3).each_with_index { |line, i| DeckStyle.write(bmp, 218, 276 + i * 22, 278, line, :text) }
     if got   # The day and the place, or nothing for one from before
       return if !got[0]
@@ -64766,5 +64767,16 @@ module DeckUI
     dark = Color.new(16, 16, 22)
     paint(bmp, BADGE_EDGE, x, y, 2, dark, nil)
     paint(bmp, BADGE_CHECK, x + 2, y + 2, 2, DeckTheme[:good], dark)
+  end
+end
+
+# Tectonic+ 1.4.7: a copy of a Pokémon keeps its own count toward its ribbons from then on
+class Pokemon
+  alias_method :deck_clone_before_ribbons, :clone if !method_defined?(:deck_clone_before_ribbons)
+  def clone
+    copy = deck_clone_before_ribbons
+    counts = copy.instance_variable_get(:@deck_ribbon_counts)
+    copy.instance_variable_set(:@deck_ribbon_counts, counts.transform_values { |one| one.is_a?(Array) ? one.dup : one }) if counts.is_a?(Hash)
+    return copy
   end
 end
