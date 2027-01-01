@@ -30898,7 +30898,7 @@ end
 
 # What Next? as the first tab of the Quest Log
 class QuestList_Scene
-  TABS = %w[NEXT ACTIVE DONE FAILED].freeze unless const_defined?(:TABS, false)
+  TABS = %w[STORY ACTIVE DONE FAILED].freeze unless const_defined?(:TABS, false)
 
   def next_tab?; return defined?($main_quest_tracker) && $main_quest_tracker ? true : false; end
 
@@ -30918,7 +30918,7 @@ class QuestList_Scene
     @tab = 1 if @opening && next_tab?
     bmp = blank_sheet
     shown = next_tab? ? TABS : TABS[1..-1]
-    names = shown.each_with_index.map { |name, i| name == "NEXT" || DeckStyle.on? ? name : "#{name}  #{@quests[i].length}" }   # The list says how many
+    names = shown.each_with_index.map { |name, i| name == "STORY" || DeckStyle.on? ? name : "#{name}  #{@quests[i].length}" }   # The list says how many
     DeckUI.tab_spots(names, *DeckUI.header(bmp, "Quest Log", names.length)).each_with_index do |(x, wide), i|
       DeckStyle.box(bmp, x + 1, 14, wide - 2, 28, DeckTheme[:edge], DeckTheme[:edge]) if i == @tab
       DeckUI.tiny_text(bmp, (x + (wide - DeckUI.tiny_width(names[i])) / 2) / 2 * 2, 23, names[i], DeckTheme[i == @tab ? :dark : :soft])
@@ -64958,5 +64958,223 @@ module DeckThree
       book[:cards] = book[:cards].to_i + 1
       DeckReward.show(_INTL("Stamp card"), gifts)
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.0: THE MAIN STORY COMES FIRST. The Field Report opens on it, with what to do and which
+# way it is. Left and right go to the quests. When the story moves on, a pop-up says what's next
+#===============================================================================
+module DeckStory
+  # Where each step happens, by the name of the map
+  WHERE = {
+    :CASABA_START => "Bluepoint Beach", :FIND_DYNAMITE => "Foreclosed Tunnel", :EXPLORE_BEACH => "Bluepoint Beach",
+    :DEFEAT_THE_AVATAR => "Bluepoint Grotto", :DEFEAT_LAMBERT => "Casaba Gym", :MEET_TAMARIND_DOCKS => "Casaba Villa",
+    :EMBARK_TO_MAINLAND => "Casaba Villa", :FIND_SECOND_GYM => "Novo Town", :DEFEAT_YEZERA_SHIPPING_LANE => "Shipping Lane",
+    :DEFEAT_SECOND_GYM => "Novo Gym", :FIND_THIRD_GYM => "LuxTech Campus", :SCHEDULE_HELENA => "LuxTech Main",
+    :FIND_HELENAS_PACKAGE => "Gigalith's Guts", :DEFEAT_YEZERA_DEEP_LAYER => "Hollowed Layer", :DEFEAT_AVATARS_WITH_YEZERA => "Hollowed Layer",
+    :COLLECT_HELENAS_PACKAGE => "Hollowed Layer", :RETURN_UNKNOWN_PACKAGE => "LuxTech Campus", :RETURN_HELENAS_PACKAGE => "LuxTech Campus",
+    :DEFEAT_THIRD_GYM => "LuxTech Gym", :FIND_FOURTH_GYM => "Velenz", :FIND_RAFAEL => "Velenz", :FIND_DIGIT_SLIPS => "Velenz",
+    :DEFEAT_FOURTH_GYM => "Velenz", :DEFEND_GROUZ => "Grouz", :VISIT_TAMARIND => "Helena's House",
+    :DEFEAT_YEZERA_HELENAS_HOUSE => "Helena's House", :FIND_FIFTH_GYM => "Prizca West", :DEFEAT_FIFTH_GYM => "Prizca West Gym",
+    :FIND_SIXTH_GYM => "Prizca East", :DEFEAT_SIXTH_GYM => "Prizca East Gym", :FIND_THE_CATACOMBS => "The Catacombs B1",
+    :INVESTIGATE_THE_CATACOMBS => "The Catacombs B1", :DEFEAT_YEZERA_CATACOMBS => "The Catacombs B1", :DEFEAT_SANG_CATACOMBS => "The Catacombs B1",
+    :FIND_SEVENTH_GYM => "Sweetrock Harbor", :DEFEAT_CRIMSON_SWEETROCK => "Sweetrock Harbor", :DEFEAT_SEVENTH_GYM => "Sweetrock Harbor Gym",
+    :FIND_EIGHTH_GYM => "Team Chasm HQ", :DEFEAT_EIGHTH_GYM => "Team Chasm HQ Gym", :INVESTIGATE_YEZERA => "Whitebloom Town",
+    :DEFEAT_TEAL_WHITEBLOOM => "Cave of Hatching", :INVESTIGATE_WHITEBLOOM => "Whitebloom Town", :DEFEAT_YEZERA_WHITEBLOOM => "Whitebloom Town",
+    :FIND_CHAMPIONSHIP => "Tournament Grounds", :WIN_CHAMPIONSHIP => "Tournament Grounds", :FIND_YEZERA_FINAL => "Hollowed Layer",
+    :EXPLORE_REGIGIGAS_CHAMBER => "Hollowed Layer", :DEFEAT_CRIMSON_FINAL => "Hollowed Layer", :DEFEAT_TEAL_FINAL => "Hollowed Layer",
+    :DEFEAT_SANG_FINAL => "Hollowed Layer", :DEFEAT_REGIGIGAS => "Hollowed Layer", :DEFEAT_YEZERA_FINAL => "Hollowed Layer"
+  }.freeze unless const_defined?(:WHERE, false)
+
+  # A save from before the game kept track has no step, so its badges tell
+  BY_BADGES = [:CASABA_START, :FIND_SECOND_GYM, :FIND_THIRD_GYM, :FIND_FOURTH_GYM, :FIND_FIFTH_GYM, :FIND_SIXTH_GYM,
+               :FIND_SEVENTH_GYM, :FIND_EIGHTH_GYM, :FIND_CHAMPIONSHIP].freeze unless const_defined?(:BY_BADGES, false)
+
+  class << self
+    def stage
+      return nil if !$main_quest_tracker
+      now = $main_quest_tracker.getCurrentStage
+      return now if now != :NO_HELP && getMainQuestStages[now]
+      return :GAME_WON if DeckTrainerLevel.champion?
+      return BY_BADGES[$Trainer.badge_count.clamp(0, 8)]
+    end
+
+    def name; return plain(getMainQuestStages[stage][0]); end
+    def help; return plain(getMainQuestStages[stage][1]); end
+    def plain(text); return _INTL(text).gsub(/<\/?\w+>/, "").gsub(/\\l\[\d+\]/, "").strip; end
+
+    # The words say where it is, so the way there shows even before you've been
+    def way
+      where = WHERE[stage]
+      return nil if !where
+      spot = DeckQuestLog.places.select { |_id, name, _at| name == where.downcase }
+      return nil if spot.empty?
+      if spot.any? { |id, _name, _at| id == $game_map.map_id } then words, arrow = _INTL("You're there!"), nil
+      else
+        here = getDisplayedPositionOfGameMap($game_map.map_id)
+        return nil if !here || spot[0][2][0] != here[0]
+        words, arrow = DeckQuestLog.heading(spot[0][2][1] - here[1], spot[0][2][2] - here[2])
+      end
+      return ["#{where}: #{words}", arrow]
+    end
+  end
+end
+
+module DeckQuestLog
+  MARK = %w[.####. .####. .####. ..##.. ..##.. ...... ..##.. ..##..].freeze unless const_defined?(:MARK, false)
+
+  class << self
+    def heading(dx, dy)
+      return ["Close by", nil] if dx == 0 && dy == 0
+      way = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]][((Math.atan2(dy, dx) / (Math::PI / 4)).round + 8) % 8]
+      far = [dx.abs, dy.abs].max
+      return ["#{WAYS[way]}, #{far <= 2 ? "close by" : far <= 6 ? "a way off" : "far away"}", ARROWS[way]]
+    end
+
+    # The story, then the quests, with the one you're tracking first
+    def pages
+      list = DeckUI.setting(:report_quest).to_i == 0 ? quests : []
+      return (DeckStory.stage ? [:story] : []) + list
+    end
+
+    def open
+      list = pages
+      here = 0
+      viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      viewport.z = 99_999
+      sprite = Sprite.new(viewport)
+      sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      pbSEPlay("GUI menu open")
+      draw(sprite.bitmap, list, here)
+      reader = Object.new
+      reader.define_singleton_method(:deck_hints) { list.length > 1 ? [[:DPAD, here == 0 ? "Quests" : "Quest"], [:B, "Close"]] : [[:B, "Close"]] }
+      before = DeckStyle.reader
+      DeckStyle.reader = reader
+      DeckUI.during(:townmap) do
+        loop do
+          Graphics.update
+          Input.update
+          $scene.spriteset.update if $scene.respond_to?(:spriteset) && $scene.spriteset rescue nil
+          if Input.trigger?(Input::BACK) || Input.trigger?(Input::USE) || DeckUI.trigger?(DeckUI.shown(:VIEW))
+            pbPlayCloseMenuSE
+            break
+          elsif list.length > 1 && (Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT))
+            here = (here + (Input.trigger?(Input::LEFT) ? -1 : 1)) % list.length
+            pbPlayCursorSE
+            draw(sprite.bitmap, list, here)
+          end
+        end
+      end
+      Input.update
+    ensure
+      DeckStyle.reader = before
+      if sprite
+        sprite.bitmap.dispose
+        sprite.dispose
+        viewport.dispose
+      end
+    end
+
+    # [heading, color, name, what to do, the way there, its arrow]
+    def told(one, list, here)
+      if one == :story
+        words, arrow = DeckStory.way
+        return [_INTL("Main Story"), :gold, DeckStory.name, DeckStory.help, words, arrow]
+      end
+      tracked = $PokemonGlobal.quests.selected_quest_id == one.id
+      count = list.count { |other| other != :story }
+      heading = tracked ? _INTL("Tracked Quest") : _INTL("Quest")
+      heading += " #{list[0, here + 1].count { |other| other != :story }}/#{count}" if count > 1
+      location = $quest_data.getStageLocation(one.id, one.stage).to_s
+      words, arrow = way_to(location)
+      place = ["", "nil"].include?(location) ? "Somewhere" : location
+      return [heading, tracked ? :good : :soft, $quest_data.getName(one.id), $quest_data.getStageDescription(one.id, one.stage), words.empty? ? place : "#{place}: #{words}", arrow]
+    end
+
+    def draw(bmp, list, here)
+      bmp.clear
+      pbSetSystemFont(bmp)
+      left = 46
+      wide = 420
+      one = list[here]
+      if one
+        heading, color, name, help, way, arrow = told(one, list, here)
+        help = DeckStyle.wrap(bmp, help.to_s, wide)
+        way = way ? DeckStyle.wrap(bmp, way, wide - (arrow ? 22 : 0)) : []
+      end
+      counts = DeckFieldReport.counts
+      pinned = (DeckPin.words rescue nil)
+      part = one ? 66 + (help.length + way.length) * 24 : 0
+      tall = 46 + part + (counts.empty? ? 0 : 58) + (pinned ? 58 : 0)
+      bare = !counts.empty? && tall > 380   # No room for its heading
+      tall -= 24 if bare
+      top = [(Graphics.height - tall) / 2, 12].min / 2 * 2
+      top = [top, 2].max
+      DeckStyle.box(bmp, 28, top, 456, tall, DeckTheme[:edge], DeckTheme[:box])
+      DeckEffects.write(bmp, left, top + 8, wide - 40, here_name, :text)
+      DeckCharm.paint_sky(bmp, left + wide - 28, top + 10)
+      y = top + 42
+      if one
+        DeckStyle.box(bmp, 34, y, 444, part - 4, one == :story ? DeckStyle[:gold] : DeckTheme[:edge], DeckTheme[:lit])
+        x = left
+        if one == :story
+          DeckUI.paint(bmp, MARK, left, y + 10, 2, DeckStyle[:gold], nil)
+          x += 20
+        end
+        DeckStyle.write(bmp, x, y + 4, wide - 20, heading, color)
+        DeckEffects.write(bmp, left, y + 28, wide, name, :text)
+        y += 54
+        help.each { |line| DeckStyle.write(bmp, left, y, wide, line, :soft); y += 24 }
+        DeckUI.paint(bmp, arrow, left, y + 8, 2, DeckTheme[:accent], nil) if arrow
+        x = arrow ? left + 22 : left
+        way.each { |line| DeckStyle.write(bmp, x, y, left + wide - x + 4, line, :text); y += 24 }
+        y += 12
+      end
+      if !counts.empty?
+        DeckStyle.write(bmp, left, y, wide, _INTL("In this area"), :soft) if !bare
+        sizes = counts.map { |words, _done| bmp.text_size(words).width }
+        part = [1.0, (wide + 6 - (counts.length - 1) * 16).to_f / sizes.sum].min   # All of them in narrow letters, or none
+        x = left
+        counts.each_with_index do |(words, done), i|
+          room = (sizes[i] * part).to_i
+          DeckEffects.write(bmp, x, y + (bare ? 0 : 24), part < 1 ? room : room + 4, words, done ? :good : :text)
+          x = (x + room + 16) / 2 * 2
+        end
+        y -= 24 if bare
+        y += 58
+      end
+      return if !pinned
+      bmp.fill_rect(left - 4, y - 2, wide + 8, 2, DeckTheme[:line])
+      DeckStyle.write(bmp, left, y, wide, _INTL("Pinned"), :good)
+      DeckEffects.write(bmp, left, y + 24, wide, pinned, :text)
+    end
+  end
+end
+
+module DeckFieldReport
+  class << self
+    # [words, all done], short enough to sit side by side
+    def counts
+      perfected, trainers, caught, wild = DeckAreas.counts
+      items = DeckItems.here
+      list = [[:report_pokemon, caught, wild, "Pokémon"], [:report_trainers, perfected, trainers, "Trainers"], [:report_items, items.count(true), items.length, "Items"]]
+      return list.reject { |key, _done, total, _name| DeckUI.setting(key).to_i != 0 || total == 0 }.map { |_key, done, total, name| ["#{name} #{done}/#{total}", done == total] }
+    rescue StandardError => e
+      DeckUI.note_error("Field Report", e)
+      return []
+    end
+  end
+end
+
+class MainQuestTracker
+  alias_method :deck_set_before_told, :setMainQuestStage if !method_defined?(:deck_set_before_told)
+  def setMainQuestStage(stage)
+    before = @mainQuestState
+    deck_set_before_told(stage)
+    return if before == @mainQuestState || [:NO_HELP, :INTRO, :GAME_WON].include?(@mainQuestState)
+    DeckUI.banner(_INTL("Main Story"), DeckStory.name, :plain)
+  rescue StandardError => e
+    DeckUI.note_error("Main Story", e)
   end
 end

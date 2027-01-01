@@ -1,3 +1,8 @@
+Version 1.5.0
+- The Field Report opens on the Main Story, in its own gold frame: what to do next, and which way it is. Left and right go to your quests.
+- When the main story moves on, a pop-up tells you the next step.
+- The Quest Log's first tab is called Story.
+
 Version 1.4.9
 - Rewards for finished regions in the MasterDex, and for full stamp cards from Today's Three, now show on the same one page as Trainer Level rewards. One press of [A] closes it.
 - If one of these rewards doesn't fit in your Bag, it keeps waiting for you.
