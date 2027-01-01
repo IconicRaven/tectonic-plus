@@ -59452,7 +59452,7 @@ module DeckRival
       order = DeckBattlePicker.new(mine, foes, DeckHome.name, formats[kind], even ? DeckBattle::TOP_LEVEL : nil, proc { |picked| ask.able(picked.map { |i| packs[i] }) >= size }, nil).main
     end
     return if !order.is_a?(Array)
-    result = DeckUI.during(:blank) { battle(kind, even, order.map { |i| packs[i] }, theirs) }
+    result = DeckUI.during(:map) { battle(kind, even, order.map { |i| packs[i] }, theirs) }
     return pbMessage(_INTL("This battle has no winner.")) if ![1, 2, 3].include?(result)
     won = result == 1
     theirs[won ? :won : :lost] += 1
@@ -67805,7 +67805,7 @@ class DeckSimPage
     loop do
       pbPlayDecisionSE
       told = nil
-      DeckUI.during(:blank) do
+      DeckUI.during(:map) do   # As in any battle, so that fast-forward works all through it
         @viewport.visible = false
         told = DeckSim.battle(team, foe)
       ensure
@@ -69959,7 +69959,7 @@ class DeckSimCup < DeckSimPage
     rules.update(:sky => 0, :bare => false) if DeckSimCups::MEDALS.include?(cup[:kind])   # The same for everybody, for a medal
     kept = rules.keys.to_h { |rule| [rule, DeckSim.book[rule]] }
     told = nil
-    DeckUI.during(:blank) do
+    DeckUI.during(:map) do   # As in any battle, so that fast-forward works all through it
       @viewport.visible = false
       DeckSimCups.playing = true
       DeckSim.book.update(rules)

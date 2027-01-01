@@ -1,3 +1,6 @@
+Version 1.6.5
+- Fast-Forward works all through Battle Simulator battles and tournaments now, not only in their menus. The same goes for battles against a Home Link partner's team.
+
 Version 1.6.4
 - What's pinned has a real pin on it now, never a star or a check: on medals, in Collections, and in the Field Report.
 - The Trainer Card turns over the same way the HP boxes do in battle when you look at the effects.
