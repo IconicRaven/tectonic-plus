@@ -1,3 +1,6 @@
+Version 1.5.9
+- New in the Battle Simulator: Medal Hunt. It lists every medal you can still earn there, with the ones you're ready for first. Open one to see who it takes and who to battle for it, and press [Y] to have a team made for it.
+
 Version 1.5.8
 - The Battle Simulator's results show how much damage each of your Pokémon did, as well as its knockouts.
 - Each team says which medals it could still earn.

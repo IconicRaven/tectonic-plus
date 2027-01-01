@@ -67039,11 +67039,11 @@ module DeckSim
   RIVALS = [[:TRAINER_Zain, "Zain", 2], [:TRAINER_Alessa, "Alessa", 3], [:TRAINER_Eifion, "Eifion", 1]].freeze unless const_defined?(:RIVALS, false)
 
   # Medals about one Pokémon against another: anyone at your level will do, since few have the right one
-  MATCHUPS = ["Cat and Mouse", "Gets the Worm", "Pest Control", "Midnight Snack", "Big Bad Wolf", "Dragon Slayer", "Settle the Score", "Reef Trouble", "Spring Cleaning",
+  MATCHUPS = ["Cat and Mouse", "Pest Control", "Midnight Snack", "Big Bad Wolf", "Dragon Slayer", "Settle the Score", "Spring Cleaning",
               "David and Goliath", "Mirror Match", "Honey Thief", "Clam Digger", "Fly Swatter", "Silent Hunter", "Exorcist", "Firefighter", "Timber!", "Ice to Meet You",
               "Board Breaker", "Bull in a China Shop"].freeze unless const_defined?(:MATCHUPS, false)
-  # Those about catching, and those that would come by themselves here
-  LEFT_OUT = ["On the Level", "Color Guard", "Witching Hour", "Spot the Difference", "Love at First Sight", "The Right Tool", "Quick Draw", "In No Hurry",
+  # Those about catching, those that would come by themselves here, and two that no trainer has the right Pokémon for
+  LEFT_OUT = ["Gets the Worm", "Reef Trouble", "On the Level", "Color Guard", "Witching Hour", "Spot the Difference", "Love at First Sight", "The Right Tool", "Quick Draw", "In No Hurry",
               "Dream Catcher"].freeze unless const_defined?(:LEFT_OUT, false)
   SKILLS = { :solo => "Solo Act", :clutch => "Clutch", :sweep => "Sweep", :comeback => "Comeback", :clean => "Clean Sweep" }.freeze unless const_defined?(:SKILLS, false)
   SKIES = [:None, :Sunshine, :Rainstorm, :Sandstorm, :Hail, :Eclipse, :Moonglow].freeze unless const_defined?(:SKIES, false)
@@ -67763,6 +67763,30 @@ class DeckSimPage
 
   def r2?; return DeckUI.trigger?(DeckUI.shown(:R2)); end
 
+  # A battle with the team you're using, as often as you like
+  def start(foe)
+    team = DeckSim.using
+    why = DeckSim.refusal(team && team[:sets], foe)
+    if why
+      @said = why
+      pbPlayBuzzerSE
+      return true
+    end
+    loop do
+      pbPlayDecisionSE
+      told = nil
+      DeckUI.during(:blank) do
+        @viewport.visible = false
+        told = DeckSim.battle(team, foe)
+      ensure
+        @viewport.visible = true
+      end
+      show
+      break if !DeckSimResult.new(told).main
+    end
+    return true
+  end
+
   def no
     pbPlayBuzzerSE
     return false
@@ -67771,7 +67795,7 @@ end
 
 # Teams, and everyone you can battle
 class DeckSimHome < DeckSimPage
-  PAGES = [[:teams, "My Simulator Teams", :ball], [:leaders, "Gym Leaders", :badge], [:champions, "Champions", :trophy], [:trainers, "Trainers", :trainer], [:own, "My Trainers", :maker]].freeze unless const_defined?(:PAGES, false)
+  PAGES = [[:teams, "My Simulator Teams", :ball], [:leaders, "Gym Leaders", :badge], [:champions, "Champions", :trophy], [:trainers, "Trainers", :trainer], [:own, "My Trainers", :maker], [:hunt, "Medal Hunt", :medal]].freeze unless const_defined?(:PAGES, false)
   TOP = 88 unless const_defined?(:TOP, false)
   TALL = 42 unless const_defined?(:TALL, false)
   ROWS = 4 unless const_defined?(:ROWS, false)
@@ -67792,6 +67816,7 @@ class DeckSimHome < DeckSimPage
   def list
     return DeckSim.teams + (DeckSim.teams.length < DeckSim::MOST ? [nil] : []) if kind == :teams
     return DeckSim.own + (DeckSim.made.length < DeckSim::MOST_OWN ? [nil] : []) if kind == :own
+    return @ready_only ? goals.select { |goal| DeckSimHunt.state(goal) == :ready } : goals if kind == :hunt
     found = DeckSim.send(kind)
     return found if kind != :trainers || !@search
     return found.select { |foe| DeckSim.title(foe).downcase.include?(@search) }
@@ -67804,6 +67829,9 @@ class DeckSimHome < DeckSimPage
       found.push([:A, one ? "Open" : "New Team"])
       found.push([:Y, "Use"]) if one && !one.equal?(DeckSim.using)
       found.push([:X, "Delete"]) if one
+    elsif kind == :hunt
+      found.push([:A, "Look"]) if one
+      found.push([:X, @ready_only ? "Show All" : "Ready Only"])
     elsif kind == :own
       found.push([:A, one ? "Battle" : "New Trainer"])
       found.push([:X, "Options"], [:Y, "Edit"]) if one
@@ -67831,6 +67859,7 @@ class DeckSimHome < DeckSimPage
       @here, @top = @spots[@page] || [@page == 0 ? DeckSim.book[:using].to_i : 0, 0]
       pbSEPlay("GUI summary change page")
     elsif kind == :teams then return teams_keys(one)
+    elsif kind == :hunt then return hunt_keys(one)
     elsif kind == :own && !(Input.trigger?(Input::USE) && one) then return own_keys(one)
     elsif Input.trigger?(Input::USE) then return one ? start(one) : no
     elsif Input.trigger?(Input::ACTION) && one then options
@@ -67931,29 +67960,6 @@ class DeckSimHome < DeckSimPage
     edit(team)
   end
 
-  def start(foe)
-    team = DeckSim.using
-    why = DeckSim.refusal(team && team[:sets], foe)
-    if why
-      @said = why
-      pbPlayBuzzerSE
-      return true
-    end
-    loop do
-      pbPlayDecisionSE
-      told = nil
-      DeckUI.during(:blank) do
-        @viewport.visible = false
-        told = DeckSim.battle(team, foe)
-      ensure
-        @viewport.visible = true
-      end
-      show
-      break if !DeckSimResult.new(told).main
-    end
-    return true
-  end
-
   def draw(bmp)
     box(bmp, 4, 8, 504, 252)
     box(bmp, 4, 264, 504, 112)
@@ -67962,7 +67968,7 @@ class DeckSimHome < DeckSimPage
     DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckTheme[:accent], nil)
     DeckStyle.write(bmp, 126, 16, 260, _INTL(PAGES[@page][1]), :accent, 1)
     PAGES.each_with_index do |(_kind, _name, picture), i|
-      x = 142 + i * 50
+      x = 117 + i * 50
       DeckStyle.box(bmp, x - 2, 54, 32, 32, DeckStyle[:edge], DeckStyle[:lit]) if i == @page
       note(bmp, picture, x, 56, i == @page ? 255 : 150)
     end
@@ -67974,15 +67980,16 @@ class DeckSimHome < DeckSimPage
       y = TOP + i * TALL
       here = @top + i == @here
       DeckPoint.mid(bmp, 8, y + TALL / 2) if here
-      kind == :teams ? draw_team(bmp, one, y, here) : draw_foe(bmp, one, y, here)
+      kind == :teams ? draw_team(bmp, one, y, here) : kind == :hunt ? draw_goal(bmp, one, y, here) : draw_foe(bmp, one, y, here)
     end
     bar_at(bmp, 90, 164, @top, all.length, ROWS)
-    kind == :teams ? about_team(bmp, all[@here]) : about_foe(bmp, all[@here])
+    kind == :teams ? about_team(bmp, all[@here]) : kind == :hunt ? about_goal(bmp, all[@here]) : about_foe(bmp, all[@here])
   end
 
   def draw_nothing(bmp)
     words, about = case kind
                    when :leaders then [_INTL("No Gym Leaders yet"), _INTL("Beat a Gym Leader, and you can battle them here again.")]
+                   when :hunt then @ready_only ? [_INTL("None ready right now"), _INTL("Press {1} to see them all.", "X")] : [_INTL("Every one of them earned!"), _INTL("You have all the medals the simulator can give.")]
                    when :champions then [_INTL("No Champions yet"), _INTL("Beat a Former Champion, and you can battle them here again.")]
                    else @search ? [_INTL("Nobody by that name"), _INTL("Press {1} to see everyone again.", "R2")] : [_INTL("No trainers yet"), _INTL("Every trainer you beat can be battled here again.")]
                    end
@@ -67992,7 +67999,7 @@ class DeckSimHome < DeckSimPage
 
   def draw_team(bmp, team, y, here)
     return DeckStyle.write(bmp, 28, y + 5, 300, _INTL("New Team"), here ? :here : :faint) if !team
-    DeckStyle.write(bmp, 28, y + 5, 136, team[:name], team.equal?(DeckSim.using) ? :good : here ? :here : :soft)
+    DeckEffects.write(bmp, 28, y + 5, 136, team[:name], team.equal?(DeckSim.using) ? :good : here ? :here : :soft)
     team[:sets].each_with_index { |set, i| blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 168 + i * 54, y, 54, 42) }
   end
 
@@ -69191,5 +69198,481 @@ class PokeBattle_Battle
       end
     end
     return result
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.9: MEDAL HUNT. Every medal the simulator can give and you don't have yet, and for each one
+# who it takes, who to battle, and a team to start from
+#===============================================================================
+module DeckSimHunt
+  SKY_MOVES = { :rain => "StartRainstorm6", :sun => "StartSunshine6", :sand => "StartSandstorm6", :hail => "StartHail6", :moon => "StartMoonglow6", :eclipse => "StartEclipse6" }.freeze unless const_defined?(:SKY_MOVES, false)
+  SKY_NAMES = { :rain => "rain", :sun => "sunshine", :sand => "a sandstorm", :hail => "hail", :moon => "Moonglow", :eclipse => "an Eclipse" }.freeze unless const_defined?(:SKY_NAMES, false)
+
+  # :one => any one of them, :all => all of them, :foe => who they have to beat, :type => or a foe of these types,
+  # :at => when, :sky => the weather, :move => a move it takes
+  DARES = {
+    "Cat and Mouse" => { :one => %i[MEOWTH PERSIAN], :foe => %i[RATTATA RATICATE] },
+    "Pest Control" => { :one => %i[HEATMOR], :foe => %i[DURANT] },
+    "Midnight Snack" => { :one => %i[SABLEYE], :foe => %i[CARBINK], :at => :night },
+    "Big Bad Wolf" => { :one => %i[MIGHTYENA], :foe => %i[TEPIG PIGNITE EMBOAR SPOINK GRUMPIG] },
+    "Dragon Slayer" => { :one => %i[GALLADE AEGISLASH], :type => %i[DRAGON] },
+    "Settle the Score" => { :one => %i[ZANGOOSE SEVIPER], :foe => %i[SEVIPER ZANGOOSE], :pairs => true },
+    "Spring Cleaning" => { :one => %i[MINCCINO CINCCINO], :foe => %i[TRUBBISH GARBODOR GRIMER MUK] },
+    "David and Goliath" => { :heavy => true },
+    "Mirror Match" => { :mirror => true },
+    "Honey Thief" => { :one => %i[TEDDIURSA URSARING URSALUNA], :foe => %i[COMBEE VESPIQUEN] },
+    "Clam Digger" => { :one => %i[OSHAWOTT DEWOTT SAMUROTT], :foe => %i[SHELLDER CLOYSTER CLAMPERL] },
+    "Fly Swatter" => { :one => DeckSets::FROGS, :type => %i[BUG] },
+    "Silent Hunter" => { :one => %i[HOOTHOOT NOCTOWL DECIDUEYE], :type => %i[NORMAL], :at => :night },
+    "Exorcist" => { :type => %i[GHOST], :many => 3 },
+    "Firefighter" => { :one => %i[SQUIRTLE WARTORTLE BLASTOISE], :type => %i[FIRE] },
+    "Timber!" => { :one => %i[TIMBURR GURDURR CONKELDURR], :type => %i[GRASS] },
+    "Ice to Meet You" => { :ice => true, :type => %i[DRAGON] },
+    "Board Breaker" => { :one => %i[THROH SAWK], :type => %i[ROCK STEEL] },
+    "Bull in a China Shop" => { :one => %i[TAUROS BOUFFALANT], :foe => %i[SINISTEA POLTEAGEIST] },
+    "Counting Sheep" => { :one => DeckSets::SHEEP, :sleep => true },
+    "Out with a Bang" => { :one => %i[VOLTORB ELECTRODE], :move => :EXPLOSION },
+    "Paid in Full" => { :move => :PAYDAY },
+    "Do Not Disturb" => { :one => %i[SNORLAX], :move => :REST },
+    "Lighthouse Keeper" => { :one => %i[AMPHAROS], :at => :night },
+    "Howl at the Moon" => { :one => %i[MIGHTYENA HOUNDOOM LYCANROC], :sky => :moon },
+    "Total Eclipse" => { :all => %i[SOLROCK LUNATONE], :sky => :eclipse },
+    "Shooting Star" => { :one => %i[MINIOR], :at => :night },
+    "Singing in the Rain" => { :one => %i[LOTAD LOMBRE LUDICOLO], :sky => :rain },
+    "Sunflower Field" => { :one => %i[SUNFLORA], :sky => :sun },
+    "Snow Day" => { :one => %i[SNOM FROSMOTH], :sky => :hail },
+    "Sandcastle" => { :one => %i[SANDYGAST PALOSSAND], :sky => :sand },
+    "Special Delivery" => { :one => %i[DELIBIRD], :at => 12 },
+    "Trick or Treat" => { :one => %i[PUMPKABOO GOURGEIST], :at => 10 },
+    "Family Reunion" => { :family => true },
+    "Tiny Titans" => { :six => :tiny },
+    "Land of Giants" => { :six => :giant },
+    "Dream Eater" => { :one => %i[DROWZEE HYPNO MUNNA MUSHARNA], :at => :night, :sleep => true },
+    "Baby's First" => { :one => DeckSets::BABIES },
+    "Forecast" => { :one => %i[CASTFORM], :sky => :rain },
+    "Storm Chaser" => { :one => %i[TORNADUS THUNDURUS], :sky => :rain },
+    "Iced Tea" => { :one => %i[SINISTEA POLTEAGEIST], :sky => :hail },
+    "Melting Point" => { :one => %i[VANILLITE VANILLISH VANILLUXE], :sky => :sun },
+    "Solar Power" => { :one => %i[HELIOPTILE HELIOLISK], :sky => :sun },
+    "Desert Mirage" => { :one => %i[VIBRAVA FLYGON], :sky => :sand },
+    "Going Batty" => { :one => %i[CROBAT SWOOBAT NOIVERN], :at => :night },
+    "Morning Dew" => { :one => %i[DEWPIDER ARAQUANID], :at => :morning },
+    "Wake-Up Call" => { :one => %i[TORCHIC COMBUSKEN BLAZIKEN], :at => :morning },
+    "Variety Pack" => { :six => :types }
+  }.freeze unless const_defined?(:DARES, false)
+
+  Goal = Struct.new(:name, :words, :progress, :who, :how, :missing, :foes, :plan) unless const_defined?(:Goal, false)
+
+  class << self
+    def owned?(species); return $Trainer.owned?(species); end
+    def mine; return @mine ||= DeckCollections.dex.select { |species| owned?(species) }; end
+    # Legendaries only when it's about them, and nobody whose Ability holds them back
+    def strength(species)
+      @strength ||= {}
+      return @strength[species] ||= begin
+        data = GameData::Species.get(species)
+        total = data.base_stats.values.sum
+        total -= 300 if DeckCollections.legends.include?(species)
+        total -= 200 if !(data.legalAbilities & %i[TRUANT SLOWSTART DEFEATIST]).empty?
+        total
+      end
+    rescue StandardError
+      return 0
+    end
+    def best(list); return list.select { |one| owned?(one) }.max_by { |one| strength(one) }; end
+
+    # Everyone you can battle, and who has who
+    def foes; return @foes ||= DeckSim.leaders + DeckSim.champions + DeckSim.trainers; end
+    def strong; return @strong ||= foes.select { |foe| DeckSim.strong?(foe) }; end
+
+    def having(species, types, many = 1)
+      return foes.select do |foe|
+        DeckSim.team(foe).count { |data, *_| (species || []).include?(data.species) || (types || []).any? { |type| [data.type1, data.type2].include?(type) } } >= many
+      end
+    end
+
+    # All that's left to earn: what can be done now first
+    def list
+      @mine = @foes = @strong = nil
+      rows = DeckPlus.medals.to_h { |row| [row[1].to_s, row] }
+      names = (DeckSim::SKILLS.values + DeckSim::OWN + DeckSets::ALL.keys).select { |name| DeckSim.medal_kind(name) }
+      names.reject! { |name| !rows[_INTL(name)] || rows[_INTL(name)][2] }
+      found = names.map { |name| look(name, rows[_INTL(name)]) }
+      return found.each_with_index.sort_by { |goal, i| [state_order(goal), now?(goal.plan[:at]) ? 0 : 1, goal.missing, i] }.map(&:first)
+    rescue StandardError => e
+      DeckUI.note_error("Medal Hunt", e)
+      return []
+    end
+
+    def state(goal)
+      return :ready if goal.missing == 0 && !goal.foes.empty?
+      return goal.missing.between?(1, 2) && !goal.foes.empty? ? :almost : :later
+    end
+
+    def state_order(goal); return %i[ready almost later].index(state(goal)); end
+
+    def look(name, row)
+      goal = Goal.new(name, row[3].to_s, row[4], [], :any, 0, [], DARES[name] || {})
+      kind = DeckSim.medal_kind(name)
+      goal.foes = kind == :strong ? strong : []
+      if DeckSim::SKILLS.value?(name)
+        goal.foes = strong.select { |foe| foe.group == :leader } if ["Solo Act", "Clean Sweep"].include?(name)
+      elsif DeckSim::OWN.include?(name) then own(goal)
+      else
+        _words, how, _where, who = DeckSets::ALL[name]
+        case how
+        when :team, :solo then goal.who, goal.how = who, :all
+        when :each then goal.who, goal.how = who, :each
+        when :dare then dare(goal)
+        end
+      end
+      goal.missing = case goal.how
+                     when :all then goal.who.count { |one| !owned?(one) }
+                     when :each then [goal.who - DeckSets.won(name), []].max_by(&:length).any? { |one| owned?(one) } ? 0 : 1
+                     when :one then goal.who.any? { |one| owned?(one) } ? 0 : 1
+                     else goal.missing
+                     end
+      return goal
+    end
+
+    def own(goal)
+      done = DeckSim.book[:even_won]
+      case goal.name
+      when "Virtual Gym Tour" then goal.foes = foes.select { |foe| foe.group == :leader && (best = DeckSim::LEADERS.find { |one| one[1] == foe.type }) && (best[3] || 0) == foe.version && !done[foe.key] }
+      when "Hall of Holograms" then goal.foes = foes.select { |foe| foe.type.to_s.start_with?("FORMER") && !foe.again && !done[foe.key] && !done["#{foe.type}:#{foe.name}:1"] }
+      end
+    end
+
+    def dare(goal)
+      plan = goal.plan
+      goal.who, goal.how = plan[:one], :one if plan[:one]
+      goal.who, goal.how = plan[:all], :all if plan[:all]
+      goal.foes = having(plan[:foe], plan[:type], plan[:many] || 1) if plan[:foe] || plan[:type]
+      if plan[:pairs]   # Each against the other
+        goal.foes = foes.select { |foe| kinds = DeckSim.team(foe).map { |data, *_| data.species }; (owned?(:ZANGOOSE) && kinds.include?(:SEVIPER)) || (owned?(:SEVIPER) && kinds.include?(:ZANGOOSE)) }
+      elsif plan[:mirror] then goal.foes = foes.select { |foe| DeckSim.team(foe).any? { |data, *_| owned?(data.species) } }
+      elsif plan[:heavy]
+        light = mine.min_by { |one| GameData::Species.get(one).weight }
+        goal.who, goal.how = [light].compact, :one
+        goal.foes = light ? foes.select { |foe| DeckSim.team(foe).any? { |data, *_| data.weight >= GameData::Species.get(light).weight * 50 } } : []
+      elsif plan[:six]
+        goal.who, goal.how = six(plan[:six]), :six
+        goal.missing = 6 - goal.who.length
+      elsif plan[:family]
+        goal.who, goal.how = family, :six
+        goal.missing = goal.who.empty? ? 1 : 0
+      elsif plan[:move] && !plan[:one] then pick_knows(goal) { |id| id == plan[:move] }
+      elsif plan[:ice] then pick_knows(goal) { |id| (move = GameData::Move.get(id)).type == :ICE && move.base_damage >= 60 }
+      end
+    end
+
+    def pick_knows(goal, &test)
+      order = goal.plan[:ice] ? proc { |one| [GameData::Species.get(one).type1, GameData::Species.get(one).type2].include?(:ICE) ? 0 : 1 } : proc { 0 }
+      found = mine.sort_by { |one| [order.call(one), -strength(one)] }.find { |one| DeckSim.moves_of(GameData::Species.get(one)).any?(&test) }
+      goal.who, goal.how = [found].compact, :one
+      goal.missing = found ? 0 : 1
+    end
+
+    def six(kind)
+      list = mine.sort_by { |one| -strength(one) }
+      case kind
+      when :tiny then return list.select { |one| GameData::Species.get(one).height <= 6 }.first(6)
+      when :giant then return list.select { |one| GameData::Species.get(one).height > 30 }.first(6)
+      end
+      best = []
+      20.times do |skip|   # Six with two types each and none twice
+        used, found = [], []
+        list.drop(skip).each do |one|
+          types = [(data = GameData::Species.get(one)).type1, data.type2].compact.uniq
+          next if types.length < 2 || !(types & used).empty?
+          used += types
+          found.push(one)
+          return found if found.length == 6
+        end
+        best = found if found.length > best.length
+      end
+      return best
+    end
+
+    def family
+      mine.sort_by { |one| -strength(one) }.each do |one|
+        middle = GameData::Species.get(one).get_previous_species
+        next if !middle || middle == one || !owned?(middle)
+        first = GameData::Species.get(middle).get_previous_species
+        return [first, middle, one] if first && first != middle && owned?(first)
+      end
+      return []
+    end
+
+    #--- When, and in what weather
+
+    def now?(at)
+      hour = Time.now.hour
+      return true if !at
+      return hour >= 20 || hour < 4 if at == :night
+      return hour.between?(4, 9) if at == :morning
+      return Time.now.month == at
+    end
+
+    def notes(goal)
+      at, sky = goal.plan[:at], goal.plan[:sky]
+      found = []
+      if at
+        words = { :night => _INTL("At night, 8 PM to 4 AM"), :morning => _INTL("In the morning, 4 to 10 AM"), 12 => _INTL("In December"), 10 => _INTL("In October") }[at]
+        found.push([words, now?(at) ? :good : :gold])
+      end
+      found.push([_INTL("Needs {1}", _INTL(SKY_NAMES[sky])), :text]) if sky
+      return found
+    end
+
+    #--- A team for it
+
+    # Who it's about first, and then whoever you battle with now, or your party
+    def build(goal, foe = nil)
+      who = case goal.how
+            when :all, :six then goal.who.select { |one| owned?(one) }
+            when :each then (goal.who - DeckSets.won(goal.name)).select { |one| owned?(one) }.sort_by { |one| -strength(one) }
+            when :one then [best(goal.who)].compact
+            else []
+            end
+      if goal.name == "Settle the Score"   # Whichever there's a foe for
+        who = %i[ZANGOOSE SEVIPER].select { |one| owned?(one) && having([one == :ZANGOOSE ? :SEVIPER : :ZANGOOSE], nil).any? }.first(1)
+      end
+      who = [mirror(foe)].compact if goal.plan[:mirror] && foe
+      sets = who.first(6).map { |one| DeckSim.fresh(one) }
+      prepare(goal, sets)
+      return sets if DeckSets::ALL[goal.name] && DeckSets::ALL[goal.name][1] == :solo
+      if DeckSets::ALL[goal.name] && DeckSets::ALL[goal.name][1] == :same
+        star = best(mine)
+        return Array.new(6) { DeckSim.fresh(star) }
+      end
+      return [DeckSim.fresh(best(mine))] if goal.name == "Solo Act" || goal.name == "Sweep"
+      fill = goal.name == "Deep Bench" ? mine.reject { |one| DeckSim.book[:bench].include?(one) }.sort_by { |one| -strength(one) }.map { |one| DeckSim.fresh(one) } : []
+      fill += (DeckSim.using ? DeckSim.using[:sets].map { |set| Marshal.load(Marshal.dump(set)) } : []) + $Trainer.party.reject(&:egg?).map { |one| DeckSim.from(one) }
+      fill.each { |set| sets.push(set) if sets.length < 6 && sets.none? { |one| one[:species] == set[:species] } }
+      return sets
+    end
+
+    # The best one of theirs that you have too
+    def mirror(foe); return best(DeckSim.team(foe).map { |data, *_| data.species }); end
+
+    # The move that it takes
+    def prepare(goal, sets)
+      first = sets[0]
+      return if !first
+      give = proc do |set, id|
+        next false if !DeckSim.moves_of(DeckSim.data_of(set)).include?(id)
+        set[:moves].delete(id)
+        set[:moves] = set[:moves].first(3) + [id]
+        true
+      end
+      give.call(first, goal.plan[:move]) if goal.plan[:move]
+      if goal.plan[:ice]
+        ice = DeckSim.moves_of(DeckSim.data_of(first)).select { |id| GameData::Move.get(id).type == :ICE }.max_by { |id| DeckSim.worth(GameData::Move.get(id), DeckSim.data_of(first), :ATTACK) + DeckSim.worth(GameData::Move.get(id), DeckSim.data_of(first), :SPECIAL_ATTACK) }
+        give.call(first, ice) if ice
+      end
+      if goal.plan[:sleep]
+        sleepy = proc { |set| DeckSim.moves_of(DeckSim.data_of(set)).select { |id| (move = GameData::Move.get(id)).base_damage == 0 && move.function_code.to_s =~ /\ASleep/ }.max_by { |id| (hit = GameData::Move.get(id).accuracy) == 0 ? 101 : hit } }
+        id = sleepy.call(first)
+        give.call(first, id) if id
+      end
+      return if !goal.plan[:sky]
+      code = SKY_MOVES[goal.plan[:sky]]
+      knows = proc { |set| DeckSim.moves_of(DeckSim.data_of(set)).find { |id| GameData::Move.get(id).function_code == code } }
+      return if sets.any? { |set| (id = knows.call(set)) && give.call(set, id) }
+      helper = mine.sort_by { |one| -strength(one) }.find { |one| sets.none? { |set| set[:species] == one } && DeckSim.moves_of(GameData::Species.get(one)).any? { |id| GameData::Move.get(id).function_code == code } }
+      return if !helper || sets.length > 5
+      set = DeckSim.fresh(helper)
+      give.call(set, knows.call(set))
+      sets.push(set)
+    end
+  end
+end
+
+# One medal: who it takes, and who to battle for it
+class DeckSimHuntPage < DeckSimPage
+  SHOWN = 3 unless const_defined?(:SHOWN, false)
+
+  def initialize(goal)
+    @goal = goal
+    @here = @top = 0
+  end
+
+  def team; return DeckSim.teams.find { |one| one[:for] == @goal.name }; end
+  def done?; return DeckSim.book[:medals].include?(@goal.name) || (DeckPlus.earned[@goal.name] ? true : false); end
+
+  def hints
+    return [[:B, "Back"]] if done?
+    found = team && !@goal.foes.empty? ? [[:A, "Battle"]] : []
+    found.push([:Y, team ? "Edit Team" : "Make a Team"]) if ready?
+    return found + [[:B, "Back"]]
+  end
+
+  def ready?; return @goal.missing == 0; end
+
+  def listen
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return leave
+    elsif done? then return false
+    elsif Input.trigger?(Input::USE)
+      return ready? ? make && true : no if !team
+      return no if @goal.foes.empty?
+      if !DeckSim.medals?
+        pbPlayDecisionSE
+        return true if !pbConfirmMessage(_INTL("Medals are off because of your Battle Options. Turn them back on?"))
+        DeckSim.book.update(:even => true, :sky => 0, :bare => false)
+      end
+      DeckSim.book[:using] = DeckSim.teams.index { |one| one.equal?(team) }
+      if @goal.plan[:mirror] && team[:sets].none? { |set| DeckSim.team(@goal.foes[@here]).any? { |data, *_| data.species == set[:species] } }
+        joins = DeckSim.fresh(DeckSimHunt.mirror(@goal.foes[@here]))   # The same as one of theirs leads
+        pbMessage(_INTL("{1} leads your team, since they have one too.", DeckSim.name_of(joins)))
+        team[:sets].pop if team[:sets].length > 5
+        team[:sets].unshift(joins)
+      end
+      start(@goal.foes[@here])
+    elsif Input.trigger?(Input::SPECIAL)
+      return no if !ready?
+      make
+    else
+      @said = nil
+      return walk(@goal.foes.length, SHOWN)
+    end
+    return true
+  end
+
+  def make
+    pbPlayDecisionSE
+    one = team
+    if !one
+      sets = DeckSimHunt.build(@goal, @goal.foes[@here])
+      if DeckSim.teams.length >= DeckSim::MOST
+        old = DeckSim.teams.find { |other| other[:for] && !other.equal?(DeckSim.using) }
+        pbMessage(_INTL("You have {1} simulator teams already. Delete one first.", DeckSim::MOST)) if !old
+        return true if !old
+        DeckSim.teams.delete(old)   # One made for another medal
+      end
+      one = { :name => _INTL(@goal.name), :for => @goal.name, :sets => sets }
+      DeckSim.teams.push(one)
+    end
+    DeckSimTeam.new(one).main
+    DeckSim.teams.reject! { |other| other[:sets].empty? }
+    at = DeckSim.teams.index { |other| other.equal?(one) }
+    DeckSim.book[:using] = at if at
+    return true
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL(@goal.name))
+    box(bmp, 4, 48, 504, 88)
+    box(bmp, 4, 140, 504, 84)
+    box(bmp, 4, 228, 504, 148)
+    place = DeckMedals::PLACES.keys.index("P:#{@goal.name}")
+    if place && done? then bmp.blt(12, 58, DeckMedals.picture, DeckMedals.spot(DeckMedals::PLACES["P:#{@goal.name}"]))
+    elsif place then bmp.blt(12, 58, DeckMedals.shapes[0], DeckMedals.spot(place))
+    end
+    notes = DeckSimHunt.notes(@goal)
+    lines = DeckStyle.wrap(bmp, @goal.words + (@goal.progress ? " " + _INTL("{1} so far.", @goal.progress) : ""), 400)
+    step = lines.length + notes.length > 3 ? 20 : 26
+    top = 92 - (lines.length + (notes.empty? ? 0 : 1)) * step / 2 - 4
+    lines.each_with_index { |line, i| DeckStyle.write(bmp, 90, top + i * step, 404, line, :text) }
+    DeckStyle.write(bmp, 90, top + lines.length * step, 404, notes.map(&:first).join(", "), notes[0][1]) if !notes.empty?
+    draw_who(bmp)
+    return DeckStyle.write(bmp, 18, 286, 476, _INTL("You have this medal now!"), :good, 1) if done?
+    draw_foes(bmp)
+  end
+
+  def draw_who(bmp)
+    who = @goal.who || []
+    if who.empty?
+      words = @goal.how == :six ? _INTL("You haven't caught the right ones yet.") : _INTL("Anyone can do it.")
+      return DeckStyle.write(bmp, 18, 166, 476, words, :soft, 1)
+    end
+    won = @goal.how == :each ? DeckSets.won(@goal.name) : []
+    step = [480 / who.length, 80].min / 2 * 2
+    left = (512 - step * who.length) / 4 * 2
+    wide = [step, 64].min
+    who.each_with_index do |species, i|
+      x = left + i * step
+      blt_face(bmp, face(species, 0, false, !DeckSimHunt.owned?(species)), x + (step - wide) / 4 * 2, 144, wide, 52)
+      DeckUI.paint(bmp, DeckThree::TICK, x + step / 2 - 10, 202, 2, DeckTheme[:good], nil) if won.include?(species)
+    end
+    return if !won.empty?
+    words = case @goal.how
+            when :one then who.length == 1 ? GameData::Species.get(who[0]).name : _INTL("Any one of them")
+            when :each then who.length == 1 ? GameData::Species.get(who[0]).name : _INTL("Each of them has to win")
+            else _INTL("All of them have to battle")
+            end
+    DeckStyle.write(bmp, 18, 194, 476, words, :soft, 1)
+  end
+
+  def draw_foes(bmp)
+    return DeckStyle.write_block(bmp, 24, 250, 464, 110, _INTL("Nobody you've beaten counts for this yet. Keep battling!"), true) if @goal.foes.empty?
+    return DeckStyle.write_block(bmp, 24, 250, 464, 110, @said, true) if @said
+    settle(@goal.foes.length, SHOWN)
+    picky = @goal.plan[:foe] || @goal.plan[:type] || @goal.plan[:mirror] || @goal.plan[:heavy]
+    @goal.foes[@top, SHOWN].each_with_index do |foe, i|
+      y = 232 + i * 47
+      here = @top + i == @here
+      DeckPoint.mid(bmp, 10, y + 22) if here
+      DeckEffects.write(bmp, 28, y + 6, picky ? 264 : 300, DeckSim.title(foe), here ? :here : :soft)
+      if picky   # The ones it's about
+        shown = DeckSim.team(foe).select { |data, *_| wanted?(data) }.uniq { |data, *_| data.species }.first(3)
+        shown.each_with_index { |(data, _level, shiny), at| blt_face(bmp, face(data.species, data.form, shiny ? true : false), 490 - (shown.length - at) * 64, y, 64, 46) }
+      elsif foe.again then DeckStyle.write(bmp, 340, y + 6, 146, _INTL("Rematch"), :soft, 2)
+      end
+    end
+    bar_at(bmp, 236, 132, @top, @goal.foes.length, SHOWN)
+  end
+
+  # The ones it's about stand out
+  def wanted?(data)
+    plan = @goal.plan
+    return plan[:foe].include?(data.species) if plan[:foe]
+    return plan[:type].any? { |type| [data.type1, data.type2].include?(type) } if plan[:type]
+    return DeckSimHunt.owned?(data.species) if plan[:mirror]
+    return data.weight >= GameData::Species.get(@goal.who[0]).weight * 50 if plan[:heavy] && @goal.who[0]
+    return true
+  end
+end
+
+class DeckSimHome
+  def goals; return @goals ||= DeckSimHunt.list; end
+
+  def hunt_keys(goal)
+    if Input.trigger?(Input::USE)
+      return no if !goal
+      pbPlayDecisionSE
+      DeckSimHuntPage.new(goal).main
+      @goals = nil
+      settle(list.length, ROWS)
+    elsif Input.trigger?(Input::ACTION)
+      @ready_only = !@ready_only
+      @here = @top = 0
+      pbPlayDecisionSE
+    else return walk(list.length, ROWS)
+    end
+    return true
+  end
+
+  def draw_goal(bmp, goal, y, here)
+    tag, ink = case DeckSimHunt.state(goal)
+               when :ready then DeckSimHunt.now?(goal.plan[:at]) ? [_INTL("Ready"), :good] : [_INTL("Not right now"), :gold]
+               when :almost then [_INTL("Catch {1} more", goal.missing), :gold]
+               else [_INTL("Later"), :faint]
+               end
+    side = bmp.text_size(tag).width + 8
+    DeckStyle.write(bmp, 486 - side, y + 5, side, tag, ink, 2)
+    DeckStyle.write(bmp, 28, y + 5, 446 - side, _INTL(goal.name), here ? :here : :soft)
+  end
+
+  def about_goal(bmp, goal)
+    place = DeckMedals::PLACES.keys.index("P:#{goal.name}")
+    bmp.blt(18, 286, DeckMedals.shapes[0], DeckMedals.spot(place)) if place
+    lines = DeckStyle.wrap(bmp, goal.words + (goal.progress ? " " + _INTL("{1} so far.", goal.progress) : ""), 388)
+    step = lines.length > 3 ? 22 : 28
+    top = 316 - lines.length * step / 2 - 2
+    lines.each_with_index { |line, i| DeckStyle.write(bmp, 104, top + i * step, 392, line, :soft) }
   end
 end
