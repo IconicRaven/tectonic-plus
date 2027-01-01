@@ -1,3 +1,10 @@
+Version 1.6.1
+- New tournaments: the Little Cup, for Pokémon that can still evolve and aren't Prime, the Ace Cup, where everyone has six fully evolved Pokémon, and a Type Cup for each of the 18 types, two against two.
+- Five new medals for winning the Leader, Champion, Little, Ace, and Type Cups.
+- Each trainer you make can have a place of their own to battle in, picked from 25 with a picture of each. [Y] shows them in Battle Options too.
+- Simulator Pokémon can be Prime, with the stats of an evolution you've caught. A Prime Pokémon you copy from your party stays Prime.
+- The simulator doesn't suggest Eviolite for Pokémon that can still evolve. In Tectonic it only helps those that can't.
+
 Version 1.6.0
 - New in the Battle Simulator: Tournaments! Win three in a row against seven others. There's a cup for Gym Leaders, one for Champions, one where anybody could show up, one for trainers you've made, and one where you choose all seven.
 - Your bracket is saved between rounds, and everyone heals. Tournaments are only for fun, so they don't earn medals.
