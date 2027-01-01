@@ -1,3 +1,6 @@
+Version 1.5.6
+- The Photo Album can delete many photos at once. [R2] starts picking, [A] picks a photo, [R2] again picks all of them, and [X] deletes them. It works on whole places too.
+
 Version 1.5.5
 - Shiny sparkles have more room: by the picture in the MasterDex, beside the level on the Summary, and with space around them in battle. Long names of shiny Pokémon fit in battle in narrower letters.
 - Your Journey looks like the Bag and Collections now. Every memory has its picture on its line, and the box below tells it. [L1] and [R1] go to milestones, Pokémon, shinies, badges, medals and photos. [Y] puts the oldest first.

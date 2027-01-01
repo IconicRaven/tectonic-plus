@@ -15815,7 +15815,9 @@ class DeckAlbum
       DeckStyle.box(bmp, x, y, 160, 150, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
       picture = @small[photo.path]
       picture ? bmp.blt(x + 8, y + 8, picture, picture.rect) : bmp.fill_rect(x + 8, y + 8, 144, 108, DeckTheme[:line])
-      DeckStyle.write(bmp, x + 8, y + 116, 144, photo.place, chosen ? :text : :soft, 1)
+      if bmp.text_size(photo.place).width > 144 then DeckEffects.write(bmp, x + 8, y + 116, 144, photo.place, chosen ? :text : :soft)
+      else DeckStyle.write(bmp, x + 8, y + 116, 144, photo.place, chosen ? :text : :soft, 1)
+      end
     end
     return if rows <= DOWN
     size = [308 * DOWN / rows, 16].max / 2 * 2
@@ -26183,8 +26185,9 @@ class DeckAlbum
       chosen = @top * ACROSS + i == @here
       bmp.fill_rect(x + 4, y + 114, 152, 32, DeckTheme[chosen ? :lit : :slot])
       count = @places[photo.place].length
-      DeckStyle.write(bmp, x + 8, y + 116, 112, photo.place, chosen ? :text : :soft)
-      DeckStyle.write(bmp, x + 112, y + 116, 40, count.to_s, :soft, 2)
+      side = bmp.text_size(count.to_s).width
+      DeckEffects.write(bmp, x + 8, y + 116, 138 - side, photo.place, chosen ? :text : :soft)
+      DeckStyle.write(bmp, x + 152 - side, y + 116, side + 2, count.to_s, :soft, 2)
     end
   end
 
@@ -66864,5 +66867,152 @@ class DeckJourneyBook
       return goal.empty? ? _INTL("You earned a medal: {1}.", name) : _INTL("Medal earned: {1}", goal)
     end
     return DeckJourney.about(one).to_s
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.6: MANY PHOTOS AT ONCE. R2 in the Photo Album picks photos, or whole places, and X deletes
+# all of them with one question
+#===============================================================================
+class DeckAlbum
+  alias_method :deck_hints_before_picking, :deck_hints if !method_defined?(:deck_hints_before_picking)
+  def deck_hints
+    if @picking && !@viewing
+      found = [[:A, @picked[@photos[@here]&.path] ? "Unpick" : "Pick"]]
+      found.push([:X, "Delete"]) if !@picked.empty?
+      return found + [[:R2, all_picked? ? "Pick None" : "Pick All"], [:B, "Cancel"]]
+    end
+    found = deck_hints_before_picking
+    return found if @viewing || @photos.empty?
+    return found[0...-1] + [[:R2, "Pick Many"], found[-1]]
+  end
+
+  # A place stands for every photo taken there
+  def meant(photo); return folders? ? @places[photo.place] : [photo]; end
+  def all_picked?; return !@photos.empty? && @photos.all? { |photo| @picked[photo.path] }; end
+  def picked_photos; return @photos.select { |photo| @picked[photo.path] }.flat_map { |photo| meant(photo) }; end
+
+  alias_method :deck_browse_before_picking, :browse if !method_defined?(:deck_browse_before_picking)
+  def browse
+    DeckTips.once(:album)
+    loop do
+      Graphics.update
+      Input.update
+      make_small
+      if @picking then pick_many
+      elsif DeckUI.trigger?(DeckUI.shown(:R2)) && !@photos.empty?
+        pbPlayDecisionSE
+        @picking = true
+        @picked = {}
+        draw
+      elsif Input.trigger?(Input::BACK)
+        if @folder
+          pbPlayCancelSE
+          leave_folder
+          next
+        end
+        pbPlayCloseMenuSE
+        break
+      elsif Input.trigger?(Input::SPECIAL) && !@folder
+        pbPlayDecisionSE
+        DeckAlbum.by_place = !DeckAlbum.by_place
+        DeckAlbum.by_place ? sort_into_places : (@photos = @all; @here = @top = 0)
+        draw
+      elsif @photos.empty? then next
+      elsif Input.trigger?(Input::USE) && folders?
+        pbPlayDecisionSE
+        @folder = @photos[@here].place
+        @photos = @places[@folder]
+        @here = @top = 0
+        draw
+      elsif Input.trigger?(Input::USE)
+        pbPlayDecisionSE
+        @viewing = true
+        view
+        @viewing = false
+        look_again
+      elsif Input.trigger?(Input::ACTION) && !folders?
+        look_again if remove
+      else move
+      end
+    end
+  ensure
+    @picking = false
+  end
+
+  def leave_folder
+    @folder = nil
+    sort_into_places
+    draw
+  end
+
+  # After some are gone, here or while looking at one
+  def look_again
+    @all = @all.select { |photo| File.exist?(photo.path) }
+    return leave_folder if @folder && @photos.empty?
+    draw
+  end
+
+  def pick_many
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      @picking = false
+      draw
+    elsif Input.trigger?(Input::USE)
+      path = @photos[@here].path
+      @picked[path] ? @picked.delete(path) : @picked[path] = true
+      @picked[path] ? pbPlayDecisionSE : pbPlayCancelSE
+      draw
+    elsif DeckUI.trigger?(DeckUI.shown(:R2))
+      pbPlayDecisionSE
+      all_picked? ? @picked = {} : @photos.each { |photo| @picked[photo.path] = true }
+      draw
+    elsif Input.trigger?(Input::ACTION)
+      @picked.empty? ? pbPlayBuzzerSE : remove_many
+    else move
+    end
+  end
+
+  def remove_many
+    gone = picked_photos
+    words = gone.length == 1 ? _INTL("Delete this photo? You can't get it back.") : folders? && @picked.length > 1 ? _INTL("Delete all {1} photos from these {2} places? You can't get them back.", gone.length, @picked.length) :
+            folders? ? _INTL("Delete all {1} photos from {2}? You can't get them back.", gone.length, gone[0].place) : _INTL("Delete these {1} photos? You can't get them back.", gone.length)
+    return if !pbConfirmMessageSerious(words)
+    gone.each do |photo|
+      File.delete(photo.path) if File.exist?(photo.path)
+      @small.delete(photo.path)&.dispose
+    rescue StandardError => e
+      DeckUI.note_error("Album", e)
+    end
+    @picking = false
+    here = @here
+    @all = @all.select { |photo| File.exist?(photo.path) }
+    if @folder
+      @photos = @photos.select { |photo| File.exist?(photo.path) }
+      return leave_folder if @photos.empty?
+    elsif DeckAlbum.by_place then sort_into_places
+    else @photos = @all
+    end
+    @here = here.clamp(0, [@photos.length - 1, 0].max)
+    draw
+  end
+
+  alias_method :deck_draw_before_picking, :draw if !method_defined?(:deck_draw_before_picking)
+  def draw
+    deck_draw_before_picking
+    return if !@picking || @photos.empty?
+    bmp = @sprites["list"].bitmap
+    bmp.clear_rect(10, 10, 492, 32)
+    pbSetSystemFont(bmp)
+    DeckStyle.write(bmp, 18, 12, 280, folders? ? _INTL("Pick places") : _INTL("Pick photos"), :accent)
+    count = picked_photos.length
+    DeckStyle.write(bmp, 300, 12, 194, count == 1 ? _INTL("1 photo") : _INTL("{1} photos", count), count > 0 ? :good : :soft, 2)
+    @photos[@top * ACROSS, ACROSS * DOWN].each_with_index do |photo, i|
+      next if !@picked[photo.path]
+      x = 11 + i % ACROSS * 163
+      y = 60 + i / ACROSS * 156
+      [[0, 0, 160, 4], [0, 146, 160, 4], [0, 0, 4, 150], [156, 0, 4, 150]].each { |dx, dy, wide, tall| bmp.fill_rect(x + dx, y + dy, wide, tall, DeckTheme[:good]) }
+      DeckUI.shown_badge(bmp, x + 130, y + 10)
+    end
   end
 end
