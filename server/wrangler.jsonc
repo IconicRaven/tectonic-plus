@@ -1,0 +1,9 @@
+{
+  // Tectonic+ online: friend codes, who's online, invitations, and passing along what two games say
+  // when they can't reach each other directly. Everything here fits in Cloudflare's free plan.
+  "name": "tectonic-plus-online",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Lobby"] }]
+}
