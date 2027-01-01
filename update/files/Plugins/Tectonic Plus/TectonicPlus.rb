@@ -8043,7 +8043,7 @@ module DeckStyle
 
   def write_star(bmp, x, y, pokemon)
     star = Bitmap.new(pokemon.shiny_variant? ? "Graphics/Pictures/shiny_variant" : "Graphics/Pictures/shiny")
-    bmp.blt(x, y, star, Rect.new(0, 0, 16, 16))
+    bmp.blt(x - 2, y - 2, star, star.rect)
     star.dispose
   end
 
@@ -24381,7 +24381,7 @@ class DeckDonateLog
 
   def draw_star(bmp, x, y)
     star = Bitmap.new("Graphics/Pictures/shiny")
-    bmp.blt(x, y, star, Rect.new(0, 0, 16, 16))
+    bmp.blt(x - 2, y - 2, star, star.rect)
     star.dispose
   end
 
@@ -31330,7 +31330,7 @@ class PokemonPokedexInfo_Scene
     end
     if @showShinyForms   # The shiny sparkle, where the word was
       star = DeckShiny.gold_star rescue nil
-      star ? bmp.blt(160 - star.width, 62, star, star.rect) : DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width("SHINY"), 64, "SHINY", DeckTheme[:accent])
+      star ? bmp.blt(160 - star.width, 60, star, star.rect) : DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width("SHINY"), 64, "SHINY", DeckTheme[:accent])
     end
   end
 
@@ -31719,7 +31719,7 @@ class PokemonPokedexInfo_Scene
     DeckPages.show(bmp, 184, 56, 312, 318, [0, 1], proc { |page| page == 0 ? draw_ability_page(bmp) : draw_entry(bmp) })
     if @showShinyForms   # The shiny sparkle, where the word was
       star = DeckShiny.gold_star rescue nil
-      star ? bmp.blt(160 - star.width, 62, star, star.rect) : DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width("SHINY"), 64, "SHINY", DeckTheme[:accent])
+      star ? bmp.blt(160 - star.width, 60, star, star.rect) : DeckUI.tiny_text(bmp, 162 - DeckUI.tiny_width("SHINY"), 64, "SHINY", DeckTheme[:accent])
     end
   end
 
@@ -36767,6 +36767,9 @@ module DeckShiny
     return @balls.any? { |ball| $PokemonBag.pbHasItem?(ball) }
   end
 
+  # The sparkles, in the middle of where the small one used to be
+  def mark(bmp, x, y); bmp.blt((x - 4) / 2 * 2, (y - 2) / 2 * 2, gold_star, gold_star.rect); end
+
   # The usual star, in gold with a dark edge
   def gold_star
     return @gold if @gold && !@gold.disposed?
@@ -36811,7 +36814,7 @@ class DeckDataBox
   alias_method :deck_put_before_gold, :put if !method_defined?(:deck_put_before_gold)
   def put(bmp, name, x, y)
     return deck_put_before_gold(bmp, name, x, y) if name != "shiny"
-    bmp.blt(x, y - 1, DeckShiny.gold_star, DeckShiny.gold_star.rect)
+    DeckShiny.mark(bmp, x, y - 1)
   end
 end
 
@@ -37299,7 +37302,7 @@ module DeckRegionGrid
         else
           DeckStyle.write(bmp, x, y + 12, TILE_W, "?", :faint, 1)
         end
-        bmp.blt(x + TILE_W - 18, y + 2, DeckShiny.gold_star, DeckShiny.gold_star.rect) if shiny[species] && ![:pokemon, :legends].include?(kind)   # The Shiny Record shows those
+        DeckShiny.mark(bmp, x + TILE_W - 18, y + 2) if shiny[species] && ![:pokemon, :legends].include?(kind)   # The Shiny Record shows those
       end
     end
     count = (list.length + COLS - 1) / COLS
@@ -37769,7 +37772,7 @@ class PokemonTrainerCard_Scene
       pokemon = $Trainer.party[i]
       next if !pokemon
       deck_card_sprite(bmp, pokemon, x + 2, y + 2, 99, 83)   # Its front picture, as big as fits
-      bmp.blt(x + 82, y + 6, DeckShiny.gold_star, DeckShiny.gold_star.rect) if pokemon.shiny? && defined?(DeckShiny)
+      DeckShiny.mark(bmp, x + 82, y + 6) if pokemon.shiny? && defined?(DeckShiny)
     end
   end
 end
@@ -39636,7 +39639,7 @@ class PokemonTrainerCard_Scene
       pokemon = $Trainer.party[i]
       next if !pokemon
       deck_card_sprite(bmp, pokemon, x + 2, y + 2, 99, 91)   # Its front picture, as big as fits
-      bmp.blt(x + 82, y + 6, DeckShiny.gold_star, DeckShiny.gold_star.rect) if pokemon.shiny? && defined?(DeckShiny)
+      DeckShiny.mark(bmp, x + 82, y + 6) if pokemon.shiny? && defined?(DeckShiny)
     end
   end
 
@@ -41547,7 +41550,7 @@ module DeckStyle
     return write_name(bmp, 16, 214, pokemon.shiny? ? 158 : 176, pokemon) if named + signs <= 176
     write(bmp, 16, 214, 178, pokemon.name)   # The signs go in the picture's top corner, and the name has the row
     write(bmp, 172, 54, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female) if signs % 18 == 4 || signs == 22
-    write_star(bmp, 170, signs > 20 ? 84 : 62, pokemon) if pokemon.shiny?
+    write_star(bmp, 170, 244, pokemon) if pokemon.shiny?   # Beside the level, where no picture covers it
   end
 end
 
@@ -43819,7 +43822,7 @@ module DeckShinyGrid
         else
           DeckStyle.write(bmp, x, y + 12, G::TILE_W, "?", :faint, 1)
         end
-        bmp.blt(x + G::TILE_W - 18, y + 2, DeckShiny.gold_star, DeckShiny.gold_star.rect) if shiny
+        DeckShiny.mark(bmp, x + G::TILE_W - 18, y + 2) if shiny
       end
     end
     rows = (list.length + G::COLS - 1) / G::COLS
@@ -48432,7 +48435,7 @@ end
 module DeckMastery
   STAR = %w[....#.... ...###... ...###... ######### .#######. ..#####.. .###.###. .#.....#.].freeze unless const_defined?(:STAR, false)
   SMALL = %w[..#.. .###. ##### .###. .#.#.].freeze unless const_defined?(:SMALL, false)
-  STEP = 20 unless const_defined?(:STEP, false)
+  STEP = 22 unless const_defined?(:STEP, false)
   WORDS = { :wild => "caught", :trainers => "perfected", :items => "found" }.freeze unless const_defined?(:WORDS, false)
 
   class << self
@@ -48564,8 +48567,7 @@ module DeckMastery
     def map_mark
       return @mark if @mark && !@mark.disposed?
       bmp = Bitmap.new(32, 32)
-      [[-2, 0], [2, 0], [0, -2], [0, 2]].each { |dx, dy| DeckUI.paint(bmp, SMALL, 11 + dx, 18 + dy, 2, Color.new(24, 24, 34), nil) }
-      DeckUI.paint(bmp, SMALL, 11, 18, 2, Color.new(248, 208, 72), nil)
+      DeckStar.small(bmp, 8, 10, true)
       return @mark = bmp
     end
   end
@@ -48600,7 +48602,7 @@ module DeckNext
         left = part[2] - part[1]
         shows = kind == :wild ? item[:open] : kind == :trainers ? (people.find { |row| row[:name] == item[:name] } || {})[:open] : nil
         shows ||= proc { |_bmp| item[:map].call } if item[:map]
-        found.push({ :name => item[:name], :line => "#{left} #{left == 1 ? one : many}", :done => part[1], :of => part[2], :about => item[:about], :open => shows, :map => item[:map], :key => item[:key] })
+        found.push({ :kind => kind, :name => item[:name], :line => "#{left} #{left == 1 ? one : many}", :done => part[1], :of => part[2], :about => item[:about], :open => shows, :map => item[:map], :key => item[:key] })
       end
       goals = DeckPlus.ranked.map do |_tab, name, now, steps, words|
         rank = steps.index { |step| now.to_i < step }
@@ -48610,7 +48612,7 @@ module DeckNext
       goal = goals.max_by { |_name, now, need, _rank, _words| near(now, need) }
       if goal
         name, now, need, rank, words = goal
-        found.push({ :name => name, :line => _INTL("{1} to go for {2}", DeckPlus.commas(need - now), DeckPlus::RANKS[rank][0]), :done => now, :of => need,
+        found.push({ :kind => :medal, :rank => rank, :name => name, :line => _INTL("{1} to go for {2}", DeckPlus.commas(need - now), DeckPlus::RANKS[rank][0]), :done => now, :of => need,
                      :about => [DeckPlus.goal_words(words, need)], :open => proc { |_bmp|
                        page = DeckAchievements.new
                        spot = (page.instance_variable_get(:@cats) || []).index { |one| one[1] == _INTL("In progress") }
@@ -48622,7 +48624,7 @@ module DeckNext
       given = DeckDonate.given[:count].to_i rescue 0
       if step && given > 0 && given < step
         prize = DeckDonate.reward(step).map { |item, many| GameData::Item.get(item).name + (many > 1 ? " x#{many}" : "") }.join(" + ")
-        found.push({ :name => _INTL("Donations"), :line => _INTL("{1} more for a reward", step - given), :done => given, :of => step,
+        found.push({ :kind => :gift, :item => DeckDonate.reward(step)[0][0], :name => _INTL("Donations"), :line => _INTL("{1} more for a reward", step - given), :done => given, :of => step,
                      :about => [_INTL("Next reward: {1}", prize)], :open => proc { |_bmp| pbFadeOutIn { DeckDonateLog.new.main } } })
       end
       return found.sort_by { |one| -near(one[:done], one[:of]) }.first(3)
@@ -50367,7 +50369,7 @@ class PokemonTrainerCard_Scene
       next if !pokemon
       picture = Bitmap.new(100, 92)
       deck_card_sprite(picture, pokemon, 0, 0, 99, 91)
-      star = proc { bmp.blt(x + 82, y + 6, DeckShiny.gold_star, DeckShiny.gold_star.rect) } if pokemon.shiny? && defined?(DeckShiny)
+      star = proc { DeckShiny.mark(bmp, x + 82, y + 6) } if pokemon.shiny? && defined?(DeckShiny)
       DeckLively.draw(bmp, x + 2, y + 2, picture, bow && !pokemon.egg? && !pokemon.fainted? ? 22 + i * 4 : nil, &star)   # Once the card is all there
       picture.dispose
     end
@@ -60069,7 +60071,7 @@ class PokemonTrainerCard_Scene
       picture = Bitmap.new(side, side)
       picture.blt(0, 0, sheet, Rect.new(0, 0, side, side))
       sheet.dispose
-      star = proc { bmp.blt(x + 34, 18, DeckShiny.gold_star, DeckShiny.gold_star.rect) } if pokemon.shiny? && defined?(DeckShiny)
+      star = proc { DeckShiny.mark(bmp, x + 34, 18) } if pokemon.shiny? && defined?(DeckShiny)
       DeckLively.draw(bmp, x + (49 - side) / 4 * 2, 74 - side, picture, bow && !pokemon.egg? && !pokemon.fainted? ? 22 + i * 4 : nil, &star)
       picture.dispose
     end
@@ -61832,7 +61834,7 @@ class DeckGoalsPage
       x = 154 + i * 48
       got = i < DeckThree.stamps
       DeckStyle.box(bmp, x, 252, 42, 42, DeckTheme[got ? :edge : :line], DeckTheme[got ? :lit : :slot])
-      DeckUI.paint(bmp, DeckMastery::STAR, x + 10, 264, 2, DeckTheme[:accent], nil) if got
+      DeckStar.big(bmp, x + 4, 256, true) if got
     end
   end
 
@@ -62548,7 +62550,7 @@ class DeckAchievements
       DeckStyle.box(bmp, x, y, 68, 80, DeckTheme[:edge], DeckTheme[:lit]) if here
       DeckMedals.draw(bmp, x, y + 2, entry, secret?(entry))
       if starred?(entry) && !bars? then DeckUI.shown_badge(bmp, x + 50, y + 2)   # On the card
-      elsif star && starred?(entry) then bmp.blt(x + 50, y + 4, star, star.rect)
+      elsif starred?(entry) then DeckUI.shown_badge(bmp, x + 50, y + 2)
       end
       far = bars? && !secret?(entry) && !DeckPin.finished?(entry) ? DeckPin.progress(entry) : nil
       next if !far || far[0] < 1   # How far along, under it
@@ -65170,7 +65172,7 @@ module DeckQuestLog
       DeckStyle.box(bmp, 34, y, 444, tall, DeckTheme[:good], DeckTheme[:lit])
       middle = y + tall / 4 * 2
       if pin[:medal] then bmp.blt(40, middle - 34, DeckMedals.picture, pin[:medal])
-      else DeckUI.paint(bmp, DeckMastery::STAR, 48, middle - 24, 6, DeckStyle[:gold], nil)
+      else DeckStar.big(bmp, 58, middle - 18, true)
       end
       count = pin[:far] ? "#{DeckPlus.commas(pin[:far][0])}/#{DeckPlus.commas(pin[:far][1])}" : ""
       side = count.empty? ? 0 : bmp.text_size(count).width + 12
@@ -65720,7 +65722,751 @@ class DeckShowPage
     DeckStyle.write(bmp, 330, 306, 164, "Lv. #{one.level}", :text, 2)
     about = one.name == one.speciesName ? one.types.uniq.map { |type| GameData::Type.get(type).name }.join(", ") : one.speciesName
     DeckStyle.write(bmp, 18, 334, 230, about, :soft)
-    box = $Trainer.party.include?(one) ? _INTL("In your party") : ($PokemonStorage.boxes.find { |each| each.pokemon.any? { |other| other.equal?(one) } }&.name).to_s
+    box = $Trainer.party.include?(one) ? _INTL("In your party") : DeckCollections.box_of(one)
     DeckStyle.write(bmp, 250, 334, 244, box, :soft, 2)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.3: COLLECTIONS, LIKE THE BAG. One page at a time, as wide as the screen, with the Bag's
+# row of pictures to go between them and a box under it about the one you're on. Areas show their stars
+# and a picture of the place, regions their reward, and Legendaries who's still missing
+#===============================================================================
+
+# A piece of a place as it looks when you walk there, without anyone in it
+module DeckPlacePicture
+  WIDE = 152 unless const_defined?(:WIDE, false)
+  ACROSS = 10 unless const_defined?(:ACROSS, false)   # Tiles
+  DOWN = 6 unless const_defined?(:DOWN, false)
+  TALL = 92 unless const_defined?(:TALL, false)
+
+  class << self
+    def of(map_id)
+      @kept ||= {}
+      return @kept[map_id] if @kept.key?(map_id)
+      forget if @kept.length >= 24
+      return @kept[map_id] = draw(map_id)
+    rescue StandardError => e
+      DeckUI.note_error("Place picture", e)
+      return @kept[map_id] = nil
+    end
+
+    def ready?(map_id); return @kept && @kept.key?(map_id) ? true : false; end
+
+    def forget
+      (@kept || {}).each_value { |one| one.dispose if one && !one.disposed? }
+      @kept = {}
+    end
+
+    def draw(map_id)
+      map = load_data(format("Data/Map%03d.rxdata", map_id))
+      tileset = $data_tilesets[map.tileset_id]
+      return nil if !tileset
+      x, y = spot(map, tileset)
+      helper = TileDrawingHelper.fromTileset(tileset)
+      whole = Bitmap.new(ACROSS * 32, DOWN * 32)
+      tiles = []   # What's over your head goes on top, like in the game
+      3.times { |z| DOWN.times { |row| ACROSS.times { |column| tiles.push([column, row, map.data[x + column, y + row, z].to_i]) } } }
+      tiles.sort_by.with_index { |(_x, _y, id), i| [tileset.priorities[id].to_i > 0 ? 1 : 0, i] }.each { |tx, ty, id| helper.bltTile(whole, tx * 32, ty * 32, id) if id > 0 }
+      helper.dispose
+      # At half its size, one dot for each of the game's, like the MasterDex's pictures
+      dots = whole.raw_data.unpack("N*")
+      wide = whole.width
+      left = (wide - WIDE * 2) / 4 * 2
+      top = (whole.height - TALL * 2) / 4 * 2
+      picture = Bitmap.new(WIDE, TALL)
+      picture.raw_data = Array.new(TALL) { |row| Array.new(WIDE) { |column| dots[(top + row * 2) * wide + left + column * 2] } }.flatten.pack("N*")
+      whole.dispose
+      return picture
+    end
+
+    # Where there's the most to see: many different tiles, and nothing that's only black
+    def spot(map, tileset)
+      best = nil
+      tags = tileset.terrain_tags
+      wide, tall = map.width - ACROSS, map.height - DOWN
+      return [0, 0] if wide < 1 || tall < 1
+      (2..[tall - 2, 2].max).step(2) do |y|
+        (2..[wide - 2, 2].max).step(3) do |x|
+          kinds = {}
+          bare = walk = 0
+          DOWN.times do |dy|
+            ACROSS.times do |dx|
+              ids = [0, 1, 2].map { |z| map.data[x + dx, y + dy, z].to_i }
+              bare += 1 if ids.all? { |id| id < 48 }
+              ids.each { |id| kinds[id < 384 ? id / 48 : id] = true if id >= 48 }
+              top = ids.reverse.find { |id| id >= 48 }
+              walk += 1 if top && tileset.passages[top].to_i & 0x0f == 0
+            end
+          end
+          points = [kinds.length, 60].min - bare * 3 + [walk, 24].min / 2 - ((x + 5 - map.width / 2).abs + (y + 3 - map.height / 2).abs) / 6.0
+          best = [points, x, y] if !best || points > best[0]
+        end
+      end
+      return best ? best[1, 2] : [0, 0]
+    end
+  end
+end
+
+class DeckCollectionsBook < DeckCollectionsTwo
+  ICONS = { :next => 0, :areas => 1, :trainers => 2, :pokemon => 3, :legends => 4, :shiny => 5, :quests => 6, :medal => 7, :gift => 8, :wild => 3, :items => 1 }.freeze unless const_defined?(:ICONS, false)
+  GRIDS = %i[legends shiny].freeze unless const_defined?(:GRIDS, false)
+  TOP = 88 unless const_defined?(:TOP, false)
+  TALL = 42 unless const_defined?(:TALL, false)
+  COLS = 8 unless const_defined?(:COLS, false)
+  SORTED = ["Default", "Least done", "A to Z", "Unfinished"].freeze unless const_defined?(:SORTED, false)
+  MARK = DeckQuestLog::MARK
+
+  def initialize
+    super
+    @pane = 1
+    @spots = {}
+    @art = {}
+    @faces = {}
+  end
+
+  #--- What's on each page
+
+  def grid?; return GRIDS.include?(cat); end
+  def rows_shown; return cat == :next ? 3 : grid? ? 3 : 4; end
+  def row_tall; return cat == :next ? 56 : TALL; end
+
+  def items(kind)
+    return @lists[kind] if @lists[kind]
+    case kind
+    when :next
+      found = super
+      found.each { |one| one[:key] ||= "P:#{one[:name]}" if one[:kind] == :medal }
+      return found
+    when :pokemon
+      DeckRegionGrid.instance_variable_set(:@kind, :pokemon)
+      found = DeckRegionGrid.pages.each_with_index.map do |(name, list), i|
+        prize, _many = DeckRegionGrid.reward_for(:pokemon, list)
+        { :name => name, :done => list.count { |one| $Trainer.owned?(one) }, :of => list.length, :prize => prize,
+          :open => proc { |bmp| last = DeckRegionGrid.instance_variable_get(:@last) || DeckRegionGrid.instance_variable_set(:@last, {}); last[:pokemon] = i; DeckRegionGrid.run(bmp, :pokemon) } }
+      end
+      DeckRegionGrid.instance_variable_set(:@kind, nil)
+      return @lists[kind] = found
+    when :legends
+      DeckRegionGrid.instance_variable_set(:@kind, :legends)
+      list = DeckRegionGrid.pages.flat_map { |_name, all| all }
+      DeckRegionGrid.instance_variable_set(:@kind, nil)
+      mine = DeckCollections.everyone_kept.reject(&:egg?).group_by(&:species)
+      return @lists[kind] = list.map do |species|
+        seen = $Trainer.seen?(species)
+        { :name => seen ? GameData::Species.get(species).name : "???", :species => species, :seen => seen, :caught => $Trainer.owned?(species), :mine => (mine[species] || []).max_by(&:level),
+          :open => seen ? proc { |_bmp| pbFadeOutIn { openSingleDexScreen(species) } } : nil }
+      end
+    when :shiny
+      DeckShiny.forget_caught
+      newest = {}
+      DeckShiny.log.each { |one| newest[one[:species]] = one if one[:caught] && one[:at].to_i >= (newest[one[:species]] || {})[:at].to_i }
+      mine = DeckCollections.everyone_kept.select { |one| one.shiny? && !one.egg? }.group_by(&:species)
+      found = DeckShiny.caught_species.keys.map do |species|
+        at = newest[species] ? newest[species][:at].to_i : (mine[species] || []).map { |one| one.instance_variable_get(:@timeReceived).to_i }.max.to_i
+        { :name => GameData::Species.get(species).name, :species => species, :seen => true, :caught => true, :shiny => true, :log => newest[species], :mine => (mine[species] || [])[0], :at => at,
+          :open => proc { |_bmp| DeckShinyLog.new.main } }
+      end
+      return @lists[kind] = found.each_with_index.sort_by { |one, i| [-one[:at], i] }.map(&:first)
+    when :quests then return @lists[kind] = quest_rows
+    end
+    return super
+  end
+
+  def quest_rows
+    found = []
+    open = proc { |_bmp| DeckCollections.open_own(:quests) }
+    if DeckStory.stage
+      found.push({ :name => DeckStory.name, :state => :story, :words => DeckStory.help, :place => DeckStory::WHERE[DeckStory.stage], :open => open })
+    end
+    log = $PokemonGlobal.quests
+    [[:active, log.active_quests], [:done, log.completed_quests], [:failed, log.failed_quests]].each do |state, list|
+      list.sort_by { |quest| -quest.time.to_i }.each do |quest|
+        place = state == :active ? $quest_data.getStageLocation(quest.id, quest.stage).to_s : quest.location.to_s
+        found.push({ :name => $quest_data.getName(quest.id), :state => state, :quest => quest, :open => open, :place => ["", "nil"].include?(place) ? nil : place,
+                     :words => state == :active ? $quest_data.getStageDescription(quest.id, quest.stage) : nil,
+                     :giver => $quest_data.getQuestGiver(quest.id).to_s, :prize => $quest_data.getQuestReward(quest.id).to_s })
+      end
+    end
+    return found
+  rescue StandardError => e
+    DeckUI.note_error("Collections", e)
+    return found
+  end
+
+  def list?; return true; end
+  def sorts?; return [:areas, :trainers].include?(cat); end
+  def sort; return DeckPin.collection_hide? ? 3 : DeckPin.collection_sort.clamp(0, 2); end
+
+  def shown_list
+    return sorts? ? super : items(cat)
+  end
+
+  def refresh
+    super
+    DeckCollections.instance_variable_set(:@dex, nil)
+  end
+
+  def map_of(name)
+    return nil if !name
+    @maps ||= {}
+    return @maps[name] if @maps.key?(name)
+    return @maps[name] = DeckCollections.area_map_of(name) || (DeckQuestLog.places.find { |_id, place, _at| place == name.downcase } || [])[0]
+  rescue StandardError
+    return @maps[name] = nil
+  end
+
+  #--- Buttons
+
+  def hints
+    item = shown_list[@right]
+    hints = [[:L1, ""], [:R1, "Page"]]
+    hints.push([:A, cat == :shiny ? "Full Record" : "Open"]) if (item && item[:open]) || cat == :shiny
+    hints.push([:X, "Town Map"]) if item && item[:map]
+    if cat == :next && (DeckTrainerLevel.reward_ready? rescue false) then hints.push([:Y, "Claim"])
+    elsif item && item[:key] && (!finished?(item) || DeckPin.pinned == item[:key]) then hints.push([:Y, DeckPin.pinned == item[:key] ? "Unpin" : "Pin"])
+    elsif item && item[:state] == :active then hints.push([:Y, tracked?(item) ? "Untrack" : "Track"])
+    end
+    hints.push([:R2, "Sort"]) if sorts?
+    DeckUI::HINTS[:collections2] = hints + [[:B, "Back"]]
+  end
+
+  def tracked?(item); return item[:quest] && $PokemonGlobal.quests.selected_quest_id == item[:quest].id; end
+
+  def turn(step)
+    @spots[cat] = [@right, @right_top]
+    @left = (@left + step) % CATS.length
+    @right, @right_top = @spots[cat] || [0, 0]
+    pbSEPlay("GUI summary change page")
+    DeckLively.fresh(@sprite.bitmap)
+  end
+
+  def run
+    loop do
+      Graphics.update
+      Input.update
+      list = shown_list
+      item = list[@right]
+      side = Input.trigger?(Input::JUMPUP) ? -1 : Input.trigger?(Input::JUMPDOWN) ? 1 : 0
+      side = Input.trigger?(Input::LEFT) ? -1 : Input.trigger?(Input::RIGHT) ? 1 : 0 if side == 0 && (!grid? || list.empty?)
+      if Input.trigger?(Input::BACK)
+        DeckCollectionsTwo.last = @left
+        pbPlayCloseMenuSE
+        break
+      elsif side != 0 then turn(side)
+      elsif Input.trigger?(Input::USE)
+        if cat == :shiny
+          pbPlayDecisionSE
+          DeckShinyLog.new.main
+          refresh
+        else open_item(item)
+        end
+      elsif Input.trigger?(Input::ACTION) && item && item[:map]
+        pbPlayDecisionSE
+        item[:map].call
+      elsif Input.trigger?(Input::SPECIAL) then second(item)
+      elsif sorts? && DeckUI.trigger?(DeckUI.shown(:R2))
+        now = (sort + 1) % SORTED.length
+        DeckPin.store(:@deck_col_hide, now == 3)
+        DeckPin.store(:@deck_col_sort, now % 3)
+        @right = @right_top = 0
+        pbPlayDecisionSE
+      elsif !move(list)
+        next if !@developing
+        @developing -= 1
+        next if @developing > 0
+        @developing = nil
+        draw
+        next
+      end
+      @right = @right.clamp(0, [shown_list.length - 1, 0].max)
+      @developing = nil
+      @passing = true
+      hints
+      draw
+      @passing = false
+    end
+  end
+
+  # Y: a reward, a pin, or the quest you follow
+  def second(item)
+    if cat == :next && (DeckTrainerLevel.reward_ready? rescue false)
+      DeckTrainerLevel.claim
+      return refresh
+    end
+    return if !item
+    if item[:state] == :active
+      $PokemonGlobal.quests.selected_quest_id = tracked?(item) ? 0 : item[:quest].id
+      return tracked?(item) ? pbPlayDecisionSE : pbPlayCancelSE
+    end
+    return if !item[:key]
+    if DeckPin.pinned == item[:key]
+      DeckPin.pin(false)
+      pbPlayCancelSE
+    elsif finished?(item) then pbPlayBuzzerSE
+    else
+      DeckPin.pin(item[:key])
+      pbPlayDecisionSE
+    end
+  end
+
+  def move(list)
+    return false if list.empty?
+    wide = grid? ? COLS : 1
+    there = @right
+    if Input.repeat?(Input::UP) then there = DeckWrap.row(@right, -1, wide, list.length)
+    elsif Input.repeat?(Input::DOWN) then there = DeckWrap.row(@right, 1, wide, list.length)
+    elsif grid? && Input.repeat?(Input::LEFT) then there = @right % COLS > 0 ? @right - 1 : [@right + COLS - 1, list.length - 1].min
+    elsif grid? && Input.repeat?(Input::RIGHT) then there = @right % COLS < COLS - 1 && @right + 1 < list.length ? @right + 1 : @right - @right % COLS
+    end
+    return false if there == @right
+    @right = there
+    pbPlayCursorSE
+    return true
+  end
+
+  def main
+    super
+  ensure
+    DeckPlacePicture.forget
+    (@art.values + @faces.values).each { |one| one.dispose if one && !one.disposed? }
+    @art = {}
+    @faces = {}
+  end
+
+  #--- Drawing
+
+  def art(key)
+    return @art[key] if @art.key?(key)
+    begin
+      @art[key] = yield
+    rescue StandardError => e
+      DeckUI.note_error("Collections picture", e)
+      @art[key] = nil
+    end
+    return @art[key]
+  end
+
+  def icons; return art(:icons) { Bitmap.new("Graphics/Pictures/collections_plus") }; end
+  def blt_icon(bmp, kind, x, y, strong = 255); bmp.blt(x, y, icons, Rect.new(ICONS[kind] * 28, 0, 28, 28), strong) if icons; end
+
+  def blt_item(bmp, item, x, y, strong = 255)
+    picture = art([:item, item]) { Bitmap.new(GameData::Item.icon_filename(item)) }
+    bmp.blt(x, y, picture, Rect.new(0, 0, 48, 48), strong) if picture
+  end
+
+  # All of it in one color
+  def shadow(picture)
+    ink = DeckTheme[:faint]
+    dot = (ink.red.to_i << 24) | (ink.green.to_i << 16) | (ink.blue.to_i << 8) | 255
+    copy = Bitmap.new(picture.width, picture.height)
+    copy.raw_data = picture.raw_data.unpack("N*").map { |one| one & 0xFF > 60 ? dot : 0 }.pack("N*")
+    return copy
+  end
+
+  def bar(bmp, x, y, wide, done, of)
+    bmp.fill_rect(x, y, wide, 10, DeckTheme[:slot])
+    return if of.to_i <= 0 || done <= 0
+    bmp.fill_rect(x, y, [wide * [done, of].min / of / 2 * 2, 2].max, 10, DeckTheme[done >= of ? :good : :edge])
+  end
+
+  def draw
+    bmp = @sprite.bitmap
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    pbSetSystemFont(bmp)
+    DeckStyle.box(bmp, 4, 8, 504, 252, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 264, 504, 112, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 12, 14, 488, 36, DeckTheme[:edge], DeckTheme[:box])
+    DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckTheme[:accent], nil)
+    DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckTheme[:accent], nil)
+    DeckStyle.write(bmp, 150, 16, 212, CATS[@left][1], :accent, 1)
+    DeckStyle.write(bmp, 350, 16, 116, count_words, :text, 2)
+    DeckStyle.write(bmp, 46, 16, 130, SORTED[sort], :soft) if sorts? && sort > 0
+    CATS.each_with_index do |(kind, _name), i|
+      x = 130 + i * 36
+      DeckStyle.box(bmp, x - 2, 54, 32, 32, DeckStyle[:edge], DeckStyle[:lit]) if i == @left
+      blt_icon(bmp, kind, x, 56, i == @left ? 255 : 150)
+    end
+    list = shown_list
+    return draw_nothing(bmp) if list.empty?
+    wide = grid? ? COLS : 1
+    row = @right / wide
+    rows = (list.length + wide - 1) / wide
+    @right_top = @right_top.clamp(row - rows_shown + 1, row).clamp(0, [rows - rows_shown, 0].max)
+    if grid? then draw_grid(bmp, list)
+    else
+      list[@right_top, rows_shown].each_with_index { |item, i| draw_row(bmp, item, TOP + i * row_tall, @right_top + i == @right) }
+    end
+    if rows > rows_shown
+      bmp.fill_rect(498, 90, 4, 164, DeckStyle[:slot])
+      size = [164 * rows_shown / rows / 2 * 2, 12].max
+      bmp.fill_rect(498, 90 + (164 - size) * @right_top / (rows - rows_shown) / 2 * 2, 4, size, DeckStyle[:soft])
+    end
+    send("about_#{cat}", bmp, list[@right])
+  end
+
+  def count_words
+    case cat
+    when :next
+      level = (DeckTrainerLevel.level(DeckTrainerLevel.points) rescue nil)
+      return level ? _INTL("Level {1}", level) : ""
+    when :areas then return "#{DeckMastery.total(items(:areas)).join("/")}"
+    when :trainers, :pokemon then return "#{items(cat).sum { |one| one[:done] }}/#{items(cat).sum { |one| one[:of] }}"
+    when :legends then return "#{items(cat).count { |one| one[:caught] }}/#{items(cat).length}"
+    when :shiny then return items(cat).length.to_s
+    when :quests
+      done, of = DeckCollections.summary(:quests)
+      return "#{done}/#{of}"
+    end
+    return ""
+  end
+
+  def draw_nothing(bmp)
+    words, about = case cat
+                   when :next then [_INTL("Nothing started yet"), _INTL("What you're closest to finishing shows up here.")]
+                   when :shiny then [_INTL("No shiny Pokémon yet"), _INTL("Every shiny Pokémon you catch is kept here, newest first.")]
+                   when :quests then [_INTL("No quests yet"), _INTL("Talk to people wherever you go. Some of them could use a hand.")]
+                   else DeckPin.collection_hide? && !items(cat).empty? ? [_INTL("All finished!"), _INTL("Press {1} to see them all again.", "R2")] : [_INTL("None yet"), _INTL("The places you visit are kept here.")]
+                   end
+    DeckStyle.write(bmp, 16, 152, 480, words, :soft, 1)
+    DeckStyle.write_block(bmp, 24, 290, 464, 80, about, true)
+  end
+
+  def draw_row(bmp, item, y, here)
+    ink = here ? :here : :soft
+    return draw_next(bmp, item, y, here) if cat == :next
+    DeckPoint.mid(bmp, 8, y + row_tall / 2) if here
+    if cat == :quests
+      if item[:state] == :story then DeckUI.paint(bmp, MARK, 28, y + 12, 2, DeckStyle[:gold], nil)
+      elsif item[:state] == :done then DeckUI.paint(bmp, DeckThree::TICK, 24, y + 14, 2, DeckTheme[:good], nil)
+      else DeckUI.paint(bmp, MARK, 28, y + 12, 2, DeckTheme[item[:state] == :failed ? :faint : :accent], nil)
+      end
+      tag, color = { :story => [_INTL("Main Story"), :gold], :done => [_INTL("Done"), :good], :failed => [_INTL("Failed"), :faint] }[item[:state]] || (tracked?(item) ? [_INTL("Tracking"), :good] : [_INTL("Active"), :text])
+      side = bmp.text_size(tag).width + 4
+      DeckStyle.write(bmp, 486 - side, y + 5, side, tag, color, 2)
+      return DeckEffects.write(bmp, 52, y + 5, 424 - side, item[:name], ink)
+    end
+    left = cat == :pokemon ? 76 : 28
+    right = 486
+    if cat == :areas
+      stars = item[:stars] || []
+      stars.each_with_index { |got, i| DeckStar.big(bmp, 488 - (stars.length - i) * 36, y + 4, got) }
+      right = 482 - stars.length * 36
+    else
+      count = "#{item[:done]}/#{item[:of]}"
+      DeckStyle.write(bmp, 386, y + 5, 100, count, finished?(item) ? :good : :text, 2)
+      x = cat == :pokemon ? 190 : 270
+      bar(bmp, x, y + 16, (cat == :pokemon ? 380 : 394) - x, item[:done], item[:of])
+      right = x - 6
+      blt_item(bmp, item[:prize], 20, y - 3, finished?(item) ? 255 : 60) if cat == :pokemon
+    end
+    if item[:key] && DeckPin.pinned == item[:key]
+      tag = _INTL("Pinned")
+      side = bmp.text_size(tag).width
+      if cat == :areas
+        DeckStyle.write(bmp, right - side - 4, y + 5, side + 2, tag, :good, 2)
+        right -= side + 10
+      else ink = :good   # There's the bar where the word would be
+      end
+    end
+    DeckEffects.write(bmp, left, y + 5, right - left, item[:name], ink)
+  end
+
+  def draw_next(bmp, item, y, here)
+    DeckPoint.mid(bmp, 8, y + 28) if here
+    blt_icon(bmp, item[:kind], 26, y + 14)
+    count = "#{DeckPlus.commas(item[:done])}/#{DeckPlus.commas(item[:of])}"
+    side = bmp.text_size(count).width + 4
+    DeckStyle.write(bmp, 486 - side, y + 5, side, count, :text, 2)
+    DeckEffects.write(bmp, 66, y + 5, 410 - side, item[:name], item[:key] && DeckPin.pinned == item[:key] ? :good : here ? :here : :soft)
+    bar(bmp, 66, y + 38, 420, item[:done], item[:of])
+  end
+
+  def draw_grid(bmp, list)
+    list[@right_top * COLS, COLS * 3].each_with_index do |item, i|
+      x = 14 + i % COLS * 60
+      y = TOP + i / COLS * 56
+      here = @right_top * COLS + i == @right
+      DeckStyle.box(bmp, x, y, 58, 54, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
+      picture = face(item)
+      bmp.blt(x + 2, y + 2, picture, Rect.new((picture.height - 54) / 2, (picture.height - 50) / 2 + 2, 54, 50)) if picture
+    end
+  end
+
+  def face(item)
+    key = [item[:species], item[:caught], item[:shiny]]
+    return @faces[key] if @faces.key?(key)
+    whole = Bitmap.new(GameData::Species.icon_filename(item[:species], 0, nil, item[:shiny] ? true : false))
+    return @faces[key] = whole if item[:caught]
+    @faces[key] = shadow(whole)
+    whole.dispose
+    return @faces[key]
+  rescue StandardError
+    return @faces[key] = nil
+  end
+
+  #--- The box under it
+
+  def photo(bmp, map)
+    DeckStyle.box(bmp, 12, 272, 156, 96, DeckTheme[:edge], DeckTheme[:slot])
+    if map && @passing && !DeckPlacePicture.ready?(map)   # Only once you stop on it, so going down the list stays smooth
+      @developing = 5
+      return
+    end
+    picture = map && DeckPlacePicture.of(map)
+    return DeckStyle.write(bmp, 12, 304, 156, "?", :faint, 1) if !picture
+    bmp.blt(14, 274, picture, Rect.new(0, 0, 152, 92))
+  end
+
+  def about_next(bmp, item)
+    case item[:kind]
+    when :medal
+      place = DeckMedals::PLACES[DeckPin.now_called("P:#{item[:name]}")] || DeckMedals::PLACES["P:Achiever"]
+      bmp.blt(18, 286, DeckMedals.picture, DeckMedals.spot(place + item[:rank].to_i))
+      left = 100
+    when :gift
+      blt_item(bmp, item[:item], 24, 296)
+      left = 84
+    else
+      photo(bmp, map_of(item[:name]))
+      left = 182
+    end
+    DeckStyle.write(bmp, left, 270, 492 - left, item[:line], :text)
+    words = (item[:about] || []).compact.join(", ")
+    words = item[:kind] == :medal || item[:kind] == :gift ? words : { :wild => _INTL("Catch everyone who lives there for a star."), :trainers => _INTL("Perfect every trainer there for a star."), :items => _INTL("Find every item there for a star.") }[item[:kind]]
+    DeckStyle.wrap(bmp, words.to_s, 492 - left).first(3).each_with_index { |line, i| DeckStyle.write(bmp, left, 298 + i * 24, 492 - left, line, :soft) }
+  end
+
+  def about_areas(bmp, item)
+    photo(bmp, map_of(item[:name]))
+    names = { :wild => _INTL("Pokémon"), :trainers => _INTL("Trainers"), :items => _INTL("Items") }
+    parts = item[:parts] || []
+    parts.each_with_index do |(kind, done, of), i|
+      y = 320 - parts.length * 16 + i * 32 - 2
+      got = (item[:stars] || [])[i]
+      DeckUI.paint(bmp, DeckMastery::STAR, 182, y + 8, 2, got ? DeckStyle[:gold] : DeckTheme[:line], nil)
+      DeckStyle.write(bmp, 208, y, 130, names[kind], :soft)
+      DeckStyle.write(bmp, 360, y, 132, "#{done}/#{of}", done >= of ? :good : :text, 2)
+    end
+  end
+
+  def about_trainers(bmp, item)
+    people = (DeckCollections.areas_with_people.find { |name, _list| name == item[:name] } || [nil, []])[1]
+    left = item[:of] - item[:done]
+    DeckStyle.write(bmp, 18, 270, 474, left == 0 ? _INTL("Everyone here is perfected!") : left == 1 ? _INTL("1 trainer left to perfect") : _INTL("{1} trainers left to perfect", left), left == 0 ? :good : :text)
+    return if people.empty?
+    step = people.length > 1 ? [(474 - 32) / (people.length - 1) / 2 * 2, 40].min : 40
+    people.each_with_index do |one, i|
+      state = DeckTrainers.state(one)
+      look = art([:walk, one.type, state == :unknown]) do
+        whole = walking(one)
+        next nil if !whole
+        frame = Bitmap.new(whole.width / 4, whole.height / 4)
+        frame.blt(0, 0, whole, frame.rect)
+        whole.dispose
+        next frame if state != :unknown
+        dark = shadow(frame)
+        frame.dispose
+        dark
+      end
+      next if !look
+      x = 18 + i * step
+      bmp.blt(x + (32 - look.width) / 4 * 2, 364 - look.height, look, look.rect, state == :perfect || state == :unknown ? 255 : 110)
+    end
+  end
+
+  # How they look on the map: by what they are, or as they stand there
+  def walking(one)
+    file = "Graphics/Characters/#{one.type}"
+    if !pbResolveBitmap(file)
+      map = load_data(format("Data/Map%03d.rxdata", one.map))
+      name = one.events.flat_map { |id| map.events[id] ? map.events[id].pages.map { |page| page.graphic.character_name } : [] }.find { |found| !found.empty? }
+      return nil if !name
+      file = "Graphics/Characters/#{name}"
+    end
+    return Bitmap.new(file)
+  end
+
+  def about_pokemon(bmp, item)
+    left = item[:of] - item[:done]
+    blt_item(bmp, item[:prize], 16, 276)
+    DeckStyle.write(bmp, 72, 270, 250, item[:name], :text)
+    DeckStyle.write(bmp, 300, 270, 192, left == 0 ? _INTL("Complete!") : _INTL("{1} to go", left), left == 0 ? :good : :soft, 2)
+    name = GameData::Item.get(item[:prize]).name
+    DeckEffects.write(bmp, 72, 298, 420, left == 0 ? _INTL("You earned its {1}.", name) : _INTL("Catch them all for a {1}.", name), :soft)
+    bmp.fill_rect(16, 330, 480, 2, DeckTheme[:line])
+    done, of = items(:pokemon).sum { |one| one[:done] }, items(:pokemon).sum { |one| one[:of] }
+    label = _INTL("Seen {1}", $Trainer.pokedex.seen_count)
+    DeckStyle.write(bmp, 18, 336, 130, label, :soft)
+    bar(bmp, 150, 347, 230, done, of)
+    DeckStyle.write(bmp, 386, 336, 106, "#{done * 100 / of}%", done == of ? :good : :text, 2)
+  end
+
+  def portrait(bmp, item)
+    DeckStyle.box(bmp, 12, 272, 96, 96, DeckTheme[:slot], DeckTheme[:slot])
+    picture = art([:big, item[:species], item[:caught], item[:shiny]]) do
+      whole = DeckStyle.half_portrait(GameData::Species.get(item[:species]), 92, 92, item[:shiny] ? true : false)
+      next whole if item[:caught] || !whole
+      dark = shadow(whole)
+      whole.dispose
+      dark
+    end
+    bmp.blt(12 + (96 - picture.width) / 4 * 2, 272 + (96 - picture.height) / 4 * 2, picture, picture.rect) if picture
+  end
+
+  def home_of(one)
+    return _INTL("In your party") if $Trainer.party.any? { |mine| mine.equal?(one) }
+    box = DeckCollections.box_of(one)
+    return box.empty? ? "" : _INTL("In {1}", box)
+  end
+
+  def met(one)
+    map = one.obtain_map.to_i
+    name = map.between?(1, 9999) ? DeckItems.area_name(map).to_s : ""
+    name = one.obtain_text.to_s if name.empty? && one.respond_to?(:obtain_text)
+    return name.empty? ? nil : _INTL("Met in {1}", name)
+  rescue StandardError
+    return nil
+  end
+
+  def about_legends(bmp, item)
+    portrait(bmp, item)
+    DeckStyle.write(bmp, 122, 270, 220, item[:name], item[:seen] ? :text : :faint)
+    DeckStyle.write(bmp, 342, 270, 150, item[:caught] ? _INTL("Caught") : item[:seen] ? _INTL("Seen") : _INTL("Not met yet"), item[:caught] ? :good : :soft, 2)
+    mine = item[:mine]
+    lines = if mine then [_INTL("Lv. {1}", mine.level) + ", " + home_of(mine).sub(/\A./) { |c| c.downcase }, met(mine)]
+            elsif item[:caught] then [_INTL("You've caught it, but it isn't with you.")]
+            elsif item[:seen] then [_INTL("It's still out there somewhere.")]
+            else [_INTL("Somebody you haven't met yet.")]
+            end
+    lines = lines.compact
+    lines.push(_INTL("Legend Avatars beaten: {1}/8", DeckCollections.avatars)) if lines.length < 2
+    lines.each_with_index { |line, i| DeckEffects.write(bmp, 122, 302 + i * 30, 370, line, :soft) }
+  end
+
+  def about_shiny(bmp, item)
+    portrait(bmp, item)
+    DeckStyle.write(bmp, 122, 270, 220, item[:name], :text)
+    many = DeckShiny.entries_for(item[:species]).count { |one| one[:caught] }
+    DeckStyle.write(bmp, 342, 270, 150, many > 1 ? _INTL("Caught {1}", many) : _INTL("Caught"), :good, 2)
+    log = item[:log]
+    day = item[:at] > 0 ? Time.at(item[:at]).strftime("%b %-d, %Y") : nil
+    place = log && !log[:place].to_s.empty? ? _INTL("Met in {1}", log[:place]) : item[:mine] ? met(item[:mine]) : nil
+    day = "#{day}, #{_INTL("chain of {1}", log[:chain])}" if day && log && log[:chain].to_i > 0
+    [place, day].compact.each_with_index { |line, i| DeckEffects.write(bmp, 122, 302 + i * 30, 370, line, :soft) }
+  end
+
+  def about_quests(bmp, item)
+    map = item[:place] && map_of(item[:place])
+    if item[:words]   # A long one, or one with no place, gets the whole box
+      lines = DeckStyle.wrap(bmp, item[:words], 314)
+      if !map || lines.length > (item[:state] == :story ? 4 : 3)
+        lines = DeckStyle.wrap(bmp, item[:words], 476)
+        named = item[:state] != :story && item[:place] && lines.length < 4
+        pitch = lines.length > 4 ? 20 : 25
+        lines.first(5).each_with_index { |line, i| DeckStyle.write(bmp, 18, 268 + i * pitch, 480, line, :soft) }
+        DeckEffects.write(bmp, 18, 343, 476, item[:place], :text) if named
+        return
+      end
+    end
+    photo(bmp, map)
+    clean = proc { |words| ["", "nil"].include?(words.to_s) ? "???" : words.to_s }
+    if item[:words]
+      lines.each_with_index { |line, i| DeckStyle.write(bmp, 180, 268 + i * 25, 316, line, :soft) }
+      DeckEffects.write(bmp, 180, 343, 316, item[:place], :text) if item[:state] != :story && item[:place]
+    else
+      [[_INTL("From"), clean.call(item[:giver])], [_INTL("In"), clean.call(item[:place])], [_INTL("Reward"), clean.call(item[:prize])]].each_with_index do |(name, words), i|
+        side = bmp.text_size(name).width + 10
+        DeckStyle.write(bmp, 180, 272 + i * 30, side, name, :soft)
+        DeckEffects.write(bmp, 180 + side, 272 + i * 30, 314 - side, words, :text)
+      end
+    end
+  end
+end
+
+module DeckCollections
+  class << self
+    # The name of the Box somebody's in
+    def box_of(pokemon)
+      at = $PokemonStorage.boxes.index { |each| each.pokemon.any? { |other| other.equal?(pokemon) } }
+      return "" if !at
+      name = $PokemonStorage.boxes[at].instance_variable_get(:@name).to_s
+      return name.empty? ? _INTL("Box {1}", at + 1) : name
+    end
+
+    def open
+      return deck_open_before_two_panes if !DeckStyle.on?
+      @dex = nil
+      DeckCollectionsBook.new.main
+    end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.3: A STAR THAT LOOKS LIKE ONE. Five points with light and dark sides and an edge, big and
+# small, everywhere there was a flat one. One that isn't earned yet is the same shape in the menu's grey
+#===============================================================================
+module DeckStar
+  FLAT = %w[....#.... ...###... ...###... ######### .#######. ..#####.. .###.###. .#.....#.].freeze unless const_defined?(:FLAT, false)
+  SHEET = [[0, 0, 34, 34], [34, 0, 22, 22]].freeze unless const_defined?(:SHEET, false)
+
+  class << self
+    def big(bmp, x, y, got); put(bmp, x, y, 0, got); end
+    def small(bmp, x, y, got); put(bmp, x, y, 1, got); end
+
+    def put(bmp, x, y, size, got)
+      art = got ? picture : empty
+      bmp.blt(x / 2 * 2, y / 2 * 2, art, Rect.new(*SHEET[size])) if art
+    end
+
+    def picture
+      return @picture if @picture && !@picture.disposed?
+      return @picture = (Bitmap.new("Graphics/Pictures/stars_plus") rescue nil)
+    end
+
+    # Without its edge, so it's smaller than an earned one
+    def empty
+      ink = DeckTheme[:line]
+      key = [ink.red, ink.green, ink.blue]
+      return @empty if @empty && !@empty.disposed? && @ink == key
+      return nil if !picture
+      @ink = key
+      dot = (ink.red.to_i << 24) | (ink.green.to_i << 16) | (ink.blue.to_i << 8) | 255
+      @empty = Bitmap.new(picture.width, picture.height)
+      @empty.raw_data = picture.raw_data.unpack("N*").map { |one| one & 0xFF == 0 || one == 0x6A3810FF ? 0 : dot }.pack("N*")
+      return @empty
+    end
+  end
+end
+
+module DeckUI
+  class << self
+    alias_method :deck_paint_before_stars, :paint if !method_defined?(:deck_paint_before_stars)
+    def paint(bitmap, rows, x, y, cell, body, symbol)
+      return deck_paint_before_stars(bitmap, rows, x, y, cell, body, symbol) if cell != 2 || rows.length != 8 || rows != DeckStar::FLAT || !DeckStar.picture
+      greys = [:line, :slot, :faint, :box].map { |key| DeckTheme[key] }
+      DeckStar.small(bitmap, x.to_i - 2, y.to_i - 2, !greys.include?(body))
+    end
+  end
+end
+
+class DeckDexNav
+  alias_method :deck_state_before_stars, :draw_state if !method_defined?(:deck_state_before_stars)
+  def draw_state(bmp, x, y, state, color = nil)
+    return deck_state_before_stars(bmp, x, y, state, color) if state != :perfect
+    DeckStar.small(bmp, x - 2, y - 2, true)
+  end
+end
+
+# In the party the sparkles are in the card's top corner, clear of the HP
+class DeckPartyCard
+  def write_signs(right, y)
+    return super if !@pokemon.shiny? || @pokemon.egg? || !bitmap || bitmap.height < 116
+    DeckStyle.write_star(name_label.bitmap, 216, 8, @pokemon)
+    status = @currentStatusIndex || @pokemon.getStatusImageIndex
+    return right if status <= 0
+    DeckStyle.status_badge(bitmap, right - 44, y, status)
+    return right - 48
   end
 end

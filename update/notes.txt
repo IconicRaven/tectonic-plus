@@ -1,3 +1,11 @@
+Version 1.5.3
+- Collections has a new look, like the Bag: one wide page at a time, with a row of pictures to go between them. [L1] and [R1] change pages.
+- Areas show their stars in gold and a picture of the place. Trainers, regions and Legendaries show who's left at a glance.
+- Quests starts with the Main Story.
+- [R2] sorts Areas and Trainers, and can show only the unfinished ones.
+- Fixed an error in Show and Tell when you moved to a Pokémon that's in a Box.
+- A new star for areas, your Trainer Card and the stamp card, and new sparkles for shiny Pokémon.
+
 Version 1.5.2
 - The Field Report shows your pinned medal properly: the medal itself, what it asks for, and a bar with how far along you are. A pinned area has its own heading and bar.
 
