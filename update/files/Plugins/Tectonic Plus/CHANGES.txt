@@ -1,3 +1,7 @@
+Version 1.6.16
+- Trainers from your Home Link partner come in the Mailbox now, with their picture, and go to My Trainers once you open them.
+- You can send one from the Mailbox too, with a note: press [X] and pick A Trainer You Made.
+
 Version 1.6.15
 - On the Medals page, [X] goes between all medals, only the ones you haven't earned, and now only the ones you have. The top of the page says which, so it's clear when it changes.
 

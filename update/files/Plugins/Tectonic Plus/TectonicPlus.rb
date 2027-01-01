@@ -59625,7 +59625,7 @@ class DeckHomePage
       return words if !mine
       return words + " " + _INTL("Yours has won {1} and lost {2}.", mine[:won], mine[:lost])
     when :wish then return _INTL("Up to {1} Pokémon you'd love to have. They have a heart in {2}'s PC.", DeckHome::WISHES, name)
-    when :mail then return _INTL("Leave {1} a Pokémon, an item or a note. It arrives when you're both playing.", name)
+    when :mail then return _INTL("Leave {1} a Pokémon, an item, a note or a trainer you made. It arrives when you're both playing.", name)
     else return _INTL("The score of your link battles and Shiny Races.")
     end
   end
@@ -59904,7 +59904,8 @@ class DeckMailPage
     name = DeckHome.name
     return pbMessage(_INTL("Wait until some of your mail has arrived. {1} can be on their way at once.", DeckHome::LETTERS)) if DeckHome.out.count { |one| one[1] == :mail } >= DeckHome::LETTERS
     return pbMessage(_INTL("The game can't be saved here, so nothing can be sent.")) if !savingAllowed?
-    choice = pbMessage(_INTL("Send {1} what? It saves your game.", name), [_INTL("Pokémon"), _INTL("Item"), _INTL("Only a Note"), _INTL("Cancel")], 4)
+    choice = pbMessage(_INTL("Send {1} what? It saves your game.", name), [_INTL("Pokémon"), _INTL("Item"), _INTL("Only a Note")] + (DeckSim.made.empty? ? [] : [_INTL("A Trainer You Made")]) + [_INTL("Cancel")], DeckSim.made.empty? ? 4 : 5)
+    choice = 4 if choice == 3 && DeckSim.made.empty?
     case choice
     when 0
       pokemon = DeckHomePick.pokemon { |one| !DeckHomePick.why_not(one).nil? }
@@ -59938,6 +59939,10 @@ class DeckMailPage
       words = note
       return if words.empty?
       sent = DeckHome.mail_away({ :kind => :note, :note => words }) { proc {} }
+    when 3
+      one = choose_trainer
+      return if !one
+      sent = DeckHome.mail_away({ :kind => :trainer, :code => DeckTrainerCode.full(one), :note => note }) { proc {} }
     else return
     end
     pbMessage(sent ? _INTL("It's on its way to {1}!", name) : _INTL("The game couldn't be saved, so nothing was sent."))
@@ -68994,10 +68999,15 @@ class DeckSimMaker < DeckSimPage
 
   def share
     ways = [[_INTL("Send Over Wi-Fi"), proc { DeckSimWifi.open(@one) }]]
-    ways.push([_INTL("Send to {1}", DeckHome.name), proc { DeckHome.send_trainer(@one) }]) if DeckHome.on?
+    ways.push([_INTL("Send to {1}", DeckHome.name), proc { send_home }]) if DeckHome.on?
     ways.push([_INTL("Get a Code"), proc { DeckSimShare.new(@one).main }])
     picked = pbMessage(_INTL("How do you want to share {1}?", @one[:name]), ways.map(&:first) + [_INTL("Cancel")], ways.length + 1)
     ways[picked][1].call if picked.between?(0, ways.length - 1)
+  end
+
+  def send_home
+    DeckHome.send_trainer(@one)
+    pbMessage(DeckHome.here? ? _INTL("{1} is on the way to {2}'s Mailbox!", @one[:name], DeckHome.name) : _INTL("{1} gets to {2}'s Mailbox the next time you're both playing on the same Wi-Fi.", @one[:name], DeckHome.name))
   end
 
   # A look, or one with colors of their own
@@ -72272,5 +72282,105 @@ module DeckQuestLog
       DeckEffects.write(bmp, 72, y, 394 - side, pin[:name], :text)
       DeckStyle.write(bmp, 468 - side, y, side, count, :soft, 2) if side > 0
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.16: TRAINERS COME IN THE MAIL. One from your Home Link partner waits in the Mailbox with its
+# picture, like everything else they send, and goes to My Trainers once it's opened. X there sends one, too
+#===============================================================================
+module DeckHome
+  class << self
+    def send_trainer(one, words = "")
+      post(:mail, { :kind => :trainer, :code => DeckTrainerCode.full(one), :note => words })
+    end
+
+    def arrived(kind, id, value)
+      return deck_arrived_before_trainers(kind, id, value) if kind != :mail || value[:kind] != :trainer
+      return if !value[:code].is_a?(String) || value[:code].length > 20_000
+      mail.push({ :id => id, :kind => :trainer, :code => value[:code], :count => 1, :note => DeckTrade.harmless(value[:note].to_s)[0, 30], :at => Time.now.to_i })
+      found = trainer_in(mail[-1])
+      queue(found ? [:trainer, nil, 0, found[:name]] : [:mail])
+    end
+
+    # Who it is, or nil when it's from a different version. It's only worked out once
+    def trainer_in(letter)
+      @trainers_in ||= {}
+      return @trainers_in[letter[:id]] if @trainers_in.key?(letter[:id])
+      return @trainers_in[letter[:id]] = DeckTrainerCode.from_text(letter[:code])
+    end
+
+    alias_method :deck_words_before_trainer_mail, :words if !method_defined?(:deck_words_before_trainer_mail)
+    def words(one)
+      return _INTL("{1} is in your Mailbox!", one[3]) if one[0] == :trainer
+      return deck_words_before_trainer_mail(one)
+    end
+  end
+end
+
+class DeckMailPage
+  alias_method :deck_what_before_trainers, :what if !method_defined?(:deck_what_before_trainers)
+  def what(letter)
+    return deck_what_before_trainers(letter) if letter[:kind] != :trainer
+    found = DeckHome.trainer_in(letter)
+    return found ? _INTL("{1}, a trainer to battle", found[:name]) : _INTL("A trainer to battle")
+  end
+
+  # Their head and shoulders, in place of the heart
+  alias_method :deck_draw_before_trainers, :draw_sheet if !method_defined?(:deck_draw_before_trainers)
+  def draw_sheet
+    deck_draw_before_trainers
+    bmp = @sprites["overlay"].bitmap
+    DeckHome.mail[@above, ROWS].to_a.each_with_index do |letter, n|
+      found = letter[:kind] == :trainer && DeckHome.trainer_in(letter)
+      next if !found
+      x, y = 30, 60 + n * 54
+      DeckStyle.box(bmp, x, y, 52, 50, DeckTheme[:slot], DeckTheme[:slot])
+      picture = bust(found)
+      bmp.blt(x + 2, y + 2, picture, picture.rect) if picture
+      picture.dispose if picture
+    end
+  end
+
+  def bust(one)
+    look = DeckSim.looks.include?(one[:look]) ? one[:look] : :POKEMONTRAINER_Masculine   # Nobody you haven't met
+    whole = DeckSim.painted(look, look == one[:look] ? one[:colors] : 0)
+    dots = whole.raw_data.unpack("N*")
+    wide, tall = whole.width, whole.height
+    top = (0...tall).find { |y| dots[y * wide, [wide, tall].min].any? { |dot| dot & 255 > 60 } } || 0
+    seen = (top...[top + 40, tall].min).flat_map { |y| (0...[wide, tall].min).select { |x| dots[y * wide + x] & 255 > 60 } }
+    middle = seen.empty? ? wide / 2 : seen.sum / seen.length
+    made = Bitmap.new(48, 46)
+    made.blt(0, 0, whole, Rect.new([middle - 24, 0].max / 2 * 2, top / 2 * 2, 48, 46))
+    whole.dispose
+    return made
+  rescue StandardError => e
+    DeckUI.note_error("Mailbox trainer", e)
+    return nil
+  end
+
+  alias_method :deck_letter_before_trainers, :open_letter if !method_defined?(:deck_letter_before_trainers)
+  def open_letter(letter)
+    return deck_letter_before_trainers(letter) if letter[:kind] != :trainer
+    found = DeckHome.trainer_in(letter)
+    return pbMessage(_INTL("This trainer is from a different version of the game. Update both, then try again.")) if !found
+    return pbMessage(_INTL("You have {1} trainers already. Delete one in My Trainers first.", DeckSim::MOST_OWN)) if DeckSim.made.length >= DeckSim::MOST_OWN
+    many = found[:sets].length
+    if !pbConfirmMessage(many == 1 ? _INTL("Add {1}, with 1 Pokémon, to My Trainers?", found[:name]) : _INTL("Add {1}, with {2} Pokémon, to My Trainers?", found[:name], many))
+      DeckHome.mail.delete(letter) if pbConfirmMessageSerious(_INTL("Throw it away, then?"))
+      return
+    end
+    DeckTrainerCode.keep(Marshal.load(Marshal.dump(found)), true)
+    DeckHome.mail.delete(letter)
+    pbSEPlay("Pkmn exp full")
+    pbMessage(DeckSim.open? ? _INTL("{1} is in the Battle Simulator now, under My Trainers!", found[:name]) : _INTL("{1} is waiting in My Trainers, for when you have the Battle Simulator!", found[:name]))
+    DeckHome.tell(:opened)
+  end
+
+  # Those you made that are ready to go
+  def choose_trainer
+    ready = DeckSim.made.select { |one| !one[:name].empty? && !one[:sets].empty? && one[:sets].all? { |set| DeckSim.ready?(set) } }
+    picked = pbMessage(_INTL("Who do you want to send?"), ready.map { |one| one[:name] } + [_INTL("Cancel")], ready.length + 1)
+    return picked.between?(0, ready.length - 1) ? ready[picked] : nil
   end
 end
