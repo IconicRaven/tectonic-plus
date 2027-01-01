@@ -1,3 +1,7 @@
+Version 1.6.4
+- What's pinned has a real pin on it now, never a star or a check: on medals, in Collections, and in the Field Report.
+- The Trainer Card turns over the same way the HP boxes do in battle when you look at the effects.
+
 Version 1.6.3
 - New in the Battle Simulator: the Draft Cup! Six Pokémon you've caught are on the table, and you pick three. Your first rival gets the other three. Every battle is three on three, and after a win you can swap one of yours for one of theirs.
 - New medal, Luck of the Draw, for winning the Draft Cup.

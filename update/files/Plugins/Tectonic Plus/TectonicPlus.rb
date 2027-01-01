@@ -46568,9 +46568,8 @@ class DeckAchievements
         pinned = DeckPin.key(entry) == DeckPin.pinned
         x = 222
         if pinned
-          star = DeckShiny.gold_star rescue nil
-          bmp.blt(x, y + 4, star, star.rect) if star
-          x += 18
+          DeckUI.pushpin(bmp, x, y + 2)
+          x += 24
         end
         tag = secret?(entry) ? nil : tag_of(entry)
         ticked = tag && tag[0] == _INTL("Earned")   # A tick leaves the name its room
@@ -46669,9 +46668,8 @@ class DeckAchievements
     return if !words
     bmp = @sprite.bitmap
     DeckStyle.box(bmp, 202, 52, 302, 236, DeckTheme[:box], DeckTheme[:box])
-    star = DeckShiny.gold_star rescue nil
-    bmp.blt(222, 60, star, star.rect) if star
-    DeckStyle.roll_text(bmp, 240, 52, 258, words, :soft)
+    DeckUI.pushpin(bmp, 222, 58)
+    DeckStyle.roll_text(bmp, 248, 52, 250, words, :soft)
   end
 end
 
@@ -46942,9 +46940,8 @@ class DeckCollectionsTwo
           DeckPoint.at(bmp, 230, y - 4) if chosen
           x = 246
           if DeckPin.pinned == item[:key]
-            star = DeckShiny.gold_star rescue nil
-            bmp.blt(x, y + 4, star, star.rect) if star
-            x += 18
+            DeckUI.pushpin(bmp, x, y + 2)
+            x += 24
           end
           tag = finished?(item) ? _INTL("Done") : item[:short]
           wide = item[:stars] ? item[:stars].length * DeckMastery::STEP : bmp.text_size(tag).width + 6
@@ -62570,14 +62567,13 @@ class DeckAchievements
     @right_top = row - TALL + 1 if row - @right_top >= TALL
     @right_top = row if row < @right_top
     @right_top = [[@right_top, rows - TALL].min, 0].max
-    star = DeckShiny.gold_star rescue nil
     (list[@right_top * WIDE, WIDE * TALL] || []).each_with_index do |entry, i|
       x, y = 8 + i % WIDE * 70, 50 + i / WIDE * 80
       here = @right_top * WIDE + i == @right
       DeckStyle.box(bmp, x, y, 68, 80, DeckTheme[:edge], DeckTheme[:lit]) if here
       DeckMedals.draw(bmp, x, y + 2, entry, secret?(entry))
       if starred?(entry) && !bars? then DeckUI.shown_badge(bmp, x + 50, y + 2)   # On the card
-      elsif starred?(entry) then DeckUI.shown_badge(bmp, x + 50, y + 2)
+      elsif starred?(entry) then DeckUI.pushpin(bmp, x + 48, y + 2)   # Pinned
       end
       far = bars? && !secret?(entry) && !DeckPin.finished?(entry) ? DeckPin.progress(entry) : nil
       next if !far || far[0] < 1   # How far along, under it
@@ -62618,7 +62614,7 @@ end
 # changes right away. (Achievements are in Records now, under Today)
 #===============================================================================
 module DeckFlip
-  FRAMES = 7 unless const_defined?(:FRAMES, false)   # For each half
+  FRAMES = 5 unless const_defined?(:FRAMES, false)   # For each half, as with the HP boxes in battle
 
   class << self
     def on?; return DeckStyle.on? && DeckUI.setting(:motion) != 1; end
@@ -62630,19 +62626,24 @@ module DeckFlip
       @from = picture.clone
       @view = Viewport.new(0, 0, Graphics.width, Graphics.height)
       @view.z = 9_999_999
+      @page = Sprite.new(@view)   # What's behind it while it turns
+      @page.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      @page.bitmap.fill_rect(@page.bitmap.rect, DeckTheme[:page])
       @cover = Sprite.new(@view)
-      @cover.bitmap = picture.clone
+      @cover.bitmap = @from
+      @cover.y = @cover.oy = picture.height / 2
     rescue StandardError => e
       DeckUI.note_error("Card flip", e)
       drop
     end
 
-    # Then turn it over to that
+    # Then turn it over to that, top over bottom, the way the HP boxes turn to the effects in battle
     def finish(picture)
       return if !@cover
-      (1..FRAMES * 2).each do |i|
-        part = i / (FRAMES * 2 + 1.0)
-        turned(part < 0.5 ? @from : picture, Math.cos(part * Math::PI).abs)
+      (1..FRAMES * 2).each do |at|
+        part = at / FRAMES.to_f - 1   # From -1, what was there, to 1, its other side
+        @cover.bitmap = picture if part > 0
+        @cover.zoom_y = [part.abs, 0.02].max
         Graphics.update
       end
     rescue StandardError => e
@@ -62651,33 +62652,15 @@ module DeckFlip
       drop
     end
 
-    # As wide as it looks from here, in the same dots of 2 as everything else, and darker edge-on
-    def turned(picture, wide)
-      bmp = @cover.bitmap
-      bmp.fill_rect(bmp.rect, DeckTheme[:page])
-      cols = picture.width / 2
-      many = [(cols * wide / 2).round * 2, 2].max
-      left = cols - many
-      from = run = 0
-      spots = Array.new(many) { |i| i * cols / many }
-      while from < many   # Columns that are side by side go together
-        run = 1
-        run += 1 while from + run < many && spots[from + run] == spots[from] + run
-        bmp.blt(left + from * 2, 0, picture, Rect.new(spots[from] * 2, 0, run * 2, picture.height))
-        from += run
-      end
-      shade = ((1 - wide) * 120).round
-      @cover.color = Color.new(0, 0, 0, shade)
-    end
-
     def drop
-      @from.dispose if @from && !@from.disposed?
-      if @cover && !@cover.disposed?
-        @cover.bitmap.dispose
-        @cover.dispose
+      @cover.dispose if @cover && !@cover.disposed?
+      if @page && !@page.disposed?
+        @page.bitmap.dispose
+        @page.dispose
       end
+      @from.dispose if @from && !@from.disposed?
       @view.dispose if @view && !@view.disposed?
-      @from = @cover = @view = nil
+      @from = @cover = @page = @view = nil
     end
 
     # The back of your card, in its own color
@@ -64798,6 +64781,17 @@ module DeckUI
   BADGE_EDGE = %w[..#####.. .#######. ######### ######### ######### ######### ######### .#######. ..#####..].freeze unless const_defined?(:BADGE_EDGE, false)
   BADGE_CHECK = %w[.#####. #####o# ####oo# #o#oo## #ooo### ##o#### .#####.].freeze unless const_defined?(:BADGE_CHECK, false)
 
+  # A pushpin, for what's pinned
+  PUSHPIN = %w[..rrrrr.. .rwrrrdr. ..rrrdr.. ..rwrdr.. ..rwrdr.. .rwrrrdr. rrrrrrrdr ....s.... ....s.... ....s....].freeze unless const_defined?(:PUSHPIN, false)
+
+  def self.pushpin(bmp, x, y)
+    inks = { "r" => Color.new(232, 68, 72), "w" => Color.new(255, 176, 168), "d" => Color.new(164, 34, 56), "s" => Color.new(212, 216, 228) }
+    dark = Color.new(16, 16, 22)
+    spots = PUSHPIN.each_with_index.flat_map { |row, down| row.chars.each_with_index.map { |ink, across| [across, down, ink] } }.reject { |spot| spot[2] == "." }
+    spots.each { |across, down, _ink| bmp.fill_rect(x + across * 2 - 2, y + down * 2, 6, 2, dark); bmp.fill_rect(x + across * 2, y + down * 2 - 2, 2, 6, dark) }
+    spots.each { |across, down, ink| bmp.fill_rect(x + across * 2, y + down * 2, 2, 2, inks[ink]) }
+  end
+
   def self.shown_badge(bmp, x, y)
     dark = Color.new(16, 16, 22)
     paint(bmp, BADGE_EDGE, x, y, 2, dark, nil)
@@ -65199,8 +65193,11 @@ module DeckQuestLog
       DeckStyle.box(bmp, 34, y, 444, tall, DeckTheme[:good], DeckTheme[:lit])
       middle = y + tall / 4 * 2
       if pin[:medal] then bmp.blt(40, middle - 34, DeckMedals.picture, pin[:medal])
-      else DeckStar.big(bmp, 58, middle - 18, true)
+      else   # An area, by its picture in Collections
+        @areas = Bitmap.new("Graphics/Pictures/collections_plus") if !@areas || @areas.disposed?
+        bmp.blt(60, middle - 14, @areas, Rect.new(28, 0, 28, 28))
       end
+      DeckUI.pushpin(bmp, pin[:medal] ? 90 : 82, middle - (pin[:medal] ? 34 : 24))
       count = pin[:far] ? "#{DeckPlus.commas(pin[:far][0])}/#{DeckPlus.commas(pin[:far][1])}" : ""
       side = count.empty? ? 0 : bmp.text_size(count).width + 12
       y += 2
@@ -66189,6 +66186,8 @@ class DeckCollectionsBook < DeckCollectionsTwo
       blt_item(bmp, item[:prize], 20, y - 3, finished?(item) ? 255 : 60) if cat == :pokemon
     end
     if item[:key] && DeckPin.pinned == item[:key]
+      DeckUI.pushpin(bmp, left, y + 10)
+      left += 26
       tag = _INTL("Pinned")
       side = bmp.text_size(tag).width
       if cat == :areas
@@ -66206,7 +66205,9 @@ class DeckCollectionsBook < DeckCollectionsTwo
     count = "#{DeckPlus.commas(item[:done])}/#{DeckPlus.commas(item[:of])}"
     side = bmp.text_size(count).width + 4
     DeckStyle.write(bmp, 486 - side, y + 5, side, count, :text, 2)
-    DeckEffects.write(bmp, 66, y + 5, 410 - side, item[:name], item[:key] && DeckPin.pinned == item[:key] ? :good : here ? :here : :soft)
+    pinned = item[:key] && DeckPin.pinned == item[:key]
+    DeckUI.pushpin(bmp, 66, y + 10) if pinned
+    DeckEffects.write(bmp, pinned ? 92 : 66, y + 5, (pinned ? 384 : 410) - side, item[:name], pinned ? :good : here ? :here : :soft)
     bar(bmp, 66, y + 38, 420, item[:done], item[:of])
   end
 
