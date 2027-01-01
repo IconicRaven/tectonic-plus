@@ -1,5 +1,5 @@
-version 1.5.4
-Data/PluginScripts.rxdata	2442613	2120778447
+version 1.5.5
+Data/PluginScripts.rxdata	2447226	2896433546
 Graphics/Characters/Followers shiny/ARCANINE.png	5080	2821951609
 Graphics/Characters/Followers shiny/AZUMARILL.png	3885	4066683062
 Graphics/Characters/Followers shiny/AZURILL.png	2797	2993466296
@@ -39,7 +39,7 @@ Graphics/Pictures/Town Map/Map Extras/Underground River.png	969	2522414374
 Graphics/Pictures/Town Map/Map Extras/Volcanic Shore.png	968	528627011
 Graphics/Pictures/Town Map/Map Extras/Windborn Island.png	5383	3812893060
 Graphics/Pictures/Town Map/Region Maps/Map_Makya.png	31811	4177305756
-Graphics/Pictures/collections_plus.png	1408	3815335987
+Graphics/Pictures/collections_plus.png	1871	3381385485
 Graphics/Pictures/medals_plus.png	376542	377287967
 Graphics/Pictures/medals_plus_shapes.png	43553	1608070366
 Graphics/Pictures/ribbons_plus.png	37395	1228905007
@@ -143,7 +143,7 @@ Graphics/Pokemon/Icons/LEDYBA_blue.png	1368	332401668
 Graphics/Pokemon/Icons/LEDYBA_green.png	1304	447238402
 Graphics/Pokemon/Icons/LEDYBA_pink.png	1358	3491473551
 Graphics/Pokemon/Icons/LEDYBA_yellow.png	1350	3757201973
-Plugins/Tectonic Plus/CHANGES.txt	107810	940175396
+Plugins/Tectonic Plus/CHANGES.txt	108333	2651883168
 Plugins/Tectonic Plus/CREDITS.txt	1384	522636834
 Plugins/Tectonic Plus/Center/switch.png	563	18573974
 Plugins/Tectonic Plus/Examples/area_card_0.png	8198	2757380141
@@ -270,7 +270,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	2962226	1289513493
+Plugins/Tectonic Plus/TectonicPlus.rb	2980275	1756556382
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844
@@ -299,5 +299,5 @@ Plugins/Tectonic Plus/Title/plate_7.png	8211	2091225651
 Plugins/Tectonic Plus/Title/plate_8.png	7321	2640614584
 Plugins/Tectonic Plus/Title/plate_9.png	3255	4288915458
 Plugins/Tectonic Plus/Title/splash.png	3334	167410691
-Plugins/Tectonic Plus/meta.txt	99	169483396
+Plugins/Tectonic Plus/meta.txt	99	313577184
 Plugins/Tectonic Plus/screen.frag	12570	3989000312

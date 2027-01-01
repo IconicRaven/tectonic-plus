@@ -8035,8 +8035,8 @@ module DeckStyle
       x += 18
     end
     if pokemon.shiny? && star
-      write_star(bmp, x, y + 8, pokemon)
-      x += 18
+      write_star(bmp, x + 2, y + 8, pokemon)
+      x += 28
     end
     return x
   end
@@ -13281,7 +13281,7 @@ class DeckDataBox < PokemonDataBox
     pbSetSmallFont(bmp)
     level = "Lv. #{@battler.level}"
     if @narrow   # A long name in the narrower box gives up the dot and the gap, the others read like every other box
-      signs = ([0, 1].include?(@battler.displayGender) ? 16 : 0) + (@battler.shiny? ? 18 : 0)
+      signs = ([0, 1].include?(@battler.displayGender) ? 16 : 0) + (@battler.shiny? ? 30 : 0)
       pbSetSystemFont(bmp) if @side < 3
       long = bmp.text_size(@battler.name).width + signs
       pbSetSmallFont(bmp)
@@ -13292,11 +13292,13 @@ class DeckDataBox < PokemonDataBox
     room = box_wide - 24 - wide
     gender = @battler.displayGender
     room -= 16 if [0, 1].include?(gender)
-    room -= 18 if @battler.shiny?
+    room -= 30 if @battler.shiny?
     signs = [0, 1].include?(gender) || @battler.shiny?
     room += DeckStyle.on? ? (signs ? -4 : 6) : 0   # Chicago's letters carry their own room; signs keep a gap before the level
     pbSetSystemFont(bmp) if @side < 3
-    DeckStyle.write(bmp, 12, @plan[:name], room, @battler.name, @battler.empowered? ? :accent : :text)
+    if @battler.shiny? && bmp.text_size(@battler.name).width > room then DeckEffects.write(bmp, 12, @plan[:name], room, @battler.name, @battler.empowered? ? :accent : :text)   # Narrow letters before it has to scroll
+    else DeckStyle.write(bmp, 12, @plan[:name], room, @battler.name, @battler.empowered? ? :accent : :text)
+    end
     x = 14 + [bmp.text_size(@battler.name).width, room].min
     if [0, 1].include?(gender)
       DeckStyle.write(bmp, x, @plan[:name], 16, gender == 0 ? "♂" : "♀", gender == 0 ? :male : :female)
@@ -15891,7 +15893,7 @@ class PokemonGameInfoMenu_Scene
     next deck_commands.bind(self).call(commands) if DeckUI.true_classic?
     spot = commands.length - 1   # Above Cancel
     loop do
-      more = { "Today" => DeckGoalsPage, "Medals" => DeckAchievements, "Your Journey" => DeckJourneyScreen, "Donation Log" => DeckDonateLog, "Photo Album" => DeckAlbum }
+      more = { "Today" => DeckGoalsPage, "Medals" => DeckAchievements, "Your Journey" => DeckJourneyBook, "Donation Log" => DeckDonateLog, "Photo Album" => DeckAlbum }
       more = { "Photo Album" => DeckAlbum } if !DeckStyle.on?
       picked = deck_commands.bind(self).call(commands[0...spot] + more.keys + commands[spot..-1])
       break picked >= spot + more.length ? picked - more.length : picked if !picked.between?(spot, spot + more.length - 1)
@@ -24365,8 +24367,11 @@ class DeckDonateLog
       y = 56 + i * 35
       here = @above + i == @here
       DeckStyle.box(bmp, 8, y, 274, 33, DeckTheme[:edge], DeckTheme[:lit]) if here
-      DeckStyle.write(bmp, 18, y + 2, 186, one[:name], one[:shiny] ? :accent : :text)
-      draw_star(bmp, 22 + [bmp.text_size(one[:name]).width, 186].min, y + 8) if one[:shiny]
+      if one[:shiny]
+        DeckEffects.write(bmp, 18, y + 2, 150, one[:name], :accent)
+        draw_star(bmp, 24 + [bmp.text_size(one[:name]).width, 150].min, y + 8)
+      else DeckStyle.write(bmp, 18, y + 2, 186, one[:name], :text)
+      end
       words = "LV. #{one[:level]}"
       DeckUI.tiny_text(bmp, 272 - DeckUI.tiny_width(words), y + 12, words, DeckTheme[:soft])
     end
@@ -26316,7 +26321,7 @@ module DeckTips
     :settings => "New: A star marks the recommended choice. The basics are on each page, and the rest under More Settings at the bottom.",
     :pc       => "New: R2 shows a Pokémon's details, gifts, tags, moves or origin. Tags are in the menu of every Pokémon, and Search > Tag finds them in every box.",
     :party    => "New: Level Up in a Pokémon's menu uses stored Exp. and Exp. Candies to reach the level you pick. X moves Pokémon around.",
-    :journey  => "New: Press Y to sort Your Journey. Your Trainer Level is on your Trainer Card, in the start menu under your name.",
+    :journey  => "Everything worth remembering is kept here. Press L1 and R1 for just your Pokémon, badges, medals or photos.",
     :album    => "New: Press Y to see your photos by place. On a photo, Y hides or shows where and when it was taken.",
     :map      => "A star marks every place where you've earned all the Area stars.",
     :tags     => "Tags are names of your own for Pokémon, each in its own color. Protect a tag in Manage Tags to keep Pokémon with it from being donated."
@@ -36823,7 +36828,7 @@ class DeckDataBox
   alias_method :deck_put_before_gold, :put if !method_defined?(:deck_put_before_gold)
   def put(bmp, name, x, y)
     return deck_put_before_gold(bmp, name, x, y) if name != "shiny"
-    bmp.blt((x - 3) / 2 * 2, (y - 3) / 2 * 2, DeckShiny.gold_star, DeckShiny.gold_star.rect)
+    bmp.blt((x + 2) / 2 * 2, (y - 3) / 2 * 2, DeckShiny.gold_star, DeckShiny.gold_star.rect)
   end
 end
 
@@ -41554,12 +41559,18 @@ module DeckStyle
   # other, the signs go in the picture's corner just above it
   def self.summary_name(bmp, pokemon)
     signs = (pokemon.male? || pokemon.female?) && !pokemon.egg? ? 22 : 0
-    signs += 18 if pokemon.shiny?
     named = bmp.text_size(pokemon.name).width
-    return write_name(bmp, 16, 214, pokemon.shiny? ? 158 : 176, pokemon) if named + signs <= 176
-    write(bmp, 16, 214, 178, pokemon.name)   # The signs go in the picture's top corner, and the name has the row
-    write(bmp, 172, 54, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female) if signs % 18 == 4 || signs == 22
-    write_star(bmp, 168, 244, pokemon) if pokemon.shiny?   # Beside the level, where no picture covers it
+    if pokemon.shiny? && !pokemon.egg?   # After the name, or else beside the level, or beside the types when the HP is there
+      level = bmp.text_size(DeckUI.level_words(pokemon)).width
+      hp = bmp.text_size("#{pokemon.hp}/#{pokemon.totalhp}").width
+      if named + signs + 28 <= 172 then write_star(bmp, 18 + named + signs, 222, pokemon)
+      elsif level + 12 + hp > 172 then write_star(bmp, 130, 242, pokemon)
+      else write_star(bmp, 168, 289, pokemon)
+      end
+    end
+    return write_name(bmp, 16, 214, 176, pokemon, :text, false) if named + signs <= 176
+    write(bmp, 16, 214, 178, pokemon.name)   # The sign goes in the picture's top corner, and the name has the row
+    write(bmp, 172, 54, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female) if signs == 22
   end
 end
 
@@ -56838,7 +56849,7 @@ module DeckStyle
       end
       level = DeckUI.level_words(pokemon)
       signed = (pokemon.male? || pokemon.female?) && !pokemon.egg?
-      long = bmp.text_size(pokemon.name).width + (signed ? 22 : 0) + (pokemon.shiny? ? 18 : 0) > 172
+      long = bmp.text_size(pokemon.name).width + (signed ? 22 : 0) + (pokemon.shiny? ? 28 : 0) > 172
       level = "Lv. #{pokemon.level}" if long || bmp.text_size(level).width > 108   # The cap is on the other pages
       write(bmp, 80, 56, 108, level, DeckUI.level_color(pokemon))
       if stat   # What matters for a kind of move, in place of the HP
@@ -56849,7 +56860,7 @@ module DeckStyle
       if long   # Its signs go by its level
         write(bmp, 14, 110, 178, pokemon.name)
         write(bmp, 172, 56, 18, pokemon.male? ? "♂" : "♀", pokemon.male? ? :male : :female) if signed
-        write_star(bmp, 170, 88, pokemon) if pokemon.shiny?
+        write_star(bmp, 10, 56, pokemon) if pokemon.shiny?   # On its picture's corner, clear of the numbers
       else write_name(bmp, 16, 110, 172, pokemon)   # The whole width, so a name never gets cut short
       end
       type_row(bmp, 102, 138, pokemon.types.uniq.first(2), true)
@@ -61191,10 +61202,8 @@ class PokemonPokedex_Scene
     deck_refresh_before_shiny
     return if !deck_shiny?
     bmp = @sprites["overlay"].bitmap
-    star = DeckShiny.gold_star
-    title = @searchResults ? _INTL("Search results") : _INTL("MasterDex")
-    pbSetSystemFont(bmp)
-    bmp.blt((18 + bmp.text_size(title).width + 8) / 2 * 2, 16, star, star.rect)
+    star = DeckShiny.gold_star   # By the picture of the one you're on: the top row is full
+    bmp.blt(12, 288, star, star.rect)
   rescue StandardError => e
     DeckUI.note_error("MasterDex sparkle", e)
   end
@@ -66498,5 +66507,362 @@ module DeckShiny
       bmp.blt((size - art.width) / 2, (size - art.height) / 2, art, art.rect)
       return bmp
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.5: YOUR JOURNEY, LIKE THE BAG AND COLLECTIONS. Every memory has its picture on its line and
+# is told in the box below: who it was, where, and on which day of the journey. A page for each kind
+#===============================================================================
+class DeckJourneyBook
+  include DeckItemPictures
+
+  PAGES = [[:all, "Your Journey", 9], [:big, "Milestones", 12], [:pokemon, "Pokémon", 3], [:shiny, "Shinies", 5], [:badge, "Badges", 10],
+           [:plus, "Medals", 7], [:photo, "Photos", 11]].freeze unless const_defined?(:PAGES, false)
+  KINDS = { :big => %i[start badge champion legend shiny species], :pokemon => %i[start joined shiny legend evolve prime trade], :shiny => %i[shiny],
+            :badge => %i[badge champion], :plus => %i[plus], :photo => %i[photo] }.freeze unless const_defined?(:KINDS, false)
+  NOTHING = { :all => "It starts here.", :big => "Your first badge will be here.", :pokemon => "Who joins you is kept here.", :shiny => "No shiny Pokémon yet.",
+              :badge => "No badges yet.", :plus => "No medals yet.", :photo => "No photos yet." }.freeze unless const_defined?(:NOTHING, false)
+  SHOWN = 4 unless const_defined?(:SHOWN, false)
+  TALL = 42 unless const_defined?(:TALL, false)
+
+  class << self; attr_accessor :last, :oldest; end
+
+  def initialize
+    @page = (DeckJourneyBook.last || 0).clamp(0, PAGES.length - 1)
+    @here = @top = 0
+    @spots = {}
+    @small = {}
+    @big = {}
+  end
+
+  def kind; return PAGES[@page][0]; end
+
+  def everything
+    return @all if @all
+    @all = with_photos(DeckJourney.all)
+    @first_at = @all.map { |one| one[:at] }.compact.min
+    return @all
+  end
+
+  # The ones taken on this journey, each on its day. Some from one place on one day share a line
+  def with_photos(all)
+    taken = DeckJourney.data[:moments].select { |one| one[:kind] == :photo }.map { |one| one[:file].to_s }
+    return all if taken.empty?
+    album = DeckAlbum.new
+    album.find_new
+    mine = (album.instance_variable_get(:@photos) || []).select { |photo| taken.include?(File.basename(photo.path)) }
+    mine = mine.map { |photo| { :kind => :photo, :at => photo.time.to_i, :place => photo.place, :photos => [photo] } }
+    dated, rest = all.partition { |one| one[:at] && one[:kind] != :start }
+    return DeckJourney.together((dated + mine).each_with_index.sort_by { |one, i| [-one[:at], i] }.map(&:first)) + rest
+  rescue StandardError => e
+    DeckUI.note_error("Journey photos", e)
+    return all
+  end
+
+  def list
+    return @lists[kind] if @lists && @lists[kind]
+    @lists ||= {}
+    found = kind == :all ? everything : everything.select { |one| KINDS[kind].include?(one[:kind]) }
+    return @lists[kind] = DeckJourneyBook.oldest ? found.reverse : found
+  end
+
+  def now; return list[@here]; end
+  def day_of(one); return one[:at] && @first_at ? Time.at(one[:at]).to_date_number - Time.at(@first_at).to_date_number + 1 : nil; end
+
+  def main
+    DeckTips.once(:journey)
+    pbFadeOutIn do
+      @viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      @viewport.z = 99_999
+      @sprite = Sprite.new(@viewport)
+      @sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      everything
+      hints
+      draw
+    end
+    DeckUI.during(:journey_book) { run }
+  ensure
+    DeckJourneyBook.last = @page
+    pbFadeOutIn do
+      (@small.values + @big.values).each { |one| one.dispose if one && !one.disposed? }
+      drop_icons
+      DeckPlacePicture.forget
+      @icons_plus.dispose if @icons_plus
+      if @sprite
+        @sprite.bitmap.dispose
+        @sprite.dispose
+        @viewport.dispose
+      end
+    end
+  end
+
+  def hints
+    found = [[:L1, ""], [:R1, "Page"]]
+    found.push([:A, "View"]) if now && now[:photos]
+    found.push([:A, "Summary"]) if now && now[:pokemon]
+    found.push([:Y, DeckJourneyBook.oldest ? "Newest First" : "Oldest First"]) if list.length > 1
+    DeckUI::HINTS[:journey_book] = found + [[:B, "Back"]]
+  end
+
+  def run
+    resting = 0
+    loop do
+      Graphics.update
+      Input.update
+      side = Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::LEFT) ? -1 : Input.trigger?(Input::JUMPDOWN) || Input.trigger?(Input::RIGHT) ? 1 : 0
+      step = Input.repeat?(Input::UP) ? -1 : Input.repeat?(Input::DOWN) ? 1 : 0
+      if Input.trigger?(Input::BACK)
+        pbPlayCloseMenuSE
+        break
+      elsif side != 0
+        @spots[kind] = [@here, @top]
+        @page = (@page + side) % PAGES.length
+        @here, @top = @spots[kind] || [0, 0]
+        pbSEPlay("GUI summary change page")
+      elsif Input.trigger?(Input::USE) && now && (now[:photos] || now[:pokemon]) then look
+      elsif Input.trigger?(Input::SPECIAL) && list.length > 1
+        DeckJourneyBook.oldest = !DeckJourneyBook.oldest
+        @lists = nil
+        @spots = {}
+        @here = @top = 0
+        pbPlayDecisionSE
+      elsif step != 0 && list.length > 1
+        there = DeckWrap.row(@here, step, 1, list.length)
+        next if there == @here
+        @here = there
+        pbPlayCursorSE
+      else   # Its picture is made once the cursor rests, so going down the list stays smooth
+        resting += 1
+        draw if resting == 4 && now && !@big.key?(now.object_id)
+        next
+      end
+      resting = 0
+      hints
+      draw(false)
+    end
+  end
+
+  def look
+    pbPlayDecisionSE
+    if now[:photos]
+      left = DeckAlbum.new.show_some(now[:photos].clone, @viewport)
+      if left.empty?
+        @all = @lists = nil
+        @here = @here.clamp(0, [list.length - 1, 0].max)
+      else now[:photos] = left
+      end
+    else
+      pbFadeOutIn { PokemonSummaryScreen.new(PokemonSummary_Scene.new).pbStartScreen([now[:pokemon]], 0) }
+    end
+  end
+
+  #--- Drawing
+
+  def icon(bmp, number, x, y, strong = 255)
+    @icons_plus ||= (Bitmap.new("Graphics/Pictures/collections_plus") rescue nil)
+    bmp.blt(x, y, @icons_plus, Rect.new(number * 28, 0, 28, 28), strong) if @icons_plus
+  end
+
+  def draw(ready = true)
+    bmp = @sprite.bitmap
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    pbSetSystemFont(bmp)
+    DeckStyle.box(bmp, 4, 8, 504, 252, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 264, 504, 112, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 12, 14, 488, 36, DeckTheme[:edge], DeckTheme[:box])
+    DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckTheme[:accent], nil)
+    DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckTheme[:accent], nil)
+    DeckStyle.write(bmp, 150, 16, 212, _INTL(PAGES[@page][1]), :accent, 1)
+    days = @first_at ? Time.now.to_date_number - Time.at(@first_at).to_date_number + 1 : 1
+    DeckStyle.write(bmp, 366, 16, 100, kind == :all ? _INTL("Day {1}", days) : list.sum { |one| one[:photos] && one[:kind] == :photo ? one[:photos].length : 1 }.to_s, :text, 2)
+    DeckStyle.write(bmp, 46, 16, 100, _INTL("Oldest"), :soft) if DeckJourneyBook.oldest
+    PAGES.each_with_index do |(_kind, _name, number), i|
+      x = 130 + i * 36
+      DeckStyle.box(bmp, x - 2, 54, 32, 32, DeckStyle[:edge], DeckStyle[:lit]) if i == @page
+      icon(bmp, number, x, 56, i == @page ? 255 : 150)
+    end
+    if list.empty?
+      DeckStyle.write(bmp, 16, 152, 480, _INTL(NOTHING[kind]), :soft, 1)
+      return DeckStyle.write(bmp, 16, 304, 480, _INTL("Go and make some memories!"), :soft, 1)
+    end
+    @top = @top.clamp(@here - SHOWN + 1, @here).clamp(0, [list.length - SHOWN, 0].max)
+    list[@top, SHOWN].each_with_index { |one, i| draw_row(bmp, one, 88 + i * TALL, @top + i) }
+    if list.length > SHOWN
+      bmp.fill_rect(498, 90, 4, 164, DeckStyle[:slot])
+      size = [164 * SHOWN / list.length / 2 * 2, 12].max
+      bmp.fill_rect(498, 90 + (164 - size) * @top / (list.length - SHOWN) / 2 * 2, 4, size, DeckStyle[:soft])
+    end
+    draw_memory(bmp, now, ready)
+  end
+
+  # The day is on the first line of it that's shown, and on the one you're on
+  def draw_row(bmp, one, y, i)
+    here = i == @here
+    DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+    draw_small(bmp, one, 50, y + TALL / 2)
+    day = day_of(one)
+    before = i > @top ? day_of(list[i - 1]) : nil
+    tag = !one[:at] ? _INTL("Long ago") : here || day != before ? _INTL("Day {1}", day) : ""
+    side = tag.empty? ? 0 : bmp.text_size(tag).width + 4
+    DeckStyle.write(bmp, 486 - side, y + 5, side, tag, here ? :accent : :faint, 2) if side > 0
+    color = { :shiny => :gold, :champion => :gold, :start => :good }[one[:kind]]
+    DeckEffects.write(bmp, 88, y + 5, 386 - side, headline(one), color || (here ? :here : :soft))
+  end
+
+  def headline(one)
+    return _INTL("Team photo") if one[:kind] == :photo && one[:photos].length == 1 && File.basename(one[:photos][0].path) =~ /Team/
+    return _INTL("{1}: {2}", DeckJourney.place(one), DeckJourney.words(one).downcase) if one[:kind] == :area && DeckJourney.place(one)
+    return _INTL("{1} in {2}", DeckJourney.words(one).sub(/\AA photo/, "Photo"), DeckJourney.place(one)) if one[:kind] == :photo && DeckJourney.place(one)
+    return DeckJourney.words(one)
+  end
+
+  # The picture on a line, with its middle there
+  def draw_small(bmp, one, x, y)
+    if one[:kind] == :area then return DeckStar.big(bmp, x - 17, y - 17, true)
+    elsif one[:kind] == :photo then return icon(bmp, 11, x - 14, y - 14)
+    elsif one[:kind] == :species then return draw_icon(bmp, :POKEBALL, x, y)
+    elsif one[:kind] == :donated then return one[:item] ? draw_icon(bmp, one[:item], x, y) : icon(bmp, 8, x - 14, y - 14)
+    end
+    picture = @small.key?(one.object_id) ? @small[one.object_id] : @small[one.object_id] = small_for(one)
+    return icon(bmp, one[:kind] == :champion ? 12 : 7, x - 14, y - 14) if !picture
+    wide, tall = [picture.width, 60].min, [picture.height, TALL + 4].min
+    bmp.blt((x - wide / 2) / 2 * 2, (y - tall / 2) / 2 * 2, picture, Rect.new((picture.width - wide) / 2, (picture.height - tall) / 2, wide, tall))
+  end
+
+  def small_for(one)
+    if one[:pokemon] then return frame(GameData::Species.icon_filename_from_pokemon(one[:pokemon]), DeckTeamColors.of(one[:pokemon]))
+    elsif one[:to] then return DeckTeamColors.as(one[:color]) { frame(GameData::Species.icon_filename(one[:kind] == :prime ? one[:from] : one[:to], one[:form].to_i)) }
+    elsif one[:kind] == :badge then return Bitmap.new("Graphics/Pictures/Trainer Card/DISPLAY_BADGE_#{one[:number]}")
+    elsif one[:kind] == :plus || one[:kind] == :champion
+      spot = medal_spot(one)
+      return spot && half(DeckMedals.picture, spot)
+    end
+    return nil
+  rescue StandardError => e
+    DeckUI.note_error("Journey", e)
+    return nil
+  end
+
+  # An icon file is two pictures side by side. Only what's drawn in the first, so it sits in the middle
+  def frame(file, color = nil)
+    whole = color ? DeckTeamColors.as(color) { Bitmap.new(file) } : Bitmap.new(file)
+    size = whole.height
+    picture = Bitmap.new(size, size)
+    picture.blt(0, 0, whole, Rect.new(0, 0, size, size))
+    whole.dispose
+    return picture
+  end
+
+  def medal_spot(one)
+    return DeckMedals.spot(DeckMedals::PLACES["T:BECOME_CHAMPION"]) if one[:kind] == :champion
+    name = one[:name].to_s
+    name = "Full Box" if name == "Full House"
+    step = DeckPin.step_of(name)
+    return DeckMedals.spot(DeckMedals::PLACES["P:#{step[0]}"] + step[1] - 1) if step
+    place = DeckMedals::PLACES["P:#{name}"] || (DeckPin::BETWEEN[name] && DeckMedals::PLACES["P:#{DeckPin::BETWEEN[name]}"])
+    return place && DeckMedals.spot(place + [one[:rank].to_i - 1, 0].max)
+  end
+
+  # At half its size, one dot for each of the game's
+  def half(source, spot)
+    part = Bitmap.new(spot.width, spot.height)
+    part.blt(0, 0, source, spot)
+    dots = part.raw_data.unpack("N*")
+    part.dispose
+    picture = Bitmap.new(spot.width / 2, spot.height / 2)
+    picture.raw_data = Array.new(picture.height) { |y| Array.new(picture.width) { |x| dots[y * 2 * spot.width + x * 2] } }.flatten.pack("N*")
+    return picture
+  end
+
+  #--- The one you're on, told
+
+  def draw_memory(bmp, one, ready)
+    wide = one[:photos] || one[:kind] == :area || one[:team] ? 156 : 96
+    DeckStyle.box(bmp, 12, 272, wide, 96, wide == 156 ? DeckTheme[:edge] : DeckTheme[:slot], DeckTheme[:slot])
+    if @big.key?(one.object_id) || ready
+      @big[one.object_id] = big_for(one) if !@big.key?(one.object_id)
+      picture = @big[one.object_id]
+      if picture then bmp.blt((12 + (wide - picture.width) / 2) / 2 * 2, (272 + (96 - picture.height) / 2) / 2 * 2, picture, picture.rect)
+      else draw_small(bmp, one, 12 + wide / 2, 320)
+      end
+    end
+    left = 12 + wide + 14
+    room = 494 - left
+    words = DeckStyle.wrap(bmp, story(one), room).first(3)
+    words.each_with_index { |line, i| DeckStyle.write(bmp, left, 268 + i * 24, room, line, :text) }
+    place = DeckJourney.place(one)
+    place = nil if one[:kind] == :area || place.to_s.empty?
+    date = one[:at] ? Time.at(one[:at]).strftime(Time.at(one[:at]).year == Time.now.year ? "%b %-d" : "%b %-d, %Y") : _INTL("Some time ago")
+    DeckEffects.write(bmp, left, 342, room, [place, date].compact.join(", "), :soft)
+  end
+
+  def big_for(one)
+    if one[:photos]
+      whole = Bitmap.new(one[:photos][0].path)
+      size = [152.0 / whole.width, 92.0 / whole.height].min
+      picture = Bitmap.new((whole.width * size).round, (whole.height * size).round)
+      picture.stretch_blt(picture.rect, whole, whole.rect)
+      whole.dispose
+      return picture
+    elsif one[:pokemon]
+      return DeckTeamColors.as(DeckTeamColors.of(one[:pokemon])) { DeckStyle.half_portrait(one[:pokemon].species_data, 92, 92, one[:pokemon].shiny?) }
+    elsif one[:to]
+      data = GameData::Species.get_species_form(one[:kind] == :prime ? one[:from] : one[:to], one[:form].to_i)
+      return DeckTeamColors.as(one[:color]) { DeckStyle.half_portrait(data, 92, 92) }
+    elsif one[:kind] == :badge
+      whole = Bitmap.new("Graphics/Pictures/Trainer Card/DISPLAY_BADGE_#{one[:number]}")
+      picture = Bitmap.new(whole.width * 2, whole.height * 2)
+      picture.stretch_blt(picture.rect, whole, whole.rect)
+      whole.dispose
+      return picture
+    elsif one[:team]
+      picture = Bitmap.new(152, 92)
+      one[:team].first(6).each_with_index do |(species, form, color), i|
+        face = DeckTeamColors.as(color) { frame(GameData::Species.icon_filename(species, form.to_i)) }
+        picture.blt(i % 3 * 50 + 1, i / 3 * 46, face, Rect.new((face.width - 50) / 2, (face.height - 46) / 2 + 2, 50, 46))
+        face.dispose
+      end
+      return picture
+    elsif one[:kind] == :area && one[:map].to_i > 0
+      picture = DeckPlacePicture.draw(DeckItems.area_map(one[:map]) || one[:map])
+      return picture
+    elsif one[:kind] == :plus && (spot = medal_spot(one))
+      picture = Bitmap.new(spot.width, spot.height)
+      picture.blt(0, 0, DeckMedals.picture, spot)
+      return picture
+    end
+    return nil
+  rescue StandardError => e
+    DeckUI.note_error("Journey picture", e)
+    return nil
+  end
+
+  def story(one)
+    who = one[:pokemon]
+    case one[:kind]
+    when :start then return _INTL("{1} was there from the very start, and it's Lv. {2} now.", who.name, who.level)
+    when :joined, :shiny, :legend
+      met = { 1 => _INTL("hatched from an Egg"), 2 => _INTL("came to you in a trade") }[who.obtain_method] || (who.obtain_level.to_i > 0 ? _INTL("joined you at Lv. {1}", who.obtain_level) : _INTL("joined you"))
+      opening = one[:kind] == :shiny ? _INTL("What a sparkle! ") : one[:kind] == :legend ? _INTL("A legend! ") : ""
+      return opening + (who.level > who.obtain_level.to_i ? _INTL("{1} {2}. Look at it now: Lv. {3}!", who.name, met, who.level) : _INTL("{1} {2}.", who.name, met))
+    when :evolve then return _INTL("{1} grew from {2} into {3}!", one[:name], DeckJourney.species_name(one[:from]), DeckJourney.species_name(one[:to]))
+    when :prime then return _INTL("{1} took on the strength of {2}.", one[:name], DeckJourney.species_name(one[:to]))
+    when :trade then return _INTL("{1} went to {2}, and {3} came to you.", one[:gave], one[:with], one[:name])
+    when :badge then return _INTL("Badge {1} of {2}! The {3} Badge is yours.", one[:number], TOTAL_BADGES, badgeName[one[:number] - 1])
+    when :champion then return _INTL("You became the Champion of Makya! This is the team that did it.")
+    when :area
+      return one[:what] == :all ? _INTL("You did everything there is to do in {1}!", DeckJourney.place(one)) : one[:what] == :trainers ? _INTL("You perfected every trainer in {1}!", DeckJourney.place(one)) : one[:what] == :items ? _INTL("You found every item in {1}!", DeckJourney.place(one)) : _INTL("You caught everyone who lives in {1}!", DeckJourney.place(one))
+    when :donated then return _INTL("You've found a good home for {1} Pokémon.", one[:count])
+    when :species then return _INTL("{1} kinds of Pokémon in your MasterDex!", DeckPlus.commas(one[:count]))
+    when :photo then return one[:photos].length > 1 ? _INTL("You took {1} photos that day.", one[:photos].length) : _INTL("You stopped to take a photo.")
+    when :plus
+      return _INTL("New title: {1}. Wear it on your Trainer Card!", one[:name]) if one[:title]
+      name = one[:rank].to_i > 0 ? "#{one[:name]} (#{DeckPlus::RANKS[one[:rank] - 1][0]})" : one[:name].to_s
+      goal = (DeckUI.achievement_words(name) rescue nil).to_s
+      return goal.empty? ? _INTL("You earned a medal: {1}.", name) : _INTL("Medal earned: {1}", goal)
+    end
+    return DeckJourney.about(one).to_s
   end
 end

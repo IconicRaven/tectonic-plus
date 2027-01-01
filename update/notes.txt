@@ -1,3 +1,8 @@
+Version 1.5.5
+- Shiny sparkles have more room: by the picture in the MasterDex, beside the level on the Summary, and with space around them in battle. Long names of shiny Pokémon fit in battle in narrower letters.
+- Your Journey looks like the Bag and Collections now. Every memory has its picture on its line, and the box below tells it. [L1] and [R1] go to milestones, Pokémon, shinies, badges, medals and photos. [Y] puts the oldest first.
+- The photos you take show up in Your Journey, as they were always meant to.
+
 Version 1.5.4
 - New shiny sparkles: one big and two small, with a glow and a thin edge so they stand out on any color. The burst when a shiny Pokémon appears uses them too.
 
