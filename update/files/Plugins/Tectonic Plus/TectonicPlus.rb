@@ -67779,16 +67779,15 @@ class DeckSimPage
   # How strong a move is, in a color: a big one, a good one, or a small one
   def power_of(move)
     power = move.base_damage.to_i
-    return [_INTL("Status"), :faint, 0] if power == 0
+    return ["---", :faint, 0] if power == 0   # Its kind is right beside it, or under the list
     return [_INTL("Varies"), :text, 0] if power == 1
     return [power.to_s, power >= 90 ? :good : power >= 60 ? :gold : :low, power]
   end
 
   # What counts about a move, in one row: its kind, its strength with a bar, how often it hits, and its PP
   def move_facts(bmp, move, y)
-    DeckStyle.category_badge(bmp, 14, y + 1, move.category)
+    DeckStyle.category_badge(bmp, 14, y - 1, move.category)
     words, ink, power = power_of(move)
-    words, ink = "---", :faint if power == 0 && move.base_damage.to_i == 0
     hits = move.accuracy.to_i == 0 ? _INTL("Always") : "#{move.accuracy}%"
     [[86, 142, _INTL("Power"), words, ink], [232, 144, _INTL("Hits"), hits, :text], [380, 118, _INTL("PP"), move.total_pp.to_s, :text]].each do |x, wide, name, value, color|
       DeckStyle.box(bmp, x, y, wide, 28, DeckTheme[:slot], DeckTheme[:slot])
@@ -68132,7 +68131,7 @@ class DeckSimHome < DeckSimPage
     DeckEffects.write(bmp, left, y + 4, edge - left, title, here ? :here : :text)
     type = %i[leader champion].include?(foe.group) && DeckSim.best_type(foe)
     spot = [left + wide + 14, 190].max / 2 * 2
-    DeckStyle.type_badge(bmp, spot, y + 7, type) if type && spot + 70 <= edge
+    DeckStyle.type_badge(bmp, spot, y + 5, type) if type && spot + 70 <= edge
   end
 
   # A Gym Leader's badge, or a Champion's crown
@@ -68535,9 +68534,9 @@ class DeckSimSet < DeckSimPage
     if kind == :move
       move = @set[:moves][place] && GameData::Move.get(@set[:moves][place])
       return DeckEffects.write(bmp, 288, y, 170, _INTL("Add a move"), :faint) if !move
-      DeckStyle.type_badge(bmp, 212, y + 1, move.type)
+      DeckStyle.type_badge(bmp, 212, y - 1, move.type)
       words, color, power = power_of(move)
-      side = power > 0 ? 42 : 74
+      side = power > 0 || move.base_damage.to_i == 0 ? 46 : 74
       DeckEffects.write(bmp, 286, y, 204 - side, move.name, ink)
       return DeckStyle.write(bmp, 492 - side, y, side, words, color, 2)
     end
@@ -68660,7 +68659,7 @@ class DeckSimChoose < DeckSimPage
       ink = @taken.include?(one.id) ? :faint : one.id == @now ? :good : here ? :here : :soft
       case @kind
       when :move
-        DeckStyle.type_badge(bmp, 20, y + 3, one.type)
+        DeckStyle.type_badge(bmp, 20, y + 1, one.type)
         DeckStyle.category_badge(bmp, 92, y + 1, one.category)
         DeckStyle.write(bmp, 168, y + 1, 240, one.name, ink)
         words, color = power_of(one)
@@ -68669,7 +68668,7 @@ class DeckSimChoose < DeckSimPage
         draw_small(bmp, one.id, 30, y)
         DeckStyle.write(bmp, 72, y, 410, one.name, ink)
       when :type
-        DeckStyle.type_badge(bmp, 30, y + 3, one.id)
+        DeckStyle.type_badge(bmp, 30, y + 1, one.id)
         DeckStyle.write(bmp, 104, y, 380, one.name, ink)
       else DeckStyle.write(bmp, 30, y, 450, one.name, ink)
       end

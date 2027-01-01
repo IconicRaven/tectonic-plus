@@ -1,3 +1,6 @@
+Version 1.6.10
+- In the Battle Simulator, type badges line up with the words beside them, and long move names have room again.
+
 Version 1.6.9
 - Dress up the trainers you make! Anyone who looks like a Pokémon Trainer can have the same skin, hair and clothes colors you can. Pick Pokémon Trainer for their look, or press [Y] on Look. Press [X] there to make them look like you, or [Y] for a surprise.
 - Their colors always show in battle, even with holograms on, and a trainer code brings them along.
