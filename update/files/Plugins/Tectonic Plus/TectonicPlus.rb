@@ -34902,7 +34902,7 @@ end
 #===============================================================================
 module DeckPCMenu
   # What each tile is called, and the game's own line it stands for
-  NAMES = [["Boxes", "Organize Boxes"], ["My Teams", nil], ["Retreat", "Visit Retreat"], ["OmniTutor", "OmniTutor"],
+  NAMES = [["Boxes", "Organize Boxes"], ["My Teams", nil], ["Battle Simulator", nil], ["Retreat", "Visit Retreat"], ["OmniTutor", "OmniTutor"],
            ["Daily Wish", nil], ["Cable Club", "Visit Cable Club"], ["Party Online", "View Party Online"]].freeze unless const_defined?(:NAMES, false)
 
   module_function
@@ -34915,7 +34915,7 @@ module DeckPCMenu
   def choose(commands)
     @here = 0   # Boxes, every time the PC is turned on
     loop do
-      shown = NAMES.select { |_name, line| line.nil? || commands.include?(_INTL(line)) }
+      shown = NAMES.select { |name, line| name == "Battle Simulator" ? DeckSim.open? : line.nil? || commands.include?(_INTL(line)) }
       words = shown.map { |name, line| name == "Daily Wish" && DeckWish.wished? ? "Wished Today" : _INTL(name) }
       picked = DeckTiles.choose(words, [@here, words.length - 1].min, "PC", 494, [(Graphics.height - DeckTiles.height_for(words, "PC")) / 4 * 2, 8].max) { pbUpdateSceneMap }
       return commands.length - 1 if picked < 0   # Log Out
@@ -34924,6 +34924,7 @@ module DeckPCMenu
       case name
       when "My Teams" then pbFadeOutIn { DeckTeamsPage.new.main }
       when "Daily Wish" then DeckWish.wish
+      when "Battle Simulator" then DeckSimHome.new.main
       else return commands.index(_INTL(line))
       end
     end
@@ -62312,7 +62313,7 @@ module DeckMedals
     "P:Knock Knock" => 378, "P:Everyday Heroes" => 379, "P:Playing with Fire" => 382, "P:Deep End" => 385, "P:Green Thumb" => 388, "P:Live Wire" => 391,
     "P:Cold Snap" => 394, "P:Black Belt" => 397, "P:Pick Your Poison" => 400, "P:Down to Earth" => 403, "P:Frequent Flyer" => 406, "P:Mind Over Matter" => 409,
     "P:Creepy Crawlies" => 412, "P:Rock Collection" => 415, "P:Ghost Stories" => 418, "P:Dragon Hoard" => 421, "P:Dark Side" => 424, "P:Nerves of Steel" => 427,
-    "P:Fairy Tale" => 430, "P:Original 151" => 433
+    "P:Fairy Tale" => 430, "P:Original 151" => 433, "P:Virtual Gym Tour" => 475, "P:Hall of Holograms" => 476, "P:Deep Bench" => 477
   }.freeze unless const_defined?(:PLACES, false)
   QUESTION = %w[.####. ##..## ....## ...##. ..##.. ..##.. ...... ..##.. ..##..].freeze unless const_defined?(:QUESTION, false)
 
@@ -62592,7 +62593,7 @@ class DeckAchievements
     hidden = secret?(entry)
     DeckStyle.box(bmp, 4, 296, 504, 80, DeckTheme[:edge], DeckTheme[:box])
     pbSetSystemFont(bmp)
-    lines = DeckStyle.wrap(bmp, hidden ? _INTL("Keep playing to find out.") : about(entry), 476)
+    lines = (hidden ? _INTL("Keep playing to find out.") : about(entry)).split("\n").flat_map { |line| DeckStyle.wrap(bmp, line, 476) }
     top = lines.length > 1 ? 296 : 304
     tag = @said ? [@said, DeckTheme[:soft]] : hidden ? nil : beside(entry)
     wide = tag ? bmp.text_size(tag[0]).width + 4 : 0
@@ -67014,5 +67015,2003 @@ class DeckAlbum
       [[0, 0, 160, 4], [0, 146, 160, 4], [0, 0, 4, 150], [156, 0, 4, 150]].each { |dx, dy, wide, tall| bmp.fill_rect(x + dx, y + dy, wide, tall, DeckTheme[:good]) }
       DeckUI.shown_badge(bmp, x + 130, y + 10)
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.7: THE BATTLE SIMULATOR, from LuxTech's Battle Labs. Build any team from the Pokémon you've
+# caught, with every move they can learn, and battle those you've already beaten as often as you like.
+# It's all copies: nobody gains or loses anything. A few medals can be earned here, by stricter rules,
+# since a simulator team is so quick to build
+#===============================================================================
+module DeckSim
+  MOST = 10 unless const_defined?(:MOST, false)
+  POINTS = %i[HP ATTACK DEFENSE SPECIAL_DEFENSE SPEED].freeze unless const_defined?(:POINTS, false)   # Attack is for both kinds
+  FORMATS = [["Single", 1, nil], ["Double", 2, :DoubleBattle], ["Triple", 3, :TripleBattle]].freeze unless const_defined?(:FORMATS, false)
+  # [badge, kind, name, which team they have in the Championship]
+  LEADERS = [[0, :LEADER_Lambert, "Lambert", 2], [1, :LEADER_Eko, "Eko", 2], [2, :LEADER_Helena, "Helena", 2], [3, :LEADER_Rafael, "Rafael", nil],
+             [4, :LEADER_Zoe, "Zoé", nil], [4, :LEADER_Bence, "Bence", 2], [5, :LEADER_Noel, "Noel", nil], [6, :LEADER_Victoire, "Victoire", nil],
+             [7, :LEADER_Samorn, "Samorn", 2]].freeze unless const_defined?(:LEADERS, false)
+  # [kind, name, and what's turned on once they're beaten]
+  CHAMPIONS = [[:FORMERCHAMP_Elise, "Elise", [188, 20, "B"]], [:FORMERCHAMP_Ansel, "Ansel", [34, 41, "C"]], [:FORMERCHAMP_Praveen, "Praveen", [316, 5, "C"]],
+               [:FORMERCHAMP_Vincent, "Vincent", [165, 33, "C"]], [:FORMERCHAMP_Casey, "Casey", [270, 3, "D"]], [:FORMERCHAMP_Scilla, "Scilla", [206, 5, "B"]],
+               [:FORMERCHAMP_Chara, "Chara", [265, 3, "B"]], [:POKEMONCHAMPION_Vanya, "Vanya", [449, 2, "A"]]].freeze unless const_defined?(:CHAMPIONS, false)
+  RIVALS = [[:TRAINER_Zain, "Zain", 2], [:TRAINER_Alessa, "Alessa", 3], [:TRAINER_Eifion, "Eifion", 1]].freeze unless const_defined?(:RIVALS, false)
+
+  # Medals about one Pokémon against another: anyone at your level will do, since few have the right one
+  MATCHUPS = ["Cat and Mouse", "Gets the Worm", "Pest Control", "Midnight Snack", "Big Bad Wolf", "Dragon Slayer", "Settle the Score", "Reef Trouble", "Spring Cleaning",
+              "David and Goliath", "Mirror Match", "Honey Thief", "Clam Digger", "Fly Swatter", "Silent Hunter", "Exorcist", "Firefighter", "Timber!", "Ice to Meet You",
+              "Board Breaker", "Bull in a China Shop"].freeze unless const_defined?(:MATCHUPS, false)
+  # Those about catching, and those that would come by themselves here
+  LEFT_OUT = ["On the Level", "Color Guard", "Witching Hour", "Spot the Difference", "Love at First Sight", "The Right Tool", "Quick Draw", "In No Hurry",
+              "Dream Catcher"].freeze unless const_defined?(:LEFT_OUT, false)
+  SKILLS = { :solo => "Solo Act", :clutch => "Clutch", :sweep => "Sweep", :comeback => "Comeback", :clean => "Clean Sweep" }.freeze unless const_defined?(:SKILLS, false)
+  SKIES = [:None, :Sunshine, :Rainstorm, :Sandstorm, :Hail, :Eclipse, :Moonglow].freeze unless const_defined?(:SKIES, false)
+  PLACES = [["Indoors", "indoor1"], ["Field", "field"], ["Forest", "forest"], ["City", "city"], ["Cave", "cave1"], ["Sand", "sand"], ["Snow", "snow"],
+            ["Ice", "ice"], ["Rocks", "rocky"], ["Water", "water"], ["Underwater", "underwater"], ["Stadium", "champion1"]].freeze unless const_defined?(:PLACES, false)
+  OWN = ["Virtual Gym Tour", "Hall of Holograms", "Deep Bench"].freeze unless const_defined?(:OWN, false)
+  BENCH = 50 unless const_defined?(:BENCH, false)
+
+  Foe = Struct.new(:group, :type, :name, :version, :again) do
+    def key; return "#{type}:#{name}:#{version}"; end
+  end unless const_defined?(:Foe, false)
+
+  class << self
+    attr_accessor :fight   # The battle going on in the simulator, or nil
+
+    def book
+      kept = $PokemonGlobal.instance_variable_get(:@deck_sim)
+      $PokemonGlobal.instance_variable_set(:@deck_sim, kept = {}) if !kept.is_a?(Hash)
+      kept[:teams] ||= []
+      { :won => {}, :lost => {}, :even_won => {}, :forms => {}, :shiny => {} }.each { |name, empty| kept[name] ||= empty }
+      kept[:medals] ||= []
+      kept[:bench] ||= []
+      kept[:even] = true if kept[:even].nil?
+      kept[:format] ||= 0
+      kept[:using] ||= 0
+      return kept
+    end
+
+    def open?; return book[:met] ? true : false; end
+    def teams; return book[:teams]; end
+    def using; return teams[book[:using].to_i.clamp(0, [teams.length - 1, 0].max)]; end
+    def level; return getLevelCap.to_i > 0 ? getLevelCap : GameData::GrowthRate.max_level; end
+
+    #--- Who can be used: everyone you've caught, in the forms you've had
+
+    def catch_up
+      DeckShiny.caught_species.each_key { |species| book[:shiny][species] = true } rescue nil
+      DeckCollections.everyone_kept.each do |one|
+        next if one.egg?
+        seen = book[:forms][one.species] ||= []
+        seen.push(one.form) if !seen.include?(one.form)
+        book[:shiny][one.species] = true if one.shiny?
+      end
+    end
+
+    def forms(species)
+      data = GameData::Species.get(species)
+      list = (book[:forms][species] || []).select { |form| (GameData::Species.get_species_form(species, form).form == form rescue false) }.uniq.sort
+      return list.empty? ? [0] : list
+    end
+
+    def form_name(species, form)
+      name = GameData::Species.get_species_form(species, form).form_name.to_s
+      return name.empty? ? _INTL("Regular") : name
+    end
+
+    def data_of(set); return GameData::Species.get_species_form(set[:species], set[:form].to_i); end
+
+    def moves_of(data)
+      @moves ||= {}
+      return @moves[data.id] ||= (data.learnable_moves + data.level_moves.map { |one| one[1] }).uniq.select { |id| (one = GameData::Move.try_get(id)) && (one.respond_to?(:legal?) ? (one.legal? rescue true) : true) }
+    end
+
+    # What can be held. Those for the story, for selling and for your own Pokémon to grow aren't here
+    def items; return @items ||= DeckItemDex.every.select { |item| item.pocket.between?(9, 13) }; end
+
+    #--- Sets
+
+    # One of the simulator's own, from nothing but who it is
+    def fresh(species, form = nil)
+      form ||= forms(species)[0]
+      set = { :species => species, :form => form, :id => rand(2**16) | rand(2**16) << 16, :shiny => false }
+      return good(set)
+    end
+
+    BAD = /FailsIf|TwoTurn|TwoTurnsLater|Rampage|Faints|LosesHalf|LastMoveUsed|NaturalGift|HyperBeam|Recharge|NextTurn|DoublesIf|ScalesWithUserHP|HalfOfCurrent|LowerUser(SpAtk|Atk)4|TargetsStats/.freeze unless const_defined?(:BAD, false)
+
+    def worth(move, data, stat)
+      power = move.base_damage.to_i
+      return 0 if power < 20 || move.function_code.to_s =~ BAD
+      return 0 if move.category != (stat == :ATTACK ? 0 : 1) && move.category != 3
+      power *= move.accuracy.between?(1, 100) ? move.accuracy / 100.0 : 1
+      power *= 1.5 if [data.type1, data.type2].include?(move.type)
+      return power
+    end
+
+    # A sensible start: its best attacks, one for each type, and points where it's good
+    def good(set)
+      data = data_of(set)
+      base = data.base_stats
+      stat = base[:ATTACK] >= base[:SPECIAL_ATTACK] ? :ATTACK : :SPECIAL_ATTACK
+      all = moves_of(data).map { |id| GameData::Move.get(id) }
+      moves = []
+      kinds = []
+      all.sort_by { |move| [-worth(move, data, stat), move.id.to_s] }.each do |move|
+        break if moves.length == 4 || worth(move, data, stat) <= 0
+        next if kinds.include?(move.type)
+        moves.push(move.id)
+        kinds.push(move.type)
+      end
+      all.sort_by { |move| [-move.base_damage.to_i, move.id.to_s] }.each { |move| moves.push(move.id) if moves.length < 4 && !moves.include?(move.id) }
+      fast = base[:SPEED] >= 80
+      points = fast ? { :HP => 10, :ATTACK => 20, :DEFENSE => 0, :SPECIAL_DEFENSE => 0, :SPEED => 20 } : { :HP => 20, :ATTACK => 20, :DEFENSE => 5, :SPECIAL_DEFENSE => 5, :SPEED => 0 }
+      item = !data.get_evolutions.empty? && GameData::Item.exists?(:EVIOLITE) ? :EVIOLITE : fast ? :LIFEORB : :LEFTOVERS
+      set.update(:moves => moves, :ability => data.legalAbilities[0], :items => [item], :points => points)
+      set.delete(:type)
+      return set
+    end
+
+    # One of yours as it is now
+    def from(pokemon)
+      points = {}
+      POINTS.each { |stat| points[stat] = pokemon.ev[stat].to_i }
+      data = pokemon.species_data
+      ability = data.legalAbilities.include?(pokemon.ability_id) ? pokemon.ability_id : data.legalAbilities[0]
+      allowed = items.map(&:id)
+      points = { :HP => 10, :ATTACK => 10, :DEFENSE => 10, :SPECIAL_DEFENSE => 10, :SPEED => 10 } if points.values.sum != STYLE_VALUE_TOTAL
+      return { :species => pokemon.species, :form => data.form, :id => pokemon.personalID, :shiny => pokemon.shiny? ? true : false, :name => pokemon.nicknamed? ? pokemon.name : nil,
+               :moves => pokemon.moves.map(&:id).first(4), :ability => ability, :items => pokemon.items.select { |item| allowed.include?(item) }.first(2), :points => points, :type => pokemon.itemTypeChosen }
+    end
+
+    # A Pokémon made from it, just for the battle
+    def build(set, level = self.level)
+      one = Pokemon.new(set[:species], level, $Trainer, false, false)
+      one.personalID = set[:id] if set[:id]
+      one.form_simple = set[:form] if set[:form].to_i > 0
+      one.shiny = set[:shiny] ? true : false
+      one.name = set[:name] if set[:name]
+      one.ability = set[:ability]
+      one.moves = (set[:moves] || []).map { |id| Pokemon::Move.new(id) }
+      one.items = (set[:items] || []).dup
+      one.itemTypeChosen = set[:type] if set[:type]
+      POINTS.each { |stat| one.ev[stat] = set[:points][stat].to_i }
+      one.ev[:SPECIAL_ATTACK] = one.ev[:ATTACK]
+      one.calc_stats
+      one.heal
+      return one
+    end
+
+    def name_of(set); return set[:name] || GameData::Species.get(set[:species]).name; end
+    def ready?(set); return !(set[:moves] || []).empty? && set[:points].values.sum == STYLE_VALUE_TOTAL; end
+
+    #--- Who there is to battle
+
+    def beat?(type, name, spot = nil)
+      return true if DeckTrainers.wins[[type, name]].to_i > 0
+      return spot && $game_self_switches[spot] ? true : false
+    end
+
+    def leaders
+      found = LEADERS.select { |badge, *_| $Trainer.badges[badge] }.map { |_badge, type, name, _later| Foe.new(:leader, type, name, 0, false) }
+      return found if !(DeckTrainerLevel.champion? rescue false)
+      return found + LEADERS.select { |one| one[3] }.map { |_badge, type, name, later| Foe.new(:leader, type, name, later, true) }
+    end
+
+    def champions
+      found = CHAMPIONS.select { |type, name, spot| beat?(type, name, spot) }.map { |type, name, _spot| Foe.new(:champion, type, name, 0, false) }
+      found.push(Foe.new(:champion, :FORMERCHAMP_Elise, "Elise", 1, true)) if found.any? { |one| one.name == "Elise" } && (DeckTrainerLevel.champion? rescue false)
+      return found
+    end
+
+    def trainers
+      return @trainers[1] if @trainers && @trainers[0] == DeckTrainers.wins.values.sum && @trainers[2] == $Trainer.object_id
+      met = []
+      met += RIVALS.map { |type, name, version| Foe.new(:trainer, type, name, version, false) } if (DeckTrainerLevel.champion? rescue false)
+      people = DeckTrainers.everyone.select { |one| %i[beaten perfect].include?(DeckTrainers.state(one)) }.map { |one| Foe.new(:trainer, one.type, one.name, one.version, false) }
+      others = DeckTrainers.wins.select { |_key, count| count.to_i > 0 }.keys.map { |type, name| Foe.new(:trainer, type, name, 0, false) }
+      others.reject! { |one| people.any? { |other| other.type == one.type && other.name == one.name } }
+      met += (people + others).reject { |one| one.type.to_s =~ /\A(ANOTHER|LEADER_|FORMERCHAMP|POKEMONCHAMPION)/ || !GameData::Trainer.exists?(one.type, one.name, one.version) }
+      @trainers = [DeckTrainers.wins.values.sum, met.uniq(&:key), $Trainer.object_id]
+      return @trainers[1]
+    end
+
+    # Their team, [species data, level] each
+    def sky; return SKIES[book[:sky].to_i % SKIES.length]; end
+
+    # The weather and bare hands change too much for a medal
+    def medals?; return book[:even] && sky == :None && !book[:bare] ? true : false; end
+
+    def hologram?; return book[:plain] ? false : true; end
+
+    def team(foe)
+      @foes ||= {}
+      return @foes[foe.key] ||= pbLoadTrainer(foe.type, foe.name, foe.version).party.map { |one| [one.species_data, one.level, one.shiny?] }
+    rescue StandardError => e
+      DeckUI.note_error("Simulator", e)
+      return @foes[foe.key] = []
+    end
+
+    def title(foe); return foe.group == :trainer ? "#{GameData::TrainerType.get(foe.type).name} #{foe.name}" : foe.name; end
+
+    # Whether they're up to it: a Gym Leader or Champion with six who are all fully evolved
+    def strong?(foe)
+      return false if foe.group == :trainer
+      list = team(foe)
+      return list.length == 6 && list.all? { |data, *_| data.get_evolutions.empty? }
+    end
+
+    #--- Medals
+
+    # :strong for one that takes a strong foe, :any for one that takes anyone, or nil when it can't be earned here
+    def medal_kind(name)
+      return :strong if OWN.include?(name) || SKILLS.value?(name)
+      one = DeckSets::ALL[name]
+      return nil if !one || one[1] == :evolve || LEFT_OUT.include?(name)
+      return MATCHUPS.include?(name) ? :any : :strong
+    end
+
+    def medal_words(name)
+      kind = medal_kind(name)
+      return nil if !kind
+      return [_INTL("Only in the Battle Simulator."), _INTL("Simulator")] if OWN.include?(name)
+      return [_INTL("Simulator: any foe, at even levels."), _INTL("Simulator: Any Foe")] if kind == :any
+      return [_INTL("Simulator: a foe with a medal beside them."), _INTL("Simulator: Medal Foe")]
+    end
+
+    def tour?; return LEADERS.all? { |_badge, type, name, later| book[:even_won]["#{type}:#{name}:#{later || 0}"]; }; end
+    def tour; return LEADERS.count { |_badge, type, name, later| book[:even_won]["#{type}:#{name}:#{later || 0}"] }; end
+    def hall_list; return CHAMPIONS.select { |type, *_| type.to_s.start_with?("FORMER") }; end
+    def hall; return hall_list.count { |type, name, _spot| book[:even_won]["#{type}:#{name}:0"] || (name == "Elise" && book[:even_won]["#{type}:Elise:1"]) }; end
+
+    def rows
+      bench = book[:bench].length
+      return [[2, "Virtual Gym Tour", tour, LEADERS.length, _INTL("Beat every Gym Leader's best team in the Battle Simulator.")],
+              [2, "Hall of Holograms", hall, hall_list.length, _INTL("Beat every Former Champion in the Battle Simulator.")],
+              [2, "Deep Bench", bench, BENCH, _INTL("Win in the Battle Simulator with {1} different Pokémon.", BENCH)]].map do |tab, name, now, need, words|
+        DeckPlus.mark(name) if now >= need && !DeckPlus.earned[name]
+        got = DeckPlus.earned[name] ? true : false
+        [tab, _INTL(name), got, words, got ? nil : "#{now}/#{need}", false]
+      end
+    end
+
+    # One it was for, unless it's had already
+    def earn(key, name)
+      return if DeckPlus.earned[key] || DeckPlus.earned[name]
+      DeckPlus.mark(key)
+      return if !DeckPlus.earned[key]
+      book[:medals] |= [name]
+      fight[:medals].push(name)
+    end
+
+    # What the battle was good for. Only those who really battled count as being on the team
+    def over(battle, decision)
+      fight[:result] = decision
+      fight[:turns] = battle.turnCount.to_i + 1
+      sent = battle.deck_ribbon_sent.dup
+      fight[:used] = sent
+      fight[:kos] = battle.deck_kos.map { |mine, *_| mine.personalID }.tally
+      return if decision != 1 || !fight[:medal] || fight[:foe].group == :own
+      paused = DeckPlus.paused
+      DeckPlus.paused = false
+      strong = fight[:strong]
+      used = sent.map(&:species).uniq
+      story = DeckSets.told(battle, decision)
+      story.team = sent
+      DeckSets::ALL.each do |name, (_words, how, _where, who)|
+        kind = medal_kind(name)
+        next if !kind || DeckSets.done?(name) || (kind == :strong && !strong)
+        case how
+        when :team then earn(name, name) if (who - used).empty?
+        when :solo then earn(name, name) if used == who && battle.deck_used == 1
+        when :same then earn(name, name) if sent.length == 6 && used.length == 1
+        when :dare then earn(name, name) if DeckSets::DARES[name] && DeckSets::DARES[name].call(story)
+        when :each
+          new = (who & used) - DeckSets.won(name)
+          DeckSets.won(name).concat(new)
+          earn(name, name) if !new.empty? && (who - DeckSets.won(name)).empty?
+        end
+      rescue StandardError => e
+        DeckUI.note_error("Simulator medal #{name}", e)
+      end
+      return if !strong
+      book[:bench] |= used
+      mine = battle.deck_own_team
+      left = mine.reject(&:fainted?)
+      earn(:clutch, "Clutch") if mine.length >= 2 && left.length == 1 && left[0].hp * 10 < left[0].totalhp
+      earn(:sweep, "Sweep") if battle.deck_used == 1
+      earn(:comeback, "Comeback") if mine.count(&:fainted?) >= 5
+      return if fight[:foe].group != :leader
+      earn(:solo, "Solo Act") if battle.deck_used == 1
+      earn(:clean, "Clean Sweep") if left.length == mine.length
+    rescue StandardError => e
+      DeckUI.note_error("Simulator medals", e)
+    ensure
+      DeckPlus.paused = paused if !paused.nil?
+    end
+
+    #--- The battle
+
+    # Why it can't start, or nil
+    def refusal(sets, foe)
+      need = FORMATS[book[:format]][1]
+      return _INTL("Pick a team first.") if !sets || sets.empty?
+      if book[:no_legends] && (found = sets.find { |set| DeckCollections.legends.include?(set[:species]) })
+        return _INTL("{1} can't join. Legendaries are off in Options.", name_of(found))
+      end
+      bad = sets.find { |set| !ready?(set) }
+      return _INTL("{1} needs a move.", name_of(bad)) if bad && bad[:moves].to_a.empty?
+      return _INTL("{1} has Style Points left to give.", name_of(bad)) if bad
+      return _INTL("Your team is too small for a {1} battle.", _INTL(FORMATS[book[:format]][0])) if sets.length < need
+      return _INTL("Their team is too small for a {1} battle.", _INTL(FORMATS[book[:format]][0])) if team(foe).length < need
+      return nil
+    end
+
+    # Nothing may change but the simulator's own notes
+    def battle(team, foe)
+      party = $Trainer.party
+      counts = DeckPlus.counts
+      biggest = counts[:biggest]
+      dex = $Trainer.pokedex
+      amulet = $PokemonGlobal.tarot_amulet_active
+      even = book[:even]
+      kept = nil
+      result = 0
+      ours = team[:sets].map { |set| build(set) }
+      them = trainer_for(foe)
+      self.fight = { :foe => foe, :team => team, :even => even, :medal => medals?, :strong => medals? && strong?(foe), :medals => [], :ours => ours, :foes => them.party, :format => book[:format] }
+      DeckPlus.paused = true
+      DeckThree.linked = true
+      begin
+        $PokemonGlobal.tarot_amulet_active = false
+        ours.each { |one| one.items = [] } if book[:bare]
+        them.party.each do |one|
+          one.items = [] if book[:bare]
+          one.level = level if even
+          one.calc_stats
+          one.heal
+        end
+        $Trainer.instance_variable_set(:@pokedex, Marshal.load(Marshal.dump(dex)))   # Nobody here counts as seen
+        $Trainer.party = ours
+        [playerTribalBonus, them.tribalBonus].each { |bonus| bonus.updateTribeCount }
+        scene = pbNewBattleScene
+        battle = PokeBattle_Battle.new(scene, ours, them.party, [$Trainer], [them])
+        battle.endSpeeches = [them.lose_text.to_s.empty? ? "..." : them.lose_text]
+        said = foe.group == :own ? maker(foe)[:said][:won].to_s : ""
+        battle.endSpeechesWin = [said.empty? ? "..." : said]
+        battle.items = []
+        battle.internalBattle = false
+        battle.expGain = false
+        battle.moneyGain = false
+        $PokemonTemp.clearBattleRules
+        rule = FORMATS[book[:format]][2]
+        Object.const_get(rule).new.setRule(battle) if rule
+        { "environment" => :None, "weather" => sky, "terrain" => :None, "backdrop" => PLACES[book[:place].to_i % PLACES.length][1] }.each { |name, value| setBattleRule(name, value) }
+        pbPrepareBattle(battle)
+        $PokemonTemp.clearBattleRules
+        pbBattleAnimation(pbGetTrainerBattleBGM(them), battle.singleBattle? ? 1 : 3, [them]) { pbSceneStandby { result = battle.pbStartBattle } }
+      ensure
+        $Trainer.party = party
+        $Trainer.instance_variable_set(:@pokedex, dex)
+        $PokemonGlobal.tarot_amulet_active = amulet
+        biggest ? counts[:biggest] = biggest : counts.delete(:biggest)
+        playerTribalBonus.updateTribeCount
+        $battle = nil
+        DeckPlus.paused = false
+        DeckThree.linked = false
+        kept = fight
+        self.fight = nil
+      end
+      Input.update
+      kept[:result] = result
+      if result == 1
+        book[:won][foe.key] = book[:won][foe.key].to_i + 1
+        book[:even_won][foe.key] = true if kept[:medal]
+        kept[:medals] |= rows.select { |row| row[2] && OWN.include?(row[1]) && !book[:medals].include?(row[1]) }.map { |row| row[1] }
+        book[:medals] |= kept[:medals]
+      elsif [2, 3, 5].include?(result) then book[:lost][foe.key] = book[:lost][foe.key].to_i + 1
+      end
+      return kept
+    end
+
+    #--- Ways in
+
+    # Three badges is when there's enough to play with: three Gym Leaders, almost forty trainers, and
+    # plenty of Pokémon to have caught for a team of six
+    BADGES = 3 unless const_defined?(:BADGES, false)
+    EVENT = 901 unless const_defined?(:EVENT, false)
+    WAITS = [23, 11].freeze unless const_defined?(:WAITS, false)   # In a Pokémon Center, across from the visitor
+    WORKS = [9, 19].freeze unless const_defined?(:WORKS, false)   # In LuxTech's Battle Labs
+
+    # Wendell, who made it
+    def talk
+      return ask if book[:met]
+      pbMessage(_INTL("You! With the badges! Hi! Do you have a second?"))
+      pbMessage(_INTL("Sorry, I get excited. I've been up for two days."))
+      pbMessage(_INTL("I'm Wendell, from LuxTech's Battle Labs. I build things. Mostly at night."))
+      pbMessage(_INTL("And I finally finished my masterpiece: the Battle Simulator!"))
+      explain
+      book[:met] = true
+      pbMessage(_INTL("I've put it in every Pokémon Center PC in Makya. I may have forgotten to ask first."))
+      if pbConfirmMessage(_INTL("Want to be the first to try it? Well, the second. I don't count myself. Okay, I do."))
+        DeckSimHome.new.main
+        pbMessage(_INTL("So? So? Don't tell me. I'll read the data. I love reading the data."))
+      else pbMessage(_INTL("No rush! It'll be in the PC. It's always in the PC."))
+      end
+      pbMessage(_INTL("If you have questions, I'll be back at the Battle Labs. Or asleep. Probably at the Battle Labs, asleep."))
+      DeckUI.banner(_INTL("Battle Simulator"), _INTL("It's in every Pokémon Center PC now"), :plain)
+    end
+
+    def explain
+      pbMessage(_INTL("You make a team out of any Pokémon you've ever caught, and pick their moves, items, everything!"))
+      pbMessage(_INTL("Then you battle trainers you've already beaten. They're holograms. I made them blue. It's the best color for a hologram."))
+      pbMessage(_INTL("Nobody gets hurt, nobody gets stronger, and nothing gets used up. It's all numbers! Beautiful, beautiful numbers."))
+    end
+
+    def ask
+      pbMessage(_INTL("Oh! Hi! Did you come to talk about the Battle Simulator? Please say yes."))
+      loop do
+        names = [_INTL("Try It"), _INTL("How Does It Work?"), _INTL("What About Medals?"), _INTL("My Own Trainers?"), _INTL("Goodbye")]
+        case pbMessage(_INTL("What would you like to know?"), names, names.length)
+        when 0 then DeckSimHome.new.main
+        when 1
+          explain
+          pbMessage(_INTL("Press {1} on any opponent for the options. Weather, levels, where it's held. You can even make the trainers not blue, if you must.", DeckUI.iconize("[X]")))
+        when 2
+          pbMessage(_INTL("You can earn some medals in there! But it's so easy to build a team that it has to be a fair fight."))
+          pbMessage(_INTL("Look for a medal beside somebody's name. They're the ones who are up to it: Gym Leaders and Champions with six strong Pokémon."))
+          pbMessage(_INTL("Everybody the medal's about has to really battle. No sitting on the bench! Your Medals have a Simulator page with all of them."))
+        when 3
+          pbMessage(_INTL("That's my favorite part! You can make up a trainer. Their name, how they look, their team, and even what they say."))
+          pbMessage(_INTL("I made my mom. I've lost to her eleven times. There's no medal for it, but it's good to hear from her."))
+        else break pbMessage(_INTL("Come back any time! I'm always here. They keep telling me to go home."))
+        end
+      end
+    end
+
+    # He waits in Pokémon Centers until you've met, and works at the Battle Labs
+    def arrive(map)
+      map.events.delete(EVENT)
+      return if !$Trainer || !$PokemonGlobal
+      spot = map.map_id == 79 ? WORKS : !book[:met] && $Trainer.badge_count >= BADGES && DeckVisitor.center?(map) ? WAITS : nil
+      return if !spot || map.events.values.any? { |one| one.at_coordinate?(*spot) }
+      event = RPG::Event.new(*spot)
+      event.id = EVENT
+      event.name = "Wendell"
+      page = event.pages[0]
+      page.graphic.character_name = "SUPERNERD"
+      page.graphic.direction = 2
+      page.trigger = 0
+      page.list = []
+      push_script(page.list, "DeckSim.talk")
+      push_end(page.list)
+      map.events[EVENT] = Game_Event.new(map.map_id, event, map)
+    rescue StandardError => e
+      DeckUI.note_error("Simulator", e)
+    end
+
+    def notice
+      return if book[:met] || book[:waved] || $game_map.map_id == 79 || !$game_map.events[EVENT]
+      book[:waved] = true
+      DeckUI.banner(_INTL("Somebody's waving at you!"), _INTL("He's near the counter"), :plain)
+    rescue StandardError => e
+      DeckUI.note_error("Simulator", e)
+    end
+  end
+end
+
+Events.onMapSceneChange += proc { |_sender, e| DeckSim.notice if e[1] && $PokemonGlobal && $Trainer && $game_map }
+
+class Game_Map
+  alias_method :deck_setup_before_sim, :setup if !method_defined?(:deck_setup_before_sim)
+  def setup(map_id)
+    result = deck_setup_before_sim(map_id)
+    DeckSim.arrive(self)
+    return result
+  end
+end
+
+class PokeBattle_Battle
+  # In the simulator nothing else that looks at the end of a battle gets to
+  alias_method :deck_end_before_sim, :pbEndOfBattle if !method_defined?(:deck_end_before_sim)
+  def pbEndOfBattle(*args)
+    return deck_end_before_sim(*args) if !DeckSim.fight
+    DeckSim.over(self, @decision)
+    return deck_end_before_titles
+  end
+end
+
+class Object
+  alias_method :deck_unlock_before_sim, :unlockAchievement if !method_defined?(:deck_unlock_before_sim) && !private_method_defined?(:deck_unlock_before_sim)
+  def unlockAchievement(*args)
+    return if DeckSim.fight
+    return deck_unlock_before_sim(*args)
+  end
+end
+
+# They're holograms
+class PokeBattle_Scene
+  alias_method :deck_front_before_sim, :pbCreateTrainerFrontSprite if !method_defined?(:deck_front_before_sim)
+  def pbCreateTrainerFrontSprite(idxTrainer, *args)
+    result = deck_front_before_sim(idxTrainer, *args)
+    sprite = @sprites["trainer_#{idxTrainer + 1}"]
+    if DeckSim.fight && DeckSim.hologram? && sprite && sprite.bitmap
+      sprite.tone = Tone.new(-70, 40, 50, 255)
+      sprite.opacity = 224
+    end
+    return result
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_medals_before_sim, :medals if !method_defined?(:deck_medals_before_sim)
+    def medals(*args)
+      list = deck_medals_before_sim(*args)
+      return list if !$PokemonGlobal || !$Trainer
+      return (list + DeckSim.rows).each_with_index.sort_by { |row, i| [row[0], i] }.map(&:first)
+    end
+  end
+end
+
+# Which ones can be earned in the simulator, on a page of their own, and what they take there
+class DeckAchievements
+  alias_method :deck_build_before_sim, :build if !method_defined?(:deck_build_before_sim)
+  def build
+    deck_build_before_sim
+    return if !$PokemonGlobal || !DeckSim.open?
+    list = @all.select { |entry| sim_of(entry) }
+    @cats.push([:page, _INTL("Simulator"), list]) if !list.empty?
+  end
+
+  def sim_of(entry)
+    key = DeckPin.key(entry).to_s
+    return key.start_with?("P:") && $PokemonGlobal && DeckSim.open? ? DeckSim.medal_words(key[2..-1]) : nil
+  end
+
+  alias_method :deck_about_before_sim, :about if !method_defined?(:deck_about_before_sim)
+  def about(entry)
+    words = deck_about_before_sim(entry)
+    said = !entry[:done] && sim_of(entry)
+    return words if !said || DeckSim::OWN.include?(DeckPin.key(entry).to_s[2..-1])
+    return DeckStyle.wrap(@sprite.bitmap, words, 476).length > 1 ? words : words + "\n" + said[0]
+  end
+
+  alias_method :deck_beside_before_sim, :beside if !method_defined?(:deck_beside_before_sim)
+  def beside(entry)
+    said = deck_beside_before_sim(entry)
+    name = DeckPin.key(entry).to_s[2..-1]
+    return [_INTL("Simulator"), DeckTheme[:good]] if entry[:done] && $PokemonGlobal && !entry[:shown] && DeckPin.pinned != DeckPin.key(entry) && DeckSim.book[:medals].include?(name)
+    return said if said || entry[:done] || !(words = sim_of(entry))
+    return DeckStyle.wrap(@sprite.bitmap, deck_about_before_sim(entry), 476).length > 1 ? [words[1], DeckTheme[:soft]] : nil
+  end
+end
+
+
+#===============================================================================
+# The simulator's screens, in the look of the Bag and Collections
+#===============================================================================
+class DeckSimPage
+  include DeckItemPictures
+  NOTE = { :ball => 3, :trainer => 2, :badge => 10, :trophy => 12, :medal => 7, :maker => 13 }.freeze unless const_defined?(:NOTE, false)   # In the Collections' icons
+
+  def main
+    @faces = {}
+    @art = {}
+    pbFadeOutIn do
+      @viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      @viewport.z = 99_999
+      @sprite = Sprite.new(@viewport)
+      @sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      opened
+      show
+    end
+    DeckUI.during(:sim) do
+      until @done
+        Graphics.update
+        Input.update
+        show if listen
+      end
+    end
+    return @answer
+  ensure
+    pbFadeOutIn do
+      (@faces.to_a.map(&:last) + @art.to_a.map(&:last)).each { |one| one.dispose if one && !one.disposed? }
+      drop_icons
+      if @sprite
+        @sprite.bitmap.dispose
+        @sprite.dispose
+      end
+      @viewport.dispose if @viewport
+    end
+  end
+
+  def opened; end
+
+  def leave(answer = nil)
+    @answer = answer
+    @done = true
+    return false
+  end
+
+  def show
+    DeckUI::HINTS[:sim] = hints
+    bmp = @sprite.bitmap
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    pbSetSystemFont(bmp)
+    draw(bmp)
+  end
+
+  def box(bmp, x, y, wide, tall); DeckStyle.box(bmp, x, y, wide, tall, DeckTheme[:edge], DeckTheme[:box]); end
+
+  # The bar across the top: what it is in the middle, arrows if there are more pages, and words at its ends
+  def title(bmp, words, left = nil, right = nil, arrows = false)
+    box(bmp, 4, 8, 504, 36)
+    if arrows
+      DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 16, 19, 2, DeckTheme[:accent], nil)
+      DeckUI.paint(bmp, DeckPoint::ARROW, 488, 19, 2, DeckTheme[:accent], nil)
+    end
+    DeckStyle.write(bmp, 156, 10, 200, words, :accent, 1)
+    DeckStyle.write(bmp, 34, 10, 120, left, :soft) if left
+    DeckStyle.write(bmp, 336, 10, 142, right, :text, 2) if right
+  end
+
+  def face(species, form = 0, shiny = false, dark = false)
+    key = [species, form, shiny, dark]
+    return @faces[key] if @faces.key?(key)
+    if @faces.length > 240
+      @faces.each_value { |one| one.dispose if one && !one.disposed? }
+      @faces.clear
+    end
+    whole = Bitmap.new(GameData::Species.icon_filename(species, form, nil, shiny))
+    size = whole.height
+    one = Bitmap.new(size, size)
+    one.blt(0, 0, whole, Rect.new(0, 0, size, size))
+    whole.dispose
+    if dark
+      ink = DeckTheme[:faint]
+      dot = (ink.red.to_i << 24) | (ink.green.to_i << 16) | (ink.blue.to_i << 8) | 255
+      one.raw_data = one.raw_data.unpack("N*").map { |was| was & 0xFF > 60 ? dot : 0 }.pack("N*")
+    end
+    return @faces[key] = one
+  rescue StandardError => e
+    DeckUI.note_error("Simulator picture", e)
+    return @faces[key] = nil
+  end
+
+  # A small picture in the middle of a space
+  def blt_face(bmp, picture, x, y, wide, tall, strong = 255)
+    return if !picture
+    across, down = [wide, picture.width].min, [tall, picture.height].min
+    bmp.blt(x + (wide - across) / 4 * 2, y + (tall - down) / 4 * 2, picture, Rect.new((picture.width - across) / 4 * 2, [(picture.height - down) / 4 * 2 + (down < 56 ? 4 : 0), picture.height - down].min, across, down), strong)
+  end
+
+  def note(bmp, kind, x, y, strong = 255)
+    @art[:notes] ||= Bitmap.new("Graphics/Pictures/collections_plus")
+    bmp.blt(x, y, @art[:notes], Rect.new(NOTE[kind] * 28, 0, 28, 28), strong)
+  end
+
+  def bar_at(bmp, y, tall, top, count, shown)
+    return if count <= shown
+    bmp.fill_rect(498, y, 4, tall, DeckTheme[:slot])
+    size = [tall * shown / count / 2 * 2, 12].max
+    bmp.fill_rect(498, y + (tall - size) * top / (count - shown) / 2 * 2, 4, size, DeckTheme[:soft])
+  end
+
+  # Up and down a list, and if it moved
+  def walk(count, shown, wide = 1)
+    return false if count < 1
+    there = @here
+    if Input.repeat?(Input::UP) then there = DeckWrap.row(@here, -1, wide, count)
+    elsif Input.repeat?(Input::DOWN) then there = DeckWrap.row(@here, 1, wide, count)
+    elsif wide > 1 && Input.repeat?(Input::LEFT) then there = @here % wide > 0 ? @here - 1 : [@here + wide - 1, count - 1].min
+    elsif wide > 1 && Input.repeat?(Input::RIGHT) then there = @here % wide < wide - 1 && @here + 1 < count ? @here + 1 : @here - @here % wide
+    end
+    return false if there == @here
+    @here = there
+    settle(count, shown, wide)
+    pbPlayCursorSE
+    return true
+  end
+
+  def settle(count, shown, wide = 1)
+    @here = @here.clamp(0, [count - 1, 0].max)
+    row, rows = @here / wide, (count + wide - 1) / wide
+    @top = @top.to_i.clamp(row - shown + 1, row).clamp(0, [rows - shown, 0].max)
+  end
+
+  # Which page L1, R1, left and right go to
+  def side(sticks = true)
+    return -1 if Input.trigger?(Input::JUMPUP) || (sticks && Input.trigger?(Input::LEFT))
+    return 1 if Input.trigger?(Input::JUMPDOWN) || (sticks && Input.trigger?(Input::RIGHT))
+    return 0
+  end
+
+  def r2?; return DeckUI.trigger?(DeckUI.shown(:R2)); end
+
+  def no
+    pbPlayBuzzerSE
+    return false
+  end
+end
+
+# Teams, and everyone you can battle
+class DeckSimHome < DeckSimPage
+  PAGES = [[:teams, "My Simulator Teams", :ball], [:leaders, "Gym Leaders", :badge], [:champions, "Champions", :trophy], [:trainers, "Trainers", :trainer], [:own, "My Trainers", :maker]].freeze unless const_defined?(:PAGES, false)
+  TOP = 88 unless const_defined?(:TOP, false)
+  TALL = 42 unless const_defined?(:TALL, false)
+  ROWS = 4 unless const_defined?(:ROWS, false)
+
+  class << self; attr_accessor :last; end
+
+  def opened
+    DeckSim.catch_up
+    @page = (DeckSimHome.last || 0).clamp(0, PAGES.length - 1)
+    @page = 0 if DeckSim.teams.empty?
+    @here = @page == 0 ? DeckSim.book[:using].to_i : 0
+    @top = 0
+    @spots = {}
+  end
+
+  def kind; return PAGES[@page][0]; end
+
+  def list
+    return DeckSim.teams + (DeckSim.teams.length < DeckSim::MOST ? [nil] : []) if kind == :teams
+    return DeckSim.own + (DeckSim.made.length < DeckSim::MOST_OWN ? [nil] : []) if kind == :own
+    found = DeckSim.send(kind)
+    return found if kind != :trainers || !@search
+    return found.select { |foe| DeckSim.title(foe).downcase.include?(@search) }
+  end
+
+  def hints
+    found = [[:L1, ""], [:R1, "Page"]]
+    one = list[@here]
+    if kind == :teams
+      found.push([:A, one ? "Open" : "New Team"])
+      found.push([:Y, "Use"]) if one && !one.equal?(DeckSim.using)
+      found.push([:X, "Delete"]) if one
+    elsif kind == :own
+      found.push([:A, one ? "Battle" : "New Trainer"])
+      found.push([:X, "Options"], [:Y, "Edit"], [:R2, "Delete"]) if one
+    else
+      found.push([:A, "Battle"]) if one
+      found.push([:X, "Options"]) if one
+      found.push([:R2, @search ? "Show All" : "Search"]) if kind == :trainers
+    end
+    return found + [[:B, "Back"]]
+  end
+
+  def listen
+    one = list[@here]
+    step = side
+    @said = nil if step != 0 || Input.trigger?(Input::UP) || Input.trigger?(Input::DOWN)
+    if Input.trigger?(Input::BACK)
+      DeckSimHome.last = @page
+      pbPlayCloseMenuSE
+      return leave
+    elsif step != 0
+      @spots[@page] = [@here, @top]
+      @page = (@page + step) % PAGES.length
+      @here, @top = @spots[@page] || [@page == 0 ? DeckSim.book[:using].to_i : 0, 0]
+      pbSEPlay("GUI summary change page")
+    elsif kind == :teams then return teams_keys(one)
+    elsif kind == :own && !(Input.trigger?(Input::USE) && one) then return own_keys(one)
+    elsif Input.trigger?(Input::USE) then return one ? start(one) : no
+    elsif Input.trigger?(Input::ACTION) && one then options
+    elsif kind == :trainers && r2?
+      @search = @search ? nil : pbEnterText(_INTL("Search for which trainer?"), 0, 12).to_s.strip.downcase
+      @search = nil if @search == ""
+      @here = @top = 0
+    else return walk(list.length, ROWS)
+    end
+    return true
+  end
+
+  def teams_keys(team)
+    if Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      team ? edit(team) : make
+    elsif Input.trigger?(Input::SPECIAL) && team
+      return no if team.equal?(DeckSim.using)
+      DeckSim.book[:using] = @here
+      pbPlayDecisionSE
+    elsif Input.trigger?(Input::ACTION) && team
+      pbPlayDecisionSE
+      return true if !pbConfirmMessageSerious(_INTL("Delete {1}? Your real Pokémon stay as they are.", team[:name]))
+      now = DeckSim.using
+      DeckSim.teams.delete_at(@here)
+      DeckSim.book[:using] = DeckSim.teams.index { |one| one.equal?(now) } || 0
+      settle(list.length, ROWS)
+    else return walk(list.length, ROWS)
+    end
+    return true
+  end
+
+  def edit(team)
+    DeckSimTeam.new(team).main
+    DeckSim.teams.reject! { |one| one[:sets].empty? }
+    DeckSim.book[:using] = DeckSim.teams.index { |one| one.equal?(team) } || 0
+    settle(list.length, ROWS)
+  end
+
+  def options
+    pbPlayDecisionSE
+    DeckSimOptions.new.main
+    @art.delete_if { |key, one| key.is_a?(Array) && key[0] == :holo && (one.dispose if one; true) }   # They may look different now
+  end
+
+  def own_keys(foe)
+    if Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      one = DeckSim.fresh_trainer
+      if DeckSimMaker.new(one).main != :drop
+        DeckSim.made.push(one)
+        @here = DeckSim.made.length - 1
+      end
+    elsif Input.trigger?(Input::SPECIAL) && foe
+      pbPlayDecisionSE
+      one = DeckSim.maker(foe)
+      before = Marshal.load(Marshal.dump(one))
+      one.replace(before) if DeckSimMaker.new(one).main == :drop   # Nobody's left half made
+    elsif foe && r2?
+      pbPlayDecisionSE
+      return true if !pbConfirmMessageSerious(_INTL("Delete {1}?", foe.name))
+      DeckSim.made.delete(DeckSim.maker(foe))
+      DeckSim.book[:won].delete(foe.key)
+      DeckSim.book[:lost].delete(foe.key)
+      settle(list.length, ROWS)
+    elsif Input.trigger?(Input::ACTION) && foe then options
+    else return walk(list.length, ROWS)
+    end
+    return true
+  end
+
+  # From nothing, your party, or one you saved
+  def make
+    saved = DeckTeams.all
+    names = [_INTL("Start Empty"), _INTL("Copy Your Party")] + saved.map { |one| _INTL("Copy {1}", one[:name]) } + [_INTL("Cancel")]
+    picked = pbMessage(_INTL("How do you want to start?"), names, names.length)
+    return if !picked.between?(0, names.length - 2)
+    from = if picked == 0 then []
+           elsif picked == 1 then $Trainer.party
+           else
+             found = DeckTeams.everyone
+             saved[picked - 2][:members].map { |one| found[one[:id]] && found[one[:id]][0] }.compact
+           end
+    number = (1..DeckSim::MOST + 1).find { |i| DeckSim.teams.none? { |one| one[:name] == _INTL("Team {1}", i) } }
+    team = { :name => _INTL("Team {1}", number), :sets => from.reject(&:egg?).first(6).map { |one| DeckSim.from(one) } }
+    DeckSim.teams.push(team)
+    edit(team)
+  end
+
+  def start(foe)
+    team = DeckSim.using
+    why = DeckSim.refusal(team && team[:sets], foe)
+    if why
+      @said = why
+      pbPlayBuzzerSE
+      return true
+    end
+    loop do
+      pbPlayDecisionSE
+      told = nil
+      DeckUI.during(:blank) do
+        @viewport.visible = false
+        told = DeckSim.battle(team, foe)
+      ensure
+        @viewport.visible = true
+      end
+      show
+      break if !DeckSimResult.new(told).main
+    end
+    return true
+  end
+
+  def draw(bmp)
+    box(bmp, 4, 8, 504, 252)
+    box(bmp, 4, 264, 504, 112)
+    box(bmp, 12, 14, 488, 36)
+    DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckTheme[:accent], nil)
+    DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckTheme[:accent], nil)
+    DeckStyle.write(bmp, 126, 16, 260, _INTL(PAGES[@page][1]), :accent, 1)
+    PAGES.each_with_index do |(_kind, _name, picture), i|
+      x = 142 + i * 50
+      DeckStyle.box(bmp, x - 2, 54, 32, 32, DeckStyle[:edge], DeckStyle[:lit]) if i == @page
+      note(bmp, picture, x, 56, i == @page ? 255 : 150)
+    end
+    all = list
+    DeckStyle.write(bmp, 390, 16, 84, kind == :teams ? "#{DeckSim.teams.length}/#{DeckSim::MOST}" : kind == :own ? "#{DeckSim.made.length}/#{DeckSim::MOST_OWN}" : all.length.to_s, :text, 2)
+    return draw_nothing(bmp) if all.empty?
+    settle(all.length, ROWS)
+    all[@top, ROWS].each_with_index do |one, i|
+      y = TOP + i * TALL
+      here = @top + i == @here
+      DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+      kind == :teams ? draw_team(bmp, one, y, here) : draw_foe(bmp, one, y, here)
+    end
+    bar_at(bmp, 90, 164, @top, all.length, ROWS)
+    kind == :teams ? about_team(bmp, all[@here]) : about_foe(bmp, all[@here])
+  end
+
+  def draw_nothing(bmp)
+    words, about = case kind
+                   when :leaders then [_INTL("No Gym Leaders yet"), _INTL("Beat a Gym Leader, and you can battle them here again.")]
+                   when :champions then [_INTL("No Champions yet"), _INTL("Beat a Former Champion, and you can battle them here again.")]
+                   else @search ? [_INTL("Nobody by that name"), _INTL("Press {1} to see everyone again.", "R2")] : [_INTL("No trainers yet"), _INTL("Every trainer you beat can be battled here again.")]
+                   end
+    DeckStyle.write(bmp, 16, 152, 480, words, :soft, 1)
+    DeckStyle.write_block(bmp, 24, 290, 464, 80, about, true)
+  end
+
+  def draw_team(bmp, team, y, here)
+    return DeckStyle.write(bmp, 28, y + 5, 300, _INTL("New Team"), here ? :here : :faint) if !team
+    DeckStyle.write(bmp, 28, y + 5, 136, team[:name], team.equal?(DeckSim.using) ? :good : here ? :here : :soft)
+    team[:sets].each_with_index { |set, i| blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 168 + i * 54, y, 54, 42) }
+  end
+
+  def about_team(bmp, team)
+    return DeckStyle.write_block(bmp, 24, 276, 464, 92, _INTL("Start from nothing, or copy your party or a saved team. Anyone you've caught can join."), true) if !team
+    using = team.equal?(DeckSim.using)
+    DeckStyle.write(bmp, 18, 268, 250, team[:name], :accent)
+    DeckStyle.write(bmp, 270, 268, 224, using ? _INTL("In use") : _INTL("Press {1} to use it", "Y"), using ? :good : :soft, 2)
+    team[:sets].each_with_index do |set, i|
+      DeckEffects.write(bmp, 18 + i % 3 * 162, 302 + i / 3 * 32, 154, DeckSim.name_of(set), DeckSim.ready?(set) ? :text : :low)
+    end
+  end
+
+  def draw_foe(bmp, foe, y, here)
+    return DeckStyle.write(bmp, 28, y + 5, 300, _INTL("New Trainer"), here ? :here : :faint) if !foe
+    note(bmp, :medal, 26, y + 7) if DeckSim.strong?(foe)
+    won = DeckSim.book[:won][foe.key].to_i
+    tag = won > 0 ? _INTL("Won {1}", won) : DeckSim.book[:lost][foe.key] ? _INTL("Not yet") : ""
+    side = tag.empty? ? 0 : bmp.text_size(tag).width + 8
+    DeckStyle.write(bmp, 486 - side, y + 5, side, tag, won > 0 ? :good : :faint, 2) if side > 0
+    if foe.again
+      again = _INTL("Rematch")
+      wide = bmp.text_size(again).width + 8
+      DeckStyle.write(bmp, 476 - side - wide, y + 5, wide, again, :soft, 2)
+      side += wide + 10
+    end
+    left = %i[trainer own].include?(foe.group) ? 28 : 62
+    DeckStyle.write(bmp, left, y + 5, 478 - left - side, DeckSim.title(foe), here ? :here : :soft)
+  end
+
+  def about_foe(bmp, foe)
+    return DeckStyle.write_block(bmp, 24, 276, 464, 92, _INTL("Make anyone you like, with a name, a look and a team, and battle them just for fun."), true) if !foe
+    picture = hologram(foe)
+    bmp.blt(12 + (88 - picture.width) / 4 * 2, 372 - picture.height, picture, picture.rect) if picture
+    team = DeckSim.team(foe)
+    team.each_with_index { |(data, _level, shiny), i| blt_face(bmp, face(data.species, data.form, shiny ? true : false), 104 + i * 64, 264, 64, 54) }
+    mine = DeckSim.using
+    return DeckStyle.write_block(bmp, 108, 318, 388, 54, @said) if @said
+    even = DeckSim.book[:even] || foe.group == :own
+    levels = team.map { |one| one[1] }
+    size = even ? _INTL("Everyone at Lv. {1}", DeckSim.level) : levels.min == levels.max ? _INTL("You {1}, them {2}", DeckSim.level, levels.max) : _INTL("You {1}, them {2} to {3}", DeckSim.level, levels.min, levels.max)
+    DeckStyle.write(bmp, 108, 316, 100, _INTL(DeckSim::FORMATS[DeckSim.book[:format]][0]), :accent)
+    DeckStyle.write(bmp, 194, 316, 300, size, :text, 2)
+    medals = foe.group == :own ? [_INTL("Just for fun"), :soft] : !DeckSim.medals? ? [_INTL("No medals"), :soft] : DeckSim.strong?(foe) ? [_INTL("All medals count"), :good] : [_INTL("Some medals count"), :soft]
+    DeckStyle.write(bmp, 108, 344, 200, mine ? _INTL("Team: {1}", mine[:name]) : _INTL("No team yet"), mine ? :soft : :low)
+    DeckStyle.write(bmp, 286, 344, 208, medals[0], medals[1], 2)
+  end
+
+  # Them, as light
+  def hologram(foe)
+    key = [:holo, foe.type]
+    return @art[key] if @art.key?(key)
+    file = GameData::TrainerType.front_sprite_filename(foe.type)
+    return @art[key] = nil if !file
+    whole = Bitmap.new(file)
+    wide, tall = [whole.width, whole.height].min, whole.height
+    dots = whole.raw_data.unpack("N*")
+    across = whole.width
+    whole.dispose
+    seen = (0...tall).select { |y| (0...wide).any? { |x| dots[y * across + x] & 0xFF > 60 } }
+    return @art[key] = nil if seen.empty?
+    left = seen.map { |y| (0...wide).find { |x| dots[y * across + x] & 0xFF > 60 } }.min
+    right = seen.map { |y| (wide - 1).downto(0).find { |x| dots[y * across + x] & 0xFF > 60 } }.max
+    out_w, out_h = [(right - left + 1) / 2 * 2, 88].min, [(seen[-1] - seen[0] + 1) / 2 * 2, 104].min   # Head and shoulders, as big as in battle
+    top = seen[0]
+    head = (top...[top + 40, tall].min).flat_map { |y| (left..right).select { |x| dots[y * across + x] & 0xFF > 60 } }
+    left = (head.sum / head.length - out_w / 2).clamp(left, [right + 1 - out_w, left].max)
+    if !DeckSim.hologram?
+      one = Bitmap.new(out_w, out_h)
+      one.raw_data = Array.new(out_w * out_h) { |i| dots[(top + i / out_w) * across + left + i % out_w].to_i }.pack("N*")
+      return @art[key] = one
+    end
+    dark, light = [11, 74, 99], [150, 240, 255]
+    made = Array.new(out_w * out_h) do |i|
+      dot = dots[(top + i / out_w) * across + left + i % out_w].to_i
+      next 0 if dot & 0xFF <= 60
+      shade = ((dot >> 24) * 0.3 + ((dot >> 16) & 255) * 0.59 + ((dot >> 8) & 255) * 0.11) / 255
+      shade *= 0.82 if i / out_w / 2 % 2 == 1   # The lines across it
+      r, g, b = dark.zip(light).map { |from, to| (from + (to - from) * shade).round }
+      (r << 24) | (g << 16) | (b << 8) | 255
+    end
+    one = Bitmap.new(out_w, out_h)
+    one.raw_data = made.pack("N*")
+    return @art[key] = one
+  rescue StandardError => e
+    DeckUI.note_error("Hologram", e)
+    return @art[key] = nil
+  end
+end
+
+# One team: who's in it, and their moves under it
+class DeckSimTeam < DeckSimPage
+  # For a trainer you make, anybody can join
+  def initialize(team, anyone = false)
+    @team = team
+    @anyone = anyone
+    @here = 0
+  end
+
+  def sets; return @team[:sets]; end
+
+  def hints
+    return [[:A, "Put Here"], [:B, "Cancel"]] if @held
+    found = [[:A, sets[@here] ? "Change" : "Add"]]
+    found.push([:X, "Remove"]) if sets[@here]
+    found.push([:Y, "Move"]) if sets[@here] && sets.length > 1
+    return found + [[:R2, "Rename"], [:B, "Done"]]
+  end
+
+  def spots; return [sets.length + (@held ? 0 : 1), 6].min; end
+
+  def listen
+    if Input.trigger?(Input::BACK)
+      if @held
+        @held = nil
+        pbPlayCancelSE
+        return true
+      end
+      pbPlayCloseMenuSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      if @held
+        sets.insert(@here, sets.delete_at(@held))
+        @held = nil
+      elsif sets[@here] then DeckSimSet.new(@team, sets[@here], @anyone).main
+      else add
+      end
+    elsif !@held && Input.trigger?(Input::ACTION) && sets[@here]
+      sets.delete_at(@here)
+      @here = [@here, spots - 1].min
+      pbPlayCancelSE
+    elsif !@held && Input.trigger?(Input::SPECIAL) && sets[@here] && sets.length > 1
+      @held = @here
+      pbPlayDecisionSE
+    elsif !@held && r2?
+      name = pbEnterText(_INTL("What's this team called?"), 0, 10, @team[:name]).to_s.strip
+      @team[:name] = name if !name.empty?
+    else return walk(spots, 3, 2)
+    end
+    return true
+  end
+
+  def add
+    found = DeckSimPicker.new(@anyone).main
+    return if !found
+    set = DeckSim.fresh(found)
+    sets.push(set)
+    show
+    DeckSimSet.new(@team, set, @anyone).main
+  end
+
+  def draw(bmp)
+    title(bmp, @team[:name], nil, "#{sets.length}/6")
+    box(bmp, 4, 48, 504, 244)
+    box(bmp, 4, 296, 504, 80)
+    6.times do |i|
+      x, y = 10 + i % 2 * 248, 54 + i / 2 * 78
+      here = i == @here
+      set = sets[i]
+      next if i >= spots && !set
+      DeckStyle.box(bmp, x, y, 244, 76, DeckTheme[@held == i ? :good : here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
+      next DeckStyle.write(bmp, x + 8, y + 22, 228, _INTL("Add a Pokémon"), here ? :here : :faint, 1) if !set
+      blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), x + 4, y + 4, 72, 68)
+      DeckEffects.write(bmp, x + 80, y + 6, 158, DeckSim.name_of(set), here ? :here : :text)
+      DeckEffects.write(bmp, x + 80, y + 38, 158, set[:items].empty? ? _INTL("No item") : GameData::Item.get(set[:items][0]).name, set[:items].empty? ? :faint : :soft)
+    end
+    set = sets[@here]
+    return DeckStyle.write(bmp, 18, 320, 476, @anyone ? _INTL("Anyone at all can join.") : _INTL("Anyone you've caught can join."), :soft, 1) if !set
+    4.times do |i|
+      move = set[:moves][i] && GameData::Move.get(set[:moves][i])
+      x, y = 18 + i % 2 * 244, 304 + i / 2 * 32
+      DeckStyle.type_badge(bmp, x, y - 2, move.type) if move
+      DeckEffects.write(bmp, x + 74, y, 160, move ? move.name : "---", move ? :text : :faint)
+    end
+  end
+end
+
+# Everyone you've caught, a page for each type. Those you haven't are only a shape
+class DeckSimPicker < DeckSimPage
+  COLS = 8 unless const_defined?(:COLS, false)
+
+  def initialize(anyone = false)
+    @anyone = anyone
+    @page = 0
+    @here = @top = 0
+  end
+
+  def opened
+    @types = [nil] + GameData::Type.enum_for(:each).reject { |type| type.pseudo_type || %i[QMARKS].include?(type.id) }.map(&:id)
+    had, rest = DeckCollections.dex.partition { |species| @anyone || $Trainer.owned?(species) }
+    @everyone = had.map { |one| [one, true] } + rest.map { |one| [one, false] }
+  end
+
+  def list
+    key = [@page, @search]
+    return @list if @key == key
+    @key = key
+    type = @types[@page]
+    found = type ? @everyone.select { |species, _had| (data = GameData::Species.get(species)).type1 == type || data.type2 == type } : @everyone
+    found = found.select { |species, _had| GameData::Species.get(species).name.downcase.include?(@search) } if @search
+    return @list = found
+  end
+
+  def hints
+    found = [[:L1, ""], [:R1, "Type"]]
+    found.push([:A, "Choose"]) if list[@here] && list[@here][1]
+    return found + [[:X, @search ? "Show All" : "Search"], [:B, "Back"]]
+  end
+
+  def listen
+    step = side(false)
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      return no if !list[@here] || !list[@here][1]
+      pbPlayDecisionSE
+      return leave(list[@here][0])
+    elsif step != 0
+      @page = (@page + step) % @types.length
+      @here = @top = 0
+      pbSEPlay("GUI summary change page")
+    elsif Input.trigger?(Input::ACTION)
+      @search = @search ? nil : pbEnterText(_INTL("Search for which Pokémon?"), 0, 12).to_s.strip.downcase
+      @search = nil if @search == ""
+      @here = @top = 0
+    else return walk(list.length, 3, COLS)
+    end
+    return true
+  end
+
+  def draw(bmp)
+    type = @types[@page]
+    title(bmp, type ? _INTL("{1} type", GameData::Type.get(type).name) : _INTL("Everyone"), nil, @anyone ? list.length.to_s : _INTL("{1} caught", list.count { |one| one[1] }), true)
+    box(bmp, 4, 48, 504, 184)
+    box(bmp, 4, 236, 504, 140)
+    return DeckStyle.write(bmp, 4, 122, 504, _INTL("Nobody here"), :faint, 1) if list.empty?
+    settle(list.length, 3, COLS)
+    list[@top * COLS, COLS * 3].each_with_index do |(species, had), i|
+      x, y = 12 + i % COLS * 60, 54 + i / COLS * 58
+      here = @top * COLS + i == @here
+      DeckStyle.box(bmp, x, y, 58, 56, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
+      blt_face(bmp, face(species, had ? DeckSim.forms(species)[0] : 0, false, !had), x + 2, y + 2, 54, 52)
+    end
+    bar_at(bmp, 54, 172, @top, (list.length + COLS - 1) / COLS, 3)
+    species, had = list[@here]
+    data = GameData::Species.get_species_form(species, had ? DeckSim.forms(species)[0] : 0)
+    if !had
+      seen = $Trainer.seen?(species)
+      DeckStyle.write(bmp, 18, 270, 476, seen ? data.name : "???", :soft, 1)
+      return DeckStyle.write(bmp, 18, 304, 476, _INTL("Catch one to use it here."), :faint, 1)
+    end
+    DeckStyle.write(bmp, 18, 242, 250, data.name, :accent)
+    DeckStyle.type_row(bmp, 352, 242, [data.type1, data.type2].compact.uniq)
+    base = data.base_stats
+    [[_INTL("HP"), :HP], [_INTL("Attack"), :ATTACK], [_INTL("Defense"), :DEFENSE], [_INTL("Speed"), :SPEED], [_INTL("Sp. Atk"), :SPECIAL_ATTACK], [_INTL("Sp. Def"), :SPECIAL_DEFENSE]].each_with_index do |(name, stat), i|
+      x, y = 18 + i % 3 * 164, 276 + i / 3 * 30
+      DeckStyle.write(bmp, x, y, 90, name, :soft)
+      DeckStyle.write(bmp, x + 88, y, 56, base[stat].to_s, :text, 2)
+    end
+    DeckStyle.write(bmp, 18, 338, 476, data.legalAbilities.map { |id| GameData::Ability.get(id).name }.join(", "), :soft)
+  end
+end
+
+# One of them: moves, Ability, item and Style Points
+class DeckSimSet < DeckSimPage
+  def initialize(team, set, anyone = false)
+    @team = team
+    @set = set
+    @anyone = anyone
+    @here = @top = 0
+  end
+
+  def made; return @made ||= DeckSim.build(@set); end
+
+  def rows
+    found = [[:move, 0], [:move, 1], [:move, 2], [:move, 3], [:ability], [:item, 0]]
+    found.push([:item, 1]) if GameData::Ability.get(@set[:ability]).is_multiple_item_ability?
+    found.push([:type]) if @set[:items].any? { |item| GameData::Item.get(item).is_type_setting? }
+    found.push([:points])
+    found.push([:form]) if DeckSim.forms(@set[:species]).length > 1
+    found.push([:shiny]) if @anyone || DeckSim.book[:shiny][@set[:species]]
+    return found
+  end
+
+  def hints
+    kind, place = rows[@here]
+    found = [[:A, kind == :shiny ? "Switch" : "Change"]]
+    found.push([:X, "Clear"]) if (kind == :move && @set[:moves][place] && @set[:moves].length > 1) || (kind == :item && @set[:items][place])
+    return found + [[:Y, "Suggest"], [:B, "Done"]]
+  end
+
+  def listen
+    kind, place = rows[@here]
+    if Input.trigger?(Input::BACK)
+      pbPlayCloseMenuSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      change(kind, place)
+    elsif Input.trigger?(Input::ACTION)
+      if kind == :move && @set[:moves][place] && @set[:moves].length > 1 then @set[:moves].delete_at(place)
+      elsif kind == :item && @set[:items][place] then @set[:items].delete_at(place)
+      else return no
+      end
+      pbPlayCancelSE
+    elsif Input.trigger?(Input::SPECIAL)
+      DeckSim.good(@set)
+      pbSEPlay("Pkmn exp full")
+    else return walk(rows.length, 9)
+    end
+    @made = nil
+    @here = @here.clamp(0, rows.length - 1)
+    return true
+  end
+
+  def change(kind, place)
+    data = DeckSim.data_of(@set)
+    case kind
+    when :move
+      found = DeckSimChoose.new(:move, DeckSim.moves_of(data), @set[:moves][place], data, @set[:moves] - [@set[:moves][place]]).main
+      return if !found
+      place = [place, @set[:moves].length].min
+      @set[:moves][place] = found
+    when :ability
+      found = DeckSimChoose.new(:ability, data.legalAbilities, @set[:ability], data).main
+      return if !found
+      @set[:ability] = found
+      one = DeckSim.build(@set)
+      @set[:items] = one.legalItems?(@set[:items]) ? @set[:items] : one.legalItems?(@set[:items].first(1)) ? @set[:items].first(1) : []
+    when :item
+      one = DeckSim.build(@set)
+      others = @set[:items].dup
+      others.delete_at(place)
+      fits = DeckSim.items.map(&:id).select { |item| one.legalItems?(others + [item]) }
+      found = DeckSimChoose.new(:item, fits, @set[:items][place], data).main
+      return if !found
+      @set[:items][[place, @set[:items].length].min] = found
+    when :type
+      found = DeckSimChoose.new(:type, GameData::Type.enum_for(:each).reject { |type| type.pseudo_type || %i[QMARKS MUTANT].include?(type.id) }.map(&:id), @set[:type], data).main
+      @set[:type] = found if found
+    when :points then DeckSimPoints.new(@set).main
+    when :form
+      list = DeckSim.forms(@set[:species])
+      @set[:form] = list[((list.index(@set[:form]) || 0) + 1) % list.length]
+      data = DeckSim.data_of(@set)
+      @set[:moves] &= DeckSim.moves_of(data)
+      DeckSim.good(@set) if @set[:moves].empty?
+      @set[:ability] = data.legalAbilities[0] if !data.legalAbilities.include?(@set[:ability])
+    when :shiny then @set[:shiny] = !@set[:shiny]
+    end
+  end
+
+  def draw(bmp)
+    title(bmp, DeckSim.name_of(@set), nil, "Lv. #{DeckSim.level}")
+    box(bmp, 4, 48, 176, 244)
+    box(bmp, 184, 48, 324, 244)
+    box(bmp, 4, 296, 504, 80)
+    data = DeckSim.data_of(@set)
+    key = [:big, data.id, @set[:shiny]]
+    @art[key] = (DeckStyle.half_portrait(data, 160, 92, @set[:shiny]) rescue nil) if !@art.key?(key)
+    picture = @art[key]
+    bmp.blt(12 + (160 - picture.width) / 4 * 2, 52 + (92 - picture.height) / 4 * 2, picture, picture.rect) if picture
+    [[_INTL("HP"), made.totalhp], [_INTL("Attack"), made.attack], [_INTL("Defense"), made.defense], [_INTL("Sp. Atk"), made.spatk], [_INTL("Sp. Def"), made.spdef], [_INTL("Speed"), made.speed]].each_with_index do |(name, value), i|
+      DeckStyle.write(bmp, 16, 142 + i * 24, 100, name, :soft)
+      DeckStyle.write(bmp, 112, 142 + i * 24, 56, value.to_s, :text, 2)
+    end
+    all = rows
+    settle(all.length, 9)
+    all[@top, 9].each_with_index do |(kind, place), i|
+      y = 50 + i * 26
+      here = @top + i == @here
+      DeckPoint.mid(bmp, 188, y + 15) if here
+      draw_line(bmp, kind, place, y, here ? :here : :text)
+    end
+    name, words = about(*all[@here])
+    lines = DeckStyle.wrap(bmp, words, 476)
+    DeckFoot.draw(bmp, name, lines.length > 2 ? [lines[0], lines[1..-1].join(" ")] : lines, :accent, :soft)
+  end
+
+  def draw_line(bmp, kind, place, y, ink)
+    if kind == :move
+      move = @set[:moves][place] && GameData::Move.get(@set[:moves][place])
+      DeckStyle.type_badge(bmp, 210, y + 2, move.type) if move
+      return DeckEffects.write(bmp, 284, y, 216, move ? move.name : _INTL("Add a move"), move ? ink : :faint)
+    end
+    name, value = case kind
+                  when :ability then [_INTL("Ability"), GameData::Ability.get(@set[:ability]).name]
+                  when :item then [place == 0 ? _INTL("Item") : _INTL("Item 2"), @set[:items][place] ? GameData::Item.get(@set[:items][place]).name : nil]
+                  when :type then [_INTL("Its Type"), GameData::Type.get(@set[:type] || :NORMAL).name]
+                  when :points then [_INTL("Points"), POINTS_WORDS.call(@set)]
+                  when :form then [_INTL("Form"), DeckSim.form_name(@set[:species], @set[:form])]
+                  when :shiny then [_INTL("Shiny"), @set[:shiny] ? _INTL("Yes") : _INTL("No")]
+                  end
+    DeckStyle.write(bmp, 210, y, 72, name, :soft)
+    DeckEffects.write(bmp, 284, y, 216, value || _INTL("None"), value ? ink : :faint)
+  end
+
+  POINTS_WORDS = proc { |set| DeckSim::POINTS.map { |stat| set[:points][stat].to_i }.join(" / ") } unless const_defined?(:POINTS_WORDS, false)
+
+  def about(kind, place = nil)
+    case kind
+    when :move
+      move = @set[:moves][place] && GameData::Move.get(@set[:moves][place])
+      return move ? [move.name, move.description.to_s] : [_INTL("Empty"), _INTL("Any move it can learn, however it's learned.")]
+    when :ability
+      ability = GameData::Ability.get(@set[:ability])
+      return [ability.name, ability.description.to_s]
+    when :item
+      item = @set[:items][place] && GameData::Item.get(@set[:items][place])
+      return item ? [item.name, item.description.to_s] : [_INTL("No item"), _INTL("Anything that can be held, found or not.")]
+    when :type then return [_INTL("Its Type"), _INTL("The type its item gives it.")]
+    when :points then return [_INTL("Style Points"), _INTL("HP / Attack / Defense / Sp. Def / Speed. Attack is for Sp. Atk, too.")]
+    when :form then return [_INTL("Form"), _INTL("The forms you've caught it in.")]
+    when :shiny then return [_INTL("Shiny"), @anyone ? _INTL("Make it a shiny one.") : _INTL("You've caught a shiny one, so it can be shiny here.")]
+    end
+  end
+end
+
+# A move, an item, an Ability or a type, with what it does under the list
+class DeckSimChoose < DeckSimPage
+  ROWS = 6 unless const_defined?(:ROWS, false)
+  PAGES = { :move => [["All Moves", nil], ["Physical", 0], ["Special", 1], ["Status", 2]],
+            :item => [["All Items", nil], ["Clothing", 12], ["Other Items", 13], ["Berries", 9], ["Herbs", 11], ["Gems", 10]],
+            :ability => [["Abilities", nil]], :type => [["Types", nil]] }.freeze unless const_defined?(:PAGES, false)
+  SORTS = { :move => ["A to Z", "Strongest", "Type"], :item => ["A to Z"], :ability => ["A to Z"], :type => ["A to Z"] }.freeze unless const_defined?(:SORTS, false)
+
+  def initialize(kind, ids, now, data, taken = [])
+    @kind = kind
+    @ids = ids
+    @now = now
+    @data = data
+    @taken = taken
+    @page = @sort = @here = @top = 0
+  end
+
+  def opened; @here = list.index { |one| one.id == @now } || 0; end
+
+  def source; return { :move => GameData::Move, :item => GameData::Item, :ability => GameData::Ability, :type => GameData::Type }[@kind]; end
+
+  def list
+    key = [@page, @sort, @search]
+    return @list if @key == key
+    @key = key
+    found = @ids.map { |id| source.get(id) }
+    part = PAGES[@kind][@page][1]
+    found = found.select { |one| (@kind == :move ? (one.category == 3 ? [0, 1].include?(part) : one.category == part) : one.pocket == part) } if part
+    found = found.select { |one| one.name.downcase.include?(@search) } if @search
+    found = found.sort_by { |one| one.name } if @kind != :ability
+    found = found.sort_by { |one| [-one.base_damage.to_i, one.name] } if @sort == 1
+    found = found.sort_by { |one| [GameData::Type.get(one.type).id_number, one.name] } if @sort == 2
+    return @list = found
+  end
+
+  def pages; return PAGES[@kind]; end
+
+  def hints
+    found = pages.length > 1 ? [[:L1, ""], [:R1, "Page"]] : []
+    found.push([:A, "Choose"]) if list[@here]
+    found.push([:X, @search ? "Show All" : "Search"]) if %i[move item].include?(@kind)
+    found.push([:R2, "Sort"]) if SORTS[@kind].length > 1
+    return found + [[:B, "Back"]]
+  end
+
+  def listen
+    step = pages.length > 1 ? side : 0
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      return no if !list[@here] || @taken.include?(list[@here].id)
+      pbPlayDecisionSE
+      return leave(list[@here].id)
+    elsif step != 0
+      @page = (@page + step) % pages.length
+      @here = @top = 0
+      pbSEPlay("GUI summary change page")
+    elsif %i[move item].include?(@kind) && Input.trigger?(Input::ACTION)
+      @search = @search ? nil : pbEnterText(@kind == :move ? _INTL("Search for which move?") : _INTL("Search for which item?"), 0, 12).to_s.strip.downcase
+      @search = nil if @search == ""
+      @here = @top = 0
+    elsif SORTS[@kind].length > 1 && r2?
+      @sort = (@sort + 1) % SORTS[@kind].length
+      @here = @top = 0
+      pbPlayDecisionSE
+    else return walk(list.length, ROWS)
+    end
+    return true
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL(pages[@page][0]), @sort > 0 ? _INTL(SORTS[@kind][@sort]) : nil, list.length.to_s, pages.length > 1)
+    box(bmp, 4, 48, 504, 200)
+    box(bmp, 4, 252, 504, 124)
+    return DeckStyle.write(bmp, 4, 132, 504, _INTL("None here"), :faint, 1) if list.empty?
+    settle(list.length, ROWS)
+    list[@top, ROWS].each_with_index do |one, i|
+      y = 52 + i * 32
+      here = @top + i == @here
+      DeckPoint.mid(bmp, 8, y + 16) if here
+      ink = @taken.include?(one.id) ? :faint : one.id == @now ? :good : here ? :here : :soft
+      case @kind
+      when :move
+        DeckStyle.type_badge(bmp, 30, y + 3, one.type)
+        DeckStyle.category_badge(bmp, 102, y + 3, one.category)
+        DeckStyle.write(bmp, 178, y, 230, one.name, ink)
+        DeckStyle.write(bmp, 410, y, 76, one.base_damage == 0 ? "---" : one.base_damage == 1 ? "?" : one.base_damage.to_s, :text, 2)
+      when :item
+        draw_small(bmp, one.id, 30, y)
+        DeckStyle.write(bmp, 72, y, 410, one.name, ink)
+      when :type
+        DeckStyle.type_badge(bmp, 30, y + 3, one.id)
+        DeckStyle.write(bmp, 104, y, 380, one.name, ink)
+      else DeckStyle.write(bmp, 30, y, 450, one.name, ink)
+      end
+    end
+    bar_at(bmp, 54, 188, @top, list.length, ROWS)
+    one = list[@here]
+    DeckStyle.write(bmp, 18, 256, 230, one.name, :accent)
+    if @taken.include?(one.id) then DeckStyle.write(bmp, 250, 256, 244, _INTL("It has this one already"), :low, 2)
+    elsif @kind == :move
+      hit = one.accuracy.to_i == 0 ? _INTL("Always hits") : _INTL("Hits {1}%", one.accuracy)
+      DeckStyle.write(bmp, 250, 256, 244, hit, :text, 2)
+    end
+    words = @kind == :type ? _INTL("Its item makes it this type.") : one.description.to_s
+    DeckStyle.write_block(bmp, 18, 284, 476, 88, words)
+  end
+
+  # An item's picture, its middle only, to fit a row
+  def draw_small(bmp, item, x, y)
+    key = [:item, item]
+    @art[key] = (Bitmap.new(GameData::Item.icon_filename(item)) rescue nil) if !@art.key?(key)
+    bmp.blt(x, y, @art[key], Rect.new(6, 8, 36, 32)) if @art[key]
+  end
+end
+
+# Style Points, one bar for each
+class DeckSimPoints < DeckSimPage
+  NAMES = ["HP", "Attacks", "Defense", "Sp. Def", "Speed"].freeze unless const_defined?(:NAMES, false)
+
+  def initialize(set)
+    @set = set
+    @points = set[:points].dup
+    @here = @top = 0
+  end
+
+  def left; return STYLE_VALUE_TOTAL - @points.values.sum; end
+  def hints; return [[:DPAD, "Change"], [:X, "All Even"], [:Y, "Clear"], [:A, "Done"]]; end
+
+  def listen
+    stat = DeckSim::POINTS[@here]
+    if Input.trigger?(Input::BACK) || Input.trigger?(Input::USE)
+      if left > 0
+        @said = true
+        pbPlayBuzzerSE
+        return true
+      end
+      @set[:points] = @points
+      pbPlayDecisionSE
+      return leave(true)
+    elsif Input.trigger?(Input::ACTION)
+      DeckSim::POINTS.each { |one| @points[one] = DEFAULT_STYLE_VALUE }
+      pbPlayDecisionSE
+    elsif Input.trigger?(Input::SPECIAL)
+      DeckSim::POINTS.each { |one| @points[one] = 0 }
+      pbPlayCancelSE
+    elsif Input.repeat?(Input::RIGHT)
+      return Input.trigger?(Input::RIGHT) ? no : false if left <= 0 || @points[stat] >= STYLE_VALUE_MAX
+      @points[stat] += 1
+      pbPlayCursorSE
+    elsif Input.repeat?(Input::LEFT)
+      return Input.trigger?(Input::LEFT) ? no : false if @points[stat] <= 0
+      @points[stat] -= 1
+      pbPlayCursorSE
+    else return walk(5, 5)
+    end
+    @said = false
+    return true
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL("Style Points"))
+    box(bmp, 4, 48, 504, 244)
+    box(bmp, 4, 296, 504, 80)
+    one = DeckSim.build(@set.merge(:points => @points))
+    values = [one.totalhp, one.attack, one.defense, one.spdef, one.speed]
+    DeckSim::POINTS.each_with_index do |stat, i|
+      y = 58 + i * 46
+      here = i == @here
+      DeckPoint.mid(bmp, 10, y + 16) if here
+      DeckStyle.write(bmp, 30, y, 96, _INTL(NAMES[i]), here ? :here : :soft)
+      20.times { |n| bmp.fill_rect(130 + n * 12, y + 10, 10, 14, DeckTheme[n < @points[stat] ? :edge : :slot]) }
+      DeckStyle.write(bmp, 374, y, 36, @points[stat].to_s, :text, 2)
+      DeckStyle.write(bmp, 416, y, 76, i == 1 ? "#{one.attack}/#{one.spatk}" : values[i].to_s, :accent, 2)
+    end
+    DeckStyle.write(bmp, 18, 304, 476, left == 0 ? _INTL("All {1} points given", STYLE_VALUE_TOTAL) : _INTL("{1} points left to give", left), left == 0 ? :good : :gold, 1)
+    DeckStyle.write(bmp, 18, 334, 476, @said ? _INTL("Give them all out first.") : _INTL("Attacks covers Attack and Sp. Atk."), @said ? :low : :soft, 1)
+  end
+end
+
+# How it went
+class DeckSimResult < DeckSimPage
+  def initialize(told); @told = told; end
+  def hints; return [[:A, "Rematch"], [:B, "Done"]]; end
+
+  def opened; pbSEPlay("Pkmn exp full") if @told[:result] == 1; end
+
+  def listen
+    if Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      return leave(true)
+    elsif Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return leave
+    end
+    return false
+  end
+
+  def draw(bmp)
+    won = @told[:result] == 1
+    title(bmp, won ? _INTL("You won!") : [2, 3, 5].include?(@told[:result]) ? _INTL("They won") : _INTL("No winner"), nil, @told[:turns] ? (@told[:turns] == 1 ? _INTL("1 turn") : _INTL("{1} turns", @told[:turns])) : nil)
+    box(bmp, 4, 48, 300, 248)
+    box(bmp, 308, 48, 200, 248)
+    box(bmp, 4, 300, 504, 76)
+    @told[:ours].each_with_index do |one, i|
+      y = 52 + i * 40
+      blt_face(bmp, face(one.species, one.form, one.shiny? ? true : false), 10, y, 52, 40, one.fainted? ? 90 : 255)
+      DeckEffects.write(bmp, 66, y + 4, 130, one.name, one.fainted? ? :faint : :text)
+      kos = (@told[:kos] || {})[one.personalID].to_i
+      DeckStyle.write(bmp, 198, y + 4, 98, kos == 0 ? "---" : kos == 1 ? _INTL("1 KO") : _INTL("{1} KOs", kos), kos > 0 ? :accent : :faint, 2)
+    end
+    DeckStyle.write(bmp, 312, 52, 192, DeckSim.title(@told[:foe]), :soft, 1)
+    @told[:foes].first(6).each_with_index do |one, i|
+      blt_face(bmp, face(one.species, one.form, one.shiny? ? true : false), 318 + i % 2 * 92, 84 + i / 2 * 68, 88, 66, one.fainted? ? 90 : 255)
+    end
+    fresh = @told[:medals].uniq
+    if fresh.empty?
+      DeckStyle.write(bmp, 18, 322, 476, won ? _INTL("Everyone's as they were. Battle again?") : _INTL("Change your team, or try again?"), :soft, 1)
+    else
+      DeckStyle.write(bmp, 18, 306, 476, fresh.length == 1 ? _INTL("New medal!") : _INTL("{1} new medals!", fresh.length), :good, 1)
+      DeckStyle.write(bmp, 18, 336, 476, fresh.map { |name| _INTL(name) }.join(", "), :accent, 1)
+    end
+  end
+end
+
+#===============================================================================
+# Trainers you make yourself: a name, a look, a team and what they say. Only for fun, so there's never a
+# medal in it, and nobody met in the simulator counts as seen
+#===============================================================================
+module DeckSim
+  MOST_OWN = 20 unless const_defined?(:MOST_OWN, false)
+  # Kinds of people who aren't on any road, but could be anybody
+  MORE_LOOKS = %i[POKEMONTRAINER_Masculine POKEMONTRAINER_Feminine POKEMONTRAINER_Androgynous AROMALADY2 BATTLEGIRL4 BEAUTY6 BLACKBELT2 BLACKBELT4 BUGCATCHER COLLECTOR_F
+                  COOLTRAINER_F2 COOLTRAINER_F4 COOLTRAINER_M COOLTRAINER_M2 COOLTRAINER_M4 CYCLIST_M2 DEPOTAGENT DRAGONTAMER2 FISHERMAN FISHERMAN2 GENTLEMAN2 HIKER3 INFIELDER
+                  LADY LASS5 LASS6 MAID2 NURSE OFFICEWORKER_F OFFICEWORKER_M PICNICKER POKEFAN_M2 POKEMONBREEDER_F2 POKEMONBREEDER_F3 POKEMONBREEDER_M POKEMONBREEDER_M3
+                  POKEMONRANGER_F3 POKEMONRANGER_F4 POKEMONRANGER_M4 POLICEMAN POLICEMAN2 PRESCHOOLER_F PRESCHOOLER_M PSYCHIC PSYCHIC_F PUNKF RANCHER REPORTER2 RICHBOY2
+                  RISINGSTAR_F RISINGSTAR_F2 RISINGSTAR_M RISINGSTAR_M2 ROLLERSKATER_M SCHOOLKID_F2 SCHOOLKID_M SCHOOLKID_M3 SIGHTSEER_F SIGHTSEER_M SISANDBRO SKIER_M
+                  SOCIALITE2 STRIKER SURFER SWIMMER_F7 SWIMMER_M5 THIEF TUBER_F TUBER_M2 TWINS TWINS3].freeze unless const_defined?(:MORE_LOOKS, false)
+
+  class << self
+    def made; return book[:made] ||= []; end
+
+    def own; return made.map { |one| Foe.new(:own, one[:look], one[:name], one[:id], false) }; end
+    def maker(foe); return made.find { |one| one[:id] == foe.version }; end
+
+    def fresh_trainer
+      book[:made_count] = book[:made_count].to_i + 1
+      return { :id => book[:made_count], :name => "", :look => :POKEMONTRAINER_Masculine, :sets => [], :said => {} }
+    end
+
+    # Everyone they can look like: the people on the roads, and Gym Leaders and Champions you've beaten
+    def looks
+      @looks ||= begin
+        roads = DeckTrainers::LIST.values.flat_map { |_level, people| people.map { |one| one[1] } }.uniq.reject { |type| type.to_s =~ /ANOTHER|GHOST|DITTO|ODDISH|PRIEST/ }
+        (MORE_LOOKS + roads).uniq.select { |type| GameData::TrainerType.exists?(type) && GameData::TrainerType.front_sprite_filename(type) }
+      end
+      known = (leaders + champions).map(&:type).uniq
+      known += RIVALS.map(&:first) if (DeckTrainerLevel.champion? rescue false)
+      return @looks + known.select { |type| GameData::TrainerType.exists?(type) && GameData::TrainerType.front_sprite_filename(type) }
+    end
+
+    alias_method :deck_team_before_made, :team if !method_defined?(:deck_team_before_made)
+    def team(foe)
+      return deck_team_before_made(foe) if foe.group != :own
+      one = maker(foe)
+      return one ? one[:sets].map { |set| [data_of(set), level, set[:shiny]] } : []
+    end
+
+    alias_method :deck_title_before_made, :title if !method_defined?(:deck_title_before_made)
+    def title(foe); return foe.group == :own ? foe.name : deck_title_before_made(foe); end
+
+    alias_method :deck_strong_before_made, :strong? if !method_defined?(:deck_strong_before_made)
+    def strong?(foe); return foe.group == :own ? false : deck_strong_before_made(foe); end
+
+    alias_method :deck_refusal_before_made, :refusal if !method_defined?(:deck_refusal_before_made)
+    def refusal(sets, foe)
+      if foe.group == :own
+        theirs = (maker(foe) || {})[:sets].to_a
+        return _INTL("{1} needs a team first.", foe.name) if theirs.empty?
+        bad = theirs.find { |set| !ready?(set) }
+        return _INTL("{1}'s {2} isn't ready.", foe.name, name_of(bad)) if bad
+      end
+      return deck_refusal_before_made(sets, foe)
+    end
+
+    # Who stands there, with their team
+    def trainer_for(foe)
+      return pbLoadTrainer(foe.type, foe.name, foe.version) if foe.group != :own
+      one = maker(foe)
+      them = NPCTrainer.new(one[:name], one[:look])
+      them.party = one[:sets].map { |set| build(set) }
+      them.party.each { |pokemon| pokemon.owner = Pokemon::Owner.new_from_trainer(them) }
+      them.lose_text = one[:said][:lost]
+      return them
+    end
+  end
+end
+
+# One trainer of your own
+class DeckSimMaker < DeckSimPage
+  ROWS = %i[name look team said].freeze unless const_defined?(:ROWS, false)
+
+  def initialize(one)
+    @one = one
+    @here = @top = 0
+  end
+
+  def hints; return [[:A, "Change"], [:B, "Done"]]; end
+
+  def listen
+    if Input.trigger?(Input::BACK)
+      if @one[:name].empty? || @one[:sets].empty?
+        pbPlayBuzzerSE
+        words = @one[:name].empty? ? _INTL("They don't have a name yet. Leave without keeping them?") : _INTL("They don't have a team yet. Leave without keeping them?")
+        return true if !pbConfirmMessage(words)
+        return leave(:drop)
+      end
+      pbPlayCloseMenuSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      change(ROWS[@here])
+    else return walk(ROWS.length, ROWS.length)
+    end
+    return true
+  end
+
+  def change(what)
+    case what
+    when :name
+      name = pbEnterText(_INTL("What's their name?"), 0, 10, @one[:name]).to_s.strip
+      @one[:name] = name if !name.empty?
+    when :look
+      found = DeckSimLooks.new(@one[:look]).main
+      @one[:look] = found if found
+    when :team
+      fill if @one[:sets].empty?
+      DeckSimTeam.new(@one, true).main
+    when :said then DeckSimWords.new(@one).main
+    end
+  end
+
+  # From nothing, or a copy of a team you have
+  def fill
+    from = [[_INTL("your party"), proc { $Trainer.party.reject(&:egg?).first(6).map { |one| DeckSim.from(one) } }]]
+    from += DeckSim.teams.map { |team| [team[:name], proc { Marshal.load(Marshal.dump(team[:sets])) }] }
+    names = [_INTL("Start Empty")] + from.map { |name, _make| _INTL("Copy {1}", name) }
+    picked = pbMessage(_INTL("How do you want to start?"), names, -1)
+    @one[:sets].concat(from[picked - 1][1].call) if picked > 0
+  end
+
+  def draw(bmp)
+    title(bmp, @one[:name].empty? ? _INTL("New Trainer") : @one[:name])
+    box(bmp, 4, 48, 176, 244)
+    box(bmp, 184, 48, 324, 244)
+    box(bmp, 4, 296, 504, 80)
+    picture = look_of(@one[:look])
+    bmp.blt(8 + (168 - picture.width) / 4 * 2, 288 - picture.height, picture, picture.rect) if picture
+    ROWS.each_with_index do |what, i|
+      y = 62 + i * 56
+      here = i == @here
+      DeckPoint.mid(bmp, 188, y + 20) if here
+      name, value = case what
+                    when :name then [_INTL("Name"), @one[:name]]
+                    when :look then [_INTL("Look"), GameData::TrainerType.get(@one[:look]).name]
+                    when :team then [_INTL("Team"), nil]
+                    when :said then [_INTL("Says"), (many = @one[:said].length) == 0 ? nil : many == 1 ? _INTL("1 thing") : _INTL("{1} things", many)]
+                    end
+      DeckStyle.write(bmp, 210, y + 4, 66, name, :soft)
+      if what == :team && !@one[:sets].empty?
+        @one[:sets].each_with_index { |set, n| blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 276 + n * 38, y, 38, 42) }
+      else DeckStyle.write(bmp, 280, y + 4, 218, value.to_s.empty? ? _INTL("Not yet") : value, value.to_s.empty? ? :faint : here ? :here : :text)
+      end
+    end
+    words = { :name => _INTL("A friend, a rival, anybody you like."), :look => _INTL("How they look in battle."),
+              :team => _INTL("Any Pokémon at all, caught or not."),
+              :said => _INTL("What they say before, during and after.") }[ROWS[@here]]
+    DeckStyle.write(bmp, 18, 320, 476, words, :soft, 1)
+  end
+
+  # The whole of them, as they are in battle
+  def look_of(type)
+    key = [:look, type]
+    return @art[key] if @art.key?(key)
+    whole = Bitmap.new(GameData::TrainerType.front_sprite_filename(type))
+    wide, tall = [whole.width, 168].min, [whole.height, 236].min
+    one = Bitmap.new(wide, tall)
+    one.blt(0, 0, whole, Rect.new((whole.width - wide) / 4 * 2, whole.height - tall, wide, tall))
+    whole.dispose
+    return @art[key] = one
+  rescue StandardError => e
+    DeckUI.note_error("Simulator look", e)
+    return @art[key] = nil
+  end
+end
+
+# How they look: the kinds of people down the side, and left and right for the looks each kind has
+class DeckSimLooks < DeckSimMaker
+  SHOWN = 7 unless const_defined?(:SHOWN, false)
+
+  def initialize(now)
+    @now = now
+    @here = @top = 0
+    @which = {}
+  end
+
+  def name_of(type); return type.to_s.start_with?("POKEMONTRAINER_") ? _INTL("Pokémon Trainer") : GameData::TrainerType.get(type).name; end
+
+  def opened
+    @here = list.index { |_name, looks| looks.include?(@now) } || 0
+    @which[list[@here][0]] = list[@here][1].index(@now) || 0
+  end
+
+  # [name, looks]
+  def list
+    @all ||= DeckSim.looks.group_by { |type| name_of(type) }.to_a.sort_by { |name, _looks| [name == _INTL("Pokémon Trainer") ? 0 : 1, name] }
+    return @search ? @all.select { |name, _looks| name.downcase.include?(@search) } : @all
+  end
+
+  def chosen
+    name, looks = list[@here]
+    return looks && looks[@which[name].to_i % looks.length]
+  end
+
+  def hints
+    many = list[@here] && list[@here][1].length > 1
+    return [[:L1, ""], [:R1, "Skip"]] + (many ? [[:DPAD, "Look"]] : []) + [[:A, "Choose"], [:X, @search ? "Show All" : "Search"], [:B, "Back"]]
+  end
+
+  def listen
+    skip = side(false)
+    turn = Input.repeat?(Input::LEFT) ? -1 : Input.repeat?(Input::RIGHT) ? 1 : 0
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      return no if !chosen
+      pbPlayDecisionSE
+      return leave(chosen)
+    elsif Input.trigger?(Input::ACTION)
+      @search = @search ? nil : pbEnterText(_INTL("Search for what kind of trainer?"), 0, 12).to_s.strip.downcase
+      @search = nil if @search == ""
+      @here = @top = 0
+    elsif skip != 0
+      there = (@here + skip * SHOWN).clamp(0, [list.length - 1, 0].max)
+      return false if there == @here
+      @here = there
+      pbPlayCursorSE
+    elsif turn != 0
+      return false if !chosen || list[@here][1].length < 2
+      @which[list[@here][0]] = (@which[list[@here][0]].to_i + turn) % list[@here][1].length
+      pbPlayCursorSE
+    else return walk(list.length, SHOWN)
+    end
+    return true
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL("Their Look"), nil, list.empty? ? nil : "#{@here + 1}/#{list.length}")
+    box(bmp, 4, 48, 220, 328)
+    box(bmp, 228, 48, 280, 328)
+    return DeckStyle.write(bmp, 232, 196, 272, _INTL("None by that name"), :faint, 1) if list.empty?
+    settle(list.length, SHOWN)
+    if @art.length > 40
+      @art.each_value { |one| one.dispose if one && !one.disposed? }
+      @art.clear
+    end
+    picture = look_of(chosen)
+    bmp.blt(8 + (212 - picture.width) / 4 * 2, 336 - picture.height, picture, picture.rect) if picture
+    name, looks = list[@here]
+    if looks.length > 1
+      DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 20, 349, 2, DeckTheme[:accent], nil)
+      DeckUI.paint(bmp, DeckPoint::ARROW, 200, 349, 2, DeckTheme[:accent], nil)
+      DeckStyle.write(bmp, 36, 340, 156, _INTL("Look {1} of {2}", @which[name].to_i % looks.length + 1, looks.length), :soft, 1)
+    end
+    list[@top, SHOWN].each_with_index do |(kind, types), i|
+      y = 54 + i * 46
+      here = @top + i == @here
+      DeckPoint.mid(bmp, 232, y + 20) if here
+      DeckStyle.write(bmp, 254, y + 4, 234, kind, types.include?(@now) ? :good : here ? :here : :soft)
+    end
+    bar_at(bmp, 54, 316, @top, list.length, SHOWN)
+  end
+end
+
+# How every battle in the simulator goes
+class DeckSimOptions < DeckSimPage
+  ROWS = [[:format, "Battle"], [:even, "Levels"], [:sky, "Weather"], [:place, "Place"], [:bare, "Held Items"], [:no_legends, "Legendaries"], [:plain, "Trainers"]].freeze unless const_defined?(:ROWS, false)
+
+  def initialize; @here = @top = 0; end
+  def hints; return [[:DPAD, "Change"], [:X, "Reset"], [:A, "Done"]]; end
+
+  def choices(what)
+    case what
+    when :format then return DeckSim::FORMATS.map { |one| _INTL(one[0]) }
+    when :even then return [_INTL("As They Are"), _INTL("Everyone Even")]
+    when :sky then return DeckSim::SKIES.map { |one| one == :None ? _INTL("None") : GameData::BattleWeather.get(one).name }
+    when :place then return DeckSim::PLACES.map { |one| _INTL(one[0]) }
+    when :bare, :no_legends then return [_INTL("Allowed"), _INTL("Not Allowed")]
+    when :plain then return [_INTL("Holograms"), _INTL("Regular")]
+    end
+  end
+
+  def now(what)
+    kept = DeckSim.book[what]
+    return kept.is_a?(Integer) ? kept % choices(what).length : kept ? 1 : 0
+  end
+
+  def listen
+    step = Input.trigger?(Input::LEFT) ? -1 : Input.trigger?(Input::RIGHT) ? 1 : 0
+    if Input.trigger?(Input::USE) || Input.trigger?(Input::BACK)
+      pbPlayDecisionSE
+      return leave
+    elsif Input.trigger?(Input::ACTION)
+      DeckSim.book.update(:format => 0, :even => true, :sky => 0, :place => 0, :bare => false, :no_legends => false, :plain => false)
+      pbPlayCancelSE
+    elsif step != 0
+      what = ROWS[@here][0]
+      there = (now(what) + step) % choices(what).length
+      DeckSim.book[what] = %i[format sky place].include?(what) ? there : there == 1
+      pbPlayCursorSE
+    else return walk(ROWS.length, ROWS.length)
+    end
+    return true
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL("Battle Options"))
+    box(bmp, 4, 48, 504, 244)
+    box(bmp, 4, 296, 504, 80)
+    ROWS.each_with_index do |(what, name), i|
+      y = 54 + i * 33
+      here = i == @here
+      DeckPoint.mid(bmp, 12, y + 16) if here
+      DeckStyle.write(bmp, 36, y, 180, _INTL(name), here ? :here : :soft)
+      if here
+        DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 232, y + 9, 2, DeckTheme[:accent], nil)
+        DeckUI.paint(bmp, DeckPoint::ARROW, 480, y + 9, 2, DeckTheme[:accent], nil)
+      end
+      DeckStyle.write(bmp, 250, y, 222, choices(what)[now(what)], here ? :text : :soft, 1)
+    end
+    book = DeckSim.book
+    words = case ROWS[@here][0]
+            when :format then _INTL("How many battle at once, on each side.")
+            when :even then book[:even] ? _INTL("Everyone's at Lv. {1}.", DeckSim.level) : _INTL("They keep the levels they had.")
+            when :sky then _INTL("It lasts all battle, until a move changes it.")
+            when :place then _INTL("Where the battle looks like it's held.")
+            when :bare then _INTL("For your team and theirs.")
+            when :no_legends then _INTL("For your team. They bring who they bring.")
+            else book[:plain] ? _INTL("They look as they do anywhere.") : _INTL("They look like the simulator made them.")
+            end
+    DeckStyle.write(bmp, 18, 304, 476, words, :soft, 1)
+    DeckStyle.write(bmp, 18, 334, 476, DeckSim.medals? ? _INTL("Medals can be earned") : _INTL("No medals with these options"), DeckSim.medals? ? :good : :gold, 1)
+  end
+end
+
+# What a trainer of your own says, and when
+class DeckSimWords < DeckSimPage
+  ROWS = [[:start, "Battle starts", "Said when the battle starts:"], [:down, "One of theirs faints", "Said when one of theirs faints:"],
+          [:hit, "One of yours faints", "Said when one of yours faints:"], [:last, "Their last one", "Said with one Pokémon left:"],
+          [:lost, "They lose", "Said when they lose:"], [:won, "They win", "Said when they win:"]].freeze unless const_defined?(:ROWS, false)
+  MOST = 70 unless const_defined?(:MOST, false)
+
+  def initialize(one)
+    @one = one
+    @here = @top = 0
+  end
+
+  def said; return @one[:said]; end
+
+  def hints
+    found = [[:A, said[ROWS[@here][0]] ? "Change" : "Write"]]
+    found.push([:X, "Clear"]) if said[ROWS[@here][0]]
+    return found + [[:B, "Done"]]
+  end
+
+  def listen
+    key, _name, question = ROWS[@here]
+    if Input.trigger?(Input::BACK)
+      pbPlayCloseMenuSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      words = pbEnterText(_INTL(question), 0, MOST, said[key].to_s).to_s.strip
+      words.empty? ? said.delete(key) : said[key] = words
+    elsif Input.trigger?(Input::ACTION)
+      return no if !said[key]
+      said.delete(key)
+      pbPlayCancelSE
+    else return walk(ROWS.length, ROWS.length)
+    end
+    return true
+  end
+
+  def draw(bmp)
+    title(bmp, @one[:name].empty? ? _INTL("What They Say") : @one[:name], nil, "#{said.length}/#{ROWS.length}")
+    box(bmp, 4, 48, 504, 220)
+    box(bmp, 4, 272, 504, 104)
+    ROWS.each_with_index do |(key, name, _question), i|
+      y = 54 + i * 35
+      here = i == @here
+      DeckPoint.mid(bmp, 12, y + 16) if here
+      DeckStyle.write(bmp, 36, y, 320, _INTL(name), here ? :here : said[key] ? :text : :soft)
+      DeckUI.paint(bmp, DeckThree::TICK, 470, y + 10, 2, DeckTheme[:good], nil) if said[key]
+    end
+    words = said[ROWS[@here][0]]
+    return DeckStyle.write(bmp, 18, 308, 476, _INTL("They don't say anything then."), :faint, 1) if !words
+    DeckStyle.write_block(bmp, 24, 280, 464, 90, "\"#{words}\"", true)
+  end
+end
+
+class PokeBattle_Battle
+  # Each of them is said once, and they step out for it like the game's own do
+  def deck_say(key)
+    foe = DeckSim.fight && DeckSim.fight[:foe]
+    return if !foe || foe.group != :own || (@deck_said ||= {})[key]
+    words = (DeckSim.maker(foe) || {})[:said].to_h[key]
+    return if !words
+    @deck_said[key] = true
+    @scene.trainerMovesInOut(0) { @scene.pbDisplayPausedMessage(words) }
+  rescue StandardError => e
+    DeckUI.note_error("Simulator words", e)
+  end
+
+  alias_method :deck_out_before_words, :pbStartBattleSendOut if !method_defined?(:deck_out_before_words)
+  def pbStartBattleSendOut(*args)
+    result = deck_out_before_words(*args)
+    deck_say(:start)
+    return result
+  end
+
+  alias_method :deck_enter_before_words, :triggerBattlerEnterDialogue if !method_defined?(:deck_enter_before_words)
+  def triggerBattlerEnterDialogue(battler)
+    result = deck_enter_before_words(battler)
+    team = pbParty(1)
+    deck_say(:last) if DeckSim.fight && !pbOwnedByPlayer?(battler.index) && team.length > 1 && team.count { |one| one && !one.fainted? } == 1
+    return result
+  end
+
+  alias_method :deck_fainted_before_words, :triggerBattlerFaintedDialogue if !method_defined?(:deck_fainted_before_words)
+  def triggerBattlerFaintedDialogue(battler)
+    result = deck_fainted_before_words(battler)
+    deck_say(pbOwnedByPlayer?(battler.index) ? :hit : :down) if DeckSim.fight && @decision == 0 && pbParty(battler.index % 2).any? { |one| one && !one.fainted? }
+    return result
   end
 end

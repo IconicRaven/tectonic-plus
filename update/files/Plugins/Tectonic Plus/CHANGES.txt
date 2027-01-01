@@ -1,3 +1,12 @@
+Version 1.5.7
+- New: the Battle Simulator! Build any team from Pokémon you've caught and battle trainers you've already beaten, as often as you like. With three badges, look for Wendell in a Pokémon Center. After that it's in every Pokémon Center PC.
+- Your real Pokémon, items, and money never change in it.
+- Some medals can be earned in the simulator. Their details say what they take there, and they're all on a new Simulator page in Medals.
+- Three new medals, just for the simulator.
+- Make your own trainers in the simulator: give them a name, a look, a team, and things to say before, during, and after the battle, and battle them just for fun. They never earn medals.
+- Nobody you meet in the simulator counts as seen in the MasterDex.
+- [X] in the simulator opens Battle Options: single, double, or triple battles, levels, weather, the place, held items, Legendaries, and whether trainers look like holograms. It says when medals can be earned.
+
 Version 1.5.6
 - The Photo Album can delete many photos at once. [R2] starts picking, [A] picks a photo, [R2] again picks all of them, and [X] deletes them. It works on whole places too.
 
