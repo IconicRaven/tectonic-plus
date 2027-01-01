@@ -1,3 +1,9 @@
+Version 1.6.19
+- Every move says what it really does. Moves that only do damage say "No added effect.", moves that hit everyone say they hit allies too, and a few that never explained themselves now do.
+- Battle Info: everything on the field and on each side fits without moving along. It says who goes 1st, 2nd and so on, and the stats have room between them.
+- Triple Battles: long names aren't cut off at the start.
+- A medal or ribbon that's showing steps aside when you open something, and comes back after.
+
 Version 1.6.18
 - A check of every screen for words that don't fit. In the Battle Simulator, move names have more room, so they're no longer squeezed.
 - Donations: the notes on the side are shorter, with space between them.

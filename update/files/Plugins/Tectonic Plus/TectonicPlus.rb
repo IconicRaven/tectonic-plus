@@ -13296,7 +13296,7 @@ class DeckDataBox < PokemonDataBox
     signs = [0, 1].include?(gender) || @battler.shiny?
     room += DeckStyle.on? ? (signs ? -4 : 6) : 0   # Chicago's letters carry their own room; signs keep a gap before the level
     pbSetSystemFont(bmp) if @side < 3
-    if @battler.shiny? && bmp.text_size(@battler.name).width > room then DeckEffects.write(bmp, 12, @plan[:name], room, @battler.name, @battler.empowered? ? :accent : :text)   # Narrow letters before it has to scroll
+    if bmp.text_size(@battler.name).width > room then DeckEffects.write(bmp, 12, @plan[:name], room, @battler.name, @battler.empowered? ? :accent : :text)   # Narrow letters before it has to scroll
     else DeckStyle.write(bmp, 12, @plan[:name], room, @battler.name, @battler.empowered? ? :accent : :text)
     end
     x = 14 + [bmp.text_size(@battler.name).width, room].min
@@ -13804,15 +13804,26 @@ class DeckBattleInfo < BattleInfoDisplay
     end
     sides = [["THE FIELD", field, []], ["YOUR SIDE", @battle.sides[0], $Trainer.tribalBonus.getActiveBonusesList(true, false)],
              ["THEIR SIDE", @battle.sides[1], (@battle.opponent || []).flat_map { |foe| foe.tribalBonus.getActiveBonusesList(true, true) }]]
-    sides.each_with_index do |(title, holder, tribes), i|
-      top = 60 + i * 106
-      bmp.fill_rect(270, top - 4, 226, 2, DeckTheme[:line]) if i > 0
-      DeckUI.tiny_text(bmp, 270, top + 4, title, DeckTheme[:accent])
+    lists = sides.map do |_title, holder, tribes|
       list = []
       pushEffectDescriptorsToArray(holder, list)
-      draw_list(bmp, 270, top + 18, 228, 3, list + tribes)
+      (list + tribes).map { |words| plain(words) }
+    end
+    # The three share the room, so whoever has more gets more of it. Only past that does the longest move along
+    rows = lists.map { |list| [list.length, 1].max }
+    step = rows.sum <= 10 ? 22 : 20
+    most = step == 22 ? 10 : 12
+    rows[rows.index(rows.max)] -= 1 while rows.sum > most
+    top = 52
+    sides.each_with_index do |(title, _holder, _tribes), i|
+      bmp.fill_rect(270, top + 2, 226, 2, DeckTheme[:line]) if i > 0
+      DeckStyle.write(bmp, 270, top, 226, _INTL(title.split.map(&:capitalize).join(" ")), :accent)
+      draw_list(bmp, 270, top + step + 3, 228, rows[i], lists[i], step)
+      top += (rows[i] + 1) * step + 6
     end
   end
+
+  def plain(words); return words.to_s.sub(/ Turns: (\d)/, ': \1'); end
 
   def draw_battler(bmp, battler, y, chosen)
     DeckStyle.box(bmp, 10, y, 238, 46, DeckTheme[chosen ? :edge : :slot], DeckTheme[chosen ? :lit : :slot])
@@ -13822,24 +13833,26 @@ class DeckBattleInfo < BattleInfoDisplay
     icon.dispose
     pbSetSystemFont(bmp)
     order = @turnOrder[battler.index].to_s
+    order += { "1" => "st", "2" => "nd", "3" => "rd" }[order] || "th" if order =~ /\A\d\z/   # Who goes when
     wide = order.empty? ? 0 : bmp.text_size(order).width + 4
-    DeckStyle.write(bmp, 242 - wide, y + 17, wide, order, :accent, 2) if wide > 0
-    DeckStyle.write(bmp, [78, 246 - bmp.text_size(battler.name).width].min / 2 * 2, y + 1, 180, battler.name)
-    bmp.fill_rect(78, y + 32, 162 - (wide > 0 ? 24 : 0), 8, DeckTheme[:box])
+    DeckStyle.write(bmp, 242 - wide, y + 19, wide, order, :accent, 2) if wide > 0
+    DeckStyle.write(bmp, [78, 246 - bmp.text_size(battler.name).width].min / 2 * 2, y - 1, 180, battler.name)
+    long = (160 - (wide > 0 ? wide + 6 : 0)) / 2 * 2
+    bmp.fill_rect(78, y + 32, long + 2, 8, DeckTheme[:box])
     part = battler.hp / battler.totalhp.to_f
     return if battler.hp <= 0
-    bmp.fill_rect(80, y + 34, [((wide > 0 ? 67 : 79) * [part, 1].min).round * 2, 2].max, 4, DeckTheme[part <= 0.25 ? :bar_low : part <= 0.5 ? :bar_half : :bar_good])
+    bmp.fill_rect(80, y + 34, [((long - 2) / 2 * [part, 1].min).round * 2, 2].max, 4, DeckTheme[part <= 0.25 ? :bar_low : part <= 0.5 ? :bar_half : :bar_good])
   end
 
   # With more than fits, it moves along a line at a time
-  def draw_list(bmp, x, y, wide, room, list)
+  def draw_list(bmp, x, y, wide, room, list, step = 22)
     pbSetSmallFont(bmp)
     return DeckStyle.write(bmp, x, y - 3, wide, _INTL("None"), :faint) if list.empty?
     if list.length > room
       @moving = true
       list = (list + [""]).rotate(@turn % (list.length + 1))
     end
-    list.first(room).each_with_index { |words, i| DeckStyle.write(bmp, x, y - 3 + i * 22, wide, words) }
+    list.first(room).each_with_index { |words, i| DeckStyle.write(bmp, x, y - 3 + i * step, wide, words) }
   end
 
   def draw_one(bmp, battler)
@@ -13852,8 +13865,10 @@ class DeckBattleInfo < BattleInfoDisplay
       name += " [#{species.form_name}]" if species.form != 0
     end
     DeckStyle.write(bmp, 18, 12, 476, name, :accent, 1)
-    [["STAT", 16], ["STEP", 120], ["TIMES", 168], ["NOW", 240]].each { |title, x| DeckUI.tiny_text(bmp, x, 62, title, DeckTheme[:soft]) }
-    stats = { :ATTACK => "Attack", :DEFENSE => "Def", :SPECIAL_ATTACK => "Sp. Atk", :SPECIAL_DEFENSE => "Sp. Def",
+    DeckStyle.write(bmp, 14, 50, 80, _INTL("Stat"), :soft)
+    DeckStyle.write(bmp, 118, 50, 50, _INTL("Step"), :soft, 1)
+    DeckStyle.write(bmp, 218, 50, 54, _INTL("Now"), :soft, 2)
+    stats = { :ATTACK => "Attack", :DEFENSE => "Defense", :SPECIAL_ATTACK => "Sp. Atk", :SPECIAL_DEFENSE => "Sp. Def",
               :SPEED => "Speed", :ACCURACY => "Accuracy", :EVASION => "Evasion" }
     stats.each_with_index do |(stat, title), i|
       y = 76 + i * 42
@@ -13863,12 +13878,12 @@ class DeckBattleInfo < BattleInfoDisplay
       times = battler.statMultiplierAtStep(step).round(2)
       step = (step / 2.0).round(2) if step != 0 && battler.boss? && AVATAR_DILUTED_STAT_STEPS
       DeckStyle.write(bmp, 14, y + 4, 104, _INTL(title))
-      DeckStyle.write(bmp, 112, y + 4, 44, step > 0 ? "+#{step}" : step, color, 1)
-      DeckStyle.write(bmp, 160, y + 4, 56, times, color, 1)
-      DeckStyle.write(bmp, 216, y + 4, 56, %i[ACCURACY EVASION].include?(stat) ? 100 : battler.getFinalStat(stat), :text, 2)
+      DeckStyle.write(bmp, 120, y + 4, 46, step > 0 ? "+#{step}" : step, color, 1)
+      DeckStyle.write(bmp, 164, y + 4, 62, "x#{times.to_s.sub(/\.0\z/, "")}", color, 1)
+      DeckStyle.write(bmp, 224, y + 4, 48, %i[ACCURACY EVASION].include?(stat) ? 100 : battler.getFinalStat(stat), :text, 2)
     end
     DeckUI.tiny_text(bmp, 300, 62, "EFFECTS", DeckTheme[:accent])
-    draw_list(bmp, 294, 79, 210, 13, effects_on(battler).flat_map { |words| DeckStyle.effect_lines(bmp, words, 210) })
+    draw_list(bmp, 294, 79, 210, 13, effects_on(battler).map { |words| plain(words) }.flat_map { |words| DeckStyle.effect_lines(bmp, words, 210) })
   end
 
   def effects_on(battler)
@@ -72632,5 +72647,82 @@ class TilingCardsPauseMenu_Scene
     at = @closed ? nil : @buttons.index(:LINK)
     return if !at || (many = DeckHub.news) == 0
     DeckStyle.write(@sprites["list"].bitmap, @wide - 104, (@head || 22) + at * @row + (@row - 32) / 2, 90, _INTL("{1} new", many), :accent, 2)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.19: EVERY MOVE SAYS WHAT IT DOES. A move that only does damage says so, one that reaches more than
+# its target says who, and the few that kept what they do to themselves have it written out
+#===============================================================================
+module DeckMoveWords
+  OWN = {
+    :REVELATIONDANCE => "The user attacks by dancing very hard. Its type is always the user's first type.",
+    :MANYNEEDLE => "The user stabs with each of its stingers: three hits for Beedrill, five for Wornet. Fails for any other Pokémon.",
+    :PAYDAY => "Numerous coins are hurled at the target. You get extra money after the battle.",
+    :CHACHING => "The user attacks with the full force of The Market. You get extra money after the battle.",
+    :PLUNDER => "The user attacks the target with a sword. If the target faints, you get a lot of extra money after the battle."
+  }.freeze unless const_defined?(:OWN, false)
+  FOES = %i[THOUSANDARROWS THOUSANDWAVES ERUPTION WATERSPOUT FIERYWRATH SNARL DAZZLINGGLEAM ENCHANTINGSONG HYPERVOICE PULVERIZERCHORD RELICRECITAL].freeze unless const_defined?(:FOES, false)
+
+  module_function
+
+  def about(move, words)
+    return OWN[move.id] if OWN[move.id]
+    return words if words.to_s.empty? || move.category == 2
+    more = []
+    if move.target == :AllNearOthers
+      half = move.flags.include?("HalfDamageToAllies")
+      more.push(half ? "Allies take half the damage." : "Hits allies, too.") if words !~ /\ball(y|ies)\b/i
+    elsif FOES.include?(move.id) then more.push("Hits all nearby foes.")
+    end
+    plain = move.function_code.to_s == "Basic" && move.priority == 0 && !move.flags.include?("CanRandomCrit")
+    more.push("No added effect.") if plain
+    return ([words.strip] + more).join(" ")
+  end
+end
+
+module GameData
+  class Move
+    alias_method :deck_words_before_exact, :description if !method_defined?(:deck_words_before_exact)
+    def description
+      words = deck_words_before_exact
+      return words if !DeckStyle.on?
+      return (@deck_exact ||= {})[words] ||= DeckMoveWords.about(self, words)
+    rescue StandardError
+      return words
+    end
+  end
+end
+
+class PokeBattle_Battle
+  # Its last word used to need a page of its own
+  alias_method :deck_serious_before_short, :pbDisplayConfirmSerious if !method_defined?(:deck_serious_before_short)
+  def pbDisplayConfirmSerious(msg)
+    short = msg.to_s[/\A(.+) cannot use any of its moves, and will Struggle/, 1]
+    return deck_serious_before_short(short && DeckStyle.on? ? _INTL("{1} can't use any of its moves. Use Struggle?", short) : msg)
+  end
+end
+
+module DeckUI
+  class << self
+    # One that's still up when you open something steps aside, and finishes when you're back
+    alias_method :deck_update_banner_before_aside, :update_banner if !method_defined?(:deck_update_banner_before_aside)
+    def update_banner
+      view = @banner && @banner[:view]
+      return deck_update_banner_before_aside if !view || view.disposed?
+      away = !banner_time?([nil, nil, @banner_kind])
+      view.visible = !away if view.visible == away
+      if away
+        update_flash if @flash
+        return
+      end
+      deck_update_banner_before_aside
+    end
+
+    alias_method :deck_open_banner_before_aside, :open_banner if !method_defined?(:deck_open_banner_before_aside)
+    def open_banner(heading, text, kind)
+      @banner_kind = kind
+      deck_open_banner_before_aside(heading, text, kind)
+    end
   end
 end
