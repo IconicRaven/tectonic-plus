@@ -1,3 +1,8 @@
+Version 1.6.13
+- Send the trainers you make over Wi-Fi, with no code to type! Press [X] on a trainer and pick Send Over Wi-Fi, while the other player picks New Trainer, then Get Over Wi-Fi. If you both send one, you swap.
+- A Home Link partner can just be sent one. It shows up in their My Trainers by itself, the next time you're both playing on the same Wi-Fi.
+- Codes are still there for anyone farther away.
+
 Version 1.6.12
 - Nicknames in the Battle Simulator! Your Pokémon start with the nickname yours has, and [R2] changes it. The trainers you make can have nicknamed Pokémon, too, and a trainer code brings the names along.
 

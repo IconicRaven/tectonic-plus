@@ -68009,10 +68009,10 @@ class DeckSimHome < DeckSimPage
   def own_keys(foe)
     if Input.trigger?(Input::USE)
       pbPlayDecisionSE
-      how = pbMessage(_INTL("How do you want to add one?"), [_INTL("Make One"), _INTL("Use a Code"), _INTL("Cancel")], 3)
-      return true if !how.between?(0, 1)
-      if how == 1
-        @here = DeckSim.made.length if DeckTrainerCode.add
+      how = pbMessage(_INTL("How do you want to add one?"), [_INTL("Make One"), _INTL("Get Over Wi-Fi"), _INTL("Use a Code"), _INTL("Cancel")], 4)
+      return true if !how.between?(0, 2)
+      if how > 0
+        @here = DeckSim.made.length if how == 1 ? DeckSimWifi.open : DeckTrainerCode.add
         return true
       end
       one = DeckSim.fresh_trainer
@@ -68942,7 +68942,7 @@ class DeckSimMaker < DeckSimPage
     if Input.trigger?(Input::ACTION)
       return no if !whole?
       pbPlayDecisionSE
-      DeckSimShare.new(@one).main
+      share
       return true
     elsif Input.trigger?(Input::BACK)
       if @one[:name].empty? || @one[:sets].empty?
@@ -68982,6 +68982,14 @@ class DeckSimMaker < DeckSimPage
       found = DeckSimPlaces.new(@one[:place], @one[:look], true, @one[:colors]).main
       @one[:place] = found == :options ? nil : found if found
     end
+  end
+
+  def share
+    ways = [[_INTL("Send Over Wi-Fi"), proc { DeckSimWifi.open(@one) }]]
+    ways.push([_INTL("Send to {1}", DeckHome.name), proc { DeckHome.send_trainer(@one) }]) if DeckHome.on?
+    ways.push([_INTL("Get a Code"), proc { DeckSimShare.new(@one).main }])
+    picked = pbMessage(_INTL("How do you want to share {1}?", @one[:name]), ways.map(&:first) + [_INTL("Cancel")], ways.length + 1)
+    ways[picked][1].call if picked.between?(0, ways.length - 1)
   end
 
   # A look, or one with colors of their own
@@ -70870,14 +70878,19 @@ module DeckTrainerCode
         return nil if !picked.between?(0, names.length - 1)
         found = names[picked][1].call
       end
-      return nil if !found
+      return found ? keep(found) : nil
+    end
+
+    # One of yours from now on. Quietly when it just arrives
+    def keep(found, quiet = false)
       if !DeckSim.looks.include?(found[:look])   # Someone you haven't met in the story stays a surprise
         found[:look] = :POKEMONTRAINER_Masculine
-        pbMessage(_INTL("{1} looks like somebody you haven't met yet, so they look like a Pokémon Trainer for now.", found[:name]))
+        pbMessage(_INTL("{1} looks like somebody you haven't met yet, so they look like a Pokémon Trainer for now.", found[:name])) if !quiet
       end
       DeckSim.book[:made_count] = DeckSim.book[:made_count].to_i + 1
       found[:id] = DeckSim.book[:made_count]
       DeckSim.made.push(found)
+      return found if quiet
       pbSEPlay("Pkmn exp full")
       pbMessage(_INTL("{1} is ready to battle you!", found[:name]))
       return found
@@ -72009,5 +72022,130 @@ class DeckSimPreview < DeckSimPage
     lines = DeckStyle.wrap(bmp, ability.description.to_s, 476)
     step = lines.length > 3 ? 18 : 24
     lines.first(4).each_with_index { |line, i| DeckStyle.write(bmp, 18, 294 + i * step, 476, line, :soft) }
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.13: TRAINERS OVER WI-FI. Two games on the same Wi-Fi find each other, like for a trade, and
+# the trainer goes across. What's sent is the trainer's code, so it's checked just the same. If both are
+# sending, they swap. Your Home Link partner can just be sent one, with nothing to open on their side
+#===============================================================================
+class DeckSimWifi < DeckTrade::Meeting
+  MARK = "TECTONIC TRAINER" unless const_defined?(:MARK, false)
+
+  # The one to send, or nil to only get one
+  def initialize(one = nil); @one = one; end
+
+  # Gives back the one you got, or nil
+  def main
+    @finder = DeckTrade::Finder.new(MARK)
+    @link = find
+    return nil if !@link
+    @link.send(:trainer, @one ? DeckTrainerCode.full(@one) : "")
+    _kind, words = expect(_INTL("Sending..."), [:trainer], 15)
+    raise DeckTrade::Broken, "not a trainer" if !words.is_a?(String) || words.length > 20_000
+    @link.send(:got)
+    expect(_INTL("Sending..."), [:got], 15)   # So it's all there before anyone hangs up
+    @link.close
+    @finder.close
+    say(_INTL("{1} went to {2}!", @one[:name], @name)) if @one
+    return words.empty? ? nothing : get(words)
+  rescue StandardError => e
+    DeckUI.note_error("Trainer over Wi-Fi", e) if !e.is_a?(DeckTrade::Left) && !e.is_a?(DeckTrade::Lost)
+    say(@link ? _INTL("The connection to {1} was lost. Try it again.", @name) : _INTL("Couldn't use the Wi-Fi. Check that it's on, then try again."))
+    return nil
+  ensure
+    @link.close if @link
+    @finder.close if @finder
+  end
+
+  def nothing
+    say(_INTL("{1} didn't send anyone. One of you has to pick Share on a trainer.", @name)) if !@one
+    return nil
+  end
+
+  def get(words)
+    found = DeckTrainerCode.from_text(words)
+    if !found
+      say(_INTL("{1}'s game is a different version. Update both, then try again.", @name))
+      return nil
+    elsif DeckSim.made.length >= DeckSim::MOST_OWN
+      say(_INTL("{1} sent {2}, but you have {3} trainers already. Delete one first.", @name, found[:name], DeckSim::MOST_OWN))
+      return nil
+    end
+    return nil if !pbConfirmMessage(_INTL("{1} sent {2}, with {3} Pokémon. Add them?", @name, found[:name], found[:sets].length))
+    return DeckTrainerCode.keep(found)
+  end
+
+  def asking; return @one ? _INTL("Send {1} to who?", @one[:name]) : _INTL("Get a trainer from who?"); end
+
+  def find
+    loop do
+      long = after(8)
+      settled = nil
+      there = @one ? _INTL("No one yet. On theirs: New Trainer, then Get Over Wi-Fi.") : _INTL("No one yet. On theirs: a trainer, Share, then Send Over Wi-Fi.")
+      found = wait(proc { long.call ? there : _INTL("Looking for someone on your Wi-Fi...") }) do
+        @finder.update
+        settled = nil if @finder.peers.empty?
+        settled ||= after(1.5) if !@finder.peers.empty?
+        next settled && settled.call
+      end
+      return nil if found == :stop
+      link = pick
+      return link if link
+      return nil if @stop
+    end
+  end
+
+  # Your Home Link partner needs no picking
+  def pick
+    home = DeckHome.partner
+    peer = home && !@home_tried ? @finder.peers.find { |one| one.id == home[:id] && one.version } : nil
+    return super if !peer
+    @home_tried = true
+    @name = DeckTrade.harmless(peer.name)
+    @finder.wanted = peer.session
+    begin
+      return meet(peer.session)
+    ensure
+      @finder.wanted = nil if !@reached
+    end
+  end
+
+  def self.open(one = nil)
+    require "socket"
+    return DeckUI.during(:blank) { new(one).main }
+  rescue LoadError
+    pbMessage(_INTL("This version of the game can't use the network."))
+    return nil
+  end
+end
+
+module DeckHome
+  class << self
+    def send_trainer(one)
+      post(:mail, { :kind => :trainer, :code => DeckTrainerCode.full(one) })
+      pbMessage(here? ? _INTL("{1} is on the way to {2}!", one[:name], name) : _INTL("{1} gets {2} the next time you're both playing on the same Wi-Fi.", name, one[:name]))
+    end
+
+    alias_method :deck_arrived_before_trainers, :arrived if !method_defined?(:deck_arrived_before_trainers)
+    def arrived(kind, id, value)
+      return deck_arrived_before_trainers(kind, id, value) if kind != :mail || value[:kind] != :trainer
+      found = value[:code].is_a?(String) ? DeckTrainerCode.from_text(value[:code]) : nil
+      return queue([:trainer_odd]) if !found
+      return queue([:trainer_full, nil, 0, found[:name]]) if DeckSim.made.length >= DeckSim::MOST_OWN
+      DeckTrainerCode.keep(found, true)
+      queue([:trainer, nil, 0, found[:name]])
+    end
+
+    alias_method :deck_words_before_trainers, :words if !method_defined?(:deck_words_before_trainers)
+    def words(one)
+      case one[0]
+      when :trainer then return _INTL("Sent you {1} to battle!", one[3])
+      when :trainer_full then return _INTL("Sent {1}, but My Trainers is full.", one[3])
+      when :trainer_odd then return _INTL("Sent a trainer from another version.")
+      end
+      return deck_words_before_trainers(one)
+    end
   end
 end
