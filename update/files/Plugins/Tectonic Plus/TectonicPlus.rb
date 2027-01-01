@@ -62311,7 +62311,7 @@ module DeckMedals
     "P:Cold Snap" => 394, "P:Black Belt" => 397, "P:Pick Your Poison" => 400, "P:Down to Earth" => 403, "P:Frequent Flyer" => 406, "P:Mind Over Matter" => 409,
     "P:Creepy Crawlies" => 412, "P:Rock Collection" => 415, "P:Ghost Stories" => 418, "P:Dragon Hoard" => 421, "P:Dark Side" => 424, "P:Nerves of Steel" => 427,
     "P:Fairy Tale" => 430, "P:Original 151" => 433, "P:Virtual Gym Tour" => 475, "P:Hall of Holograms" => 476, "P:Deep Bench" => 477, "P:Leader of the Pack" => 478, "P:Champion of Champions" => 479,
-    "P:Small but Mighty" => 480, "P:Ace High" => 481, "P:Type Specialist" => 482, "P:Luck of the Draw" => 485
+    "P:Small but Mighty" => 480, "P:Ace High" => 481, "P:Type Specialist" => 482, "P:Luck of the Draw" => 485, "P:Plus Ultra" => 486
   }.freeze unless const_defined?(:PLACES, false)
   QUESTION = %w[.####. ##..## ....## ...##. ..##.. ..##.. ...... ..##.. ..##..].freeze unless const_defined?(:QUESTION, false)
 
@@ -71443,5 +71443,210 @@ class DeckSimHome
     end
     picked = pbMessage(_INTL("The computer plays both sides to see how the team does. Against who?"), groups.map(&:first) + [_INTL("Cancel")], groups.length + 1)
     DeckSimTest.new(team, groups[picked][1]).main if picked.between?(0, groups.length - 1)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.6: PLUS ULTRA. The medal for having every other one, each at its top rank. It's the first
+# on the page, and the only one that moves: a foil rim that changes color, and a shine that goes across
+#===============================================================================
+module DeckUltra
+  NAME = "Plus Ultra" unless const_defined?(:NAME, false)
+  KEY = "P:Plus Ultra" unless const_defined?(:KEY, false)
+  FRAMES = 16 unless const_defined?(:FRAMES, false)
+  EACH = 5 unless const_defined?(:EACH, false)   # Game frames for each picture
+
+  class << self
+    def words; return _INTL("Earn every other medal, each at its top rank."); end
+    def earned?; return DeckPlus.earned[NAME] ? true : false; end
+    def moving?; return DeckUI.setting(:motion) != 1; end
+
+    def strip
+      return @strip if @strip && !@strip.disposed?
+      return @strip = Bitmap.new("Graphics/Pictures/medal_ultra")
+    end
+
+    # Which picture it's on, the same for every one on the screen
+    def now; return moving? ? Graphics.frame_count / EACH % FRAMES : 0; end
+    def spot(at = now); return Rect.new(at * 68, 0, 68, 68); end
+
+    # A sprite that keeps it moving over where it's drawn
+    def sprite(viewport, x, y, z)
+      one = Sprite.new(viewport)
+      one.bitmap = strip
+      one.src_rect = spot
+      one.x, one.y, one.z = x, y, z
+      return one
+    end
+
+    # How many of the others you have, as [now, all]
+    def count(groups)
+      others = groups.flat_map { |_key, list, _name| list }.reject { |entry| DeckPin.key(entry) == KEY }
+      return [others.count { |entry| DeckPin.finished?(entry) }, others.length]
+    end
+
+    # Every half minute, once there are enough for it to be worth it
+    def check
+      return if !$PokemonGlobal || !$Trainer || earned? || DeckPlus.known.length < 150
+      @wait = (@wait || 0) + 1
+      DeckPin.groups if @wait % 15 == 0
+    rescue StandardError => e
+      DeckUI.note_error("Plus Ultra", e)
+    end
+  end
+end
+
+module DeckCharm
+  class << self
+    alias_method :deck_goals_before_ultra, :title_goals if !method_defined?(:deck_goals_before_ultra)
+    def title_goals(*args)
+      list = deck_goals_before_ultra(*args)
+      return list if !$PokemonGlobal || !$Trainer
+      return list + [[DeckUltra::NAME, DeckUltra.earned?, DeckUltra.words, nil]]
+    end
+  end
+end
+
+module DeckPin
+  class << self
+    alias_method :deck_groups_before_ultra, :groups if !method_defined?(:deck_groups_before_ultra)
+    def groups
+      list = deck_groups_before_ultra
+      mine = list.flat_map { |_key, entries, _name| entries }.find { |entry| key(entry) == DeckUltra::KEY }
+      return list if !mine || mine[:done]
+      now, all = DeckUltra.count(list)
+      if all > 0 && now == all
+        DeckPlus.mark(DeckUltra::NAME)
+        mine[:done] = true
+      else
+        words = DeckUltra.words + " " + _INTL("{1} so far.", "#{now}/#{all}") + " " + _INTL("Title: {1}.", DeckUltra::NAME)
+        mine[:data] = DeckCharm::TitleData.new(DeckUltra::NAME, words, false)
+      end
+      return list
+    rescue StandardError => e
+      DeckUI.note_error("Plus Ultra", e)
+      return list || []
+    end
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_tick_before_ultra, :tick if !method_defined?(:deck_tick_before_ultra)
+    def tick
+      deck_tick_before_ultra
+      DeckUltra.check if @tick.to_i % (Graphics.frame_rate * 2) == 0
+    end
+  end
+end
+
+# The best there is, so it's first on the card unless you've picked your own
+module DeckMedals
+  class << self
+    alias_method :deck_on_card_before_ultra, :on_card if !method_defined?(:deck_on_card_before_ultra)
+    def on_card
+      list = deck_on_card_before_ultra
+      return list if picked.is_a?(Array) || !$PokemonGlobal || !DeckUltra.earned? || list.any? { |entry| DeckPin.key(entry) == DeckUltra::KEY }
+      mine = everyone.find { |entry| DeckPin.key(entry) == DeckUltra::KEY }
+      return mine ? ([mine] + list).first(DeckMedals::ON_CARD) : list
+    end
+  end
+end
+
+class DeckAchievements
+  alias_method :deck_build_before_ultra, :build if !method_defined?(:deck_build_before_ultra)
+  def build
+    deck_build_before_ultra
+    @cats.each do |_kind, name, list|   # First on the page of them all, and last of those in progress
+      at = list.index { |entry| DeckPin.key(entry) == DeckUltra::KEY }
+      next if !at || ![_INTL("All Medals"), _INTL("In progress")].include?(name)
+      name == _INTL("All Medals") ? list.unshift(list.delete_at(at)) : list.push(list.delete_at(at))
+    end
+  end
+
+  alias_method :deck_draw_before_ultra, :draw if !method_defined?(:deck_draw_before_ultra)
+  def draw
+    deck_draw_before_ultra
+    @ultra.dispose if @ultra && !@ultra.disposed?
+    @ultra = nil
+    return if !@view || !DeckUltra.moving?
+    list = shown_list
+    at = list.index { |entry| DeckPin.key(entry) == DeckUltra::KEY && entry[:done] }
+    row = at && at / WIDE - @right_top
+    return if !at || !row.between?(0, TALL - 1)
+    @ultra = DeckUltra.sprite(@view, 8 + at % WIDE * 70, 52 + row * 80, 2)
+    DeckUltra.follow(@ultra)
+  end
+end
+
+module DeckUltra
+  class << self
+    # Those on the screen, moved along with everything else. One that's gone is forgotten
+    def follow(sprite); (@all ||= []).push(sprite); end
+
+    def step
+      return if !@all || @all.empty?
+      @all.reject!(&:disposed?)
+      return if @at == now
+      @at = now
+      @all.each { |one| one.src_rect = spot(@at) }
+    end
+  end
+end
+
+module Graphics
+  class << self
+    alias_method :deck_update_before_ultra, :update if !method_defined?(:deck_update_before_ultra)
+    def update(*args)
+      DeckUltra.step
+      deck_update_before_ultra(*args)
+    end
+  end
+end
+
+class PokemonTrainerCard_Scene
+  alias_method :deck_card_medals_before_ultra, :draw_badges if !method_defined?(:deck_card_medals_before_ultra)
+  def draw_badges(bmp)
+    deck_card_medals_before_ultra(bmp)
+    @ultra_at = nil
+    at = DeckMedals.on_card.index { |entry| DeckPin.key(entry) == DeckUltra::KEY && entry[:done] }
+    @ultra_at = [182 + at % 3 * 68, 232 + at / 3 * 70] if at
+  end
+
+  alias_method :deck_update_before_ultra, :pbUpdate if !method_defined?(:deck_update_before_ultra)
+  def pbUpdate
+    deck_update_before_ultra
+    old = @sprites && @sprites["ultra"]
+    right = @deck && @ultra_at && DeckUltra.moving? && @sprites["card"] && !@sprites["card"].disposed?
+    return (old.visible = false if old && !old.disposed?) if !right
+    if !old
+      old = @sprites["ultra"] = DeckUltra.sprite(@viewport, *@ultra_at, 4)
+      old.bitmap = DeckUltra.strip.clone   # The card throws its own pictures away
+      DeckUltra.follow(old)
+    end
+    old.x, old.y = @ultra_at
+    old.visible = @sprites["card"].visible
+  end
+end
+
+# In its pop-up, too
+module DeckUI
+  class << self
+    alias_method :deck_banner_before_ultra, :open_banner if !method_defined?(:deck_banner_before_ultra)
+    def open_banner(heading, text, kind)
+      deck_banner_before_ultra(heading, text, kind)
+      @banner[:ultra] = true if @banner && kind == :medal && text.to_s == DeckUltra::NAME
+    end
+
+    alias_method :deck_update_banner_before_ultra, :update_banner if !method_defined?(:deck_update_banner_before_ultra)
+    def update_banner
+      deck_update_banner_before_ultra
+      return if !@banner || !@banner[:ultra] || !DeckUltra.moving? || @banner[:sprite].disposed?
+      at = @banner[:age] / DeckUltra::EACH % DeckUltra::FRAMES
+      return if @banner[:frame] == at
+      @banner[:frame] = at
+      bmp = @banner[:sprite].bitmap
+      bmp.blt(10, (bmp.height - 68) / 4 * 2, DeckUltra.strip, DeckUltra.spot(at))
+    end
   end
 end

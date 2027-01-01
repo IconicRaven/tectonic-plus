@@ -1,3 +1,6 @@
+Version 1.6.6
+- New medal, Plus Ultra: earn every other medal, each at its top rank. It's the first on the Medals page, it gives a title for your Trainer Card, and it's the only medal that moves.
+
 Version 1.6.5
 - Fast-Forward works all through Battle Simulator battles and tournaments now, not only in their menus. The same goes for battles against a Home Link partner's team.
 
