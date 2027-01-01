@@ -1,3 +1,8 @@
+Version 1.6.2
+- Share the trainers you make! Open one in My Trainers and press [X] for its code. Anyone with the same version of the game can type it in, and that trainer is theirs to battle. Each line is checked as it's typed.
+- The code can also be copied, or saved to the Trainer Codes folder, with everything the trainer says.
+- To add one, pick New Trainer, then Use a Code.
+
 Version 1.6.1
 - New tournaments: the Little Cup, for Pokémon that can still evolve and aren't Prime, the Ace Cup, where everyone has six fully evolved Pokémon, and a Type Cup for each of the 18 types, two against two.
 - Five new medals for winning the Leader, Champion, Little, Ace, and Type Cups.

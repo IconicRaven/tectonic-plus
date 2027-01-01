@@ -67939,6 +67939,12 @@ class DeckSimHome < DeckSimPage
   def own_keys(foe)
     if Input.trigger?(Input::USE)
       pbPlayDecisionSE
+      how = pbMessage(_INTL("How do you want to add one?"), [_INTL("Make One"), _INTL("Use a Code"), _INTL("Cancel")], 3)
+      return true if !how.between?(0, 1)
+      if how == 1
+        @here = DeckSim.made.length if DeckTrainerCode.add
+        return true
+      end
       one = DeckSim.fresh_trainer
       if DeckSimMaker.new(one).main != :drop
         DeckSim.made.push(one)
@@ -68800,10 +68806,16 @@ class DeckSimMaker < DeckSimPage
     @here = @top = 0
   end
 
-  def hints; return [[:A, "Change"], [:B, "Done"]]; end
+  def whole?; return !@one[:name].empty? && !@one[:sets].empty? && @one[:sets].all? { |set| DeckSim.ready?(set) }; end
+  def hints; return [[:A, "Change"]] + (whole? ? [[:X, "Share"]] : []) + [[:B, "Done"]]; end
 
   def listen
-    if Input.trigger?(Input::BACK)
+    if Input.trigger?(Input::ACTION)
+      return no if !whole?
+      pbPlayDecisionSE
+      DeckSimShare.new(@one).main
+      return true
+    elsif Input.trigger?(Input::BACK)
       if @one[:name].empty? || @one[:sets].empty?
         pbPlayBuzzerSE
         words = @one[:name].empty? ? _INTL("They don't have a name yet. Leave without keeping them?") : _INTL("They don't have a team yet. Leave without keeping them?")
@@ -70405,5 +70417,421 @@ class DeckSimPlaces < DeckSimMaker
     bmp.blt(222 + (middle[0] - 228 - who.width / 2) / 2 * 2, 50 + (middle[1] - who.height) / 2 * 2 + 10, who, who.rect) if who && middle[1] + 10 >= who.height
     words = place ? _INTL(DeckSim::PLACES[place][0]) : _INTL("Whatever Options says")
     DeckStyle.write(bmp, 224, 344, 280, words, :soft, 1)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.2: TRAINER CODES. A trainer you made becomes a few lines of letters and numbers that anyone
+# can type or paste into their own game. Each line checks itself, so a slip is found right away. Nothing
+# in a code is ever run or trusted: it only points at things this game already has
+#===============================================================================
+module DeckTrainerCode
+  LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".freeze unless const_defined?(:LETTERS, false)   # Without I, L, O and U, which look like others
+  TEXT = (("a".."z").to_a + ("A".."Z").to_a + ("0".."9").to_a + [" "]).freeze unless const_defined?(:TEXT, false)   # 63 of them. Anything else is spelled out
+  FORMAT = 1 unless const_defined?(:FORMAT, false)
+  LINE = 23 unless const_defined?(:LINE, false)   # And one more to check it
+  FOLDER = "Trainer Codes" unless const_defined?(:FOLDER, false)
+  HEAD = "TECTONIC+ TRAINER" unless const_defined?(:HEAD, false)
+  class Wrong < StandardError; end if !const_defined?(:Wrong, false)
+
+  class Writer
+    attr_reader :bits
+    def initialize; @bits = +""; end
+
+    def put(value, wide)
+      raise Wrong, "too big" if value < 0 || value >= 2**wide
+      @bits << value.to_s(2).rjust(wide, "0") if wide > 0
+    end
+
+    def pick(list, value)
+      at = list.index(value)
+      raise Wrong, "#{value} isn't there" if !at
+      put(at, DeckTrainerCode.room(list))
+    end
+
+    def text(words, wide)
+      letters = words.to_s.each_char.first(2**wide - 1)
+      put(letters.length, wide)
+      letters.each do |letter|
+        at = TEXT.index(letter)
+        next put(at, 6) if at
+        put(63, 6)
+        put([letter.ord, 65_535].min, 16)
+      end
+    end
+  end
+
+  class Reader
+    def initialize(bits); @bits = bits; @at = 0; end
+
+    def take(wide)
+      raise Wrong, "too short" if @at + wide > @bits.length
+      value = wide == 0 ? 0 : @bits[@at, wide].to_i(2)
+      @at += wide
+      return value
+    end
+
+    def pick(list)
+      at = take(DeckTrainerCode.room(list))
+      raise Wrong, "not in the list" if at >= list.length
+      return list[at]
+    end
+
+    def text(wide)
+      found = Array.new(take(wide)) do
+        at = take(6)
+        at < 63 ? TEXT[at] : [take(16)].pack("U")
+      end.join
+      raise Wrong, "bad text" if !found.valid_encoding?
+      return found.gsub(/[[:cntrl:]\\<>]/, "")   # The game reads some of these as commands
+    end
+
+    def left; return @bits.length - @at; end
+  end
+
+  class << self
+    def room(list); return [(list.length - 1).bit_length, 0].max; end
+
+    #--- What both games have in the same order
+
+    def species; return @species ||= GameData::Species::DATA.values.uniq.map(&:species).uniq.sort_by(&:to_s); end
+    def kinds; return @kinds ||= GameData::TrainerType::DATA.values.uniq.map(&:id).select { |id| GameData::TrainerType.front_sprite_filename(id) }.sort_by(&:to_s); end
+    def items; return @items ||= DeckSim.items.map(&:id).sort_by(&:to_s); end
+    def types; return @types ||= GameData::Type::DATA.values.uniq.map(&:id).sort_by(&:to_s); end
+    def moves(data); return DeckSim.moves_of(data).sort_by(&:to_s); end
+
+    # Changes when the game's own lists do, since a code only makes sense with the same ones
+    def stamp
+      return @stamp ||= begin
+        words = [Settings::GAME_VERSION.to_s, species.length, kinds.length, items.join(","), types.length, GameData::Move::DATA.values.uniq.length]
+        Zlib.crc32(words.join("|")) & 0x7FFF
+      end
+    end
+
+    #--- Making one
+
+    def make(one, words = false)
+      out = Writer.new
+      out.text(one[:name], 4)
+      out.pick(kinds, one[:look])
+      out.put(one[:place] ? 1 : 0, 1)
+      out.put(one[:place], 6) if one[:place]
+      out.put(one[:sets].length, 3)
+      one[:sets].each { |set| put_set(out, set) }
+      said = words ? one[:said] : {}
+      DeckSimWords::ROWS.each do |key, *_|
+        out.put(said[key] ? 1 : 0, 1)
+        out.text(said[key], 7) if said[key]
+      end
+      body = out.bits
+      check = Zlib.crc32(body) & 0x7FFF
+      total = 4 + 6 + 15 + 15 + 12 + body.length
+      lines = ((total / 5.0).ceil / LINE.to_f).ceil
+      raise Wrong, "too long" if lines > 63
+      head = Writer.new
+      head.put(FORMAT, 4)
+      head.put(lines, 6)
+      head.put(stamp, 15)
+      head.put(check, 15)
+      head.put(body.length, 12)
+      bits = head.bits + body
+      letters = bits.ljust(lines * LINE * 5, "0").scan(/.{5}/).map { |five| LETTERS[five.to_i(2)] }
+      return letters.each_slice(LINE).each_with_index.map { |line, i| (line + [check_of(line, i)]).each_slice(4).map(&:join).join(" ") }
+    end
+
+    def put_set(out, set)
+      data = DeckSim.data_of(set)
+      out.pick(species, set[:species])
+      form = set[:form].to_i
+      out.put(form > 0 ? 1 : 0, 1)
+      out.put(form, 6) if form > 0
+      out.put(set[:shiny] ? 1 : 0, 1)
+      out.put(set[:name] ? 1 : 0, 1)
+      out.text(set[:name], 4) if set[:name]
+      known = moves(data)
+      out.put(set[:moves].length - 1, 2)
+      set[:moves].each { |id| out.pick(known, id) }
+      out.pick(data.legalAbilities, set[:ability])
+      out.put(set[:items].length, 2)
+      set[:items].each { |id| out.pick(items, id) }
+      typed = set[:items].any? { |id| GameData::Item.get(id).is_type_setting? }
+      out.pick(types, set[:type] || :NORMAL) if typed
+      DeckSim::POINTS.first(4).each { |stat| out.put(set[:points][stat], 5) }
+      later = family(set)
+      out.put(set[:prime] ? 1 : 0, 1)
+      out.pick(later, set[:prime]) if set[:prime]
+    end
+
+    def family(set); return DeckPrime.family(DeckSim.build(set.merge(:prime => nil))).map(&:first); end
+
+    # One letter that always changes when any other one does, or when two are swapped
+    def check_of(line, number)
+      sum = line.reverse.inject(number & 31) { |all, letter| double(all) ^ LETTERS.index(letter) }
+      return LETTERS[double(sum)]
+    end
+
+    def double(value); return value & 16 == 0 ? value << 1 : (value << 1) ^ 37; end
+
+    #--- Reading one
+
+    def clean(words); return words.to_s.upcase.tr("OIL", "011").gsub(/[^0-9A-Z]/, ""); end
+
+    # The letters of one line if it's right, or nil
+    def line(words, number)
+      letters = clean(words).chars
+      return nil if letters.length != LINE + 1 || letters.any? { |one| !LETTERS.include?(one) }
+      return check_of(letters.first(LINE), number) == letters[-1] ? letters.first(LINE) : nil
+    end
+
+    def bits_of(letters); return letters.map { |one| LETTERS.index(one).to_s(2).rjust(5, "0") }.join; end
+    def lines_in(first); return bits_of(first)[4, 6].to_i(2); end
+
+    # Everything after the name of it, whatever it was pasted with
+    def from_text(words)
+      words = words.to_s
+      return nil if words.length > 20_000
+      words = words.split(HEAD, 2)[1].to_s.split("\n", 2)[1].to_s if words.include?(HEAD)
+      letters = clean(words)
+      return nil if letters.length < LINE + 1
+      first = line(letters[0, LINE + 1], 0)
+      return nil if !first
+      found = (0...lines_in(first)).map { |i| line(letters[i * (LINE + 1), LINE + 1], i) }
+      return found.any?(&:nil?) ? nil : read(found)
+    rescue Wrong, ArgumentError, EncodingError
+      return nil
+    end
+
+    # A trainer from its lines. Says what's wrong by raising
+    def read(lines)
+      head = Reader.new(bits_of(lines.flatten))
+      raise Wrong, :version if head.take(4) != FORMAT
+      head.take(6)
+      raise Wrong, :version if head.take(15) != stamp
+      check = head.take(15)
+      long = head.take(12)
+      raise Wrong, :broken if head.left < long
+      body = bits_of(lines.flatten)[52, long]
+      raise Wrong, :broken if Zlib.crc32(body) & 0x7FFF != check
+      from = Reader.new(body)
+      one = { :name => from.text(4).strip[0, 10], :look => from.pick(kinds), :said => {} }
+      raise Wrong, :broken if one[:name].empty?
+      if from.take(1) == 1
+        one[:place] = from.take(6)
+        one[:place] = nil if one[:place] >= DeckSim::PLACES.length
+      end
+      many = from.take(3)
+      raise Wrong, :broken if !many.between?(1, 6)
+      one[:sets] = Array.new(many) { take_set(from) }
+      DeckSimWords::ROWS.each do |key, *_|
+        next if from.take(1) == 0
+        words = from.text(7).strip[0, DeckSimWords::MOST]
+        one[:said][key] = words if !words.empty?
+      end
+      return one
+    end
+
+    def take_set(from)
+      set = { :species => from.pick(species), :form => 0, :id => rand(2**16) | rand(2**16) << 16 }
+      set[:form] = from.take(6) if from.take(1) == 1
+      data = GameData::Species.get_species_form(set[:species], set[:form])
+      raise Wrong, :broken if !data || data.form != set[:form]
+      set[:shiny] = from.take(1) == 1
+      if from.take(1) == 1
+        name = from.text(4).strip
+        set[:name] = name if !name.empty?
+      end
+      known = moves(data)
+      set[:moves] = Array.new(from.take(2) + 1) { from.pick(known) }.uniq
+      set[:ability] = from.pick(data.legalAbilities)
+      set[:items] = Array.new([from.take(2), 2].min) { from.pick(items) }
+      set[:type] = from.pick(types) if set[:items].any? { |id| GameData::Item.get(id).is_type_setting? }
+      points = Array.new(4) { from.take(5) }
+      points.push(STYLE_VALUE_TOTAL - points.sum)
+      raise Wrong, :broken if points.any? { |one| !one.between?(0, STYLE_VALUE_MAX) }
+      set[:points] = DeckSim::POINTS.zip(points).to_h
+      set[:prime] = from.pick(family(set)) if from.take(1) == 1
+      raise Wrong, :broken if !DeckSim.build(set).legalItems?(set[:items])
+      return set
+    end
+
+    #--- Where they come from and go
+
+    def full(one); return "#{HEAD}: #{one[:name]}\n#{make(one, true).join("\n")}\n"; end
+
+    # On the clipboard, and in a file with their name
+    def share(one)
+      words = full(one)
+      copied = begin
+        Input.clipboard = words
+        true
+      rescue StandardError
+        false
+      end
+      Dir.mkdir(FOLDER) if !Dir.exist?(FOLDER)
+      name = one[:name].gsub(/[^A-Za-z0-9 _-]/, "").strip
+      File.write("#{FOLDER}/#{name.empty? ? "Trainer" : name}.txt", words)
+      return copied
+    rescue SystemCallError, IOError => e
+      DeckUI.note_error("Trainer code file", e)
+      return copied
+    end
+
+    def pasted; return from_text((Input.clipboard rescue "")); end
+
+    # [file's name, trainer] for each in the folder
+    def filed
+      return [] if !Dir.exist?(FOLDER)
+      return Dir.children(FOLDER).select { |file| file.downcase.end_with?(".txt") }.sort.first(40).map { |file|
+        next nil if File.size("#{FOLDER}/#{file}") > 20_000
+        one = from_text(File.read("#{FOLDER}/#{file}", :encoding => "UTF-8").scrub(""))
+        one && [file.sub(/\.txt\z/i, ""), one]
+      }.compact
+    rescue SystemCallError, IOError
+      return []
+    end
+
+    #--- Adding one
+
+    def add
+      found = nil
+      paste = pasted
+      files = filed
+      names = []
+      names.push([_INTL("Paste {1}", paste[:name]), proc { paste }]) if paste
+      names.push([_INTL("Type It In"), proc { DeckSimTypeCode.new.main }])
+      names.push([_INTL("From a File"), proc { pick_file(files) }]) if !files.empty?
+      if names.length == 1 then found = names[0][1].call
+      else
+        picked = pbMessage(_INTL("How did you get the code?"), names.map(&:first) + [_INTL("Cancel")], names.length + 1)
+        return nil if !picked.between?(0, names.length - 1)
+        found = names[picked][1].call
+      end
+      return nil if !found
+      if !DeckSim.looks.include?(found[:look])   # Someone you haven't met in the story stays a surprise
+        found[:look] = :POKEMONTRAINER_Masculine
+        pbMessage(_INTL("{1} looks like somebody you haven't met yet, so they look like a Pokémon Trainer for now.", found[:name]))
+      end
+      DeckSim.book[:made_count] = DeckSim.book[:made_count].to_i + 1
+      found[:id] = DeckSim.book[:made_count]
+      DeckSim.made.push(found)
+      pbSEPlay("Pkmn exp full")
+      pbMessage(_INTL("{1} is ready to battle you!", found[:name]))
+      return found
+    end
+
+    def pick_file(files)
+      picked = pbMessage(_INTL("Who do you want to add?"), files.map(&:first) + [_INTL("Cancel")], files.length + 1)
+      return picked.between?(0, files.length - 1) ? files[picked][1] : nil
+    end
+  end
+end
+
+# The code of one of yours, to type into another game
+class DeckSimShare < DeckSimMaker
+  def initialize(one)
+    @one = one
+    @lines = DeckTrainerCode.make(one)
+  end
+
+  def hints; return [[:A, "Copy With Words"], [:B, "Done"]]; end
+
+  def listen
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      copied = DeckTrainerCode.share(@one)
+      pbPlayDecisionSE
+      @said = copied ? _INTL("Copied! It's in Trainer Codes, too.") : _INTL("Saved in the Trainer Codes folder.")
+      return true
+    end
+    return false
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL("{1}'s Code", @one[:name]))
+    box(bmp, 4, 48, 504, 244)
+    box(bmp, 4, 296, 504, 80)
+    step = [236 / @lines.length, 40].min / 2 * 2
+    top = 48 + (244 - step * @lines.length) / 4 * 2 + (step - 32) / 4 * 2
+    @lines.each_with_index do |line, i|
+      y = top + i * step
+      DeckStyle.write(bmp, 16, y, 24, (i + 1).to_s, :faint)
+      groups = line.split(" ")
+      groups.each_with_index { |four, n| DeckStyle.write(bmp, 48 + n * 74, y, 72, four, i.even? ? :text : :accent, 1) }
+    end
+    return DeckStyle.write(bmp, 18, 320, 476, @said, :good, 1) if @said
+    DeckStyle.write(bmp, 18, 304, 476, _INTL("Send a picture of this, or read it out."), :text, 1)
+    DeckStyle.write(bmp, 18, 334, 476, _INTL("What they say is only in the copied one."), :soft, 1)
+  end
+end
+
+# Typing one in, a line at a time
+class DeckSimTypeCode < DeckSimPage
+  def initialize
+    @lines = []
+    @many = nil
+  end
+
+  def hints; return [[:A, "Type Line #{@lines.length + 1}"]] + (@lines.empty? ? [] : [[:X, "Undo Line"]]) + [[:B, "Cancel"]]; end
+
+  def listen
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return true if !@lines.empty? && !pbConfirmMessage(_INTL("Stop typing this code?"))
+      return leave
+    elsif Input.trigger?(Input::ACTION)
+      return no if @lines.empty?
+      @lines.pop
+      @many = nil if @lines.empty?
+      @said = nil
+      pbPlayCancelSE
+    elsif Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      words = pbEnterText(_INTL("Line {1}", @lines.length + 1), 0, 29, @tried.to_s).to_s
+      return true if words.strip.empty?
+      return type(words)
+    else return false
+    end
+    return true
+  end
+
+  def type(words)
+    found = DeckTrainerCode.line(words, @lines.length)
+    if !found
+      many = DeckTrainerCode.clean(words).length
+      @tried = words
+      @said = many == DeckTrainerCode::LINE + 1 ? _INTL("Something's off in line {1}. Check it again.", @lines.length + 1) : _INTL("Line {1} has {2} of 24 letters.", @lines.length + 1, many)
+      pbPlayBuzzerSE
+      return true
+    end
+    @tried = @said = nil
+    @lines.push(found)
+    @many ||= DeckTrainerCode.lines_in(found)
+    return true if @lines.length < @many
+    begin
+      return leave(DeckTrainerCode.read(@lines))
+    rescue DeckTrainerCode::Wrong => e
+      pbPlayBuzzerSE
+      pbMessage(e.message == "version" ? _INTL("This code is from a different version of the game. You both need the same one.") : _INTL("That code doesn't work. Check it with whoever sent it."))
+      return leave
+    end
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL("Type a Code"), nil, @many ? "#{@lines.length}/#{@many}" : nil)
+    box(bmp, 4, 48, 504, 244)
+    box(bmp, 4, 296, 504, 80)
+    shown = @lines.last(6)
+    first = @lines.length - shown.length
+    (shown + [nil]).each_with_index do |line, i|
+      y = 54 + i * 33
+      DeckStyle.write(bmp, 16, y, 30, (first + i + 1).to_s, line ? :faint : :here)
+      6.times do |n|
+        four = line ? (line + [DeckTrainerCode.check_of(line, first + i)])[n * 4, 4].join : "----"
+        DeckStyle.write(bmp, 48 + n * 74, y, 72, four, line ? :good : :faint, 1)
+      end
+    end
+    DeckStyle.write(bmp, 18, 320, 476, @said || _INTL("Spaces don't matter. O and 0 are the same."), @said ? :low : :soft, 1)
   end
 end
