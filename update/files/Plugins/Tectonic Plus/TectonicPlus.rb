@@ -46250,7 +46250,10 @@ module DeckPin
   def pinned; return store(:@deck_pin); end
   def pin(key); $PokemonGlobal.instance_variable_set(:@deck_pin, key) if $PokemonGlobal; end
   def sort; return store(:@deck_ach_sort).to_i; end
-  def hide?; return store(:@deck_ach_hide) ? true : false; end
+  # Which medals are shown: all of them, only those still to earn, or only those you have
+  def hide?; return store(:@deck_ach_hide) == true; end
+  def only_earned?; return store(:@deck_ach_hide) == :earned; end
+  def show_next; store(:@deck_ach_hide, hide? ? :earned : only_earned? ? false : true); end
 
   def key(entry)
     data = entry[:data]
@@ -46361,6 +46364,7 @@ class DeckAchievements
   def shown_list
     list = cat[2].dup
     list.reject! { |entry| DeckPin.finished?(entry) } if DeckPin.hide? && cat[0] != :pinned
+    list.select! { |entry| entry[:done] } if DeckPin.only_earned? && cat[0] != :pinned
     case DeckPin.sort
     when 1
       list = list.each_with_index.sort_by do |entry, i|
@@ -46383,7 +46387,7 @@ class DeckAchievements
     entry = @pane == 1 ? shown_list[@right] : nil
     hints.push([:A, "Open"]) if @pane == 0
     hints.push([:A, "Show on Card"]) if entry && entry[:title] && entry[:done]
-    hints.push([:X, DeckPin.hide? ? "Show Earned" : "Hide Earned"])
+    hints.push([:X, DeckPin.hide? ? "Earned Only" : DeckPin.only_earned? ? "Show All" : "Unearned Only"])
     mine = entry && DeckPin.key(entry) == DeckPin.pinned
     hints.push([:Y, "Sort"]) if @pane == 0
     hints.push([:Y, mine ? "Unpin" : "Pin"]) if entry && (mine || !DeckPin.finished?(entry))
@@ -46424,7 +46428,7 @@ class DeckAchievements
             choose(list[@right])
           end
         elsif Input.trigger?(Input::ACTION)
-          DeckPin.store(:@deck_ach_hide, !DeckPin.hide?)
+          DeckPin.show_next
           @right = @right_top = 0
           pbPlayDecisionSE
         elsif Input.trigger?(Input::SPECIAL) && @pane == 1
@@ -62420,7 +62424,7 @@ class DeckAchievements
     hints = [[:L1, ""], [:R1, "Page"]]
     return DeckUI::HINTS[:achievements2] = hints + [[:B, "Back"]] if !$PokemonGlobal   # From the title screen, before a save
     hints.push([:A, "Show on Card"]) if entry && entry[:title] && entry[:done] && !entry[:shown]
-    hints.push([:X, DeckPin.hide? ? "Show Earned" : "Hide Earned"])
+    hints.push([:X, DeckPin.hide? ? "Earned Only" : DeckPin.only_earned? ? "Show All" : "Unearned Only"])
     mine = entry && DeckPin.key(entry) == DeckPin.pinned
     hints.push([:Y, mine ? "Unpin" : "Pin"]) if entry && (mine || !DeckPin.finished?(entry))
     hints.push([:R2, "Sort"], [:B, "Back"])
@@ -62513,7 +62517,8 @@ class DeckAchievements
   def remember; DeckAchievements.last = [@left, @right]; end
 
   def hide_or_show(list)
-    DeckPin.store(:@deck_ach_hide, !DeckPin.hide?)
+    DeckPin.show_next
+    @said = DeckPin.hide? ? _INTL("Unearned Only") : DeckPin.only_earned? ? _INTL("Earned Only") : _INTL("All Medals")
     stay_on(list[@right])
     pbPlayDecisionSE
   end
@@ -62546,7 +62551,9 @@ class DeckAchievements
     pbSetSystemFont(bmp)
     # The page, which of them it is, and how many are earned in it
     DeckStyle.box(bmp, 4, 8, 504, 36, DeckTheme[:edge], DeckTheme[:box])
-    DeckStyle.write(bmp, 18, 12, 200, cat[1], :accent)
+    name = cat[1]
+    name = DeckPin.hide? ? _INTL("Unearned") : DeckPin.only_earned? ? _INTL("Earned") : name if name == _INTL("All Medals") && bars?
+    DeckStyle.write(bmp, 18, 12, 200, name, :accent)
     # In the middle of what the longest page name and the longest count leave, so they never move and never touch
     most = @cats.map { |one| one[2].length }.max
     from = 18 + @cats.map { |one| bmp.text_size(one[1]).width }.max
@@ -62560,7 +62567,7 @@ class DeckAchievements
     if list.empty?
       words = DeckPin.hide? && !cat[2].empty? ? _INTL("All earned") : _INTL("None yet")
       DeckStyle.write(bmp, 4, 154, 504, words, :faint, 1)
-      return DeckFoot.draw(bmp, cat[1], cat[0] == :progress ? _INTL("The ones you've started are here.") : _INTL("Press X to see the earned ones."), :text, :soft)
+      return DeckFoot.draw(bmp, cat[1], cat[0] == :progress ? _INTL("The ones you've started are here.") : (DeckPin.only_earned? ? _INTL("You haven't earned one of these yet. Press X to see them.") : _INTL("Press X to see the earned ones.")), :text, :soft)
     end
     rows = (list.length + WIDE - 1) / WIDE
     row = @right / WIDE

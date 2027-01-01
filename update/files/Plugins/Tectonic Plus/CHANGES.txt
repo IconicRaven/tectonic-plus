@@ -1,3 +1,6 @@
+Version 1.6.15
+- On the Medals page, [X] goes between all medals, only the ones you haven't earned, and now only the ones you have. The top of the page says which, so it's clear when it changes.
+
 Version 1.6.14
 - The Field Report is one page now: the main story, and the one quest you've pinned. Nothing to flip through.
 - Pin a quest with [Y] in Collections, under Quests. All of your other quests are still there.
