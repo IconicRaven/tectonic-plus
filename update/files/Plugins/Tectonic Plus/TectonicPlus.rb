@@ -21079,8 +21079,8 @@ class DeckBattleGuide
     [:donate, "Donations", "In the PC, press [X] and choose Donate, then pick as many as you like. A shiny one always brings a Gleam Powder."],
     [:log, "Donation Log", "Everyone you've donated, and a reward for every ten of them, up to 400. Press [Y] while donating, or open it from Records."],
     [:teams, "My Teams", "In the PC, save up to six parties and switch to any of them at once. Everyone gets back what they held."],
-    [:battle, "Battle Nearby", "Battle another player on the same Wi-Fi, with copies of your team. In a Pokémon Center PC, both choose Cable Club, then Battle Nearby."],
-    [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In a Pokémon Center PC, both choose Cable Club, then Trade Nearby."],
+    [:battle, "Battle Nearby", "Battle another player on the same Wi-Fi, with copies of your team. In the Start menu, both choose Link, then Battle Nearby."],
+    [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In the Start menu, both choose Link, then Trade Nearby."],
     [:several, "Moving Several", "In the PC, press [X] and choose Pick Several. Pick with [A], then [Y] and Move carries them all to any box."],
     [:dexnav, "DexNav", "[R1] while walking shows who lives here, and who you've caught. Choose one and Search Nearby to find it."],
     [:areas, "Areas at a Glance", "Press [L1] in the DexNav for the Area page: what's left to catch, perfect and find, and the stars you've earned."],
@@ -57013,7 +57013,7 @@ module DeckPlusDocs
       [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
       [:drops, "Dropped Items", "A defeated wild Pokémon drops what it's holding, or may leave something small behind. Moves like Thief get two. The same item again and again drops less often."],
       [:shiny, "Shiny Pokémon", "Your Pokémon hold back against a wild shiny one, so your attacks never knock it out. Every one you meet goes in your Shiny Record."],
-      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi: [X] on your Trainer Card, or Cable Club in a Pokémon Center's PC. Home Link, in its menu, has your games find each other at home, with a page for Shiny Races, Rival Teams, wishes and mail. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
+      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi: Link in the Start menu. Home Link, in its menu, has your games find each other at home, with a page for Shiny Races, Rival Teams, wishes and mail. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
     ["PC & Collections", "Your boxes, and everything there is to finish.", [
       [:several, "Quick Swap and More", "The PC opens in Quick Swap: [A] picks up and puts down at once. [Y] changes how you pick, like Pick Several to move many together."],
       [:tags, "Tags", "Mark Pokémon with your own colored tags, under Edit in their menu. Search finds a tag in every box, and a Protected one can't be donated."],
@@ -61466,7 +61466,7 @@ module DeckThree
       return if @look % (Graphics.frame_rate * 2) != 0 || !ready?
       if check
         news = DeckNews.check
-        DeckUI.banner(_INTL("Today"), news ? _INTL("New goals and Retreat News are in Records") : _INTL("New goals are in Records, Today"), :plain)
+        DeckUI.banner(_INTL("Retreat News"), _INTL("Alondra's note is in Records, Today"), :plain) if news
         return
       end
       goals.each do |one|
@@ -61475,8 +61475,6 @@ module DeckThree
         next if far(one) < one[:need]
         one[:done] = true
         book[:stamps] = stamps + 1
-        count = goals.count { |other| other[:done] }
-        DeckUI.banner(count == goals.length ? _INTL("Today's Three: all done!") : _INTL("Today's Three: {1} of {2}", count, goals.length), words(one), :plain)
         DeckUI.banner(_INTL("Stamp card full"), _INTL("Your gift is in Records, Today"), :plain) if stamps == CARD
       end
     rescue StandardError => e
@@ -61895,10 +61893,7 @@ class DeckWelcome
     DeckThree.check
     @goals = DeckThree.goals
     @notes = DeckNotes.unseen rescue []
-    if !goals?
-      DeckUI.banner(_INTL("Today's Three"), _INTL("Your goals are in Records, Today"), :plain) if !(@goals || []).empty? && @goals.none? { |one| one[:done] }
-      return deck_open_before_goals
-    end
+    return deck_open_before_goals if !goals?
     @age = 0
     @top_view = Viewport.new(0, 0, Graphics.width, TOP)
     @bottom_view = Viewport.new(0, Graphics.height - bottom_tall, Graphics.width, bottom_tall)
@@ -72373,7 +72368,7 @@ class DeckMailPage
     DeckTrainerCode.keep(Marshal.load(Marshal.dump(found)), true)
     DeckHome.mail.delete(letter)
     pbSEPlay("Pkmn exp full")
-    pbMessage(DeckSim.open? ? _INTL("{1} is in the Battle Simulator now, under My Trainers!", found[:name]) : _INTL("{1} is waiting in My Trainers, for when you have the Battle Simulator!", found[:name]))
+    pbMessage(DeckSim.open? ? _INTL("{1} is in the Battle Simulator now, under My Trainers!", found[:name]) : _INTL("{1} is waiting in My Trainers! To battle them, talk to Wendell in a Pokémon Center once you have {2} Badges.", found[:name], DeckHub::SIM_BADGES))
     DeckHome.tell(:opened)
   end
 
@@ -72382,5 +72377,242 @@ class DeckMailPage
     ready = DeckSim.made.select { |one| !one[:name].empty? && !one[:sets].empty? && one[:sets].all? { |set| DeckSim.ready?(set) } }
     picked = pbMessage(_INTL("Who do you want to send?"), ready.map { |one| one[:name] } + [_INTL("Cancel")], ready.length + 1)
     return picked.between?(0, ready.length - 1) ? ready[picked] : nil
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.17: LINK IN THE START MENU. Everything with other players is on one page, with what's new
+# beside its row in the menu. X on the Trainer Card and the Cable Club's Link open the same page
+#===============================================================================
+class DeckHub < DeckHomePage
+  SIM_BADGES = 3 unless const_defined?(:SIM_BADGES, false)
+  NEAR = [[:trade, "Trade Nearby"], [:battle, "Battle Nearby"], [:swap, "Share Trainers"], [:online, "Battle Online"]].freeze unless const_defined?(:NEAR, false)
+  BOXES = [[4, 8, 504, 40], [4, 52, 266, 206], [274, 52, 234, 206], [4, 262, 504, 118]].freeze unless const_defined?(:BOXES, false)
+
+  class << self
+    # How many things are waiting for you
+    def news
+      return 0 if !DeckHome.on?
+      race = DeckHome.state[:race]
+      theirs = DeckHome.state[:rival_theirs]
+      return DeckHome.mail.length + [race && race[:stage] == :asked, theirs && theirs[:won] + theirs[:lost] == 0, DeckHome.partner_doing == :link].count { |one| one }
+    rescue StandardError
+      return 0
+    end
+
+    # The page closes for what fills the screen or needs the map, and comes back after it
+    def open
+      spot = [0, 0]
+      DeckToast.wait(true)
+      loop do
+        page = new(*spot)
+        picked = nil
+        pbFadeOutIn { picked = page.main }
+        break if !picked
+        spot = page.spot
+        go(picked)
+      end
+    ensure
+      DeckToast.wait(false)
+    end
+
+    def go(key)
+      return pbMessage(_INTL("You need a Pokémon first.")) if $Trainer.party.empty? && key != :swap
+      case key
+      when :link   then DeckLink.deck_open_before_page
+      when :rival  then DeckRival.face
+      when :trade  then DeckTrade.open
+      when :battle then DeckBattle.open
+      when :swap   then swap
+      when :online
+        case pbMessage(_INTL("Tectonic's online battles, with someone anywhere."), [_INTL("Battle"), _INTL("Customize"), _INTL("Cancel")], 3)
+        when 0 then pbCableClub
+        when 1 then pbCableClubCustomMenu
+        end
+      end
+    end
+
+    def swap
+      how = pbMessage(_INTL("Trainers you made, over Wi-Fi."), [_INTL("Send One"), _INTL("Get One"), _INTL("Cancel")], 3)
+      return if !how.between?(0, 1)
+      return DeckSimWifi.open if how == 1
+      ready = DeckSim.made.select { |one| !one[:name].empty? && !one[:sets].empty? && one[:sets].all? { |set| DeckSim.ready?(set) } }
+      return pbMessage(_INTL("Make a trainer in the Battle Simulator first.")) if ready.empty?
+      picked = pbMessage(_INTL("Who do you want to send?"), ready.map { |one| one[:name] } + [_INTL("Cancel")], ready.length + 1)
+      DeckSimWifi.open(ready[picked]) if picked.between?(0, ready.length - 1)
+    end
+  end
+
+  def initialize(side = 0, here = 0)
+    @side = side
+    @start = here
+  end
+
+  def spot; return [@side, @here]; end
+  def rows; return @side == 0 ? ROWS : NEAR; end
+  def key; return rows[@here][0]; end
+
+  def ready?(side, key)
+    return key != :swap || DeckSim.open? if side == 1
+    return key == :link || DeckHome.on? ? true : false
+  end
+
+  def main
+    DeckUI::HINTS[:home_page] = [[:DPAD, "Choose"], [:A, "Open"], [:B, "Back"]]
+    @here = @start
+    open_sheet(BOXES)
+    @here = @start
+    draw_sheet
+    picked = nil
+    tick = 0
+    DeckUI.during(:home_page) do
+      loop do
+        Graphics.update
+        Input.update
+        tick += 1
+        draw_sheet if tick % 40 == 0 && @drawn != now_words
+        if Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        elsif Input.trigger?(Input::USE)
+          next pbPlayBuzzerSE if !ready?(@side, key)
+          pbPlayDecisionSE
+          break picked = key if @side == 1 || key == :link
+          if key == :rival
+            break picked = :rival if rival == :face
+          else
+            send(key)
+          end
+          draw_sheet
+        elsif Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT)
+          @side = 1 - @side
+          @here = [@here, rows.length - 1].min
+          pbPlayCursorSE
+          draw_sheet
+        elsif Input.repeat?(Input::UP) || Input.repeat?(Input::DOWN)
+          @here = (@here + (Input.repeat?(Input::UP) ? -1 : 1)) % rows.length
+          pbPlayCursorSE
+          draw_sheet
+        end
+      end
+    end
+    close_sheet
+    return picked
+  end
+
+  # The battle is for after the page has closed
+  def rival
+    theirs = DeckHome.state[:rival_theirs]
+    choices = (theirs ? [_INTL("Battle {1}'s Team", DeckHome.name)] : []) + [DeckHome.state[:rival_mine] ? _INTL("Change Your Team") : _INTL("Set Your Team"), _INTL("Cancel")]
+    choice = pbMessage(theirs ? _INTL("{1} set a team for you.", DeckHome.name) : _INTL("{1} hasn't set a team yet.", DeckHome.name), choices, choices.length)
+    return if choice < 0 || choice == choices.length - 1
+    return :face if theirs && choice == 0
+    DeckRival.set
+    return nil
+  end
+
+  def now_words
+    return super if DeckHome.on?
+    return [DeckHome.partner ? _INTL("Home Link is off") : _INTL("No partner yet"), {}]
+  end
+
+  # Said beside the row, as it's for you to answer
+  def mark(key)
+    return nil if !DeckHome.on?
+    case key
+    when :mail  then return DeckHome.mail.empty? ? nil : _INTL("{1} new", DeckHome.mail.length)
+    when :link  then return DeckHome.partner_doing == :link ? _INTL("Waiting!") : nil
+    when :race  then return DeckHome.state[:race] && DeckHome.state[:race][:stage] == :asked ? _INTL("New") : nil
+    when :rival
+      theirs = DeckHome.state[:rival_theirs]
+      return theirs && theirs[:won] + theirs[:lost] == 0 ? _INTL("New") : nil
+    end
+    return nil
+  end
+
+  def about(key)
+    if @side == 1
+      case key
+      when :trade  then return _INTL("Trade with anyone on your Wi-Fi. You both open Link and choose Trade Nearby.")
+      when :battle then return _INTL("Battle anyone on your Wi-Fi, with copies of your teams. You both open Link and choose Battle Nearby.")
+      when :swap
+        return _INTL("Send or get trainers made in the Battle Simulator, with anyone on your Wi-Fi.") if DeckSim.open?
+        return _INTL("This needs the Battle Simulator. Talk to Wendell in a Pokémon Center once you have {1} Badges.", SIM_BADGES)
+      else return _INTL("Tectonic's own online battles, with someone anywhere. You need each other's ID.")
+      end
+    end
+    return super if DeckHome.on?
+    return _INTL("Connect to someone on your Wi-Fi to trade, battle and send gifts. Choose Home Link there to become partners.") if key == :link
+    return _INTL("Home Link is off in Settings.") if DeckHome.partner
+    return _INTL("This is for you and a partner. Both open Link, then choose Home Link.")
+  end
+
+  def draw_sheet
+    return if !@side
+    bmp = blank_sheet
+    @drawn = now_words
+    status, right = @drawn
+    DeckStyle.write(bmp, 18, 12, 200, _INTL("Link"), :accent)
+    DeckStyle.write(bmp, 220, 12, 274, status, DeckHome.on? && DeckHome.here? ? :good : :soft, 2)
+    DeckStyle.write(bmp, 18, 56, 238, DeckHome.partner ? DeckHome.name : _INTL("Partner"), :accent)
+    DeckStyle.write(bmp, 288, 56, 206, _INTL("Other Players"), :accent)
+    [[ROWS, 4], [NEAR, 274]].each_with_index do |(list, x), side|
+      list.each_with_index do |(key, name), i|
+        y = 86 + i * 28
+        here = side == @side && i == @here
+        DeckPoint.mid(bmp, x + 8, y + 16) if here
+        DeckStyle.write(bmp, x + 24, y, side == 0 ? 150 : 200, _INTL(name), !ready?(side, key) ? :faint : here ? :here : :soft)
+        words = side == 0 ? mark(key) : nil
+        DeckStyle.write(bmp, 174, y, 84, words, :accent, 2) if words
+      end
+    end
+    key, name = rows[@here]
+    now = @side == 0 && right[key] ? right[key] : nil
+    DeckStyle.write(bmp, 18, 266, 240, _INTL(name), :accent)
+    DeckStyle.write(bmp, 260, 266, 234, now, :accent, 2) if now
+    DeckStyle.wrap(bmp, about(key), 476).first(3).each_with_index { |line, n| DeckStyle.write(bmp, 18, 294 + n * 26, 476, line, :text) }
+  end
+end
+
+module DeckLink
+  class << self
+    def open
+      return deck_open_before_page if DeckHome.on? && DeckHome.partner_doing == :link
+      return DeckHub.open
+    end
+  end
+end
+
+# In the start menu, under your Trainer Card
+class TilingCardsPauseMenu_Scene
+  alias_method :deck_buttons_before_link, :initializeMenuButtons if !method_defined?(:deck_buttons_before_link)
+  def initializeMenuButtons
+    deck_buttons_before_link
+    return if !DeckStyle.on? || !@cardButtons || @cardButtons.key?(:LINK) || !$Trainer
+    entry = { :label => _INTL("Link"), :press_proc => proc { |scene|
+      pbPlayDecisionSE
+      begin
+        scene.deck_visible(false) if scene.respond_to?(:deck_visible)
+        DeckHub.open
+      ensure
+        scene.deck_visible(true) if scene.respond_to?(:deck_visible)
+      end
+      scene.drawButtons
+    } }
+    buttons = {}
+    @cardButtons.each do |key, button|
+      buttons[key] = button
+      buttons[:LINK] = entry if key == :TRAINER_CARD
+    end
+    buttons[:LINK] ||= entry
+    @cardButtons = buttons
+  end
+
+  alias_method :deck_draw_before_link, :deck_drawButtons if !method_defined?(:deck_draw_before_link)
+  def deck_drawButtons
+    deck_draw_before_link
+    at = @closed ? nil : @buttons.index(:LINK)
+    return if !at || (many = DeckHub.news) == 0
+    DeckStyle.write(@sprites["list"].bitmap, @wide - 104, (@head || 22) + at * @row + (@row - 32) / 2, 90, _INTL("{1} new", many), :accent, 2)
   end
 end

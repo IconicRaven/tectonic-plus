@@ -1,3 +1,9 @@
+Version 1.6.17
+- Link is in the Start menu, under your Trainer Card. Everything with other players is on one page: your Home Link partner, the Mailbox, Wish List, Shiny Race, Rival Team, and trading and battling with anyone on your Wi-Fi.
+- When there's mail or something else waiting for you, the Start menu says so beside Link.
+- No more pop-ups about the three daily goals. They're still in Records, under Today.
+- If you get a trainer before you have the Battle Simulator, it says how to get it.
+
 Version 1.6.16
 - Trainers from your Home Link partner come in the Mailbox now, with their picture, and go to My Trainers once you open them.
 - You can send one from the Mailbox too, with a note: press [X] and pick A Trainer You Made.
