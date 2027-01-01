@@ -22962,7 +22962,7 @@ module DeckTrade
       DeckUI.note_error("Trade", e) if !e.is_a?(Left) && !e.is_a?(Lost)
       if @unsure
         say(_INTL("The connection was lost right at the end."))
-        say(_INTL("Open Trade Nearby with {1} again, and the trade gets finished or called off by itself.", @name))
+        say(_INTL("Open {2} with {1} again, and the trade gets finished or called off by itself.", @name, place))
       elsif e.is_a?(Left) then say(_INTL("{1} stopped trading.", @name))
       elsif e.is_a?(Lost) then say(@traded ? _INTL("The connection to {1} was lost. Your finished trades are saved.", @name) : _INTL("The connection to {1} was lost. Nothing was traded.", @name))
       elsif @link then say(_INTL("Something went wrong between the two games. This trade didn't happen."))
@@ -72410,10 +72410,11 @@ class DeckHub < DeckHomePage
   class << self
     # How many things are waiting for you
     def news
-      return 0 if !DeckHome.on?
+      online = DeckOnline.waiting
+      return online if !DeckHome.on?
       race = DeckHome.state[:race]
       theirs = DeckHome.state[:rival_theirs]
-      return DeckHome.mail.length + [race && race[:stage] == :asked, theirs && theirs[:won] + theirs[:lost] == 0, DeckHome.partner_doing == :link].count { |one| one }
+      return online + DeckHome.mail.length + [race && race[:stage] == :asked, theirs && theirs[:won] + theirs[:lost] == 0, DeckHome.partner_doing == :link].count { |one| one }
     rescue StandardError
       return 0
     end
@@ -72436,6 +72437,7 @@ class DeckHub < DeckHomePage
 
     def go(key)
       return pbMessage(_INTL("You need a Pokémon first.")) if $Trainer.party.empty? && key != :swap
+      return DeckOnline.open if key == :friends
       case key
       when :link   then DeckLink.deck_open_before_page
       when :rival  then DeckRival.face
@@ -72467,7 +72469,8 @@ class DeckHub < DeckHomePage
   end
 
   def spot; return [@side, @here]; end
-  def rows; return @side == 0 ? ROWS : NEAR; end
+  def rows; return @side == 0 ? ROWS : near; end
+  def near; return DeckOnline.ready? ? [[:friends, "Friends"]] + NEAR : NEAR; end
   def key; return rows[@here][0]; end
 
   def ready?(side, key)
@@ -72551,6 +72554,7 @@ class DeckHub < DeckHomePage
   def about(key)
     if @side == 1
       case key
+      when :friends then return _INTL("Trade and battle with friends anywhere, over the internet. Add them with a Friend Code.")
       when :trade  then return _INTL("Trade with anyone on your Wi-Fi. You both open Link and choose Trade Nearby.")
       when :battle then return _INTL("Battle anyone on your Wi-Fi, with copies of your teams. You both open Link and choose Battle Nearby.")
       when :swap
@@ -72574,14 +72578,14 @@ class DeckHub < DeckHomePage
     DeckStyle.write(bmp, 220, 12, 274, status, DeckHome.on? && DeckHome.here? ? :good : :soft, 2)
     DeckStyle.write(bmp, 18, 56, 238, DeckHome.partner ? DeckHome.name : _INTL("Partner"), :accent)
     DeckStyle.write(bmp, 288, 56, 206, _INTL("Other Players"), :accent)
-    [[ROWS, 4], [NEAR, 274]].each_with_index do |(list, x), side|
+    [[ROWS, 4], [near, 274]].each_with_index do |(list, x), side|
       list.each_with_index do |(key, name), i|
         y = 86 + i * 28
         here = side == @side && i == @here
         DeckPoint.mid(bmp, x + 8, y + 16) if here
         DeckStyle.write(bmp, x + 24, y, side == 0 ? 150 : 200, _INTL(name), !ready?(side, key) ? :faint : here ? :here : :soft)
-        words = side == 0 ? mark(key) : nil
-        DeckStyle.write(bmp, 174, y, 84, words, :accent, 2) if words
+        words = side == 0 ? mark(key) : key == :friends && DeckOnline.waiting > 0 ? _INTL("{1} new", DeckOnline.waiting) : nil
+        DeckStyle.write(bmp, side == 0 ? 174 : 410, y, 84, words, :accent, 2) if words
       end
     end
     key, name = rows[@here]
@@ -72632,5 +72636,781 @@ class TilingCardsPauseMenu_Scene
     at = @closed ? nil : @buttons.index(:LINK)
     return if !at || (many = DeckHub.news) == 0
     DeckStyle.write(@sprites["list"].bitmap, @wide - 104, (@head || 22) + at * @row + (@row - 32) / 2, 90, _INTL("{1} new", many), :accent, 2)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.19: FRIENDS ONLINE. A Friend Code, a list of friends, and trades and battles with them over
+# the internet. A small server knows who's playing and helps two games find each other. After that they talk
+# directly if their networks let them, or through the server if not. Everything in the trade and the battle is
+# what it is on the same Wi-Fi: only the line between the two games is another one
+#===============================================================================
+module DeckOnline
+  # Where the server is. Nothing about it shows until there's one
+  SERVER = "" unless const_defined?(:SERVER, false)
+  STUN = [["stun.cloudflare.com", 3478], ["stun.l.google.com", 19_302]].freeze unless const_defined?(:STUN, false)   # They tell a game its own address
+  CURL = "/usr/bin/curl" unless const_defined?(:CURL, false)
+  RESTING = 25 unless const_defined?(:RESTING, false)    # Seconds the server may take to answer, while it has nothing new
+  LOOKING = 4 unless const_defined?(:LOOKING, false)     # And with the list open
+  PATIENCE = 60 unless const_defined?(:PATIENCE, false)  # How long an invitation waits
+  MOST = 50 unless const_defined?(:MOST, false)
+  KINDS = { "trade" => "Trade", "battle" => "Battle", "link" => "Link" }.freeze unless const_defined?(:KINDS, false)
+
+  Friend = Struct.new(:code, :state, :name, :on, :version, :doing) unless const_defined?(:Friend, false)
+
+  @lock = Mutex.new
+  @server = SERVER
+
+  class << self
+    attr_accessor :server, :call, :viewing, :direct
+    attr_reader   :trouble, :invites
+
+    def ready?; return !server.to_s.empty? && curl? && DeckStyle.on? ? true : false; end
+    def curl?; return @curl.nil? ? @curl = File.executable?(CURL) : @curl; end
+    def now; return Process.clock_gettime(Process::CLOCK_MONOTONIC); end
+
+    def book
+      found = $PokemonGlobal.instance_variable_get(:@deck_online)
+      $PokemonGlobal.instance_variable_set(:@deck_online, found = { :code => nil, :key => nil, :friends => [], :nick => {} }) if !found.is_a?(Hash)
+      return found
+    end
+
+    def code; return $PokemonGlobal ? book[:code] : nil; end
+    def spaced(text); return text.to_s.scan(/\d{1,4}/).join("-"); end
+    def version; return "#{DeckTrade.version} #{@plus ||= DeckNotes.version}"; end
+
+    def friends
+      return book[:friends].map { |one| Friend.new(*one) }.sort_by { |one| [one.state == "asks" ? 0 : one.on ? 1 : one.state == "yes" ? 2 : 3, name_of(one).downcase] }
+    end
+
+    def name_of(friend); return book[:nick][friend.code] || DeckTrade.harmless(friend.name); end
+
+    # Waiting for an answer from you
+    def waiting
+      return 0 if !ready? || !code
+      old = now - PATIENCE
+      (@invites ||= {}).delete_if { |_code, one| one[:at] < old }
+      return @invites.length + book[:friends].count { |one| one[1] == "asks" }
+    rescue StandardError
+      return 0
+    end
+
+    #--- What's said to the server, in lines of words
+
+    def pack(*words); return words.map { |one| one.to_s.b.gsub(/[^A-Za-z0-9\-_.]/n) { |byte| format("%%%02X", byte.ord) } }.join("\t"); end
+    def unpack(line); return line.split("\t", -1).map { |one| one.b.gsub(/%(\h\h)/) { $1.hex.chr }.force_encoding("UTF-8").scrub("") }; end
+
+    # Gives back the lines of the answer, or nil. Never on the game's own thread, as it waits. And never with the
+    # engine's own HTTPLite: from any other thread than the game's, it breaks the game's memory. SteamOS has curl,
+    # which is a program of its own. What's private goes in through its input, where no other program sees it
+    def post(place, words, more = {}, wait = 0)
+      asked = ["url = #{quoted(server + place)}", "data-binary = #{quoted(words)}", "header = \"content-type: text/plain\"", "max-time = #{wait + 10}", "connect-timeout = 6"]
+      more.each { |name, value| asked.push("header = #{quoted("#{name}: #{value}")}") }
+      pipe = IO.popen([{ "HOME" => "/", "PATH" => "/usr/bin:/bin" }, CURL, "-q", "-s", "-w", "\\n%{http_code}", "-K", "-", { :unsetenv_others => true, :err => File::NULL }], "r+b")
+      pipe.write(asked.join("\n"))
+      pipe.close_write
+      lines = pipe.read.to_s.split("\n", -1)
+      @status = lines.pop.to_i
+      return nil if @status != 200
+      @trouble = nil
+      return lines
+    rescue StandardError
+      @status = 0
+      return nil
+    ensure
+      if pipe && !pipe.closed?
+        Process.kill(:TERM, pipe.pid) rescue nil
+        pipe.close rescue nil
+      end
+    end
+
+    def quoted(words); return "\"" + words.to_s.b.gsub("\\") { "\\\\" }.gsub("\"") { "\\\"" }.gsub("\n") { "\\n" }.gsub("\t") { "\\t" }.gsub("\r", "") + "\""; end
+
+    # A new Friend Code. The block is called while it waits
+    def join
+      name = $Trainer.name
+      asking = Thread.new { post("/new", name) }
+      yield asking
+      ok, code, key = unpack((asking.value || [""])[0].to_s)
+      return false if ok != "ok" || code !~ /\A\d{12}\z/ || key !~ /\A\h{48}\z/
+      book[:code], book[:key] = code, key
+      return true
+    end
+
+    #--- Two threads: one that listens, and one that says things
+
+    def start
+      stop
+      @session = Array.new(16) { rand(16).to_s(16) }.join
+      @whose = $PokemonGlobal.object_id
+      @who = [book[:code], book[:key]]
+      @said = 0
+      @last = 0
+      @out = []
+      @in = []
+      @invites = {}
+      @fails = 0
+      @listed = nil
+      @soon = false
+      session = @session
+      @threads = [Thread.new { listen_all(session) }, Thread.new { say_all(session) }]
+    end
+
+    def stop
+      @session = nil
+      @threads.each(&:kill) if @threads
+      @threads = nil
+    end
+
+    def hello(hold, list); return pack("hello", @session, *@about, @last, hold, list ? 1 : 0); end
+    def headers; return { "x-code" => @who[0], "x-key" => @who[1] }; end
+
+    def listen_all(session)
+      while @session == session
+        sleep([5 * 2**[@fails, 4].min, 60].min) if @fails > 0
+        break if @session != session
+        busy = @call || @asking
+        full = !busy || !@listed || now - @listed > 20
+        hold = !@listed ? 0 : viewing && !busy ? LOOKING : RESTING
+        @listed = now if full
+        heard(post("/go", hello(hold, full), headers, hold))
+      end
+    end
+
+    def say_all(session)
+      while @session == session
+        lines = @lock.synchronize { @out.first(40) }
+        next sleep(0.03) if lines.empty? && !@soon
+        soon, @soon = @soon, false
+        answer = post("/go", ([hello(0, soon)] + lines.map { |one| one[1] }).join("\n"), headers)
+        heard(answer)
+        next sleep(1) if !answer
+        @lock.synchronize { @out -= lines }
+      end
+    end
+
+    def heard(lines)
+      if !lines
+        @fails += 1
+        @trouble = @status == 403 ? :who : :down if @fails > 1 || @status == 403
+        return
+      end
+      @fails = 0
+      @lock.synchronize do
+        list = nil
+        lines.each do |line|
+          what, *rest = unpack(line)
+          case what
+          when "from"
+            number, from, kind, text = rest
+            next if number.to_i <= @last   # Both threads may hear the same thing
+            @last = number.to_i
+            # What's for the line between the games goes straight there
+            @call && @call.with == from && %w[where path data].include?(kind) ? @call.hear(kind, text) : @in.push([from, kind, text])
+          when "friend" then (list ||= []).push([rest[0], rest[1], rest[2].to_s[0, 15], rest[3] == "1", rest[4].to_s, rest[5].to_s])
+          when "end" then @list = list || []
+          else @in.push([nil, what, rest])   # An answer to something you said
+          end
+        end
+      end
+    end
+
+    def say(*words)
+      return if !@session
+      @lock.synchronize { @out.push([@said += 1, pack(words[0], @said, *words[1..-1])]) }
+      return @said
+    end
+
+    def look_now; @soon = true; end
+
+    #--- On the game's own thread, every frame
+
+    def tick
+      return if !ready?
+      if !$PokemonGlobal || !$Trainer || !code
+        stop if @session
+        return
+      end
+      @about = [$Trainer.name, version, $game_temp && $game_temp.in_battle ? "battle" : "play"]
+      start if !@session || @whose != $PokemonGlobal.object_id
+      if @list
+        list = @lock.synchronize { found, @list = @list, nil; found }
+        fresh = list.select { |one| one[1] == "asks" && book[:friends].none? { |old| old[0] == one[0] && old[1] == "asks" } }
+        made = list.select { |one| one[1] == "yes" && book[:friends].any? { |old| old[0] == one[0] && old[1] == "asked" } }
+        book[:friends] = list
+        @changed = true
+        fresh.each { |one| DeckUI.banner(_INTL("Friend request"), _INTL("{1} wants to be friends. See Link, Friends", DeckTrade.harmless(one[2])), :plain) }
+        made.each { |one| DeckUI.banner(_INTL("New friend"), _INTL("You and {1} are friends now!", DeckTrade.harmless(one[2])), :plain) }
+      end
+      while (one = @lock.synchronize { @in.shift })
+        took(*one)
+      end
+    rescue StandardError => e
+      DeckUI.note_error("Friends", e)
+    end
+
+    def changed?; was, @changed = @changed, false; return was; end
+
+    def took(from, kind, text)
+      @changed = true
+      if !from
+        @answers ||= {}
+        @answers.clear if @answers.length > 30
+        return @answers[text[0].to_i] = text[1]
+      end
+      if %w[where path data].include?(kind)   # Theirs was faster than yours: it waits for the call
+        return @call.hear(kind, text) if @call && @call.with == from
+        @strays ||= []
+        @strays.shift if @strays.length > 20
+        return @strays.push([from, kind, text, now])
+      end
+      friend = friends.find { |one| one.code == from }
+      case kind
+      when "friends" then look_now
+      when "invite"
+        what, token, theirs = text.split(" ", 3)
+        return if !friend || !KINDS[what] || token !~ /\A\h{16}\z/
+        return say("send", from, "no", "#{token} busy") if @call
+        @invites[from] = { :what => what, :token => token, :version => theirs, :at => now }
+        DeckUI.banner(name_of(friend), { "trade" => _INTL("Wants to trade! See Link, Friends"), "battle" => _INTL("Wants to battle! See Link, Friends"), "link" => _INTL("Wants to link up! See Link, Friends") }[what], :plain) if !viewing
+      when "stop" then @invites.delete(from) if @invites[from] && @invites[from][:token] == text
+      when "yes", "no"
+        token, why = text.split(" ", 2)
+        @reply = [kind, why] if @asking == [from, token]
+      end
+    end
+
+    def strays(from)
+      mine, @strays = (@strays || []).partition { |one| one[0] == from }
+      return mine.select { |one| now - one[3] < 30 }
+    end
+
+    def answer(number); return (@answers ||= {}).delete(number); end
+
+    # Asks a friend. The block waits, and gives back :stop to give up. Then it's the line, or why not
+    def invite(friend, what)
+      token = Array.new(16) { rand(16).to_s(16) }.join
+      @reply = nil
+      @asking = [friend.code, token]
+      look_now
+      number = say("send", friend.code, "invite", "#{what} #{token} #{version}")
+      from = now
+      got = yield proc {
+        refused = answer(number)
+        next refused.to_sym if refused
+        next @reply if @reply
+        next :late if now - from > PATIENCE
+      }
+      if !got.is_a?(Array)
+        say("send", friend.code, "stop", token)
+        return got
+      end
+      return got[1] == "busy" ? :busy : got[1] == "old" ? :old : :no if got[0] != "yes"
+      return Call.new(friend.code, token, true)
+    ensure
+      @asking = nil
+    end
+
+    def accept(friend)
+      one = @invites.delete(friend.code)
+      return nil if !one
+      if one[:version] != version
+        say("send", friend.code, "no", "#{one[:token]} old")
+        return :old
+      end
+      call = Call.new(friend.code, one[:token], false)
+      say("send", friend.code, "yes", one[:token])
+      return call
+    end
+
+    def refuse(friend)
+      one = @invites.delete(friend.code)
+      say("send", friend.code, "no", one[:token]) if one
+    end
+  end
+
+  #-----------------------------------------------------------------------------
+  # Getting two games to talk. Each finds out how it looks from outside and tells the other. Both then send to
+  # every address they know of at once, as a network lets in what comes from where it has just sent something.
+  # The one who asked says which way it goes. If nothing gets through in time, it goes through the server
+  #-----------------------------------------------------------------------------
+  class Call
+    TRYING = 7 unless const_defined?(:TRYING, false)
+    attr_reader :with, :host, :way
+
+    def initialize(with, token, host)
+      @with, @token, @host = with, token, host
+      @theirs = []
+      @where = Queue.new
+      @path = nil
+      DeckOnline.call = self
+      DeckOnline.strays(with).each { |_from, kind, text, _at| hear(kind, text) }
+    end
+
+    def now; return Process.clock_gettime(Process::CLOCK_MONOTONIC); end
+
+    # From the thread that listens
+    def hear(kind, text)
+      token, rest = text.split(" ", 2)
+      return if token != @token
+      case kind
+      when "where" then @where.push(rest.to_s)
+      when "path"  then @path = rest
+      when "data"  then @relay ? @relay.came(rest.tr("-_", "+/").unpack1("m")) : (@early ||= []).push(rest)
+      end
+    end
+
+    def tell(kind, words); DeckOnline.say("send", @with, kind, "#{@token} #{words}"); end
+
+    # On a thread of its own. Gives back something to read and write, or nil
+    def connect
+      require "socket"
+      socket = UDPSocket.new
+      socket.bind("0.0.0.0", 0)
+      tell("where", DeckOnline.direct == false ? "-" : addresses(socket).join(","))
+      over = now + 20
+      sleep(0.05) until !@where.empty? || now > over
+      return nil if @where.empty?
+      theirs = @where.pop.split(",").map { |one| one =~ /\A(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})\z/ ? [$1, $2.to_i] : nil }.compact.first(8)
+      good = theirs.empty? || DeckOnline.direct == false ? nil : reach(socket, theirs)
+      if @host
+        @way = good ? :direct : :server
+        tell("path", @way)
+      else
+        over = now + 15
+        sleep(0.05) until @path || now > over
+        return nil if !@path
+        @way = @path == "direct" && good ? :direct : :server
+        return nil if @path == "direct" && !good
+      end
+      return Direct.new(socket, good, [@token].pack("H*")) if @way == :direct
+      socket.close
+      @relay = Relay.new(self)
+      (@early || []).each { |one| @relay.came(one.tr("-_", "+/").unpack1("m")) }
+      return @relay
+    rescue StandardError => e
+      DeckUI.note_error("Friends, connecting", e)
+      return nil
+    end
+
+    def addresses(socket)
+      port = socket.addr[1]
+      own = Socket.ip_address_list.select { |one| one.ipv4? && !one.ipv4_loopback? }.map { |one| "#{one.ip_address}:#{port}" } rescue []
+      return (outside(socket) + own).uniq.first(8)
+    end
+
+    # How this socket looks from the internet (RFC 5389)
+    def outside(socket)
+      ids = STUN.map { Array.new(12) { rand(256) }.pack("C*") }
+      # Looking up a name can take long where the internet's bad, and nobody waits for that
+      asking = STUN.zip(ids).map do |(host, port), id|
+        Thread.new do
+          address = Socket.getaddrinfo(host, port, Socket::AF_INET, Socket::SOCK_DGRAM)[0][3]
+          socket.send([1, 0, 0x2112A442].pack("nnN") + id, 0, address, port)
+        rescue StandardError
+          nil
+        end
+      end
+      found = []
+      over = now + 2
+      while found.length < ids.length && now < over
+        next if !IO.select([socket], nil, nil, 0.1)
+        bytes, = socket.recvfrom(600)
+        found.push(own_address(bytes)) if bytes.bytesize >= 20 && ids.include?(bytes.byteslice(8, 12))
+      end
+      return found.compact.uniq
+    ensure
+      asking.each(&:kill) if asking
+    end
+
+    def own_address(bytes)
+      at = 20
+      while at + 4 <= bytes.bytesize
+        kind, size = bytes.byteslice(at, 4).unpack("nn")
+        if kind == 0x20 && size >= 8
+          _family, port, address = bytes.byteslice(at + 4, 8).unpack("nnN")
+          return "#{[address ^ 0x2112A442].pack("N").unpack("C4").join(".")}:#{port ^ 0x2112}"
+        end
+        at += 4 + (size + 3) / 4 * 4
+      end
+      return nil
+    end
+
+    # "?" asks, "!" says it was heard. Whoever hears "!" knows it works both ways
+    def reach(socket, places)
+      key = [@token].pack("H*")
+      over = now + TRYING
+      asked = 0
+      good = nil
+      until now > over
+        if now - asked > 0.2
+          asked = now
+          places.each { |place| socket.send(key + "?", 0, *place) rescue nil }
+        end
+        if IO.select([socket], nil, nil, 0.05)
+          bytes, from = (socket.recvfrom(600) rescue nil)
+          next if !bytes || bytes.byteslice(0, 8) != key
+          place = [from[3], from[1]]
+          places.push(place) if !places.include?(place) && places.length < 16   # Their network gave them another door
+          case bytes.byteslice(8, 1)
+          when "?" then socket.send(key + "!", 0, *place) rescue nil
+          when "!" then good ||= place
+          when "D" then return good || place   # They're through already
+          end
+        end
+        next if !good
+        done ||= now + (@host ? 0.3 : 0)   # So they hear it as well
+        return good if now > done && (@host || @path)
+      end
+      return good
+    end
+  end
+
+  # What a trade or a battle reads from and writes to, like the Wi-Fi's own socket
+  class Line
+    def initialize; @box = Queue.new; @left = "".b; end
+    def setsockopt(*_args); end
+    def closed?; return @closed ? true : false; end
+
+    def readpartial(size)
+      @left = @box.pop || raise(EOFError) if @left.empty?
+      return @left.slice!(0, size)
+    end
+  end
+
+  # Through the server
+  class Relay < Line
+    def initialize(call); super(); @call = call; end
+    def came(bytes); @box.push(bytes.b); end
+    def write(bytes); @call.tell("data", [bytes].pack("m0").tr("+/", "-_").delete("=")); end
+    def close; @closed = true; end
+  end
+
+  # Straight to the other game. What's lost on the way is sent again, and everything arrives in order
+  class Direct < Line
+    PIECE = 1000 unless const_defined?(:PIECE, false)
+    AT_ONCE = 48 unless const_defined?(:AT_ONCE, false)
+
+    def initialize(socket, place, key)
+      super()
+      @socket, @place, @key = socket, place, key
+      @lock = Mutex.new
+      @waiting = []      # Not sent yet
+      @sent = {}         # number => [bytes, when], until they say they have it
+      @number = 0
+      @next = 1          # The one that comes next from them
+      @early = {}
+      @thread = Thread.new { run }
+    end
+
+    def now; return Process.clock_gettime(Process::CLOCK_MONOTONIC); end
+
+    def write(bytes)
+      raise IOError, "closed" if @closed
+      bytes = bytes.b
+      @lock.synchronize { (0...bytes.bytesize).step(PIECE) { |at| @waiting.push(bytes.byteslice(at, PIECE)) } }
+    end
+
+    # What's been written still goes out first
+    def close; @closed ||= now; end
+
+    def put(kind, number, bytes = ""); @socket.send(@key + kind + [number, @next - 1].pack("NN") + bytes, 0, *@place) rescue nil; end
+
+    def run
+      loop do
+        send_some
+        listen if IO.select([@socket], nil, nil, 0.02)
+        next if !@closed
+        left = @lock.synchronize { @waiting.length + @sent.length }
+        next if left > 0 && now - @closed < 3
+        3.times { put("X", @number) }
+        break
+      end
+    rescue StandardError
+      nil
+    ensure
+      @box.push(nil)
+      @socket.close if !@socket.closed?
+    end
+
+    def send_some
+      time = now
+      @lock.synchronize do
+        while !@waiting.empty? && @sent.length < AT_ONCE
+          @sent[@number += 1] = [@waiting.shift, 0]
+        end
+      end
+      @sent.each do |number, one|
+        next if time - one[1] < 0.25
+        one[1] = time
+        put("D", number, one[0])
+      end
+    end
+
+    def listen
+      bytes, from = @socket.recvfrom(1400)
+      return if bytes.bytesize < 9 || bytes.byteslice(0, 8) != @key
+      kind = bytes.byteslice(8, 1)
+      return put("A", 0) if kind == "?" || kind == "!"
+      number, has = bytes.byteslice(9, 8).unpack("NN")
+      return if !has
+      @place = [from[3], from[1]]   # Their network may move them to another door
+      @sent.delete_if { |one, _| one <= has }
+      if kind == "D"
+        @early[number] = bytes.byteslice(17, PIECE) if number >= @next && number < @next + 500
+        while (piece = @early.delete(@next))
+          @box.push(piece)
+          @next += 1
+        end
+        put("A", 0)
+      elsif kind == "X" && number < @next
+        @box.push(nil)
+      end
+    end
+  end
+
+  class OnlineLink < DeckTrade::Link
+    def initialize(line, host, way)
+      @way = way
+      super(line, host)
+    end
+
+    # Through the server, less often, as everything counts there
+    def keep_alive
+      until @gone || @closed
+        send(:here)
+        sleep(@way == :direct ? 2 : 5)
+      end
+    rescue StandardError
+      @gone = true
+    end
+  end
+
+  # A trade, a battle or a link that's been agreed on already
+  module Meet
+    def deck_with(link, name, place)
+      @deck_link, @name, @deck_place = link, name, place
+      return self
+    end
+
+    def ready?; return true; end
+    def place; return @deck_place; end
+    def find; return @link = @deck_link; end
+  end
+
+  class << self
+    def open
+      if !code
+        return if !pbConfirmMessage(_INTL("Get a Friend Code, to play with friends anywhere?"))
+        return if !pbConfirmMessage(_INTL("The Tectonic+ server keeps your name, your code and your friends. Friends you play with may see your internet address. Is that okay?"))
+        made = join { |asking| wait(_INTL("Getting your Friend Code...")) { asking.alive? ? nil : true } }
+        return pbMessage(_INTL("Couldn't reach the server. Check your internet, then try again.")) if !made
+        pbMessage(_INTL("Your Friend Code is {1}!", spaced(code)))
+        pbMessage(_INTL("It's in your save file, so save your game to keep it."))
+      end
+      loop do
+        friend, what = DeckFriendsPage.new.main
+        break if !friend
+        meet(friend, what)
+      end
+    end
+
+    def wait(words, can_stop = false)
+      return DeckTrade::Meeting.new.wait(words, can_stop) { yield }
+    end
+
+    def fit?(what)
+      return pbMessage(_INTL("You need a Pokémon that can battle.")) && false if what == "battle" && $Trainer.party.none? { |one| !one.egg? }
+      return true if what == "battle"
+      return pbMessage(_INTL("The game can't be saved here, so you can't trade.")) && false if what == "trade" && !savingAllowed?
+      return what != "trade" || pbConfirmMessage(_INTL("Trading saves your game. Is that okay?"))
+    end
+
+    # `what`: what you ask them for, or nil to answer what they asked for
+    def meet(friend, what)
+      name = name_of(friend)
+      yours = what.nil?
+      what ||= @invites[friend.code] && @invites[friend.code][:what]
+      return pbMessage(_INTL("{1} isn't waiting anymore.", name)) if !what
+      return if !fit?(what)
+      if yours then call = accept(friend)
+      else
+        return pbMessage(_INTL("{1}'s game is a different version. Update both, then try again.", name)) if friend.version != version
+        call = invite(friend, what) { |got| wait(_INTL("Waiting for {1} to answer...", name), true) { got.call } }
+      end
+      case call
+      when Call then nil
+      when :stop then return
+      when :old  then return pbMessage(_INTL("{1}'s game is a different version. Update both, then try again.", name))
+      when :busy then return pbMessage(_INTL("{1} is busy right now.", name))
+      when :no   then return pbMessage(_INTL("{1} can't play right now.", name))
+      when nil   then return pbMessage(_INTL("{1} isn't waiting anymore.", name))
+      else return pbMessage(_INTL("{1} didn't answer.", name))
+      end
+      joining = Thread.new { call.connect }
+      wait(_INTL("Connecting to {1}...", name)) { joining.alive? ? nil : true }
+      line = joining.value
+      return pbMessage(_INTL("Couldn't connect to {1}. Try it again.", name)) if !line
+      @way = call.way
+      kind = { "trade" => DeckTrade, "battle" => DeckBattle, "link" => DeckLink }[what]::Meeting
+      link = OnlineLink.new(line, call.host, call.way)
+      kind.new.extend(Meet).deck_with(link, name, _INTL("Friends")).main
+    ensure
+      sleep(0.1) if @call
+      @call = nil
+      look_now
+    end
+
+    attr_reader :way
+  end
+end
+
+# Your friends, whoever's playing first, and your own code
+class DeckFriendsPage < DeckSimPage
+  ROWS = 6 unless const_defined?(:ROWS, false)
+
+  def opened
+    @here = @top = 0
+    DeckOnline.viewing = true
+    DeckOnline.look_now
+  end
+
+  def main
+    return super
+  ensure
+    DeckOnline.viewing = false
+  end
+
+  def list; return DeckOnline.friends; end
+
+  def hints
+    return [[:Y, "Add Friend"], [:B, "Back"]] if list.empty?
+    return [[:A, "Choose"], [:Y, "Add Friend"], [:B, "Back"]]
+  end
+
+  def listen
+    if Input.trigger?(Input::BACK)
+      pbPlayCloseMenuSE
+      return leave
+    elsif Input.trigger?(Input::SPECIAL)
+      pbPlayDecisionSE
+      add
+      return true
+    elsif Input.trigger?(Input::USE) && list[@here]
+      pbPlayDecisionSE
+      choose(list[@here])
+      return !@done
+    end
+    return true if walk(list.length, ROWS)
+    return DeckOnline.changed? || (DeckOnline.trouble != @trouble)
+  end
+
+  def add
+    return pbMessage(_INTL("You have {1} friends, the most there can be.", DeckOnline::MOST)) if list.length >= DeckOnline::MOST
+    code = pbEnterText(_INTL("Their Friend Code?"), 0, 14, "").to_s.delete("^0-9")
+    return if code.empty?
+    return pbMessage(_INTL("A Friend Code has 12 numbers.")) if code.length != 12
+    answer = tell("add", code)
+    look = { "self" => _INTL("That's your own Friend Code!"), "nobody" => _INTL("Nobody has that Friend Code. Check it and try again."), "already" => _INTL("You're friends already."),
+             "friends" => _INTL("You're friends now!"), "asked" => _INTL("Request sent! You're friends once they say yes."), "full" => _INTL("One of you has too many friends.") }
+    pbMessage(look[answer] || _INTL("Couldn't reach the server. Check your internet, then try again."))
+    DeckOnline.look_now
+  end
+
+  # Says something to the server and waits for what it says
+  def tell(*words)
+    number = DeckOnline.say(*words)
+    from = DeckOnline.now
+    answer = DeckOnline.wait(_INTL("One moment...")) { DeckOnline.answer(number) || (DeckOnline.now - from > 12 ? :late : nil) }
+    return answer
+  end
+
+  def choose(friend)
+    name = DeckOnline.name_of(friend)
+    invited = DeckOnline.invites && DeckOnline.invites[friend.code]
+    if friend.state == "asks"
+      case pbMessage(_INTL("Be friends with {1}?", name), [_INTL("Yes"), _INTL("No"), _INTL("Later")], 3)
+      when 0 then tell("add", friend.code)
+      when 1 then tell("drop", friend.code)
+      end
+      return DeckOnline.look_now
+    elsif friend.state == "asked"
+      tell("drop", friend.code) if pbConfirmMessage(_INTL("{1} hasn't answered yet. Take back your request?", name))
+      return DeckOnline.look_now
+    elsif invited
+      words = { "trade" => _INTL("{1} wants to trade!", name), "battle" => _INTL("{1} wants to battle!", name), "link" => _INTL("{1} wants to link up!", name) }[invited[:what]]
+      case pbMessage(words, [_INTL("Let's Go!"), _INTL("Not Now"), _INTL("Back")], 3)
+      when 0 then leave([friend, nil])
+      when 1 then DeckOnline.refuse(friend)
+      end
+      return
+    end
+    ways = []
+    ways += DeckOnline::KINDS.map { |key, words| [_INTL(words), proc { leave([friend, key]) }] } if friend.on
+    ways.push([_INTL("Nickname"), proc { nickname(friend) }], [_INTL("Remove Friend"), proc { remove(friend, name) }])
+    picked = pbMessage(friend.on ? _INTL("{1} is playing now!", name) : _INTL("{1} isn't playing.", name), ways.map(&:first) + [_INTL("Cancel")], ways.length + 1)
+    ways[picked][1].call if picked.between?(0, ways.length - 1)
+  end
+
+  def nickname(friend)
+    words = pbEnterText(_INTL("What do you call {1}?", DeckTrade.harmless(friend.name)), 0, 12, DeckOnline.book[:nick][friend.code].to_s).to_s.delete("\\").strip
+    words.empty? ? DeckOnline.book[:nick].delete(friend.code) : DeckOnline.book[:nick][friend.code] = words
+  end
+
+  def remove(friend, name)
+    return if !pbConfirmMessageSerious(_INTL("Remove {1} from your friends?", name))
+    tell("drop", friend.code)
+    DeckOnline.book[:friends].reject! { |one| one[0] == friend.code }
+    DeckOnline.look_now
+  end
+
+  def draw(bmp)
+    all = list
+    @trouble = DeckOnline.trouble
+    playing = all.count(&:on)
+    title(bmp, _INTL("Friends"), nil, all.empty? ? nil : playing > 0 ? _INTL("{1} playing", playing) : nil)
+    box(bmp, 4, 48, 504, 244)
+    box(bmp, 4, 296, 504, 80)
+    settle(all.length, ROWS)
+    bar_at(bmp, 56, 228, @top, all.length, ROWS)
+    if all.empty?
+      DeckStyle.write(bmp, 18, 136, 476, _INTL("No friends yet"), :text, 1)
+      DeckStyle.write(bmp, 18, 166, 476, _INTL("Press Y to add one with their code."), :soft, 1)
+    end
+    all[@top, ROWS].each_with_index do |friend, i|
+      y = 52 + i * 40
+      here = @top + i == @here
+      card(bmp, 10, y, all.length > ROWS ? 484 : 492, 36, here)
+      bmp.fill_rect(24, y + 14, 8, 8, DeckTheme[friend.on ? :good : :faint])
+      DeckStyle.write(bmp, 44, y + 2, 200, DeckOnline.name_of(friend), here ? :here : friend.state == "yes" ? :text : :soft)
+      words, ink = status(friend)
+      DeckStyle.write(bmp, 250, y + 2, 232, words, ink, 2)
+    end
+    if @trouble
+      DeckStyle.write(bmp, 18, 304, 476, @trouble == :who ? _INTL("The server doesn't know your code.") : _INTL("Can't reach the server right now."), :low, 1)
+      DeckStyle.write(bmp, 18, 334, 476, _INTL("It keeps trying by itself."), :soft, 1)
+    else
+      DeckStyle.write(bmp, 18, 302, 476, _INTL("Your Friend Code"), :soft, 1)
+      DeckStyle.write(bmp, 18, 334, 476, DeckOnline.spaced(DeckOnline.code), :accent, 1)
+    end
+  end
+
+  def status(friend)
+    invited = DeckOnline.invites && DeckOnline.invites[friend.code]
+    return [_INTL("Wants to be friends"), :accent] if friend.state == "asks"
+    return [_INTL("Request sent"), :faint] if friend.state == "asked"
+    return [{ "trade" => _INTL("Wants to trade!"), "battle" => _INTL("Wants to battle!"), "link" => _INTL("Wants to link up!") }[invited[:what]], :accent] if invited
+    return [_INTL("Not playing"), :faint] if !friend.on
+    return [friend.doing == "battle" ? _INTL("In a battle") : _INTL("Playing now"), :good]
+  end
+end
+
+module Graphics
+  class << self
+    alias_method :deck_update_before_online, :update if !method_defined?(:deck_update_before_online)
+    def update(*args)
+      DeckOnline.tick
+      deck_update_before_online(*args)
+    end
   end
 end
