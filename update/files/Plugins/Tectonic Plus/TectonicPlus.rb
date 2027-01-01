@@ -68333,7 +68333,7 @@ class DeckSimPicker < DeckSimPage
 
   def hints
     found = [[:L1, ""], [:R1, "Type"]]
-    found.push([:A, "Choose"]) if list[@here] && list[@here][1]
+    found.push([:A, "Choose"], [:Y, "Preview"]) if list[@here] && list[@here][1]
     return found + [[:X, @search ? "Show All" : "Search"], [:B, "Back"]]
   end
 
@@ -68346,6 +68346,12 @@ class DeckSimPicker < DeckSimPage
       return no if !list[@here] || !list[@here][1]
       pbPlayDecisionSE
       return leave(list[@here][0])
+    elsif Input.trigger?(Input::SPECIAL)
+      return no if !list[@here] || !list[@here][1]
+      pbPlayDecisionSE
+      there, picked = DeckSimPreview.new(list, @here, @anyone).main
+      @here = there
+      return leave(list[@here][0]) if picked
     elsif step != 0
       @page = (@page + step) % @types.length
       @here = @top = 0
@@ -68385,8 +68391,8 @@ class DeckSimPicker < DeckSimPage
     base = data.base_stats
     [[_INTL("HP"), :HP], [_INTL("Attack"), :ATTACK], [_INTL("Defense"), :DEFENSE], [_INTL("Speed"), :SPEED], [_INTL("Sp. Atk"), :SPECIAL_ATTACK], [_INTL("Sp. Def"), :SPECIAL_DEFENSE]].each_with_index do |(name, stat), i|
       x, y = 18 + i % 3 * 164, 276 + i / 3 * 30
-      DeckStyle.write(bmp, x, y, 90, name, :soft)
-      DeckStyle.write(bmp, x + 88, y, 56, base[stat].to_s, :text, 2)
+      DeckStyle.write(bmp, x, y, 106, name, :soft)
+      DeckStyle.write(bmp, x + 98, y, 46, base[stat].to_s, :text, 2)
     end
     DeckStyle.write(bmp, 18, 338, 476, data.legalAbilities.map { |id| GameData::Ability.get(id).name }.join(", "), :soft)
   end
@@ -71863,5 +71869,114 @@ class PokeBattle_Scene
     return result
   ensure
     DeckSim.wearing = 0
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.11: A GOOD LOOK at a Pokémon before you pick it for the simulator: its whole picture, its cry,
+# its stats and what its Abilities do. Left and right go to the next one in the list
+#===============================================================================
+class DeckSimPreview < DeckSimPage
+  # The list is the picker's: [species, if it can be picked]. Gives back [which one it ended on, if it was picked]
+  def initialize(list, at, anyone = false)
+    @list = list
+    @spots = list.each_index.select { |i| list[i][1] }
+    @at = at
+    @anyone = anyone
+    @ability = 0
+  end
+
+  def opened; meet; end
+
+  def meet
+    species = @list[@at][0]
+    @data = GameData::Species.get_species_form(species, DeckSim.forms(species)[0])
+    @ability = 0
+    @shiny = false if !shiny?
+    Pokemon.play_cry(@data.species, @data.form) rescue nil
+  end
+
+  def shiny?; return @anyone || DeckSim.book[:shiny][@data.species] ? true : false; end
+
+  def hints
+    found = [[:L1, ""], [:R1, "Next"]]
+    found.push([:DPAD, "Ability"]) if @data.legalAbilities.length > 1
+    found.push([:X, @shiny ? "Regular" : "Shiny"]) if shiny?
+    return found + [[:A, "Choose"], [:B, "Back"]]
+  end
+
+  def listen
+    step = side
+    way = Input.repeat?(Input::UP) ? -1 : Input.repeat?(Input::DOWN) ? 1 : 0
+    if Input.trigger?(Input::BACK) || Input.trigger?(Input::SPECIAL)
+      pbPlayCancelSE
+      return leave([@at, false])
+    elsif Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      return leave([@at, true])
+    elsif Input.trigger?(Input::ACTION)
+      return no if !shiny?
+      @shiny = !@shiny
+      pbPlayDecisionSE
+    elsif step != 0 && @spots.length > 1
+      @at = @spots[((@spots.index(@at) || 0) + step) % @spots.length]
+      pbSEPlay("GUI summary change page")
+      meet
+    elsif way != 0 && @data.legalAbilities.length > 1
+      @ability = (@ability + way) % @data.legalAbilities.length
+      pbPlayCursorSE
+    else return false
+    end
+    return true
+  end
+
+  def picture
+    key = [:whole, @data.id, @shiny]
+    return @art[key] if @art.key?(key)
+    if @art.length > 12
+      @art.each_value { |one| one.dispose if one && !one.disposed? }
+      @art.clear
+    end
+    set = DeckSim.fresh(@data.species, @data.form)
+    set[:shiny] = @shiny
+    one = DeckSim.build(set)
+    one.manual_hue_shift = one.manual_shade_shift = 0   # As the kind looks, without one's own tint
+    found = DeckStyle.portrait(one, 216, 176)
+    return @art[key] = found
+  rescue StandardError => e
+    DeckUI.note_error("Simulator preview", e)
+    return @art[key] = nil
+  end
+
+  def draw(bmp)
+    title(bmp, @data.name, nil, "#{(@spots.index(@at) || 0) + 1}/#{@spots.length}", @spots.length > 1)
+    box(bmp, 4, 48, 232, 212)
+    box(bmp, 240, 48, 268, 212)
+    box(bmp, 4, 264, 504, 112)
+    one = picture
+    bmp.blt(8 + (224 - one.width) / 4 * 2, 52 + (176 - one.height) / 4 * 2, one, one.rect) if one
+    types = [@data.type1, @data.type2].compact.uniq
+    types.each_with_index { |type, i| DeckStyle.type_badge(bmp, types.length == 1 ? 86 : 48 + i * 76, 231, type) }
+    base = @data.base_stats
+    rows = [[_INTL("HP"), :HP], [_INTL("Attack"), :ATTACK], [_INTL("Defense"), :DEFENSE], [_INTL("Sp. Atk"), :SPECIAL_ATTACK], [_INTL("Sp. Def"), :SPECIAL_DEFENSE], [_INTL("Speed"), :SPEED]]
+    rows.each_with_index do |(name, stat), i|
+      y = 52 + i * 28
+      value = base[stat]
+      DeckStyle.write(bmp, 252, y, 96, name, :soft)
+      bmp.fill_rect(350, y + 11, 100, 8, DeckTheme[:slot])
+      ink = value >= 100 ? :good : value >= 70 ? :gold : :low
+      bmp.fill_rect(350, y + 11, [100 * value / 160, 100].min / 2 * 2, 8, DeckTheme[ink] || DeckStyle[ink])
+      DeckStyle.write(bmp, 452, y, 44, value.to_s, :text, 2)
+    end
+    bmp.fill_rect(252, 223, 244, 2, DeckTheme[:line])
+    DeckStyle.write(bmp, 252, 226, 120, _INTL("Total"), :soft)
+    DeckStyle.write(bmp, 396, 226, 100, base.values.sum.to_s, :accent, 2)
+    list = @data.legalAbilities
+    ability = GameData::Ability.get(list[@ability % list.length])
+    DeckStyle.write(bmp, 18, 266, 360, ability.name, :accent)
+    DeckStyle.write(bmp, 334, 266, 160, list.length > 1 ? _INTL("Ability {1}/{2}", @ability + 1, list.length) : _INTL("Ability"), :soft, 2)
+    lines = DeckStyle.wrap(bmp, ability.description.to_s, 476)
+    step = lines.length > 3 ? 18 : 24
+    lines.first(4).each_with_index { |line, i| DeckStyle.write(bmp, 18, 294 + i * step, 476, line, :soft) }
   end
 end

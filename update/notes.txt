@@ -1,3 +1,6 @@
+Version 1.6.11
+- When you pick a Pokémon in the Battle Simulator, press [Y] for a good look at it: its whole picture, its cry, its stats, and what each of its Abilities does.
+
 Version 1.6.10
 - In the Battle Simulator, type badges line up with the words beside them, and long move names have room again.
 
