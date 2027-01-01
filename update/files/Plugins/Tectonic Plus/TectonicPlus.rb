@@ -61431,7 +61431,8 @@ module DeckThree
       @look = (@look || 0) + 1
       return if @look % (Graphics.frame_rate * 2) != 0 || !ready?
       if check
-        DeckUI.banner(_INTL("Today's Three"), _INTL("New goals are in Records, Today"), :plain)
+        news = DeckNews.check
+        DeckUI.banner(_INTL("Today"), news ? _INTL("New goals and Retreat News are in Records") : _INTL("New goals are in Records, Today"), :plain)
         return
       end
       goals.each do |one|
@@ -61766,6 +61767,10 @@ class DeckGoalsPage
         elsif Input.trigger?(Input::ACTION)
           pbPlayDecisionSE
           pbFadeOutIn { DeckTodayScreen.new.main }
+        elsif (Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)) && DeckNews.any?
+          pbSEPlay("GUI summary change page")
+          pbFadeOutIn { DeckNewsPage.new.main }
+          again
         elsif Input.trigger?(Input::SPECIAL) && can_swap?
           pbPlayDecisionSE
           if pbConfirmMessage(_INTL("Swap this goal for another? You can do that once a day."))
@@ -61798,6 +61803,7 @@ class DeckGoalsPage
     list.push([:A, "Open Gift"]) if DeckThree.full?
     list.push([:X, "Your Day"])
     list.push([:Y, "Swap"]) if can_swap?
+    list.push([:R1, "Retreat News"]) if DeckNews.any?
     DeckUI::HINTS[:goals] = list + [[:B, "Back"]]
   end
 
@@ -62700,7 +62706,7 @@ end
 #===============================================================================
 module DeckThree
   CLOSE = %i[trainers wild].freeze unless const_defined?(:CLOSE, false)
-  TRAVEL = %i[here photo_at places hunt].freeze unless const_defined?(:TRAVEL, false)
+  TRAVEL = %i[here photo_at places hunt show].freeze unless const_defined?(:TRAVEL, false)
   TEAM = %i[evolve level lead streak buddy many few unhurt guest].freeze unless const_defined?(:TEAM, false)
   DARES = %i[foes type ball first full fast crits super status chain spotted].freeze unless const_defined?(:DARES, false)
   PLAIN = %i[wish catch steps photo].freeze unless const_defined?(:PLAIN, false)   # Only when there's nothing else
@@ -65176,5 +65182,490 @@ class MainQuestTracker
     DeckUI.banner(_INTL("Main Story"), DeckStory.name, :plain)
   rescue StandardError => e
     DeckUI.note_error("Main Story", e)
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.1: RETREAT NEWS. A note a day from Alondra about who's at the Retreat: who napped with
+# whom, who made trouble, and now and then something one of them found for you
+#===============================================================================
+module DeckNews
+  PLACES = { "Forest" => "under the trees", "City" => "in the plaza", "Desert" => "in the sand", "Savanna" => "in the tall grass", "Crag" => "on the rocks",
+             "Volcano" => "on the warm rocks", "Snow" => "in the snow", "Cave" => "in the cave", "Beach" => "on the beach", "Seafloor" => "on the seafloor",
+             "River" => "by the river", "Sky" => "up in the clouds", "Machine" => "by the machines" }.freeze unless const_defined?(:PLACES, false)
+  TWO = ["{1} and {2} napped side by side {3}.", "{1} and {2} raced {3}. {1} won, but only just.", "{1} taught {2} a new game {3}.",
+         "{1} shared a snack with {2}.", "{1} followed {2} around all day.", "{1} and {2} played tag until sunset.",
+         "{1} hid {3}. {2} needed an hour to find it.", "{1} and {2} are best friends now, I think.", "{1} and {2} watched the stars {3}.",
+         "{1} tried to copy everything {2} did.", "{1} saved a spot {3} for {2}.", "{1} and {2} had a staring contest. Nobody won."].freeze unless const_defined?(:TWO, false)
+  ONE = ["{1} looked down the road a few times. I think it misses you.", "{1} ate two breakfasts and asked for a third.", "{1} slept all day {3}.",
+         "{1} walked me to the gate when I left.", "{1} found the sunniest spot {3} and won't give it up.", "{1} made everyone laugh today.",
+         "{1} sat {3} and listened to the wind."].freeze unless const_defined?(:ONE, false)
+  TYPES = { :NORMAL => "{1} was waiting for me this morning, as always.", :FIRE => "{1} kept everyone warm last night.", :WATER => "{1} splashed about and got me soaked.",
+            :GRASS => "{1} sunbathed {3} all afternoon.", :ELECTRIC => "{1} charged my phone. I didn't ask, but it was kind.", :ICE => "{1} made it snow on my lunch.",
+            :FIGHTING => "{1} trained {3} from dawn until dusk.", :POISON => "{1} is very gentle with the flowers, whatever people say.", :GROUND => "{1} dug a hole {3}. I nearly fell in.",
+            :FLYING => "{1} watched the sunrise from the highest spot it could find.", :PSYCHIC => "{1} opened the gate before I could knock.", :BUG => "{1} spent the evening dancing around the lamps.",
+            :ROCK => "{1} sat so still that somebody took a nap on it.", :GHOST => "{1} hid behind me for an hour. I only just noticed.", :DRAGON => "{1} stood guard {3} all night.",
+            :DARK => "{1} borrowed my hat. I would like it back.", :STEEL => "{1} polished itself until it shone.", :FAIRY => "{1} picked flowers for everyone." }.freeze unless const_defined?(:TYPES, false)
+  FINDS = [[:SITRUSBERRY, 1], [:LUMBERRY, 1], [:STARDUST, 1], [:PEARL, 1], [:SITRUSBERRY, 2], [:REDAPRICORN, 1], [:BLUEAPRICORN, 1], [:BIGPEARL, 1]].freeze unless const_defined?(:FINDS, false)
+
+  class << self
+    # Only plain things, as it's part of the save
+    def book
+      kept = $PokemonGlobal.instance_variable_get(:@deck_news)
+      $PokemonGlobal.instance_variable_set(:@deck_news, kept = { :day => nil, :notes => [], :find => nil }) if !kept.is_a?(Hash)
+      return kept
+    end
+
+    def any?; return $PokemonGlobal && !book[:notes].empty?; end
+    def plots; return $PokemonStorage.boxes.reject { |box| box.isDonationBox? }.map { |box| [box, box.pokemon.compact.reject(&:egg?)] }.reject { |_box, list| list.empty? }; end
+    def open?; return $PokemonGlobal && $PokemonStorage && $Trainer && !getGlobalSwitch(ESTATE_DISABLED_SWITCH); end
+
+    # True when there's a new note
+    def check
+      return false if !open? || book[:day] == DeckThree.day
+      homes = plots
+      return false if homes.sum { |_box, list| list.length } < 3
+      book[:day] = DeckThree.day
+      luck = DeckThree.luck("news")
+      used = []
+      told = []
+      book[:notes] = 3.times.map { |i| note(homes, luck, used, told, i) }.compact
+      book[:find] = find(homes, luck)
+      return any?
+    rescue StandardError => e
+      DeckUI.note_error("Retreat News", e)
+      return false
+    end
+
+    def where(box)
+      name = $PokemonStorage.allWallpapers[box.background.to_i]
+      return _INTL(PLACES[name] || "at the Retreat")
+    rescue StandardError
+      return _INTL("at the Retreat")
+    end
+
+    # The first is about two of them, if any two share a plot. Nobody's in it twice
+    def note(homes, luck, used, told, turn)
+      left = homes.map { |box, list| [box, list.reject { |one| used.include?(one.personalID) }] }.reject { |_box, list| list.empty? }
+      return nil if left.empty?
+      pairs = left.select { |_box, list| list.length > 1 }
+      two = !pairs.empty? && (turn == 0 || luck.rand(3) == 0)
+      box, list = (two ? pairs : left).sample(:random => luck)
+      who = list.sample(two ? 2 : 1, :random => luck)
+      used.concat(who.map(&:personalID))
+      lines = (two ? TWO : lines_for(who[0])) - told
+      line = lines.sample(:random => luck)
+      told.push(line)
+      return { :text => _INTL(line, who[0].name, who[1] ? who[1].name : "", where(box)), :who => who.map { |one| look(one) } }
+    end
+
+    def lines_for(one)
+      own = one.types.uniq.map { |type| TYPES[type] }.compact
+      own.push("{1} sparkled {3}. Everyone stopped to look.") if one.shiny?
+      own.push("The little ones asked {1} for battle stories.") if one.level >= 60
+      own.push("{1} tried a move it isn't ready for. No harm done!") if one.level < 20
+      return own + own + ONE
+    end
+
+    def look(one); return GameData::Species.icon_filename_from_pokemon(one); end
+
+    # Every other day or so
+    def find(homes, luck)
+      return nil if luck.rand(2) == 0
+      box, list = homes.sample(:random => luck)
+      one = list.sample(:random => luck)
+      item, count = DeckWish.real(FINDS).sample(:random => luck)
+      return { :item => item, :count => count, :name => one.name, :where => where(box), :taken => false }
+    end
+
+    def tick
+      @look = (@look || 0) + 1
+      return if @look % (Graphics.frame_rate * 3) != 0 || !$Trainer || !DeckThree.ready?
+      return if DeckThree.book[:day] != DeckThree.day   # They say it together
+      DeckUI.banner(_INTL("Retreat News"), _INTL("Alondra's note is in Records, Today"), :plain) if check
+    end
+
+    def take
+      one = book[:find]
+      return if !one || one[:taken]
+      gifts = DeckReward.store([[one[:item], one[:count]]])
+      return DeckReward.full if !gifts
+      one[:taken] = true
+      pbMEPlay("Item get")
+    end
+  end
+end
+
+module DeckThree
+  class << self
+    alias_method :deck_tick_before_news, :tick if !method_defined?(:deck_tick_before_news)
+    def tick
+      deck_tick_before_news
+      DeckNews.tick
+    end
+  end
+end
+
+class DeckNewsPage
+  include DeckSheet
+  include DeckItemPictures
+
+  def main
+    @faces = {}
+    open_sheet([[8, 40], [52, 76], [130, 76], [208, 76], [290, 88]])
+    DeckUI.during(:retreat_news) do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK) || Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)
+          break
+        elsif Input.trigger?(Input::USE) && waiting?
+          DeckNews.take
+          draw_sheet
+        end
+      end
+    end
+    pbPlayCloseMenuSE
+    close_sheet
+  ensure
+    (@faces || {}).each_value { |one| one.dispose if one }
+    drop_icons
+  end
+
+  def waiting?
+    one = DeckNews.book[:find]
+    return one && !one[:taken] ? true : false
+  end
+
+  def face(file)
+    return @faces[file] if @faces.key?(file)
+    return @faces[file] = (Bitmap.new(file) rescue nil)
+  end
+
+  def draw_sheet
+    DeckUI::HINTS[:retreat_news] = (waiting? ? [[:A, "Take"]] : []) + [[:B, "Back"]]
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 240, _INTL("Retreat News"), :accent)
+    DeckStyle.write(bmp, 260, 12, 234, (Time.now - DeckThree::EARLY).strftime("%A, %b %-d"), :soft, 2)
+    DeckNews.book[:notes].each_with_index do |note, i|
+      y = 52 + i * 78
+      faces = note[:who].map { |file| face(file) }.compact
+      x = faces.length == 1 ? 38 : 8
+      faces.each_with_index { |one, n| bmp.blt(x + n * 58, y, one, Rect.new(0, 0, one.height, one.height)) }
+      words = DeckStyle.wrap(bmp, note[:text], 358).first(3)
+      words.each_with_index { |line, n| DeckStyle.write(bmp, 140, y + 22 - (words.length - 1) * 12 + n * 24, 362, line, :text) }
+    end
+    draw_find(bmp)
+  end
+
+  def draw_find(bmp)
+    one = DeckNews.book[:find]
+    return DeckStyle.write(bmp, 18, 318, 476, _INTL("Nobody found anything today."), :soft, 1) if !one
+    draw_icon(bmp, one[:item], 40, 334)
+    name = GameData::Item.get(one[:item]).name
+    DeckEffects.write(bmp, 76, 302, 420, one[:taken] ? _INTL("You took what {1} found.", one[:name]) : _INTL("{1} found this {2}!", one[:name], one[:where]), one[:taken] ? :soft : :accent)
+    DeckStyle.write(bmp, 76, 330, 216, one[:count] > 1 ? "#{name} x#{one[:count]}" : name, one[:taken] ? :soft : :text)
+    DeckStyle.write(bmp, 294, 330, 200, _INTL("In your Bag"), :good, 2) if one[:taken]
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.5.1: SHOW AND TELL. Each day somebody at the Pokémon Centers would love to see a certain
+# kind of Pokémon. It's always one you have. Show it and get a small gift. Nobody's traded away
+#===============================================================================
+module DeckVisitor
+  EVENT = 900 unless const_defined?(:EVENT, false)
+  SPOT = [15, 11].freeze unless const_defined?(:SPOT, false)   # By the PC, free in every town's Pokémon Center
+  # [their picture, hello, thanks]
+  WHO = [["LASS", "Hi! I think every Pokémon is cute. Every single one!", "Aww! So cute!"],
+         ["ARTIST", "I'm stuck on my next painting. I need to see something new!", "Yes! That's it! I can already see the colors!"],
+         ["COLLECTOR", "I keep notes on every Pokémon I meet. My book has a blank page.", "Wonderful! That's another page filled."],
+         ["GENTLEMAN", "Good day! I traveled far and wide in my youth, you know.", "Ah, that takes me back. Thank you, my friend."],
+         ["BUGCATCHER", "I've only ever seen Bug types up close!", "Whoa! So cool! Wait until I tell everyone!"],
+         ["NPCPreeschooler", "My mom says I can have a Pokémon when I'm bigger!", "Wow! I want one just like that!"],
+         ["AROMALADY", "Every Pokémon has its own scent. Did you know?", "How lovely! Like a walk after the rain."],
+         ["HIKER", "I was up in the mountains all month. I missed seeing Pokémon!", "Hah! Now that's a fine Pokémon!"],
+         ["BACKPACKER_F", "I'm seeing all of Makya, one town at a time!", "Amazing! That goes in my travel diary!"],
+         ["CHEF", "A good cook studies who they're cooking for.", "Now I know exactly what to make! Thank you!"],
+         ["CAMERAMAN", "I'm looking for a star for my next story.", "The camera's going to love this one!"],
+         ["ELDER", "At my age, little things make the day.", "Hoho! What a fine companion you have."]].freeze unless const_defined?(:WHO, false)
+  KINDS = %i[type region place level grows letter heavy tiny ball ribbon shiny].freeze unless const_defined?(:KINDS, false)
+
+  class << self
+    def book
+      kept = $PokemonGlobal.instance_variable_get(:@deck_visitor)
+      $PokemonGlobal.instance_variable_set(:@deck_visitor, kept = { :day => nil }) if !kept.is_a?(Hash)
+      return kept
+    end
+
+    def shown?; return book[:shown] == DeckThree.day; end
+    def who; return WHO[DeckThree.luck("visitor").rand(WHO.length)]; end
+
+    def mine
+      return ($Trainer.party + $PokemonStorage.boxes.reject { |box| box.isDonationBox? }.flat_map { |box| box.pokemon.compact }).reject(&:egg?)
+    end
+
+    # What they'd like to see today. It comes from somebody you have, so you always can
+    def wish
+      if book[:day] != DeckThree.day || !book[:kind] || fits.empty?
+        last = book[:kind]
+        luck = DeckThree.luck("show")
+        list = mine
+        return nil if list.length < 3
+        found = nil
+        20.times do
+          one = list.sample(:random => luck)
+          kind = (KINDS - [last]).sample(:random => luck)
+          value = value_of(one, kind)
+          next if !value
+          found = [kind, value]
+          break if list.length < 10 || list.count { |other| fits?(other, kind, value) } * 2 <= list.length   # Not what nearly everyone is
+        end
+        found ||= [:type, list[0].types[0]]
+        book.update(:day => DeckThree.day, :kind => found[0], :value => found[1])
+      end
+      return book
+    end
+
+    # What this one has of that kind, or nil when it's nothing to ask about
+    def value_of(one, kind)
+      data = one.species_data
+      case kind
+      when :type then return one.types.sample(:random => DeckThree.luck("show type"))
+      when :region then return DeckRegionGrid::REGIONS.any? { |gen, _name| gen == data.generation.to_i } ? data.generation.to_i : nil
+      when :place
+        map = one.obtain_map.to_i
+        name = map.between?(1, 9999) ? DeckItems.area_name(map).to_s : ""
+        return name.empty? ? nil : name
+      when :level then return one.level >= 20 ? one.level / 10 * 10 : nil
+      when :grows then return data.get_evolutions.empty? ? nil : true
+      when :letter then return one.speciesName[0]
+      when :heavy then return data.weight >= 2000 ? true : nil
+      when :tiny then return data.height <= 4 ? true : nil
+      when :ball then return [:POKEBALL, nil].include?(one.poke_ball) || !GameData::Item.exists?(one.poke_ball) ? nil : one.poke_ball
+      when :ribbon then return DeckRibbons.of(one).empty? ? nil : true
+      when :shiny then return one.shiny? ? true : nil
+      end
+      return nil
+    end
+
+    def fits?(one, kind = book[:kind], value = book[:value])
+      case kind
+      when :type then return one.hasType?(value)
+      when :level then return one.level >= value
+      end
+      return value_of(one, kind) == value
+    rescue StandardError
+      return false
+    end
+
+    def fits; return mine.select { |one| fits?(one) }; end
+
+    def words
+      value = book[:value]
+      case book[:kind]
+      when :type
+        name = GameData::Type.get(value).name
+        return name =~ /\A[AEIOU]/ ? _INTL("an {1} type", name) : _INTL("a {1} type", name)
+      when :region then return _INTL("a Pokémon from {1}", DeckRegionGrid::REGIONS.find { |gen, _name| gen == value }[1])
+      when :place then return _INTL("somebody you met in {1}", value)
+      when :level then return _INTL("a Pokémon at Lv. {1} or higher", value)
+      when :grows then return _INTL("a Pokémon that can still evolve")
+      when :letter then return _INTL("a Pokémon whose name starts with {1}", value)
+      when :heavy then return _INTL("a really heavy Pokémon")
+      when :tiny then return _INTL("a tiny Pokémon")
+      when :ball
+        name = GameData::Item.get(value).name
+        return name =~ /\A[AEIOU]/ ? _INTL("a Pokémon from an {1}", name) : _INTL("a Pokémon from a {1}", name)
+      when :ribbon then return _INTL("a Pokémon with a ribbon")
+      when :shiny then return _INTL("a shiny Pokémon")
+      end
+      return _INTL("one of your Pokémon")
+    end
+
+    def talk
+      _picture, hello, thanks = who
+      return pbMessage(_INTL("Thank you for showing me {1}! You made my day.", book[:name])) if shown?
+      pbMessage(_INTL(hello))
+      return pbMessage(_INTL("Come see me when you've caught a few more Pokémon!")) if !wish
+      return pbMessage(_INTL("Maybe another time, then. I'll be here all day!")) if !pbConfirmMessage(_INTL("Could you show me {1}?", words))
+      chosen = nil
+      pbFadeOutIn { chosen = DeckShowPage.new(fits, words).main }
+      return pbMessage(_INTL("Changed your mind? I'll be here all day!")) if !chosen
+      gifts = DeckReward.store([gift])
+      return DeckReward.full if !gifts
+      book[:shown] = DeckThree.day
+      book[:name] = chosen.name
+      DeckPlus.add(:shown)
+      Pokemon.play_cry(chosen.species, chosen.form) rescue nil
+      event = $game_map.events[EVENT]
+      $scene.spriteset.addUserAnimation(FollowerSettings::Emo_Love, event.x, event.y) if event && $scene.respond_to?(:spriteset) rescue nil
+      pbMessage(_INTL(thanks))
+      pbMessage(_INTL("It was so nice to meet {1}. Here, this is for you!", chosen.name))
+      DeckReward.show(_INTL("Show and Tell"), gifts)
+    end
+
+    # The Daily Wish's own gifts
+    def gift
+      luck = DeckThree.luck("show gift")
+      return DeckWish.real(DeckWish::ITEMS).sample(:random => luck) if $Trainer.badge_count < 6
+      pool = DeckWish.real(DeckWish::LUCK).reject { |item, *_rest| item == :BIGNUGGET }
+      pick = luck.rand(pool.sum { |_item, _count, weight| weight })   # As rare as the wish makes them
+      return pool.find { |_item, _count, weight| (pick -= weight) < 0 }.first(2)
+    end
+
+    #--- Being there
+
+    def center?(map); return map.width == 40 && map.height == 24 && map.events.values.any? { |one| one.name == "Nurse" && one.x == 19 && one.y == 7 }; end
+
+    # Joins the map before anyone's drawn
+    def arrive(map)
+      map.events.delete(EVENT)
+      return if !$Trainer || !$PokemonGlobal || !center?(map) || map.events.values.any? { |one| one.at_coordinate?(*SPOT) }
+      event = RPG::Event.new(*SPOT)
+      event.id = EVENT
+      event.name = "Show and Tell"
+      page = event.pages[0]
+      page.graphic.character_name = who[0]
+      page.graphic.direction = 2
+      page.trigger = 0
+      page.list = []
+      push_script(page.list, "DeckVisitor.talk")
+      push_end(page.list)
+      map.events[EVENT] = Game_Event.new(map.map_id, event, map)
+    rescue StandardError => e
+      DeckUI.note_error("Show and Tell", e)
+    end
+
+    # Once a day, the first time you walk in
+    def notice
+      event = $game_map.events[EVENT]   # A save from another day still has that day's visitor
+      event.character_name = who[0] if event && event.character_name != who[0]
+      return if shown? || book[:told] == DeckThree.day || !$game_map.events[EVENT] || !wish
+      book[:told] = DeckThree.day
+      DeckUI.banner(_INTL("Show and Tell"), _INTL("Somebody here wants to see a Pokémon"), :plain)
+    rescue StandardError => e
+      DeckUI.note_error("Show and Tell", e)
+    end
+  end
+end
+
+class Game_Map
+  alias_method :deck_setup_before_visitor, :setup if !method_defined?(:deck_setup_before_visitor)
+  def setup(map_id)
+    result = deck_setup_before_visitor(map_id)
+    DeckVisitor.arrive(self)
+    return result
+  end
+end
+
+Events.onMapSceneChange += proc { |_sender, e| DeckVisitor.notice if e[1] && $PokemonGlobal && $Trainer && $game_map }
+
+module DeckThree
+  class << self
+    alias_method :deck_make_before_show, :make if !method_defined?(:deck_make_before_show)
+    def make(kind, chance)
+      return deck_make_before_show(kind, chance) if kind != :show
+      return DeckPlus.seen_set(:centers).empty? || DeckVisitor.shown? || DeckVisitor.mine.length < 6 ? nil : goal(:show, 1)
+    end
+
+    alias_method :deck_far_before_show, :far if !method_defined?(:deck_far_before_show)
+    def far(one); return one[:kind] == :show ? (DeckVisitor.shown? ? 1 : 0) : deck_far_before_show(one); end
+
+    alias_method :deck_words_before_show, :words if !method_defined?(:deck_words_before_show)
+    def words(one); return one[:kind] == :show ? _INTL("Show a Pokémon at a Center") : deck_words_before_show(one); end
+  end
+end
+
+# Everyone who fits, to pick from
+class DeckShowPage
+  include DeckSheet
+  include DeckReader
+
+  COLS = 8 unless const_defined?(:COLS, false)
+  ROWS = 4 unless const_defined?(:ROWS, false)
+
+  def initialize(list, words)
+    @list = list
+    @words = words
+  end
+
+  def main
+    @faces = {}
+    @top = 0
+    open_sheet([[8, 40], [4, 52, 504, 244], [4, 300, 504, 76]])
+    chosen = nil
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::BACK)
+          pbPlayCancelSE
+          break
+        elsif Input.trigger?(Input::USE)
+          pbPlayDecisionSE
+          chosen = @list[@here]
+          break
+        end
+        move
+      end
+    end
+    close_sheet
+    return chosen
+  ensure
+    (@faces || {}).each_value { |one| one.dispose if one }
+  end
+
+  def deck_hints; return [[:DPAD, "Choose"], [:A, "Show"], [:B, "Back"]]; end
+
+  def move
+    step = Input.repeat?(Input::LEFT) ? -1 : Input.repeat?(Input::RIGHT) ? 1 : Input.repeat?(Input::UP) ? -COLS : Input.repeat?(Input::DOWN) ? COLS : 0
+    step = -COLS * ROWS if Input.repeat?(Input::JUMPUP)
+    step = COLS * ROWS if Input.repeat?(Input::JUMPDOWN)
+    return if step == 0
+    there = (@here + step).clamp(0, @list.length - 1)
+    there = @here if step.abs == COLS && there / COLS == @here / COLS   # Nobody's above or below
+    return if there == @here
+    @here = there
+    row = @here / COLS
+    @top = @top.clamp(row - ROWS + 1, row).clamp(0, [(@list.length - 1) / COLS - ROWS + 1, 0].max)
+    pbPlayCursorSE
+    draw_sheet
+  end
+
+  def face(one)
+    file = GameData::Species.icon_filename_from_pokemon(one)
+    @faces[file] = (Bitmap.new(file) rescue nil) if !@faces.key?(file)
+    return @faces[file]
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    words = @words[0].upcase + @words[1..-1]
+    count = "#{@here + 1}/#{@list.length}"
+    side = bmp.text_size(count).width
+    DeckEffects.write(bmp, 18, 12, 476 - side - 16, words, :accent)
+    DeckStyle.write(bmp, 494 - side, 12, side + 2, count, :soft, 2)
+    @list[@top * COLS, COLS * ROWS].each_with_index do |one, i|
+      x = 12 + i % COLS * 60
+      y = 58 + i / COLS * 58
+      here = @top * COLS + i == @here
+      DeckStyle.box(bmp, x, y, 58, 56, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
+      picture = face(one)
+      bmp.blt(x - 2, y - 6, picture, Rect.new(0, 0, picture.height, picture.height)) if picture
+    end
+    rows = (@list.length - 1) / COLS + 1
+    if rows > ROWS
+      size = [232 * ROWS / rows, 16].max / 2 * 2
+      bmp.fill_rect(498, 58, 2, 232, DeckTheme[:slot])
+      bmp.fill_rect(498, 58 + (232 - size) * @top / (rows - ROWS) / 2 * 2, 2, size, DeckTheme[:soft])
+    end
+    one = @list[@here]
+    DeckStyle.write(bmp, 18, 306, 300, one.name, :text)
+    DeckStyle.write(bmp, 330, 306, 164, "Lv. #{one.level}", :text, 2)
+    about = one.name == one.speciesName ? one.types.uniq.map { |type| GameData::Type.get(type).name }.join(", ") : one.speciesName
+    DeckStyle.write(bmp, 18, 334, 230, about, :soft)
+    box = $Trainer.party.include?(one) ? _INTL("In your party") : ($PokemonStorage.boxes.find { |each| each.pokemon.any? { |other| other.equal?(one) } }&.name).to_s
+    DeckStyle.write(bmp, 250, 334, 244, box, :soft, 2)
   end
 end

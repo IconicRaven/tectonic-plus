@@ -1,3 +1,8 @@
+Version 1.5.1
+- Retreat News: once a day, Alondra writes about what your Pokémon at the Retreat have been up to. Now and then one of them has found something for you. It's in Records, Today, with [R1].
+- Show and Tell: each day, somebody by the PC in every town's Pokémon Center wants to see a certain kind of Pokémon. Show one of yours for a small gift. You always have one that fits.
+- Showing a Pokémon can also be one of Today's Three.
+
 Version 1.5.0
 - The Field Report opens on the Main Story, in its own gold frame: what to do next, and which way it is. Left and right go to your quests.
 - When the main story moves on, a pop-up tells you the next step.
