@@ -1,3 +1,7 @@
+Version 1.6.9
+- Dress up the trainers you make! Anyone who looks like a Pokémon Trainer can have the same skin, hair and clothes colors you can. Pick Pokémon Trainer for their look, or press [Y] on Look. Press [X] there to make them look like you, or [Y] for a surprise.
+- Their colors always show in battle, even with holograms on, and a trainer code brings them along.
+
 Version 1.6.8
 - The sparkles on a shiny Pokémon stay inside its tile on the Trainer Card, and in Collections.
 

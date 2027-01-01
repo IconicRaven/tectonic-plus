@@ -68171,11 +68171,12 @@ class DeckSimHome < DeckSimPage
 
   # Them, as light
   def hologram(foe)
-    key = [:holo, foe.type]
+    colors = DeckSim.colors_of(foe)
+    key = [:holo, foe.type, colors]
     return @art[key] if @art.key?(key)
     file = GameData::TrainerType.front_sprite_filename(foe.type)
     return @art[key] = nil if !file
-    whole = Bitmap.new(file)
+    whole = DeckSim.painted(foe.type, colors)
     wide, tall = [whole.width, whole.height].min, whole.height
     dots = whole.raw_data.unpack("N*")
     across = whole.width
@@ -68188,7 +68189,7 @@ class DeckSimHome < DeckSimPage
     top = seen[0]
     head = (top...[top + 40, tall].min).flat_map { |y| (left..right).select { |x| dots[y * across + x] & 0xFF > 60 } }
     left = (head.sum / head.length - out_w / 2).clamp(left, [right + 1 - out_w, left].max)
-    if !DeckSim.hologram?
+    if !DeckSim.hologram? || colors > 0
       one = Bitmap.new(out_w, out_h)
       one.raw_data = Array.new(out_w * out_h) { |i| dots[(top + i / out_w) * across + left + i % out_w].to_i }.pack("N*")
       return @art[key] = one
@@ -68898,7 +68899,8 @@ class DeckSimMaker < DeckSimPage
   end
 
   def whole?; return !@one[:name].empty? && !@one[:sets].empty? && @one[:sets].all? { |set| DeckSim.ready?(set) }; end
-  def hints; return [[:A, "Change"]] + (whole? ? [[:X, "Share"]] : []) + [[:B, "Done"]]; end
+  def dressed?; return ROWS[@here] == :look && DeckSim.base?(@one[:look]); end
+  def hints; return [[:A, "Change"]] + (dressed? ? [[:Y, "Colors"]] : []) + (whole? ? [[:X, "Share"]] : []) + [[:B, "Done"]]; end
 
   def listen
     if Input.trigger?(Input::ACTION)
@@ -68915,6 +68917,11 @@ class DeckSimMaker < DeckSimPage
       end
       pbPlayCloseMenuSE
       return leave
+    elsif Input.trigger?(Input::SPECIAL)
+      return no if !dressed?
+      pbPlayDecisionSE
+      found = DeckSimDress.new(@one[:look], @one[:colors]).main
+      wear(found) if found
     elsif Input.trigger?(Input::USE)
       pbPlayDecisionSE
       change(ROWS[@here])
@@ -68929,16 +68936,22 @@ class DeckSimMaker < DeckSimPage
       name = pbEnterText(_INTL("What's their name?"), 0, 10, @one[:name]).to_s.strip
       @one[:name] = name if !name.empty?
     when :look
-      found = DeckSimLooks.new(@one[:look]).main
-      @one[:look] = found if found
+      found = DeckSimLooks.new(@one[:look], @one[:colors]).main
+      wear(found) if found
     when :team
       fill if @one[:sets].empty?
       DeckSimTeam.new(@one, true).main
     when :said then DeckSimWords.new(@one).main
     when :place
-      found = DeckSimPlaces.new(@one[:place], @one[:look], true).main
+      found = DeckSimPlaces.new(@one[:place], @one[:look], true, @one[:colors]).main
       @one[:place] = found == :options ? nil : found if found
     end
+  end
+
+  # A look, or one with colors of their own
+  def wear(found)
+    @one[:look], colors = found
+    colors.to_i > 0 ? @one[:colors] = colors : @one.delete(:colors)
   end
 
   # From nothing, or a copy of a team you have
@@ -68955,7 +68968,7 @@ class DeckSimMaker < DeckSimPage
     box(bmp, 4, 48, 176, 244)
     box(bmp, 184, 48, 324, 244)
     box(bmp, 4, 296, 504, 80)
-    picture = look_of(@one[:look])
+    picture = look_of(@one[:look], @one[:colors])
     bmp.blt(8 + (168 - picture.width) / 4 * 2, 288 - picture.height, picture, picture.rect) if picture
     ROWS.each_with_index do |what, i|
       y = 52 + i * 48
@@ -68963,7 +68976,7 @@ class DeckSimMaker < DeckSimPage
       card(bmp, 190, y, 312, 44, here)
       name, value = case what
                     when :name then [_INTL("Name"), @one[:name]]
-                    when :look then [_INTL("Look"), GameData::TrainerType.get(@one[:look]).name]
+                    when :look then [_INTL("Look"), DeckSim.base?(@one[:look]) ? _INTL("Pokémon Trainer") : GameData::TrainerType.get(@one[:look]).name]
                     when :team then [_INTL("Team"), nil]
                     when :place then [_INTL("Place"), @one[:place] ? _INTL(DeckSim::PLACES[@one[:place]][0]) : _INTL("From Options")]
                     when :said then [_INTL("Says"), (many = @one[:said].length) == 0 ? nil : many == 1 ? _INTL("1 thing") : _INTL("{1} things", many)]
@@ -68974,7 +68987,7 @@ class DeckSimMaker < DeckSimPage
       else DeckStyle.write(bmp, 276, y + 6, 218, value.to_s.empty? ? _INTL("Not yet") : value, value.to_s.empty? ? :faint : here ? :here : :text)
       end
     end
-    words = { :name => _INTL("A friend, a rival, anybody you like."), :look => _INTL("How they look in battle."),
+    words = { :name => _INTL("A friend, a rival, anybody you like."), :look => DeckSim.base?(@one[:look]) ? _INTL("Press Y to pick their skin, hair and clothes.") : _INTL("How they look in battle."),
               :team => _INTL("Any Pokémon at all, caught or not."),
               :said => _INTL("What they say before, during and after."),
               :place => _INTL("Where you battle them.") }[ROWS[@here]]
@@ -68982,10 +68995,10 @@ class DeckSimMaker < DeckSimPage
   end
 
   # The whole of them, as they are in battle
-  def look_of(type)
-    key = [:look, type]
+  def look_of(type, colors = 0)
+    key = [:look, type, colors.to_i]
     return @art[key] if @art.key?(key)
-    whole = Bitmap.new(GameData::TrainerType.front_sprite_filename(type))
+    whole = DeckSim.painted(type, colors)
     wide, tall = [whole.width, 168].min, [whole.height, 236].min
     one = Bitmap.new(wide, tall)
     one.blt(0, 0, whole, Rect.new((whole.width - wide) / 4 * 2, whole.height - tall, wide, tall))
@@ -69001,8 +69014,9 @@ end
 class DeckSimLooks < DeckSimMaker
   SHOWN = 7 unless const_defined?(:SHOWN, false)
 
-  def initialize(now)
+  def initialize(now, colors = 0)
     @now = now
+    @colors = colors.to_i
     @here = @top = 0
     @which = {}
   end
@@ -69027,7 +69041,7 @@ class DeckSimLooks < DeckSimMaker
 
   def hints
     many = list[@here] && list[@here][1].length > 1
-    return [[:L1, ""], [:R1, "Skip"]] + (many ? [[:DPAD, "Look"]] : []) + [[:A, "Choose"], [:X, @search ? "Show All" : "Search"], [:B, "Back"]]
+    return [[:L1, ""], [:R1, "Skip"]] + (many ? [[:DPAD, "Look"]] : []) + [[:A, chosen && DeckSim.base?(chosen) ? "Dress Up" : "Choose"], [:X, @search ? "Show All" : "Search"], [:B, "Back"]]
   end
 
   def listen
@@ -69039,7 +69053,9 @@ class DeckSimLooks < DeckSimMaker
     elsif Input.trigger?(Input::USE)
       return no if !chosen
       pbPlayDecisionSE
-      return leave(chosen)
+      return leave([chosen, 0]) if !DeckSim.base?(chosen)
+      found = DeckSimDress.new(chosen, @colors).main   # These can have colors of their own
+      return found ? leave(found) : true
     elsif Input.trigger?(Input::ACTION)
       @search = @search ? nil : pbEnterText(_INTL("Search for what kind of trainer?"), 0, 12).to_s.strip.downcase
       @search = nil if @search == ""
@@ -69068,7 +69084,7 @@ class DeckSimLooks < DeckSimMaker
       @art.each_value { |one| one.dispose if one && !one.disposed? }
       @art.clear
     end
-    picture = look_of(chosen)
+    picture = look_of(chosen, DeckSim.base?(chosen) ? @colors : 0)
     bmp.blt(8 + (212 - picture.width) / 4 * 2, 336 - picture.height, picture, picture.rect) if picture
     name, looks = list[@here]
     if looks.length > 1
@@ -70443,9 +70459,10 @@ end
 class DeckSimPlaces < DeckSimMaker
   SHOWN = 8 unless const_defined?(:SHOWN, false)
 
-  def initialize(now, look, own = false)
+  def initialize(now, look, own = false, colors = 0)
     @now = now
     @look = look
+    @colors = colors
     @list = (own ? [nil] : []) + (0...DeckSim::PLACES.length).to_a
     @here = @list.index(now) || 0
     @top = 0
@@ -70509,7 +70526,7 @@ class DeckSimPlaces < DeckSimMaker
     bmp.fill_rect(208, 52 + (320 - size) * @top / [@list.length - SHOWN, 1].max / 2 * 2, 4, size, DeckTheme[:soft])
     picture = scene(place || DeckSim.book[:place].to_i % DeckSim::PLACES.length)
     bmp.blt(222, 50, picture, picture.rect) if picture
-    who = look_of(@look)
+    who = look_of(@look, @colors)
     middle = PokeBattle_SceneConstants.pbBattlerPosition(1)
     bmp.blt(222 + (middle[0] - 228 - who.width / 2) / 2 * 2, 50 + (middle[1] - who.height) / 2 * 2 + 10, who, who.rect) if who && middle[1] + 10 >= who.height
     words = place ? _INTL(DeckSim::PLACES[place][0]) : _INTL("Whatever Options says")
@@ -70526,6 +70543,7 @@ module DeckTrainerCode
   LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".freeze unless const_defined?(:LETTERS, false)   # Without I, L, O and U, which look like others
   TEXT = (("a".."z").to_a + ("A".."Z").to_a + ("0".."9").to_a + [" "]).freeze unless const_defined?(:TEXT, false)   # 63 of them. Anything else is spelled out
   FORMAT = 1 unless const_defined?(:FORMAT, false)
+  DRESSED = 2 unless const_defined?(:DRESSED, false)   # With colors after the look
   LINE = 23 unless const_defined?(:LINE, false)   # And one more to check it
   FOLDER = "Trainer Codes" unless const_defined?(:FOLDER, false)
   HEAD = "TECTONIC+ TRAINER" unless const_defined?(:HEAD, false)
@@ -70611,6 +70629,12 @@ module DeckTrainerCode
       out = Writer.new
       out.text(one[:name], 4)
       out.pick(kinds, one[:look])
+      colors = DeckSim.base?(one[:look]) ? one[:colors].to_i : 0
+      if colors > 0
+        tone, dyes = DeckSkin.split(colors)
+        out.put(tone, 3)
+        dyes.each { |dye| out.put(dye, 4) }
+      end
       out.put(one[:place] ? 1 : 0, 1)
       out.put(one[:place], 6) if one[:place]
       out.put(one[:sets].length, 3)
@@ -70626,7 +70650,7 @@ module DeckTrainerCode
       lines = ((total / 5.0).ceil / LINE.to_f).ceil
       raise Wrong, "too long" if lines > 63
       head = Writer.new
-      head.put(FORMAT, 4)
+      head.put(colors > 0 ? DRESSED : FORMAT, 4)   # Without colors an older game can read it, too
       head.put(lines, 6)
       head.put(stamp, 15)
       head.put(check, 15)
@@ -70701,7 +70725,8 @@ module DeckTrainerCode
     # A trainer from its lines. Says what's wrong by raising
     def read(lines)
       head = Reader.new(bits_of(lines.flatten))
-      raise Wrong, :version if head.take(4) != FORMAT
+      kind = head.take(4)
+      raise Wrong, :version if ![FORMAT, DRESSED].include?(kind)
       head.take(6)
       raise Wrong, :version if head.take(15) != stamp
       check = head.take(15)
@@ -70712,6 +70737,12 @@ module DeckTrainerCode
       from = Reader.new(body)
       one = { :name => from.text(4).strip[0, 10], :look => from.pick(kinds), :said => {} }
       raise Wrong, :broken if one[:name].empty?
+      if kind == DRESSED
+        tone = from.take(3)
+        dyes = Array.new(4) { from.take(4) }
+        raise Wrong, :broken if !DeckSim.base?(one[:look]) || tone >= DeckSkin::TONES.length || dyes.any? { |dye| dye >= DeckSkin::DYES.length }
+        one[:colors] = DeckSkin.number(tone, dyes)
+      end
       if from.take(1) == 1
         one[:place] = from.take(6)
         one[:place] = nil if one[:place] >= DeckSim::PLACES.length
@@ -71730,5 +71761,108 @@ module DeckUI
       bmp = @banner[:sprite].bitmap
       bmp.blt(10, (bmp.height - 68) / 4 * 2, DeckUltra.strip, DeckUltra.spot(at))
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.9: DRESS THEM UP. A trainer you make who looks like a Pokémon Trainer can have any of the
+# colors you can: skin, hair and each piece of clothing. Their colors always show, holograms or not
+#===============================================================================
+class DeckSimDress < DeckLooks
+  def initialize(type, colors)
+    @type = type
+    @colors = colors.to_i
+  end
+
+  # [kind, colors], or nil to leave it as it was
+  def main
+    @characters = GameData::Metadata.get_players.map { |data| [GameData::TrainerType.get(data[0]), data[1]] }
+    @who = @characters.index { |kind, _walk| kind.id == @type } || 0
+    @tone, @dyes = DeckSkin.split(@colors)
+    @row = @age = 0
+    @viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
+    @viewport.z = 100_000
+    @sprites = {}
+    %w[page figure walk].each_with_index do |name, z|
+      @sprites[name] = Sprite.new(@viewport)
+      @sprites[name].z = z
+    end
+    @sprites["page"].bitmap = Bitmap.new(Graphics.width, Graphics.height)
+    @sprites["walk"].zoom_x = @sprites["walk"].zoom_y = 2
+    dress
+    draw
+    pbFadeInAndShow(@sprites) { walk }
+    DeckUI::HINTS[:sim_dress] = [[:DPAD, "Choose"], [:X, "Like You"], [:Y, "Surprise Me"], [:A, "OK"], [:B, "Cancel"]]
+    done = DeckUI.during(:sim_dress) { choose }
+    pbFadeOutAndHide(@sprites) { walk }
+    return done ? [@characters[@who][0].id, DeckSkin.number(@tone, @dyes)] : nil
+  ensure
+    (@faces || {}).each_value { |face| face.dispose if face && !face.disposed? }
+    pbDisposeSpriteHash(@sprites)
+    @viewport.dispose
+    Input.update
+  end
+
+  # Each frame, before the usual buttons
+  def walk
+    super
+    return if @asked == Graphics.frame_count || DeckUI.context != :sim_dress
+    @asked = Graphics.frame_count
+    if Input.trigger?(Input::ACTION)
+      @who = $Trainer.character_ID.clamp(0, @characters.length - 1)
+      @tone, @dyes = DeckSkin.split($Trainer.outfit)
+    elsif Input.trigger?(Input::SPECIAL)
+      @tone = rand(DeckSkin::TONES.length)
+      @dyes = Array.new(4) { |i| rand((i == 3 ? DeckSkin::HAIRS : DeckSkin::DYES).length) }
+    else return
+    end
+    pbPlayDecisionSE
+    dress
+    draw
+  end
+end
+
+module DeckSim
+  class << self
+    attr_accessor :wearing   # The colors of whoever is being drawn
+
+    def base?(type); return type.to_s =~ /\APOKEMONTRAINER_(Masculine|Feminine|Androgynous)\z/ ? true : false; end
+    def colors_of(foe); one = foe.group == :own ? maker(foe) : nil; return one && base?(one[:look]) ? one[:colors].to_i : 0; end
+
+    # Their picture, painted in their colors. Yours to throw away
+    def painted(type, colors)
+      path = GameData::TrainerType.front_sprite_filename(type)
+      whole = Bitmap.new(path)
+      return colors.to_i > 0 && base?(type) ? DeckSkin.paint(whole, colors.to_i, path) : whole
+    end
+  end
+end
+
+module GameData
+  class TrainerType
+    class << self
+      alias_method :deck_front_before_dress, :front_sprite_filename if !method_defined?(:deck_front_before_dress)
+      def front_sprite_filename(type)
+        path = deck_front_before_dress(type)
+        return path if !path || DeckSim.wearing.to_i <= 0 || !DeckSim.base?(type)
+        return "#{path}_#{DeckSim.wearing}"
+      end
+    end
+  end
+end
+
+class PokeBattle_Scene
+  alias_method :deck_front_before_dress, :pbCreateTrainerFrontSprite if !method_defined?(:deck_front_before_dress)
+  def pbCreateTrainerFrontSprite(idxTrainer, *args)
+    DeckSim.wearing = DeckSim.fight ? DeckSim.colors_of(DeckSim.fight[:foe]) : 0
+    result = deck_front_before_dress(idxTrainer, *args)
+    sprite = @sprites["trainer_#{idxTrainer + 1}"]
+    if DeckSim.wearing > 0 && sprite
+      sprite.tone = Tone.new(0, 0, 0, 0)
+      sprite.opacity = 255
+    end
+    return result
+  ensure
+    DeckSim.wearing = 0
   end
 end
