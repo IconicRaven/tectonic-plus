@@ -64808,7 +64808,8 @@ module DeckTrainerLevel
       levels, items = take_rewards
       return pbMessage(_INTL("There's no room in your Bag for the reward.")) if levels.empty?
       return if items.empty?
-      pbFadeOutIn { DeckRewardPage.new(levels, items).main }
+      told = levels.length == 1 ? _INTL("Level {1}", levels[0]) : _INTL("Levels {1} to {2}", levels[0], levels[-1])
+      pbFadeOutIn { DeckRewardPage.new(told, items).main }
     end
   end
 end
@@ -64820,9 +64821,11 @@ class DeckRewardPage
 
   PICTURED = 12 unless const_defined?(:PICTURED, false)   # Two rows of six with pictures. More than that is names only
 
-  def initialize(levels, items)
-    @levels = levels
+  # Told is what they're for, in a few words. A note is a whole line, under up to five items
+  def initialize(told, items, note = nil)
+    @told = told
     @items = items
+    @note = note
   end
 
   def main
@@ -64863,8 +64866,8 @@ class DeckRewardPage
   def draw_sheet
     bmp = blank_sheet
     DeckStyle.write(bmp, 18, 12, 270, _INTL("Rewards in your Bag"), :accent)
-    told = @levels.length == 1 ? _INTL("Level {1}", @levels[0]) : _INTL("Levels {1} to {2}", @levels[0], @levels[-1])
-    DeckStyle.write(bmp, 290, 12, 204, told, :text, 2)
+    side = [bmp.text_size(@told).width, 204].min
+    DeckEffects.write(bmp, 494 - side, 12, side + 2, @told, :text)
     wide = @items.length > tall ? 246 : 496
     step = pictured? ? 38 : 28
     @items.each_with_index do |(item, count), i|
@@ -64883,7 +64886,77 @@ class DeckRewardPage
       DeckStyle.write(bmp, x + wide - 10 - side, y + (pictured? ? 4 : 0), side, many, :soft, 2) if count > 1
     end
     return if !pictured?
+    DeckEffects.write(bmp, 18, 252, 476, @note, :soft) if @note && @items.length < tall
     words = DeckStyle.wrap(bmp, GameData::Item.get(@items[@here][0]).description, 476).first(3)
     words.each_with_index { |line, i| DeckStyle.write(bmp, 18, (words.length == 3 ? 298 : 306) + i * 26, 476, line, :text) }
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.4.9: The other rewards come on the same page: a finished region in the MasterDex, and a
+# full stamp card from Today's Three. What doesn't fit in the Bag keeps waiting
+#===============================================================================
+module DeckReward
+  class << self
+    # All of it or nothing
+    def store(gifts)
+      gifts = gifts.map { |item, count| [DeckCutItems.swap(item), count] }
+      return nil if !gifts.all? { |item, count| $PokemonBag.pbCanStore?(item, count) }
+      gifts.each { |item, count| $PokemonBag.pbStoreItem(item, count) }
+      return gifts
+    end
+
+    def show(told, gifts, note = nil)
+      items = {}
+      gifts.each { |item, count| items[item] = items[item].to_i + count }
+      return if items.empty?
+      pbFadeOutIn { DeckRewardPage.new(told, items.to_a, note).main }
+    end
+
+    def full; pbMessage(_INTL("There's no room in your Bag for the reward.")); end
+  end
+end
+
+module DeckRegionGrid
+  class << self
+    def give_rewards
+      return if !$Trainer || !$PokemonGlobal
+      got = []
+      done = []
+      [:pokemon, :legends].each do |which|
+        @kind = which
+        pages.each do |name, list|
+          next if claimed[[which, name]] || !complete?(list)
+          gifts = DeckReward.store([reward_for(which, list)])
+          next if !gifts   # The next time there's room
+          claimed[[which, name]] = true
+          got += gifts
+          done.push([which, name])
+        end
+      end
+      return if done.empty?
+      which, name = done[0]
+      note = if done.length > 1 then _INTL("You've finished {1} pages of your MasterDex!", done.length)
+             elsif name == "Ultra Beasts" then _INTL("You've caught every Ultra Beast!")
+             elsif which == :legends then _INTL("You've caught every Legendary from {1}!", name)
+             else _INTL("You've caught every Pokémon from {1}!", name)
+             end
+      DeckReward.show(done.length > 1 ? _INTL("MasterDex") : name, got, note)
+    ensure
+      @kind = nil
+    end
+  end
+end
+
+module DeckThree
+  class << self
+    def claim
+      return if !full?
+      gifts = DeckReward.store(gift)
+      return DeckReward.full if !gifts
+      book[:stamps] = stamps - CARD
+      book[:cards] = book[:cards].to_i + 1
+      DeckReward.show(_INTL("Stamp card"), gifts)
+    end
   end
 end
