@@ -1,3 +1,7 @@
+Version 1.4.8
+- Claiming Trainer Level rewards shows everything you got on one page, with pictures and what each item does. One press of [A] closes it, however many levels you claim.
+- If a reward doesn't fit in your Bag, it keeps waiting for you.
+
 Version 1.4.7
 Fixes from a full sweep of the game:
 - Long ribbon names, like Homecoming Ribbon, no longer run into the count next to them.

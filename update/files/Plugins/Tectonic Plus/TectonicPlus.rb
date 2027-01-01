@@ -64780,3 +64780,110 @@ class Pokemon
     return copy
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.4.8: TRAINER LEVEL REWARDS ON ONE PAGE. It was two messages or more for each item, and
+# 176 presses for sixteen levels. Now everything's there at once, and one press closes it
+#===============================================================================
+module DeckTrainerLevel
+  class << self
+    # Everything that's waiting, as far as there's room in the Bag. What doesn't fit keeps waiting
+    def take_rewards
+      levels = []
+      got = {}
+      waiting.each do |at|
+        gifts = REWARDS[at].map { |entry| pick(entry) }.compact.map { |item, count| [DeckCutItems.swap(item), count] }
+        break if !gifts.all? { |item, count| $PokemonBag.pbCanStore?(item, count) }
+        $PokemonGlobal.instance_variable_set(:@deck_level_claimed, at)
+        levels.push(at)
+        gifts.each do |item, count|
+          $PokemonBag.pbStoreItem(item, count)
+          got[item] = got[item].to_i + count
+        end
+      end
+      return levels, got.to_a
+    end
+
+    def claim
+      levels, items = take_rewards
+      return pbMessage(_INTL("There's no room in your Bag for the reward.")) if levels.empty?
+      return if items.empty?
+      pbFadeOutIn { DeckRewardPage.new(levels, items).main }
+    end
+  end
+end
+
+class DeckRewardPage
+  include DeckSheet
+  include DeckItemPictures
+  include DeckReader
+
+  PICTURED = 12 unless const_defined?(:PICTURED, false)   # Two rows of six with pictures. More than that is names only
+
+  def initialize(levels, items)
+    @levels = levels
+    @items = items
+  end
+
+  def main
+    open_sheet(pictured? ? [[8, 40], [4, 52, 504, 240], [4, 296, 504, 84]] : [[8, 40], [4, 52, 504, 328]])
+    pbMEPlay("Item get")
+    read_sheet do
+      loop do
+        Graphics.update
+        Input.update
+        if Input.trigger?(Input::USE) || Input.trigger?(Input::BACK)
+          pbPlayCloseMenuSE
+          break
+        end
+        move if pictured?
+      end
+    end
+    close_sheet
+    # They've been described here, so the game doesn't do it again
+    initializeItemHistory if $PokemonGlobal.hadItemYet.nil?
+    @items.each { |item, _count| $PokemonGlobal.hadItemYet[item] = true } if pictured?
+  ensure
+    drop_icons
+  end
+
+  def pictured?; return @items.length <= PICTURED; end
+  def tall; return pictured? ? 6 : 11; end
+
+  def deck_hints; return (pictured? && @items.length > 1 ? [[:DPAD, "Look"]] : []) + [[:A, "Done"]]; end
+
+  def move
+    side = Input.repeat?(Input::LEFT) || Input.repeat?(Input::RIGHT) ? (@here < tall ? tall : -tall) : 0
+    return go_through(@items.length, @items.length) if side == 0
+    there = @here + side
+    there = @items.length - 1 if there >= @items.length && @items.length > tall
+    go_to(there, @items.length, @items.length) if there.between?(0, @items.length - 1)
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    DeckStyle.write(bmp, 18, 12, 270, _INTL("Rewards in your Bag"), :accent)
+    told = @levels.length == 1 ? _INTL("Level {1}", @levels[0]) : _INTL("Levels {1} to {2}", @levels[0], @levels[-1])
+    DeckStyle.write(bmp, 290, 12, 204, told, :text, 2)
+    wide = @items.length > tall ? 246 : 496
+    step = pictured? ? 38 : 28
+    @items.each_with_index do |(item, count), i|
+      x = 8 + i / tall * 250
+      y = (pictured? ? 58 : 62) + i % tall * step
+      here = pictured? && i == @here
+      DeckStyle.box(bmp, x, y, wide, 38, DeckTheme[:edge], DeckTheme[:lit]) if here
+      left = x + 10
+      if pictured?
+        draw_icon(bmp, item, x + 28, y + 18)
+        left = x + 54
+      end
+      many = count > 1 ? "x#{count}" : ""
+      side = count > 1 ? bmp.text_size(many).width + 10 : 0
+      DeckEffects.write(bmp, left, y + (pictured? ? 4 : 0), x + wide - 10 - side - left, GameData::Item.get(item).name, :text)
+      DeckStyle.write(bmp, x + wide - 10 - side, y + (pictured? ? 4 : 0), side, many, :soft, 2) if count > 1
+    end
+    return if !pictured?
+    words = DeckStyle.wrap(bmp, GameData::Item.get(@items[@here][0]).description, 476).first(3)
+    words.each_with_index { |line, i| DeckStyle.write(bmp, 18, (words.length == 3 ? 298 : 306) + i * 26, 476, line, :text) }
+  end
+end
