@@ -67127,6 +67127,9 @@ module DeckSim
       return 0 if move.category != (stat == :ATTACK ? 0 : 1) && move.category != 3
       power *= move.accuracy.between?(1, 100) ? move.accuracy / 100.0 : 1
       power *= 1.5 if [data.type1, data.type2].include?(move.type)
+      power *= 0.4 if move.total_pp <= 2
+      power *= 0.7 if move.function_code.to_s =~ /Recoil|UserIsPoisoned|LowerUser/
+      power *= 0.8 if move.function_code.to_s =~ /UserLosesEighth|AddMoney|Fling/
       return power
     end
 
@@ -67146,6 +67149,8 @@ module DeckSim
       end
       all.sort_by { |move| [-move.base_damage.to_i, move.id.to_s] }.each { |move| moves.push(move.id) if moves.length < 4 && !moves.include?(move.id) }
       fast = base[:SPEED] >= 80
+      heal = all.find { |move| move.base_damage == 0 && move.function_code.to_s =~ /\AHealUser(HalfOfTotalHP|DependingOn(?!Stock))/ }
+      moves[3] = heal.id if !fast && heal && moves.length == 4 && !moves.include?(heal.id)
       points = fast ? { :HP => 10, :ATTACK => 20, :DEFENSE => 0, :SPECIAL_DEFENSE => 0, :SPEED => 20 } : { :HP => 20, :ATTACK => 20, :DEFENSE => 5, :SPECIAL_DEFENSE => 5, :SPEED => 0 }
       item = !data.get_evolutions.empty? && GameData::Item.exists?(:EVIOLITE) ? :EVIOLITE : fast ? :LIFEORB : :LEFTOVERS
       set.update(:moves => moves, :ability => data.legalAbilities[0], :items => [item], :points => points)
@@ -67181,6 +67186,32 @@ module DeckSim
       one.calc_stats
       one.heal
       return one
+    end
+
+    # Medals this team could still earn just by who's on it
+    def chances(sets)
+      kinds = sets.map { |set| set[:species] }
+      made = nil
+      return DeckSets::ALL.select do |name, (_words, how, _where, who)|
+        next false if !medal_kind(name) || DeckSets.done?(name)
+        case how
+        when :team then (who - kinds).empty?
+        when :each then !(who & kinds).empty? && !((who & kinds) - DeckSets.won(name)).empty?
+        when :solo then !(who & kinds).empty?
+        when :same then kinds.length == 6 && kinds.uniq.length == 1
+        when :dare
+          made ||= sets.map { |set| build(set) }
+          story = DeckSets::Told.new([], kinds.uniq, made, [:None], Time.now, true, true, nil, nil, nil, 5, nil)
+          (DeckSets::DARES[name].call(story) rescue false)
+        end
+      end.keys
+    rescue StandardError => e
+      DeckUI.note_error("Simulator chances", e)
+      return []
+    end
+
+    def target
+      return book[:target] ||= { :id => 0, :name => "Wendell", :look => :SUPERNERD, :sets => [fresh(:SNORLAX)], :said => { :start => _INTL("It won't hit back, and it never faints. Do your worst! For science!") } }
     end
 
     def name_of(set); return set[:name] || GameData::Species.get(set[:species]).name; end
@@ -67292,6 +67323,7 @@ module DeckSim
       sent = battle.deck_ribbon_sent.dup
       fight[:used] = sent
       fight[:kos] = battle.deck_kos.map { |mine, *_| mine.personalID }.tally
+      fight[:damage] = battle.instance_variable_get(:@deck_sim_damage) || {}
       return if decision != 1 || !fight[:medal] || fight[:foe].group == :own
       paused = DeckPlus.paused
       DeckPlus.paused = false
@@ -67360,7 +67392,7 @@ module DeckSim
       result = 0
       ours = team[:sets].map { |set| build(set) }
       them = trainer_for(foe)
-      self.fight = { :foe => foe, :team => team, :even => even, :medal => medals?, :strong => medals? && strong?(foe), :medals => [], :ours => ours, :foes => them.party, :format => book[:format] }
+      self.fight = { :foe => foe, :team => team, :even => even, :medal => medals?, :strong => medals? && strong?(foe), :medals => [], :ours => ours, :foes => them.party, :format => book[:format], :target => foe.group == :own && foe.version == 0 }
       DeckPlus.paused = true
       DeckThree.linked = true
       begin
@@ -67410,7 +67442,7 @@ module DeckSim
         book[:even_won][foe.key] = true if kept[:medal]
         kept[:medals] |= rows.select { |row| row[2] && OWN.include?(row[1]) && !book[:medals].include?(row[1]) }.map { |row| row[1] }
         book[:medals] |= kept[:medals]
-      elsif [2, 3, 5].include?(result) then book[:lost][foe.key] = book[:lost][foe.key].to_i + 1
+      elsif [2, 3, 5].include?(result) && !kept[:target] then book[:lost][foe.key] = book[:lost][foe.key].to_i + 1
       end
       return kept
     end
@@ -67774,10 +67806,12 @@ class DeckSimHome < DeckSimPage
       found.push([:X, "Delete"]) if one
     elsif kind == :own
       found.push([:A, one ? "Battle" : "New Trainer"])
-      found.push([:X, "Options"], [:Y, "Edit"], [:R2, "Delete"]) if one
+      found.push([:X, "Options"], [:Y, "Edit"]) if one
+      found.push([:R2, "Delete"]) if one && one.version != 0
     else
       found.push([:A, "Battle"]) if one
       found.push([:X, "Options"]) if one
+      found.push([:Y, "Next Team"]) if one && DeckSim.teams.length > 1
       found.push([:R2, @search ? "Show All" : "Search"]) if kind == :trainers
     end
     return found + [[:B, "Back"]]
@@ -67800,6 +67834,10 @@ class DeckSimHome < DeckSimPage
     elsif kind == :own && !(Input.trigger?(Input::USE) && one) then return own_keys(one)
     elsif Input.trigger?(Input::USE) then return one ? start(one) : no
     elsif Input.trigger?(Input::ACTION) && one then options
+    elsif Input.trigger?(Input::SPECIAL) && one
+      return no if DeckSim.teams.length < 2
+      DeckSim.book[:using] = (DeckSim.book[:using].to_i + 1) % DeckSim.teams.length
+      pbPlayDecisionSE
     elsif kind == :trainers && r2?
       @search = @search ? nil : pbEnterText(_INTL("Search for which trainer?"), 0, 12).to_s.strip.downcase
       @search = nil if @search == ""
@@ -67848,14 +67886,21 @@ class DeckSimHome < DeckSimPage
       one = DeckSim.fresh_trainer
       if DeckSimMaker.new(one).main != :drop
         DeckSim.made.push(one)
-        @here = DeckSim.made.length - 1
+        @here = DeckSim.made.length
       end
     elsif Input.trigger?(Input::SPECIAL) && foe
       pbPlayDecisionSE
       one = DeckSim.maker(foe)
+      if foe.version == 0
+        DeckSimTeam.new(one, true).main
+        DeckSim.book[:target] = nil if one[:sets].empty?
+        one[:name] = "Wendell"
+        return true
+      end
       before = Marshal.load(Marshal.dump(one))
       one.replace(before) if DeckSimMaker.new(one).main == :drop   # Nobody's left half made
     elsif foe && r2?
+      return no if foe.version == 0
       pbPlayDecisionSE
       return true if !pbConfirmMessageSerious(_INTL("Delete {1}?", foe.name))
       DeckSim.made.delete(DeckSim.maker(foe))
@@ -67956,9 +68001,18 @@ class DeckSimHome < DeckSimPage
     using = team.equal?(DeckSim.using)
     DeckStyle.write(bmp, 18, 268, 250, team[:name], :accent)
     DeckStyle.write(bmp, 270, 268, 224, using ? _INTL("In use") : _INTL("Press {1} to use it", "Y"), using ? :good : :soft, 2)
-    team[:sets].each_with_index do |set, i|
-      DeckEffects.write(bmp, 18 + i % 3 * 162, 302 + i / 3 * 32, 154, DeckSim.name_of(set), DeckSim.ready?(set) ? :text : :low)
+    @chances ||= {}
+    key = [team.object_id, team[:sets].map { |set| [set[:species], set[:items]] }]
+    found = @chances[key] ||= DeckSim.chances(team[:sets])
+    return DeckStyle.write(bmp, 18, 318, 476, _INTL("No medals for just being on this team"), :faint, 1) if found.empty?
+    DeckStyle.write(bmp, 18, 296, 476, _INTL("Medals it could earn:"), :soft)
+    words = nil
+    found.length.downto(1) do |count|   # As many as fit on two lines
+      left = found.length - count
+      words = found.first(count).map { |name| _INTL(name) }.join(", ") + (left > 0 ? _INTL(", and {1} more", left) : "")
+      break if DeckStyle.wrap(bmp, words, 476).length <= 2
     end
+    DeckStyle.wrap(bmp, words, 476).first(2).each_with_index { |line, i| DeckStyle.write(bmp, 18, 320 + i * 24, 476, line, :text) }
   end
 
   def draw_foe(bmp, foe, y, here)
@@ -68092,6 +68146,17 @@ class DeckSimTeam < DeckSimPage
   end
 
   def add
+    if DeckSim.every_set.any? { |set, _name| !sets.include?(set) }
+      picked = pbMessage(_INTL("Who joins?"), [_INTL("Somebody New"), _INTL("Copy One I Made"), _INTL("Cancel")], 3)
+      return if picked == 2
+      if picked == 1
+        found = DeckSimCopy.new(@anyone, sets).main
+        return if !found
+        set = Marshal.load(Marshal.dump(found))
+        set[:id] = rand(2**16) | rand(2**16) << 16 if sets.any? { |one| one[:id] == set[:id] }
+        return sets.push(set)
+      end
+    end
     found = DeckSimPicker.new(@anyone).main
     return if !found
     set = DeckSim.fresh(found)
@@ -68258,7 +68323,7 @@ class DeckSimSet < DeckSimPage
     elsif Input.trigger?(Input::SPECIAL)
       DeckSim.good(@set)
       pbSEPlay("Pkmn exp full")
-    else return walk(rows.length, 9)
+    else return walk(rows.length, 8)
     end
     @made = nil
     @here = @here.clamp(0, rows.length - 1)
@@ -68304,29 +68369,32 @@ class DeckSimSet < DeckSimPage
 
   def draw(bmp)
     title(bmp, DeckSim.name_of(@set), nil, "Lv. #{DeckSim.level}")
-    box(bmp, 4, 48, 176, 244)
-    box(bmp, 184, 48, 324, 244)
-    box(bmp, 4, 296, 504, 80)
+    box(bmp, 4, 48, 176, 220)
+    box(bmp, 184, 48, 324, 220)
+    box(bmp, 4, 272, 504, 104)
     data = DeckSim.data_of(@set)
     key = [:big, data.id, @set[:shiny]]
-    @art[key] = (DeckStyle.half_portrait(data, 160, 92, @set[:shiny]) rescue nil) if !@art.key?(key)
+    @art[key] = (DeckStyle.half_portrait(data, 160, 74, @set[:shiny]) rescue nil) if !@art.key?(key)
     picture = @art[key]
-    bmp.blt(12 + (160 - picture.width) / 4 * 2, 52 + (92 - picture.height) / 4 * 2, picture, picture.rect) if picture
+    bmp.blt(12 + (160 - picture.width) / 4 * 2, 50 + (74 - picture.height) / 4 * 2, picture, picture.rect) if picture
     [[_INTL("HP"), made.totalhp], [_INTL("Attack"), made.attack], [_INTL("Defense"), made.defense], [_INTL("Sp. Atk"), made.spatk], [_INTL("Sp. Def"), made.spdef], [_INTL("Speed"), made.speed]].each_with_index do |(name, value), i|
-      DeckStyle.write(bmp, 16, 142 + i * 24, 100, name, :soft)
-      DeckStyle.write(bmp, 112, 142 + i * 24, 56, value.to_s, :text, 2)
+      DeckStyle.write(bmp, 16, 120 + i * 24, 100, name, :soft)
+      DeckStyle.write(bmp, 112, 120 + i * 24, 56, value.to_s, :text, 2)
     end
     all = rows
-    settle(all.length, 9)
-    all[@top, 9].each_with_index do |(kind, place), i|
+    settle(all.length, 8)
+    bar_at(bmp, 54, 208, @top, all.length, 8)
+    all[@top, 8].each_with_index do |(kind, place), i|
       y = 50 + i * 26
       here = @top + i == @here
       DeckPoint.mid(bmp, 188, y + 15) if here
       draw_line(bmp, kind, place, y, here ? :here : :text)
     end
     name, words = about(*all[@here])
+    DeckStyle.write(bmp, 18, 272, 476, name, :accent)
     lines = DeckStyle.wrap(bmp, words, 476)
-    DeckFoot.draw(bmp, name, lines.length > 2 ? [lines[0], lines[1..-1].join(" ")] : lines, :accent, :soft)
+    step = lines.length > 3 ? 18 : 24
+    lines.first(4).each_with_index { |line, i| DeckStyle.write(bmp, 18, (lines.length > 3 ? 292 : 298) + i * step, 476, line, :soft) }
   end
 
   def draw_line(bmp, kind, place, y, ink)
@@ -68552,7 +68620,7 @@ end
 # How it went
 class DeckSimResult < DeckSimPage
   def initialize(told); @told = told; end
-  def hints; return [[:A, "Rematch"], [:B, "Done"]]; end
+  def hints; return [[:A, @told[:target] ? "Again" : "Rematch"], [:B, "Done"]]; end
 
   def opened; pbSEPlay("Pkmn exp full") if @told[:result] == 1; end
 
@@ -68569,20 +68637,29 @@ class DeckSimResult < DeckSimPage
 
   def draw(bmp)
     won = @told[:result] == 1
-    title(bmp, won ? _INTL("You won!") : [2, 3, 5].include?(@told[:result]) ? _INTL("They won") : _INTL("No winner"), nil, @told[:turns] ? (@told[:turns] == 1 ? _INTL("1 turn") : _INTL("{1} turns", @told[:turns])) : nil)
-    box(bmp, 4, 48, 300, 248)
-    box(bmp, 308, 48, 200, 248)
+    title(bmp, @told[:target] ? _INTL("Practice") : won ? _INTL("You won!") : [2, 3, 5].include?(@told[:result]) ? _INTL("They won") : _INTL("No winner"), nil, @told[:turns] ? (@told[:turns] == 1 ? _INTL("1 turn") : _INTL("{1} turns", @told[:turns])) : nil)
+    box(bmp, 4, 48, 346, 248)
+    box(bmp, 354, 48, 154, 248)
     box(bmp, 4, 300, 504, 76)
+    DeckStyle.write(bmp, 176, 50, 64, _INTL("KOs"), :soft, 2)
+    DeckStyle.write(bmp, 256, 50, 86, _INTL("Damage"), :soft, 2)
+    hurt = @told[:damage] || {}
+    best = hurt.values.max
     @told[:ours].each_with_index do |one, i|
-      y = 52 + i * 40
-      blt_face(bmp, face(one.species, one.form, one.shiny? ? true : false), 10, y, 52, 40, one.fainted? ? 90 : 255)
-      DeckEffects.write(bmp, 66, y + 4, 130, one.name, one.fainted? ? :faint : :text)
-      kos = (@told[:kos] || {})[one.personalID].to_i
-      DeckStyle.write(bmp, 198, y + 4, 98, kos == 0 ? "---" : kos == 1 ? _INTL("1 KO") : _INTL("{1} KOs", kos), kos > 0 ? :accent : :faint, 2)
+      y = 78 + i * 36
+      blt_face(bmp, face(one.species, one.form, one.shiny? ? true : false), 10, y, 52, 36, one.fainted? ? 90 : 255)
+      DeckEffects.write(bmp, 66, y + 2, 128, one.name, one.fainted? ? :faint : :text)
+      kos, done = (@told[:kos] || {})[one.personalID].to_i, hurt[one.personalID].to_i
+      DeckStyle.write(bmp, 192, y + 2, 48, kos == 0 ? "---" : kos.to_s, kos > 0 ? :text : :faint, 2)
+      DeckStyle.write(bmp, 256, y + 2, 86, done == 0 ? "---" : DeckPlus.commas(done), done == 0 ? :faint : done == best ? :good : :text, 2)
     end
-    DeckStyle.write(bmp, 312, 52, 192, DeckSim.title(@told[:foe]), :soft, 1)
+    DeckStyle.write(bmp, 358, 50, 146, @told[:target] ? _INTL("Target") : @told[:foe].name, :soft, 1)
     @told[:foes].first(6).each_with_index do |one, i|
-      blt_face(bmp, face(one.species, one.form, one.shiny? ? true : false), 318 + i % 2 * 92, 84 + i / 2 * 68, 88, 66, one.fainted? ? 90 : 255)
+      blt_face(bmp, face(one.species, one.form, one.shiny? ? true : false), 360 + i % 2 * 70, 80 + i / 2 * 70, 68, 66, one.fainted? ? 90 : 255)
+    end
+    if @told[:target]
+      total = hurt.values.sum
+      return DeckStyle.write(bmp, 18, 322, 476, total == 0 ? _INTL("Not a scratch on it.") : _INTL("{1} damage in all", DeckPlus.commas(total)), :soft, 1)
     end
     fresh = @told[:medals].uniq
     if fresh.empty?
@@ -68611,8 +68688,13 @@ module DeckSim
   class << self
     def made; return book[:made] ||= []; end
 
-    def own; return made.map { |one| Foe.new(:own, one[:look], one[:name], one[:id], false) }; end
-    def maker(foe); return made.find { |one| one[:id] == foe.version }; end
+    def own; return [Foe.new(:own, :SUPERNERD, "Wendell", 0, false)] + made.map { |one| Foe.new(:own, one[:look], one[:name], one[:id], false) }; end
+    def maker(foe); return foe.version == 0 ? target : made.find { |one| one[:id] == foe.version }; end
+
+    # Every one you've made, and whose team it's on
+    def every_set
+      return teams.flat_map { |team| team[:sets].map { |set| [set, team[:name]] } } + made.flat_map { |one| one[:sets].map { |set| [set, one[:name]] } }
+    end
 
     def fresh_trainer
       book[:made_count] = book[:made_count].to_i + 1
@@ -68638,7 +68720,7 @@ module DeckSim
     end
 
     alias_method :deck_title_before_made, :title if !method_defined?(:deck_title_before_made)
-    def title(foe); return foe.group == :own ? foe.name : deck_title_before_made(foe); end
+    def title(foe); return foe.group == :own ? (foe.version == 0 ? _INTL("Practice Target") : foe.name) : deck_title_before_made(foe); end
 
     alias_method :deck_strong_before_made, :strong? if !method_defined?(:deck_strong_before_made)
     def strong?(foe); return foe.group == :own ? false : deck_strong_before_made(foe); end
@@ -68856,13 +68938,14 @@ end
 
 # How every battle in the simulator goes
 class DeckSimOptions < DeckSimPage
-  ROWS = [[:format, "Battle"], [:even, "Levels"], [:sky, "Weather"], [:place, "Place"], [:bare, "Held Items"], [:no_legends, "Legendaries"], [:plain, "Trainers"]].freeze unless const_defined?(:ROWS, false)
+  ROWS = [[:using, "Your Team"], [:format, "Battle"], [:even, "Levels"], [:sky, "Weather"], [:place, "Place"], [:bare, "Held Items"], [:no_legends, "Legendaries"], [:plain, "Trainers"]].freeze unless const_defined?(:ROWS, false)
 
   def initialize; @here = @top = 0; end
   def hints; return [[:DPAD, "Change"], [:X, "Reset"], [:A, "Done"]]; end
 
   def choices(what)
     case what
+    when :using then return DeckSim.teams.empty? ? [_INTL("None yet")] : DeckSim.teams.map { |team| team[:name] }
     when :format then return DeckSim::FORMATS.map { |one| _INTL(one[0]) }
     when :even then return [_INTL("As They Are"), _INTL("Everyone Even")]
     when :sky then return DeckSim::SKIES.map { |one| one == :None ? _INTL("None") : GameData::BattleWeather.get(one).name }
@@ -68888,7 +68971,7 @@ class DeckSimOptions < DeckSimPage
     elsif step != 0
       what = ROWS[@here][0]
       there = (now(what) + step) % choices(what).length
-      DeckSim.book[what] = %i[format sky place].include?(what) ? there : there == 1
+      DeckSim.book[what] = %i[using format sky place].include?(what) ? there : there == 1
       pbPlayCursorSE
     else return walk(ROWS.length, ROWS.length)
     end
@@ -68900,7 +68983,7 @@ class DeckSimOptions < DeckSimPage
     box(bmp, 4, 48, 504, 244)
     box(bmp, 4, 296, 504, 80)
     ROWS.each_with_index do |(what, name), i|
-      y = 54 + i * 33
+      y = 52 + i * 30
       here = i == @here
       DeckPoint.mid(bmp, 12, y + 16) if here
       DeckStyle.write(bmp, 36, y, 180, _INTL(name), here ? :here : :soft)
@@ -68912,6 +68995,7 @@ class DeckSimOptions < DeckSimPage
     end
     book = DeckSim.book
     words = case ROWS[@here][0]
+            when :using then _INTL("Who you battle with.")
             when :format then _INTL("How many battle at once, on each side.")
             when :even then book[:even] ? _INTL("Everyone's at Lv. {1}.", DeckSim.level) : _INTL("They keep the levels they had.")
             when :sky then _INTL("It lasts all battle, until a move changes it.")
@@ -69012,6 +69096,100 @@ class PokeBattle_Battle
   def triggerBattlerFaintedDialogue(battler)
     result = deck_fainted_before_words(battler)
     deck_say(pbOwnedByPlayer?(battler.index) ? :hit : :down) if DeckSim.fight && @decision == 0 && pbParty(battler.index % 2).any? { |one| one && !one.fainted? }
+    return result
+  end
+end
+
+# One of those you've made before, for another team
+class DeckSimCopy < DeckSimPage
+  SHOWN = 5 unless const_defined?(:SHOWN, false)
+
+  def initialize(anyone, mine)
+    @here = @top = 0
+    @list = DeckSim.every_set.reject { |set, _name| mine.include?(set) || (!anyone && !$Trainer.owned?(set[:species])) }
+  end
+
+  def hints; return (@list.empty? ? [] : [[:A, "Copy"]]) + [[:B, "Back"]]; end
+
+  def listen
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return leave
+    elsif Input.trigger?(Input::USE)
+      return no if !@list[@here]
+      pbPlayDecisionSE
+      return leave(@list[@here][0])
+    else return walk(@list.length, SHOWN)
+    end
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL("Copy One"), nil, @list.length.to_s)
+    box(bmp, 4, 48, 504, 244)
+    box(bmp, 4, 296, 504, 80)
+    return DeckStyle.write(bmp, 4, 154, 504, _INTL("Nobody you've caught"), :faint, 1) if @list.empty?
+    settle(@list.length, SHOWN)
+    @list[@top, SHOWN].each_with_index do |(set, name), i|
+      y = 52 + i * 47
+      here = @top + i == @here
+      DeckPoint.mid(bmp, 10, y + 23) if here
+      blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), 26, y, 64, 46)
+      DeckStyle.write(bmp, 98, y + 7, 200, DeckSim.name_of(set), here ? :here : :text)
+      DeckStyle.write(bmp, 304, y + 7, 180, name, :soft, 2)
+    end
+    bar_at(bmp, 54, 232, @top, @list.length, SHOWN)
+    set = @list[@here][0]
+    4.times do |i|
+      move = set[:moves][i] && GameData::Move.get(set[:moves][i])
+      x, y = 18 + i % 2 * 244, 304 + i / 2 * 32
+      DeckStyle.type_badge(bmp, x, y - 2, move.type) if move
+      DeckEffects.write(bmp, x + 74, y, 160, move ? move.name : "---", move ? :text : :faint)
+    end
+  end
+end
+
+# How much each of yours does, and the practice target, which stands there and takes it
+class PokeBattle_Move
+  alias_method :deck_inflict_before_sim, :pbInflictHPDamage if !method_defined?(:deck_inflict_before_sim)
+  def pbInflictHPDamage(target)
+    return deck_inflict_before_sim(target) if !DeckSim.fight
+    hit = target.instance_variable_get(:@deck_hit)
+    done = target.damageState.hpLost.to_i
+    result = deck_inflict_before_sim(target)
+    if hit && hit[0] && !target.pbOwnedByPlayer? && hit[3] == @battle.turnCount && !target.damageState.substitute
+      log = @battle.instance_variable_get(:@deck_sim_damage) || @battle.instance_variable_set(:@deck_sim_damage, {})
+      log[hit[0].personalID] = log[hit[0].personalID].to_i + done
+    end
+    return result
+  end
+end
+
+class PokeBattle_Battler
+  alias_method :deck_prevented_before_sim, :faintingPrevented? if !method_defined?(:deck_prevented_before_sim)
+  def faintingPrevented?(*args)
+    return true if DeckSim.fight && DeckSim.fight[:target] && !pbOwnedByPlayer?
+    return deck_prevented_before_sim(*args)
+  end
+end
+
+class PokeBattle_Battle
+  alias_method :deck_choices_before_sim, :pbCommandPhaseLoop if !method_defined?(:deck_choices_before_sim)
+  def pbCommandPhaseLoop(isPlayer)
+    return deck_choices_before_sim(isPlayer) if isPlayer || !DeckSim.fight || !DeckSim.fight[:target]
+    eachOtherSideBattler { |one| @choices[one.index] = [:None, 0, nil, -1] }
+  end
+
+  alias_method :deck_round_before_sim, :pbEndOfRoundPhase if !method_defined?(:deck_round_before_sim)
+  def pbEndOfRoundPhase(*args)
+    result = deck_round_before_sim(*args)
+    if DeckSim.fight && DeckSim.fight[:target] && @decision == 0
+      eachOtherSideBattler do |one|
+        next if one.fainted? || one.hp >= one.totalhp
+        before = one.hp
+        one.hp = one.totalhp   # Good as new for the next one
+        @scene.pbHPChanged(one, before)
+      end
+    end
     return result
   end
 end

@@ -1,3 +1,12 @@
+Version 1.5.8
+- The Battle Simulator's results show how much damage each of your Pokémon did, as well as its knockouts.
+- Each team says which medals it could still earn.
+- New in My Trainers: Wendell's practice target. It never hits back and never faints, so you can see what every move does.
+- Pick another team right from an opponent with [Y], or in Battle Options.
+- Adding a Pokémon to a team can copy one you've already built.
+- Suggested moves are safer: less recoil, and healing for slower Pokémon that can learn it.
+- Long descriptions fit on a Pokémon's page without scrolling.
+
 Version 1.5.7
 - New: the Battle Simulator! Build any team from Pokémon you've caught and battle trainers you've already beaten, as often as you like. With three badges, look for Wendell in a Pokémon Center. After that it's in every Pokémon Center PC.
 - Your real Pokémon, items, and money never change in it.
