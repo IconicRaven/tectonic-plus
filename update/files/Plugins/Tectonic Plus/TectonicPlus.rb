@@ -60399,7 +60399,7 @@ module DeckEffects
     return DeckStyle.write(bmp, x, y, room, words, ink) if bmp.text_size(words).width <= room || !Font.exist?(DeckUI::CHICAGO[2])
     usual = bmp.font.name
     bmp.font.name = DeckUI::CHICAGO[2]
-    bmp.font.color = DeckTheme[ink]
+    bmp.font.color = (DeckTheme[ink] || DeckStyle[ink])
     bmp.draw_text(x, y + 2, room, 32, words)
     bmp.font.name = usual
   end
@@ -67626,7 +67626,7 @@ end
 #===============================================================================
 class DeckSimPage
   include DeckItemPictures
-  NOTE = { :ball => 3, :trainer => 2, :badge => 10, :trophy => 12, :medal => 7, :maker => 13 }.freeze unless const_defined?(:NOTE, false)   # In the Collections' icons
+  NOTE = { :ball => 3, :trainer => 2, :badge => 10, :trophy => 12, :medal => 7, :maker => 13, :crown => 4 }.freeze unless const_defined?(:NOTE, false)   # In the Collections' icons
 
   def main
     @faces = {}
@@ -67795,7 +67795,7 @@ end
 
 # Teams, and everyone you can battle
 class DeckSimHome < DeckSimPage
-  PAGES = [[:teams, "My Simulator Teams", :ball], [:leaders, "Gym Leaders", :badge], [:champions, "Champions", :trophy], [:trainers, "Trainers", :trainer], [:own, "My Trainers", :maker], [:hunt, "Medal Hunt", :medal]].freeze unless const_defined?(:PAGES, false)
+  PAGES = [[:teams, "My Simulator Teams", :ball], [:leaders, "Gym Leaders", :badge], [:champions, "Champions", :crown], [:trainers, "Trainers", :trainer], [:own, "My Trainers", :maker], [:hunt, "Medal Hunt", :medal], [:cups, "Tournaments", :trophy]].freeze unless const_defined?(:PAGES, false)
   TOP = 88 unless const_defined?(:TOP, false)
   TALL = 42 unless const_defined?(:TALL, false)
   ROWS = 4 unless const_defined?(:ROWS, false)
@@ -67817,6 +67817,7 @@ class DeckSimHome < DeckSimPage
     return DeckSim.teams + (DeckSim.teams.length < DeckSim::MOST ? [nil] : []) if kind == :teams
     return DeckSim.own + (DeckSim.made.length < DeckSim::MOST_OWN ? [nil] : []) if kind == :own
     return @ready_only ? goals.select { |goal| DeckSimHunt.state(goal) == :ready } : goals if kind == :hunt
+    return cups if kind == :cups
     found = DeckSim.send(kind)
     return found if kind != :trainers || !@search
     return found.select { |foe| DeckSim.title(foe).downcase.include?(@search) }
@@ -67829,6 +67830,7 @@ class DeckSimHome < DeckSimPage
       found.push([:A, one ? "Open" : "New Team"])
       found.push([:Y, "Use"]) if one && !one.equal?(DeckSim.using)
       found.push([:X, "Delete"]) if one
+    elsif kind == :cups then found.push([:A, one == :now ? "Continue" : "Enter"], [:X, "Options"])
     elsif kind == :hunt
       found.push([:A, "Look"]) if one
       found.push([:X, @ready_only ? "Show All" : "Ready Only"])
@@ -67860,6 +67862,7 @@ class DeckSimHome < DeckSimPage
       pbSEPlay("GUI summary change page")
     elsif kind == :teams then return teams_keys(one)
     elsif kind == :hunt then return hunt_keys(one)
+    elsif kind == :cups then return cup_keys(one)
     elsif kind == :own && !(Input.trigger?(Input::USE) && one) then return own_keys(one)
     elsif Input.trigger?(Input::USE) then return one ? start(one) : no
     elsif Input.trigger?(Input::ACTION) && one then options
@@ -67968,22 +67971,22 @@ class DeckSimHome < DeckSimPage
     DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckTheme[:accent], nil)
     DeckStyle.write(bmp, 126, 16, 260, _INTL(PAGES[@page][1]), :accent, 1)
     PAGES.each_with_index do |(_kind, _name, picture), i|
-      x = 117 + i * 50
+      x = 105 + i * 46
       DeckStyle.box(bmp, x - 2, 54, 32, 32, DeckStyle[:edge], DeckStyle[:lit]) if i == @page
       note(bmp, picture, x, 56, i == @page ? 255 : 150)
     end
     all = list
-    DeckStyle.write(bmp, 390, 16, 84, kind == :teams ? "#{DeckSim.teams.length}/#{DeckSim::MOST}" : kind == :own ? "#{DeckSim.made.length}/#{DeckSim::MOST_OWN}" : all.length.to_s, :text, 2)
+    DeckStyle.write(bmp, 390, 16, 84, kind == :cups ? "" : kind == :teams ? "#{DeckSim.teams.length}/#{DeckSim::MOST}" : kind == :own ? "#{DeckSim.made.length}/#{DeckSim::MOST_OWN}" : all.length.to_s, :text, 2)
     return draw_nothing(bmp) if all.empty?
     settle(all.length, ROWS)
     all[@top, ROWS].each_with_index do |one, i|
       y = TOP + i * TALL
       here = @top + i == @here
       DeckPoint.mid(bmp, 8, y + TALL / 2) if here
-      kind == :teams ? draw_team(bmp, one, y, here) : kind == :hunt ? draw_goal(bmp, one, y, here) : draw_foe(bmp, one, y, here)
+      kind == :teams ? draw_team(bmp, one, y, here) : kind == :hunt ? draw_goal(bmp, one, y, here) : kind == :cups ? draw_cup(bmp, one, y, here) : draw_foe(bmp, one, y, here)
     end
     bar_at(bmp, 90, 164, @top, all.length, ROWS)
-    kind == :teams ? about_team(bmp, all[@here]) : kind == :hunt ? about_goal(bmp, all[@here]) : about_foe(bmp, all[@here])
+    kind == :teams ? about_team(bmp, all[@here]) : kind == :hunt ? about_goal(bmp, all[@here]) : kind == :cups ? about_cup(bmp, all[@here]) : about_foe(bmp, all[@here])
   end
 
   def draw_nothing(bmp)
@@ -68627,7 +68630,7 @@ end
 # How it went
 class DeckSimResult < DeckSimPage
   def initialize(told); @told = told; end
-  def hints; return [[:A, @told[:target] ? "Again" : "Rematch"], [:B, "Done"]]; end
+  def hints; return @told[:cup] ? [[:A, "Continue"]] : [[:A, @told[:target] ? "Again" : "Rematch"], [:B, "Done"]]; end
 
   def opened; pbSEPlay("Pkmn exp full") if @told[:result] == 1; end
 
@@ -68668,6 +68671,7 @@ class DeckSimResult < DeckSimPage
       total = hurt.values.sum
       return DeckStyle.write(bmp, 18, 322, 476, total == 0 ? _INTL("Not a scratch on it.") : _INTL("{1} damage in all", DeckPlus.commas(total)), :soft, 1)
     end
+    return DeckStyle.write(bmp, 18, 322, 476, @told[:cup], won ? :good : :soft, 1) if @told[:cup]
     fresh = @told[:medals].uniq
     if fresh.empty?
       DeckStyle.write(bmp, 18, 322, 476, won ? _INTL("Everyone's as they were. Battle again?") : _INTL("Change your team, or try again?"), :soft, 1)
@@ -69674,5 +69678,449 @@ class DeckSimHome
     step = lines.length > 3 ? 22 : 28
     top = 316 - lines.length * step / 2 - 2
     lines.each_with_index { |line, i| DeckStyle.write(bmp, 104, top + i * step, 392, line, :soft) }
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.0: TOURNAMENTS. Eight in, one out: you against seven others, three wins in a row. The
+# bracket is kept between rounds, and everyone's as good as new for each. Only for fun, so no medals
+#===============================================================================
+module DeckSimCups
+  # [kind, name, what it is, who it needs]
+  ALL = [[:leaders, "Leader Cup", "Seven Gym Leaders with their best teams."], [:champions, "Champion Cup", "Seven Champions. The hardest one there is."],
+         [:anyone, "Open Cup", "Anyone you've beaten could show up."], [:own, "Home Cup", "Your own trainers, and a few others."],
+         [:custom, "Custom Cup", "You choose all seven."]].freeze unless const_defined?(:ALL, false)
+  ROUNDS = ["Quarterfinal", "Semifinal", "Final"].freeze unless const_defined?(:ROUNDS, false)
+
+  class << self
+    attr_accessor :playing   # While a round is being battled
+
+    def now; return DeckSim.book[:cup]; end
+    def now=(value); DeckSim.book[:cup] = value; end
+    def wins; return DeckSim.book[:cups] ||= {}; end
+    def need; return DeckSim::FORMATS[DeckSim.book[:format]][1]; end
+    def big?(foe); return DeckSim.team(foe).length >= need; end
+
+    # Each Gym Leader and Champion once, with the best team you've beaten
+    def once(list); return list.group_by { |foe| [foe.type, foe.name] }.values.map { |same| same.max_by(&:version) }; end
+
+    def everyone; return once(DeckSim.leaders) + once(DeckSim.champions) + DeckSim.trainers; end
+    def made; return DeckSim.own.reject { |foe| foe.version == 0 }.select { |foe| DeckSim.refusal_of(foe).nil? }; end
+
+    def pool(kind)
+      list = case kind
+             when :leaders then once(DeckSim.leaders)
+             when :champions then once(DeckSim.champions)
+             when :anyone then everyone
+             when :own then made
+             else everyone + made
+             end
+      return list.select { |foe| big?(foe) }
+    end
+
+    # Why it can't be entered, or nil
+    def closed(kind)
+      many = pool(kind).length
+      return many > 0 ? (pool(:custom).length >= 7 ? nil : _INTL("You need 7 to battle against.")) : _INTL("Make a trainer first.") if kind == :own
+      return nil if many >= 7
+      return { :leaders => _INTL("Beat {1} more Gym Leaders first.", 7 - many), :champions => _INTL("Beat {1} more Champions first.", 7 - many) }[kind] || _INTL("Beat {1} more trainers first.", 7 - many)
+    end
+
+    def seven(kind)
+      list = pool(kind).sample(7)
+      list += (pool(:custom) - list).sample(7 - list.length) if kind == :own
+      return list
+    end
+
+    def start(kind, name, foes, sets)
+      slots = (foes + [nil]).shuffle
+      copies = foes.select { |foe| foe.group == :own }.to_h { |foe| [foe.version, Marshal.load(Marshal.dump(DeckSim.maker(foe)))] }
+      self.now = { :kind => kind, :name => name, :slots => slots.map { |foe| foe && foe.to_a }, :rounds => [(0..7).to_a], :sets => Marshal.load(Marshal.dump(sets)),
+                   :made => copies, :format => DeckSim.book[:format] }
+    end
+
+    def foe(slot); return (one = now[:slots][slot]) && DeckSim::Foe.new(*one); end
+    def you; return now[:slots].index(nil); end
+    def round; return now[:rounds].length - 1; end
+    def over?; return now[:result] ? true : false; end
+
+    # Who you're up against in this round
+    def rival
+      line = now[:rounds][-1]
+      at = line.index(you)
+      return at && line[at ^ 1]
+    end
+
+    # How good a team is, for the battles you don't see
+    def power(slot)
+      list = DeckSim.team(foe(slot))
+      return [list.sum { |data, *_| data.base_stats.values.sum }, 1].max.to_f
+    end
+
+    # Everybody moves on or goes home. Yours is known, and the better team usually wins the others
+    def advance(won)
+      line = now[:rounds][-1]
+      now[:rounds].push(line.each_slice(2).map do |one, two|
+        next won ? you : (one == you ? two : one) if [one, two].include?(you)
+        chance = power(one)**3 / (power(one)**3 + power(two)**3)
+        Random.rand < chance ? one : two
+      end)
+      if !won then now[:result] = :out
+      elsif now[:rounds][-1].length == 1
+        now[:result] = :champion
+        wins[now[:kind]] = wins[now[:kind]].to_i + 1
+      end
+      # Once you're out the rest of it is played without you
+      now[:rounds].push(now[:rounds][-1].each_slice(2).map { |one, two| Random.rand < power(one)**3 / (power(one)**3 + power(two)**3) ? one : two }) while now[:result] == :out && now[:rounds][-1].length > 1
+    end
+  end
+end
+
+module DeckSim
+  class << self
+    # What's wrong with one you made, or nil
+    def refusal_of(foe)
+      theirs = (maker(foe) || {})[:sets].to_a
+      return nil if !theirs.empty? && theirs.all? { |set| ready?(set) }
+      return _INTL("{1}'s team isn't ready.", foe.name)
+    end
+
+    # Someone you've deleted since stays until the cup is over
+    alias_method :deck_maker_before_cups, :maker if !method_defined?(:deck_maker_before_cups)
+    def maker(foe)
+      return deck_maker_before_cups(foe) || ((book[:cup] || {})[:made] || {})[foe.version]
+    end
+
+    alias_method :deck_medals_before_cups, :medals? if !method_defined?(:deck_medals_before_cups)
+    def medals?; return DeckSimCups.playing ? false : deck_medals_before_cups; end
+  end
+end
+
+# The bracket
+class DeckSimCup < DeckSimPage
+  # Where each round is: left, how wide, the first line and how far between them
+  SPOTS = [[12, 130, 52, 31], [162, 114, 67, 62], [296, 104, 98, 124], [420, 84, 160, 0]].freeze unless const_defined?(:SPOTS, false)
+
+  def initialize; @shown = DeckSimCups.now[:rounds].length; end
+  def cup; return DeckSimCups.now; end
+  def name_of(slot); return slot == DeckSimCups.you ? $Trainer.name : DeckSimCups.foe(slot).name; end
+
+  def hints
+    return [[:A, "Done"]] if DeckSimCups.over?
+    found = [[:A, "Battle"]]
+    found.push([:Y, "Team Order"]) if cup[:sets].length > 1
+    return found + [[:X, "Drop Out"], [:B, "Save for Later"]]
+  end
+
+  def listen
+    if DeckSimCups.over?
+      return false if !Input.trigger?(Input::USE) && !Input.trigger?(Input::BACK)
+      pbPlayDecisionSE
+      DeckSimCups.now = nil
+      return leave(:over)
+    elsif Input.trigger?(Input::BACK)
+      pbPlayCloseMenuSE
+      return leave
+    elsif Input.trigger?(Input::USE) then battle
+    elsif Input.trigger?(Input::SPECIAL) && cup[:sets].length > 1
+      pbPlayDecisionSE
+      DeckSimOrder.new({ :name => _INTL("Team Order"), :sets => cup[:sets] }).main
+    elsif Input.trigger?(Input::ACTION)
+      pbPlayDecisionSE
+      return true if !pbConfirmMessageSerious(_INTL("Drop out of the {1}? The bracket will be gone.", _INTL(cup[:name])))
+      DeckSimCups.now = nil
+      return leave(:over)
+    else return false
+    end
+    return true
+  end
+
+  def battle
+    pbPlayDecisionSE
+    foe = DeckSimCups.foe(DeckSimCups.rival)
+    kept = [DeckSim.book[:format], DeckSim.book[:even]]
+    told = nil
+    DeckUI.during(:blank) do
+      @viewport.visible = false
+      DeckSimCups.playing = true
+      DeckSim.book[:format], DeckSim.book[:even] = cup[:format], true
+      told = DeckSim.battle({ :name => cup[:name], :sets => cup[:sets] }, foe)
+    ensure
+      DeckSimCups.playing = false
+      DeckSim.book[:format], DeckSim.book[:even] = kept
+      @viewport.visible = true
+    end
+    won = told[:result] == 1
+    again = ![1, 2, 3].include?(told[:result])   # Nobody won, so it's battled again
+    told[:cup] = again ? _INTL("A draw! It has to be battled again.") : !won ? _INTL("That's as far as you go this time.") :
+                 DeckSimCups.round == 2 ? _INTL("You won it all!") : _INTL("On to the {1}!", _INTL(DeckSimCups::ROUNDS[DeckSimCups.round + 1]))
+    DeckSimResult.new(told).main
+    return if again
+    DeckSimCups.advance(won)
+    reveal
+    champion if DeckSimCups.now[:result] == :champion
+  end
+
+  # The others, one at a time
+  def reveal
+    while @shown < cup[:rounds].length
+      line = cup[:rounds][@shown]
+      (1..line.length).each do |many|
+        @part = many
+        show
+        pbSEPlay("GUI sel cursor")
+        14.times { Graphics.update; Input.update }
+      end
+      @part = nil
+      @shown += 1
+    end
+    show
+  end
+
+  def champion
+    pbMEPlay("Battle victory leader") rescue pbSEPlay("Pkmn exp full")
+    DeckSimWinner.new(cup).main
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL(cup[:name]), nil, DeckSimCups.over? ? nil : _INTL(DeckSimCups::ROUNDS[DeckSimCups.round]))
+    box(bmp, 4, 48, 504, 256)
+    box(bmp, 4, 308, 504, 68)
+    ink = DeckTheme[:faint]
+    SPOTS.each_with_index do |(x, wide, top, step), round|
+      many = 8 >> round
+      line = cup[:rounds][round]
+      known = round < @shown ? many : round == @shown && @part ? @part : 0
+      many.times do |i|
+        y = top + i * step
+        if round < 3   # To the next round
+          bmp.fill_rect(x + wide + 2, y + 14, 8, 2, ink)
+          bmp.fill_rect(x + wide + 10, y + 14, 2, step, ink) if i.even?
+          bmp.fill_rect(x + wide + 12, y + 14 + step / 2 / 2 * 2, 6, 2, ink) if i.even?
+        end
+        if !line || i >= known
+          bmp.fill_rect(x, y + 14, wide, 2, DeckTheme[:slot])
+          next
+        end
+        slot = line[i]
+        out = cup[:rounds][round + 1] && round + 1 < @shown && !cup[:rounds][round + 1].include?(slot)
+        DeckEffects.write(bmp, x, y - 2, wide, name_of(slot), out ? :faint : slot == DeckSimCups.you ? :good : round == 3 ? :gold : :text)
+      end
+    end
+    return if @part
+    if DeckSimCups.over?
+      best = DeckSimCups.foe(cup[:rounds][-1][0])
+      words = cup[:result] == :champion ? _INTL("You're the champion!") : _INTL("{1} won the {2}.", best ? best.name : "", _INTL(cup[:name]))
+      return DeckStyle.write(bmp, 18, 326, 476, words, cup[:result] == :champion ? :gold : :soft, 1)
+    end
+    foe = DeckSimCups.foe(DeckSimCups.rival)
+    DeckStyle.write(bmp, 18, 312, 200, _INTL("Up next"), :soft)
+    DeckEffects.write(bmp, 18, 340, 200, DeckSim.title(foe), :accent)
+    DeckSim.team(foe).first(6).each_with_index { |(data, _level, shiny), i| blt_face(bmp, face(data.species, data.form, shiny ? true : false), 222 + i * 46, 314, 46, 56) }
+  end
+end
+
+# The same team, in another order
+class DeckSimOrder < DeckSimTeam
+  def hints
+    return [[:A, "Put Here"], [:B, "Cancel"]] if @held
+    return [[:A, "Move"], [:B, "Done"]]
+  end
+
+  def spots; return sets.length; end
+
+  def listen
+    if Input.trigger?(Input::USE)
+      pbPlayDecisionSE
+      if @held
+        sets.insert(@here, sets.delete_at(@held))
+        @held = nil
+      else @held = @here
+      end
+      return true
+    elsif Input.trigger?(Input::BACK) then return super
+    end
+    return walk(spots, 3, 2)
+  end
+end
+
+# You won it
+class DeckSimWinner < DeckSimPage
+  def initialize(cup); @cup = cup; end
+  def hints; return [[:A, "Done"]]; end
+
+  def listen
+    return false if !Input.trigger?(Input::USE) && !Input.trigger?(Input::BACK)
+    pbPlayDecisionSE
+    return leave
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL(@cup[:name]))
+    box(bmp, 4, 48, 200, 328)
+    box(bmp, 208, 48, 300, 84)
+    box(bmp, 208, 136, 300, 240)
+    @art[:you] ||= Bitmap.new(GameData::TrainerType.player_front_sprite_filename($Trainer.trainer_type)) rescue nil
+    if (one = @art[:you])
+      wide, tall = [one.width, one.height, 188].min, [one.height, 280].min
+      bmp.blt(8 + (192 - wide) / 4 * 2, 340 - tall, one, Rect.new((one.width - wide) / 4 * 2, one.height - tall, wide, tall))
+    end
+    DeckStyle.write(bmp, 8, 340, 192, $Trainer.name, :accent, 1)
+    DeckStyle.write(bmp, 212, 56, 292, _INTL("Champion!"), :gold, 1)
+    many = DeckSimCups.wins[@cup[:kind]].to_i
+    DeckStyle.write(bmp, 212, 88, 292, many == 1 ? _INTL("Your first time winning it") : _INTL("You've won it {1} times", many), :soft, 1)
+    @cup[:sets].each_with_index do |set, i|
+      x, y = 212 + i % 2 * 146, 142 + i / 2 * 78
+      blt_face(bmp, face(set[:species], set[:form].to_i, set[:shiny]), x + 40, y, 68, 50)
+      DeckEffects.write(bmp, x + 4, y + 46, 138, DeckSim.name_of(set), :text, 1) rescue DeckEffects.write(bmp, x + 4, y + 46, 138, DeckSim.name_of(set), :text)
+    end
+  end
+end
+
+# Choosing all seven
+class DeckSimInvite < DeckSimPage
+  SHOWN = 5 unless const_defined?(:SHOWN, false)
+  PAGES = [[:leaders, "Gym Leaders"], [:champions, "Champions"], [:trainers, "Trainers"], [:own, "My Trainers"]].freeze unless const_defined?(:PAGES, false)
+
+  def initialize
+    @page = @here = @top = 0
+    @picked = []
+  end
+
+  def list
+    found = case PAGES[@page][0]
+            when :own then DeckSimCups.made
+            when :trainers then DeckSim.trainers
+            else DeckSimCups.once(DeckSim.send(PAGES[@page][0]))
+            end
+    found = found.select { |foe| DeckSimCups.big?(foe) }
+    return @search && PAGES[@page][0] == :trainers ? found.select { |foe| DeckSim.title(foe).downcase.include?(@search) } : found
+  end
+
+  def in?(foe); return @picked.any? { |one| one.key == foe.key }; end
+
+  def hints
+    found = [[:L1, ""], [:R1, "Page"]]
+    found.push([:A, in?(list[@here]) ? "Take Out" : "Invite"]) if list[@here]
+    found.push([:X, @search ? "Show All" : "Search"]) if PAGES[@page][0] == :trainers
+    return found + [[:Y, @picked.length == 7 ? "Start" : "Fill It Up"], [:B, "Cancel"]]
+  end
+
+  def listen
+    one = list[@here]
+    step = side
+    if Input.trigger?(Input::BACK)
+      pbPlayCancelSE
+      return leave
+    elsif step != 0
+      @page = (@page + step) % PAGES.length
+      @here = @top = 0
+      pbSEPlay("GUI summary change page")
+    elsif Input.trigger?(Input::USE)
+      return no if !one || (!in?(one) && @picked.length >= 7)
+      pbPlayDecisionSE
+      in?(one) ? @picked.reject! { |other| other.key == one.key } : @picked.push(one)
+    elsif Input.trigger?(Input::SPECIAL)
+      pbPlayDecisionSE
+      return leave(@picked) if @picked.length == 7
+      rest = DeckSimCups.pool(:custom).reject { |foe| in?(foe) }
+      @picked += rest.sample(7 - @picked.length)
+    elsif Input.trigger?(Input::ACTION) && PAGES[@page][0] == :trainers
+      @search = @search ? nil : pbEnterText(_INTL("Search for which trainer?"), 0, 12).to_s.strip.downcase
+      @search = nil if @search == ""
+      @here = @top = 0
+    else return walk(list.length, SHOWN)
+    end
+    return true
+  end
+
+  def draw(bmp)
+    title(bmp, _INTL(PAGES[@page][1]), nil, _INTL("{1} of 7", @picked.length), true)
+    box(bmp, 4, 48, 504, 220)
+    box(bmp, 4, 272, 504, 104)
+    all = list
+    if all.empty? then DeckStyle.write(bmp, 4, 142, 504, _INTL("Nobody here"), :faint, 1)
+    else
+      settle(all.length, SHOWN)
+      all[@top, SHOWN].each_with_index do |foe, i|
+        y = 54 + i * 42
+        here = @top + i == @here
+        DeckPoint.mid(bmp, 8, y + 20) if here
+        DeckStyle.write(bmp, 28, y + 4, 420, DeckSim.title(foe), in?(foe) ? :good : here ? :here : :soft)
+        DeckUI.paint(bmp, DeckThree::TICK, 468, y + 12, 2, DeckTheme[:good], nil) if in?(foe)
+      end
+      bar_at(bmp, 54, 208, @top, all.length, SHOWN)
+    end
+    7.times do |i|   # Who's coming so far
+      x, y = 18 + i % 4 * 122, 282 + i / 4 * 42
+      foe = @picked[i]
+      DeckEffects.write(bmp, x, y, 114, foe ? foe.name : "---", foe ? :text : :faint)
+    end
+  end
+end
+
+class DeckSimHome
+  def cups
+    DeckSimCups.now = nil if DeckSimCups.now && DeckSimCups.over?   # One that's finished doesn't come back
+    return (DeckSimCups.now ? [:now] : []) + DeckSimCups::ALL
+  end
+
+  def cup_keys(cup)
+    if Input.trigger?(Input::USE)
+      if cup == :now
+        pbPlayDecisionSE
+        DeckSimCup.new.main
+      else enter(cup)
+      end
+      settle(list.length, ROWS)
+    elsif Input.trigger?(Input::ACTION) then options
+    else
+      @said = nil if Input.trigger?(Input::UP) || Input.trigger?(Input::DOWN)
+      return walk(list.length, ROWS)
+    end
+    return true
+  end
+
+  def enter(cup)
+    kind, name, _about = cup
+    team = DeckSim.using
+    @said = DeckSimCups.closed(kind)
+    @said ||= !team ? _INTL("Pick a team first.") : team[:sets].length < DeckSimCups.need ? _INTL("Your team is too small for a {1} battle.", _INTL(DeckSim::FORMATS[DeckSim.book[:format]][0])) : nil
+    @said ||= DeckSim.refusal(team[:sets], DeckSimCups.pool(:custom)[0])
+    return pbPlayBuzzerSE if @said
+    pbPlayDecisionSE
+    return if DeckSimCups.now && !pbConfirmMessage(_INTL("You're still in the {1}. Start a new one instead?", _INTL(DeckSimCups.now[:name])))
+    foes = kind == :custom ? DeckSimInvite.new.main : DeckSimCups.seven(kind)
+    return if !foes
+    return if !pbConfirmMessage(_INTL("Enter the {1} with {2}? You can't change who's on it until it's over.", _INTL(name), team[:name]))
+    DeckSimCups.start(kind, name, foes, team[:sets])
+    DeckSimCup.new.main
+    @here = @top = 0
+  end
+
+  def draw_cup(bmp, cup, y, here)
+    if cup == :now
+      DeckStyle.write(bmp, 28, y + 5, 260, _INTL(DeckSimCups.now[:name]), here ? :here : :good)
+      return DeckStyle.write(bmp, 290, y + 5, 196, _INTL(DeckSimCups::ROUNDS[DeckSimCups.round]), :good, 2)
+    end
+    shut = DeckSimCups.closed(cup[0])
+    won = DeckSimCups.wins[cup[0]].to_i
+    DeckStyle.write(bmp, 28, y + 5, 300, _INTL(cup[1]), shut ? :faint : here ? :here : :soft)
+    DeckStyle.write(bmp, 330, y + 5, 156, won == 1 ? _INTL("Won once") : _INTL("Won {1} times", won), :gold, 2) if won > 0
+  end
+
+  def about_cup(bmp, cup)
+    if cup == :now
+      foe = DeckSimCups.foe(DeckSimCups.rival)
+      DeckStyle.write(bmp, 18, 270, 476, _INTL("You're still in it! Next up: {1}", DeckSim.title(foe)), :text, 1)
+      left = (512 - DeckSim.team(foe).length * 64) / 2
+      return DeckSim.team(foe).each_with_index { |(data, _level, shiny), i| blt_face(bmp, face(data.species, data.form, shiny ? true : false), left + i * 64, 308, 64, 60) }
+    end
+    shut = DeckSimCups.closed(cup[0])
+    DeckStyle.write(bmp, 18, 276, 476, _INTL(cup[2]), :text, 1)
+    DeckStyle.write(bmp, 18, 308, 476, @said || shut || _INTL("Win three in a row to take it."), @said || shut ? :low : :soft, 1)
+    team = DeckSim.using
+    DeckStyle.write(bmp, 18, 340, 240, team ? _INTL("Team: {1}", team[:name]) : _INTL("No team yet"), team ? :soft : :low)
+    DeckStyle.write(bmp, 260, 340, 234, _INTL("{1}, just for fun", _INTL(DeckSim::FORMATS[DeckSim.book[:format]][0])), :soft, 2)
   end
 end

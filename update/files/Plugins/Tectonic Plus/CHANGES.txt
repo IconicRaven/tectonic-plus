@@ -1,3 +1,7 @@
+Version 1.6.0
+- New in the Battle Simulator: Tournaments! Win three in a row against seven others. There's a cup for Gym Leaders, one for Champions, one where anybody could show up, one for trainers you've made, and one where you choose all seven.
+- Your bracket is saved between rounds, and everyone heals. Tournaments are only for fun, so they don't earn medals.
+
 Version 1.5.9
 - New in the Battle Simulator: Medal Hunt. It lists every medal you can still earn there, with the ones you're ready for first. Open one to see who it takes and who to battle for it, and press [Y] to have a team made for it.
 
