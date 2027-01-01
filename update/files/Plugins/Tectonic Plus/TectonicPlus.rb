@@ -67230,6 +67230,24 @@ module DeckSim
       return DeckPrime.family(build(set.merge(:prime => nil))).map(&:first).select { |one| anyone || $Trainer.owned?(one) }
     end
 
+    # What you call yours: the one in your party first, then the strongest. Never the same one twice
+    def own_name(set, others = [])
+      used = others.map { |one| one[:name] }
+      mine = DeckCollections.everyone_kept.select { |one| !one.egg? && one.species == set[:species] && one.nicknamed? && !used.include?(one.name) }
+      best = mine.max_by { |one| [one.form == set[:form].to_i ? 1 : 0, $Trainer.party.any? { |other| other.equal?(one) } ? 1 : 0, one.level] }
+      return best && best.name
+    rescue StandardError => e
+      DeckUI.note_error("Simulator nickname", e)
+      return nil
+    end
+
+    # Teams from before there were nicknames get yours, once
+    def name_teams
+      teams.each do |team|
+        team[:sets].each { |set| set[:name] = own_name(set, team[:sets]) if !set.key?(:name) }
+      end
+    end
+
     def name_of(set); return set[:name] || GameData::Species.get(set[:species]).name; end
     def ready?(set); return !(set[:moves] || []).empty? && set[:points].values.sum == STYLE_VALUE_TOTAL; end
 
@@ -67885,6 +67903,7 @@ class DeckSimHome < DeckSimPage
 
   def opened
     DeckSim.catch_up
+    DeckSim.name_teams
     @page = (DeckSimHome.last || 0).clamp(0, PAGES.length - 1)
     @page = 0 if DeckSim.teams.empty?
     @here = @page == 0 ? DeckSim.book[:using].to_i : 0
@@ -68279,6 +68298,7 @@ class DeckSimTeam < DeckSimPage
     found = DeckSimPicker.new(@anyone).main
     return if !found
     set = DeckSim.fresh(found)
+    set[:name] = DeckSim.own_name(set, sets) if !@anyone
     sets.push(set)
     show
     DeckSimSet.new(@team, set, @anyone).main
@@ -68424,7 +68444,7 @@ class DeckSimSet < DeckSimPage
     kind, place = rows[@here]
     found = [[:A, kind == :shiny ? "Switch" : "Change"]]
     found.push([:X, "Clear"]) if (kind == :move && @set[:moves][place] && @set[:moves].length > 1) || (kind == :item && @set[:items][place])
-    return found + [[:Y, "Suggest"], [:B, "Done"]]
+    return found + [[:Y, "Suggest"], [:R2, "Nickname"], [:B, "Done"]]
   end
 
   def listen
@@ -68444,11 +68464,22 @@ class DeckSimSet < DeckSimPage
     elsif Input.trigger?(Input::SPECIAL)
       DeckSim.good(@set)
       pbSEPlay("Pkmn exp full")
+    elsif r2?
+      pbPlayDecisionSE
+      nickname
     else return walk(rows.length, 8)
     end
     @made = nil
     @here = @here.clamp(0, rows.length - 1)
     return true
+  end
+
+  # Nothing at all, or its own kind's name, is no nickname
+  def nickname
+    kind = GameData::Species.get(@set[:species]).name
+    name = pbEnterText(_INTL("{1}'s nickname?", kind), 0, Pokemon::MAX_NAME_SIZE, @set[:name].to_s).to_s.strip
+    return if name.empty? && @set[:name] && !pbConfirmMessage(_INTL("Just call it {1}?", kind))   # Leaving without a name could be a slip
+    @set[:name] = name.empty? || name == kind ? nil : name
   end
 
   def change(kind, place)
@@ -68493,7 +68524,7 @@ class DeckSimSet < DeckSimPage
   end
 
   def draw(bmp)
-    title(bmp, DeckSim.name_of(@set), nil, "Lv. #{DeckSim.level}")
+    title(bmp, DeckSim.name_of(@set), @set[:name] ? GameData::Species.get(@set[:species]).name : nil, "Lv. #{DeckSim.level}")
     box(bmp, 4, 48, 192, 212)
     box(bmp, 200, 48, 308, 212)
     box(bmp, 4, 264, 504, 112)

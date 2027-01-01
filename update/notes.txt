@@ -1,3 +1,6 @@
+Version 1.6.12
+- Nicknames in the Battle Simulator! Your Pokémon start with the nickname yours has, and [R2] changes it. The trainers you make can have nicknamed Pokémon, too, and a trainer code brings the names along.
+
 Version 1.6.11
 - When you pick a Pokémon in the Battle Simulator, press [Y] for a good look at it: its whole picture, its cry, its stats, and what each of its Abilities does.
 
