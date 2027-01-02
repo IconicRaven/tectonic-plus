@@ -21117,8 +21117,8 @@ class DeckBattleGuide
     [:donate, "Donations", "In the PC, press [X] and choose Donate, then pick as many as you like. A shiny one always brings a Gleam Powder."],
     [:log, "Donation Log", "Everyone you've donated, and a reward for every ten of them, up to 400. Press [Y] while donating, or open it from Records."],
     [:teams, "My Teams", "In the PC, save up to six parties and switch to any of them at once. Everyone gets back what they held."],
-    [:battle, "Battle Nearby", "Battle another player on the same Wi-Fi, with copies of your team. In the Start menu, both choose Link, then Battle Nearby."],
-    [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In the Start menu, both choose Link, then Trade Nearby."],
+    [:battle, "Battle Nearby", "Battle another player on the same Wi-Fi, with copies of your team. In the Start menu, both choose Wi-Fi Link, then Battle Nearby."],
+    [:trade, "Trade Nearby", "Trade with another player on the same Wi-Fi. In the Start menu, both choose Wi-Fi Link, then Trade Nearby."],
     [:several, "Moving Several", "In the PC, press [X] and choose Pick Several. Pick with [A], then [Y] and Move carries them all to any box."],
     [:dexnav, "DexNav", "[R1] while walking shows who lives here, and who you've caught. Choose one and Search Nearby to find it."],
     [:areas, "Areas at a Glance", "Press [L1] in the DexNav for the Area page: what's left to catch, perfect and find, and the stars you've earned."],
@@ -57066,7 +57066,7 @@ module DeckPlusDocs
       [:catch, "Catch Chance", "In a wild battle, the Bag shows how likely every ball is to work right now."],
       [:drops, "Dropped Items", "A defeated wild Pokémon drops what it's holding, or may leave something small behind. Moves like Thief get two. The same item again and again drops less often."],
       [:shiny, "Shiny Pokémon", "Your Pokémon hold back against a wild shiny one, so your attacks never knock it out. Every one you meet goes in your Shiny Record."],
-      [:link, "Link", "Trade, battle and send gifts with another player on the same Wi-Fi: Link in the Start menu. Home Link, in its menu, has your games find each other at home, with a page for Shiny Races, Rival Teams, wishes and mail. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
+      [:link, "Wi-Fi Link", "Trade, battle and send gifts with another player on the same Wi-Fi: Wi-Fi Link in the Start menu. Home Link, in its menu, has your games find each other at home, with a page for Shiny Races, Rival Teams, wishes and mail. A traded Pokémon over your level cap goes down to ten levels under it, and Legendary Pokémon wait until you finish the story."]]],
     ["PC & Collections", "Your boxes, and everything there is to finish.", [
       [:several, "Quick Swap and More", "The PC opens in Quick Swap: [A] picks up and puts down at once. [Y] changes how you pick, like Pick Several to move many together."],
       [:tags, "Tags", "Mark Pokémon with your own colored tags, under Edit in their menu. Search finds a tag in every box, and a Protected one can't be donated."],
@@ -59111,7 +59111,7 @@ module DeckOptions
     alias_method :deck_ours_before_home, :ours if !method_defined?(:deck_ours_before_home)
     def ours(key)
       return deck_ours_before_home(key) if key != :home_link
-      return EnumOption.new("Home Link", "Hear from the player you set it up with, when you're both playing on the same Wi-Fi. Set it up from the Link menu.", %w[On Off],
+      return EnumOption.new("Home Link", "Hear from the player you set it up with, when you're both playing on the same Wi-Fi. Set it up in Wi-Fi Link, in the Start menu.", %w[On Off],
                             proc { DeckUI.setting(:home_link).to_i }, proc { |value| DeckUI.set(:home_link, value) })
     end
   end
@@ -59673,7 +59673,7 @@ class DeckHomePage
     race = DeckHome.state[:race]
     mine = DeckHome.state[:rival_mine]
     case key
-    when :link then return _INTL("Trade, battle and send gifts right now. {1} opens Link too, and your games connect by themselves.", name)
+    when :link then return _INTL("Trade, battle and send gifts right now. {1} picks Link here too, and your games connect by themselves.", name)
     when :race
       return _INTL("Pick a Pokémon, and see who finds a shiny one first. You see each other's chains in the Focus Search box.") if !race
       kind = GameData::Species.get(race[:species]).name
@@ -62392,23 +62392,23 @@ module DeckMedals
     end
 
     # The silhouettes, in the menu's colors: the rim, the face, and what's on it. The second has nothing on it
-    def shapes
-      ink = proc { |c| (c.red.to_i << 24) | (c.green.to_i << 16) | (c.blue.to_i << 8) | 255 }
-      colors = [DeckTheme[:line], DeckTheme[:page], DeckTheme[:faint]].map { |c| ink.call(c) }
-      return @shapes if @shapes && @shapes.none? { |one| one.disposed? } && @ink == colors
-      (@shapes || []).each { |one| one.dispose if !one.disposed? }
-      @ink = colors
-      from = Bitmap.new("Graphics/Pictures/medals_plus_shapes")
-      dots = from.raw_data.unpack("N*")
-      looks = [{ 0x00FF00FF => colors[0], 0xFF0000FF => colors[1], 0x0000FFFF => colors[2], 0xFFFF00FF => colors[2] },
-               { 0x00FF00FF => colors[0], 0xFF0000FF => colors[1], 0x0000FFFF => colors[1], 0xFFFF00FF => colors[0] }]
-      @shapes = looks.map do |look|
-        copy = Bitmap.new(from.width, from.height)
-        copy.raw_data = dots.map { |dot| look[dot] || 0 }.pack("N*")
-        copy
+    # One medal that isn't earned, in the theme's colors. Each is only colored once it's shown
+    def shape(look, number)
+      colors = [DeckTheme[:line], DeckTheme[:page], DeckTheme[:faint]].map { |c| (c.red.to_i << 24) | (c.green.to_i << 16) | (c.blue.to_i << 8) | 255 }
+      if @ink != colors || !@shapes
+        (@shapes || {}).each_value { |one| one.dispose if !one.disposed? }
+        @shapes = {}
+        @ink = colors
       end
-      from.dispose
-      return @shapes
+      found = @shapes[[look, number]]
+      return found if found && !found.disposed?
+      @plain = Bitmap.new("Graphics/Pictures/medals_plus_shapes") if !@plain || @plain.disposed?
+      one = Bitmap.new(SIZE, SIZE)
+      one.blt(0, 0, @plain, spot(number))
+      inks = look == 0 ? { 0x00FF00FF => colors[0], 0xFF0000FF => colors[1], 0x0000FFFF => colors[2], 0xFFFF00FF => colors[2] } :
+             { 0x00FF00FF => colors[0], 0xFF0000FF => colors[1], 0x0000FFFF => colors[1], 0xFFFF00FF => colors[0] }
+      one.raw_data = one.raw_data.unpack("N*").map { |dot| inks[dot] || 0 }.pack("N*")
+      return @shapes[[look, number]] = one
     end
 
     def spot(number); return Rect.new(number % COLS * SIZE, number / COLS * SIZE, SIZE, SIZE); end
@@ -62417,12 +62417,12 @@ module DeckMedals
       key = DeckPin.key(entry)
       key = "P:Achiever" if !PLACES.key?(key)   # One this doesn't know yet
       if secret
-        bmp.blt(x, y, shapes[1], spot(PLACES.keys.index(key)))
+        bmp.blt(x, y, shape(1, PLACES.keys.index(key)), Rect.new(0, 0, SIZE, SIZE))
         DeckUI.paint(bmp, QUESTION, x + 28, y + 24, 2, DeckTheme[:faint], nil)
       elsif entry[:done]
         bmp.blt(x, y, picture, spot(PLACES[key] + (entry[:rank] ? [entry[:rank].to_i, 1].max - 1 : 0)))
       else
-        bmp.blt(x, y, shapes[0], spot(PLACES.keys.index(key)))
+        bmp.blt(x, y, shape(0, PLACES.keys.index(key)), Rect.new(0, 0, SIZE, SIZE))
       end
     end
 
@@ -63639,7 +63639,7 @@ class PokemonTrainerCard_Scene
     DeckMedals::ON_CARD.times do |i|
       x, y = 182 + i % 3 * 68, 232 + i / 3 * 70
       if medals[i] then DeckMedals.draw(bmp, x, y, medals[i])
-      else bmp.blt(x, y, DeckMedals.shapes[1], DeckMedals.spot(DeckMedals::PLACES.keys.index("P:Rainbow Team")))
+      else bmp.blt(x, y, DeckMedals.shape(1, DeckMedals::PLACES.keys.index("P:Rainbow Team")), Rect.new(0, 0, DeckMedals::SIZE, DeckMedals::SIZE))
       end
     end
     bmp.fill_rect(392, 234, 2, 134, DeckTheme[:line])
@@ -69867,7 +69867,7 @@ class DeckSimHuntPage < DeckSimPage
     box(bmp, 4, 228, 504, 148)
     place = DeckMedals::PLACES.keys.index("P:#{@goal.name}")
     if place && done? then bmp.blt(12, 58, DeckMedals.picture, DeckMedals.spot(DeckMedals::PLACES["P:#{@goal.name}"]))
-    elsif place then bmp.blt(12, 58, DeckMedals.shapes[0], DeckMedals.spot(place))
+    elsif place then bmp.blt(12, 58, DeckMedals.shape(0, place), Rect.new(0, 0, DeckMedals::SIZE, DeckMedals::SIZE))
     end
     notes = DeckSimHunt.notes(@goal)
     lines = DeckStyle.wrap(bmp, @goal.words + (@goal.progress ? " " + _INTL("{1} so far.", @goal.progress) : ""), 400)
@@ -69972,7 +69972,7 @@ class DeckSimHome
 
   def about_goal(bmp, goal)
     place = DeckMedals::PLACES.keys.index("P:#{goal.name}")
-    bmp.blt(18, 286, DeckMedals.shapes[0], DeckMedals.spot(place)) if place
+    bmp.blt(18, 286, DeckMedals.shape(0, place), Rect.new(0, 0, DeckMedals::SIZE, DeckMedals::SIZE)) if place
     lines = DeckStyle.wrap(bmp, goal.words + (goal.progress ? " " + _INTL("{1} so far.", goal.progress) : ""), 388)
     step = lines.length > 3 ? 22 : 28
     top = 316 - lines.length * step / 2 - 2
@@ -72636,8 +72636,8 @@ class DeckHub < DeckHomePage
       return _INTL("This needs the Battle Simulator. Talk to Wendell in a Pokémon Center once you have {1} Badges.", SIM_BADGES) if !DeckSim.open?
       return _INTL("Battle trainers other players made, and put up your own.") if key == :board
       return _INTL("Send or get trainers made in the Battle Simulator, with anyone on your Wi-Fi.")
-    when :trade   then return _INTL("Trade with anyone on your Wi-Fi. You both open Link and choose Trade Nearby.")
-    when :battle  then return _INTL("Battle anyone on your Wi-Fi, with copies of your teams. You both open Link and choose Battle Nearby.")
+    when :trade   then return _INTL("Trade with anyone on your Wi-Fi. You both open Wi-Fi Link and choose Trade Nearby.")
+    when :battle  then return _INTL("Battle anyone on your Wi-Fi, with copies of your teams. You both open Wi-Fi Link and choose Battle Nearby.")
     when :online  then return _INTL("Tectonic's own online battles, with someone anywhere. You need each other's ID.")
     when :mail    then return _INTL("Pokémon, items, notes and trainers from friends. Online, they can send them while you're not playing.") if DeckOnline.code
     end
@@ -72654,9 +72654,9 @@ class DeckHub < DeckHomePage
     @drawn = [now, DeckOnline.waiting]
     status, right = now
     status = "#{DeckHome.name}: #{status}" if DeckHome.on?
-    DeckStyle.write(bmp, 18, 12, 70, _INTL("Link"), :accent)
     wides = parts.map { |name, _rows| bmp.text_size(name).width + 20 }
     x = 494 - wides.sum - 8 * (wides.length - 1)
+    DeckStyle.write(bmp, 18, 12, x - 26, _INTL("Wi-Fi Link"), :accent)
     parts.each_with_index do |(name, _rows), i|
       if i == @side
         bmp.fill_rect(x, 16, wides[i], 24, DeckTheme[:edge])
@@ -72694,7 +72694,7 @@ class TilingCardsPauseMenu_Scene
   def initializeMenuButtons
     deck_buttons_before_link
     return if !DeckStyle.on? || !@cardButtons || @cardButtons.key?(:LINK) || !$Trainer
-    entry = { :label => _INTL("Link"), :press_proc => proc { |scene|
+    entry = { :label => _INTL("Wi-Fi Link"), :press_proc => proc { |scene|
       pbPlayDecisionSE
       begin
         scene.deck_visible(false) if scene.respond_to?(:deck_visible)
@@ -74734,4 +74734,201 @@ def globalMessageReplacements(message)
   $PokemonGlobal.instance_variable_set(:@deck_perfect_told, true)
   message.sub!("You perfected the fight!", "You perfected the fight! You get a bonus when nobody on your team faints.") if !told && $Trainer.badge_count == 0
   return message
+end
+
+#===============================================================================
+# Tectonic+ 1.6.22: QUICKER. Doors without a full memory cleanup each time, game data kept in order
+# rather than sorted again for every look through it, and no counting the Pokédex every frame
+#===============================================================================
+module GameData
+  module ClassMethods
+    def each
+      data = self::DATA
+      if !@deck_order || @deck_order[0] != data.object_id || @deck_order[1] != data.length
+        keys = data.keys.sort { |a, b| data[a].id_number <=> data[b].id_number }
+        @deck_order = [data.object_id, data.length, keys.reject { |key| key.is_a?(Integer) }]
+      end
+      @deck_order[2].each { |key| yield data[key] }
+    end
+  end
+end
+
+class Player < Trainer
+  class Pokedex
+    alias_method :deck_count_before_kept, :count_species if !method_defined?(:deck_count_before_kept) && !private_method_defined?(:deck_count_before_kept)
+    def count_species(hash, region = -1)
+      return deck_count_before_kept(hash, region) if region != -1 || !hash.is_a?(Hash)
+      kept = (DeckQuick.counts[hash.object_id] ||= [])
+      now = [hash.length, hash.each_value.count { |one| one }]
+      return kept[1] if kept[0] == now
+      DeckQuick.counts.clear if DeckQuick.counts.length > 8   # Old saves' and partners' ones
+      total = deck_count_before_kept(hash, region)
+      DeckQuick.counts[hash.object_id] = [now, total]
+      return total
+    end
+  end
+end
+
+module DeckQuick
+  # A full cleanup stops everything for a tenth of a second. It comes once this much has piled up
+  # behind doors: pictures let go of, in bytes, or this many doors
+  MOST_BYTES = 160 * 1024 * 1024 unless const_defined?(:MOST_BYTES, false)
+  MOST_DOORS = 12 unless const_defined?(:MOST_DOORS, false)
+  @counts = {}
+  @bytes = @doors = 0
+  class << self
+    attr_reader :counts
+
+    # What letting go of these pictures leaves to be cleaned up
+    def let_go(pictures)
+      @bytes += pictures.sum { |one| one.is_a?(Bitmap) && !one.disposed? ? one.width * one.height * 4 : 0 }
+      @doors += 1
+      full = @bytes > MOST_BYTES || @doors >= MOST_DOORS
+      @bytes = @doors = 0 if full
+      return full
+    end
+  end
+end
+
+module RPG
+  module Cache
+    class << self
+      alias_method :deck_clear_before_quick, :clear if !method_defined?(:deck_clear_before_quick)
+      def clear
+        return deck_clear_before_quick if !@cache || DeckQuick.let_go(@cache.values)
+        fogs = @cache.select { |key, one| key.is_a?(String) && key.start_with?("Graphics/Fogs/") && one && !one.disposed? && one.never_dispose }
+        fogs.to_a[0...-2].each { |key, one| one.never_dispose = false; fogs.delete(key) } if fogs.length > 2
+        @cache = fogs
+        GC.start(full_mark: false)   # Only what's new, which is quick
+      end
+    end
+  end
+end
+
+module DeckCharm
+  class << self
+    alias_method :deck_moments_before_rest, :moments if !method_defined?(:deck_moments_before_rest)
+    # A few times a second is plenty
+    def moments
+      @rest = (@rest || 0) - 1
+      return if @rest > 0
+      @rest = [Graphics.frame_rate / 6, 1].max
+      deck_moments_before_rest
+    end
+  end
+end
+
+# What's worked out while one screen is being drawn is only worked out once for it
+module DeckQuick
+  @deep = 0
+  @once = {}
+  class << self
+    def once
+      @once = {} if @deep == 0
+      @deep += 1
+      return yield
+    ensure
+      @deep -= 1
+      @once = {} if @deep == 0
+    end
+
+    def keep(key)
+      return yield if @deep == 0
+      @once[key] = yield if !@once.key?(key)
+      found = @once[key]
+      return found.is_a?(Array) ? found.dup : found
+    end
+  end
+end
+
+[[DeckCharm, :title_goals], [DeckPin, :groups], [DeckPlus, :medals], [DeckCollections, :summary], [DeckCollections, :areas]].each do |from, name|
+  before = :"deck_#{name}_before_once"
+  from.singleton_class.class_eval do
+    alias_method before, name if !method_defined?(before) && !private_method_defined?(before)
+    define_method(name) { |*args| DeckQuick.keep([from, name, args]) { send(before, *args) } }
+  end
+end
+
+[[PokemonTrainerCard_Scene, :deck_redraw], [PokemonTrainerCard_Scene, :deck_pbStartScene], [DeckAchievements, :initialize], [DeckAchievements, :build], [DeckCollectionsTwo, :draw]].each do |from, name|
+  next if !from.method_defined?(name) && !from.private_method_defined?(name)
+  before = :"deck_#{name}_before_once"
+  from.class_eval do
+    alias_method before, name if !method_defined?(before) && !private_method_defined?(before)
+    define_method(name) { |*args| DeckQuick.once { send(before, *args) } }
+  end
+end
+
+# Where a place is on the Town Map never changes
+module DeckCollections
+  class << self
+    alias_method :deck_area_map_before_kept, :area_map_of if !method_defined?(:deck_area_map_before_kept)
+    def area_map_of(name)
+      @area_maps ||= {}
+      return @area_maps[name] if @area_maps.key?(name)
+      if !@area_ids   # Every place by its name, in the order they're looked through
+        @area_ids = Hash.new { |all, one| all[one] = [] }
+        DeckTrainers::LIST.each_key { |id| @area_ids[DeckTrainers.name_of(id)].push(id) if !DeckItems.homes[id] }
+        pbLoadMapInfos.each_key { |id| called = pbGetMapNameFromId(id) rescue nil; @area_ids[called].push(id) if called }
+      end
+      ids = @area_ids.key?(name) ? @area_ids[name].uniq : []
+      return @area_maps[name] = ids.find { |id| (getDisplayedPositionOfGameMap(id) rescue nil) }
+    rescue StandardError
+      return deck_area_map_before_kept(name)
+    end
+  end
+end
+
+# Each Pokémon's own shade, worked out once for each color in its picture rather than for every dot
+def shade_change(bitmap, shift)
+  mult = 1 + shift / 255.0
+  contrast = (shift * (1.0 / 2.0)).abs
+  factor = (259.0 * (contrast + 255.0)) / (255.0 * (259.0 - contrast))
+  light = Array.new(256) { |one| [[(factor * (one * mult - 128) + 128).round, 0].max, 255].min }
+  inks = Hash.new do |all, ink|
+    all[ink] = ink & 0xFF == 0 ? ink : (light[ink >> 24] << 24) | (light[(ink >> 16) & 0xFF] << 16) | (light[(ink >> 8) & 0xFF] << 8) | (ink & 0xFF)
+  end
+  bitmap.raw_data = bitmap.raw_data.unpack("N*").map { |ink| inks[ink] }.pack("N*")
+end
+
+# The last few big pictures stay ready, for going back and forth between Pokémon and pages
+module DeckPortraits
+  MOST = 24 unless const_defined?(:MOST, false)
+  @kept = {}
+  class << self
+    def key(pokemon, rest)
+      who = if pokemon.is_a?(Pokemon)
+              [pokemon.species, pokemon.form, pokemon.gender, pokemon.shiny?, pokemon.egg?, pokemon.personalID, pokemon.shadeShift, pokemon.hueShift,
+               pokemon.boss?, pokemon.boss? ? [pokemon.bossVersion, pokemon.bossType] : nil, pokemon.instance_variable_get(:@deck_color)]
+            else
+              [pokemon.id, DeckTeamColors.now]
+            end
+      tint = DeckOutline.place && DeckOutline.tint(DeckOutline.place)
+      return [who, rest, $Options ? $Options.color_shifts : nil, tint && [tint.red, tint.green, tint.blue, tint.alpha]]
+    end
+
+    # A copy each time, as every screen puts its own away
+    def get(pokemon, rest)
+      name = key(pokemon, rest)
+      mine = @kept.delete(name)
+      mine = yield if !mine || mine.disposed?
+      return nil if !mine
+      @kept[name] = mine
+      @kept.delete(@kept.keys[0]).dispose while @kept.length > MOST
+      copy = Bitmap.new(mine.width, mine.height)
+      copy.blt(0, 0, mine, mine.rect)
+      return copy
+    end
+  end
+end
+
+module DeckStyle
+  class << self
+    alias_method :deck_portrait_before_kept, :portrait if !method_defined?(:deck_portrait_before_kept)
+    def portrait(pokemon, *rest)
+      return DeckPortraits.get(pokemon, rest) { deck_portrait_before_kept(pokemon, *rest) }
+    rescue StandardError => e
+      DeckUI.note_error("Portrait", e)
+      return deck_portrait_before_kept(pokemon, *rest)
+    end
+  end
 end

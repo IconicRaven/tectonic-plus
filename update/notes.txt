@@ -1,11 +1,17 @@
-Version 1.6.22
-- Play with friends anywhere! Link in the Start menu has a new Online page. Get a Friend Code, add friends, and trade or battle over the internet.
+Version 1.6.23
+- Play with friends anywhere! Wi-Fi Link in the Start menu has a new Online page. Get a Friend Code, add friends, and trade or battle over the internet.
 - Mail: send Pokémon, items, notes and trainers to online friends, even while they're not playing.
 - Home Link works from anywhere with a partner who's also an online friend.
 - Wonder Trade: send a Pokémon to somebody you don't know, and get one of theirs.
 - Watch a friend's battle while they play it.
 - Tournaments with friends, for three to eight players.
 - The Trainer Board: battle trainers other players made, and put up your own.
+
+Version 1.6.22
+- Link in the Start menu is now called Wi-Fi Link.
+- Going through doors and between places takes about half as long.
+- Walking around takes much less work, which helps the battery.
+- The Trainer Card, Medals, Collections, Pokémon summaries and Learn Moves open faster, and going back to a Pokémon you just looked at is instant.
 
 Version 1.6.21
 - The first hour, checked as a new player: the opening and the Professor now call things what the menus call them, and say where they are.
