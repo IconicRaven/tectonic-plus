@@ -19068,7 +19068,7 @@ class DeckIntro
 
   # What's said, what there is to see, and whose words they are
   LINES = [
-    [/features to help/, :world, :tips], [/What Next\?/, :lost, :tips], [/in the <imp>(?:Game State|Quest Log)/, :found, :tips], [/Battle Guide/, :battle, :tips],
+    [/features to help/, :world, :tips], [/What Next\?|Field Report/, :lost, :tips], [/in the <imp>(?:Game State|Quest Log)|in <imp>Collections/, :found, :tips], [/Battle Guide/, :battle, :tips],
     [/under <imp>Guides/, :books, :tips], [/the DexNav/, :search, :tips], [/stay as Prime/, :prime, :tips], [/try again right away/, :again, :tips],
     [/in Guides, under/, :again, :tips], [/what do you look like/, :looks, :tips], [/Ring ring/, :ring, :phone], [/arrange for a ship/, :professor, :professor],
     [/What was your name/, :professor, :professor], [/So you're/, :professor, :professor], [/what is your name, then/, :professor, :professor],
@@ -19080,8 +19080,8 @@ class DeckIntro
   # Tectonic's, a page each, with the names its menus have now
   SHORTER = [
     [/features to help/, "Pokémon Tectonic has features to help you find your way in its open world."],
-    [/What Next\?.*feature tells/m, "If you get lost, <imp>What Next?</imp> tells you how to go on with the story."],
-    [/found in the <imp>(?:Game State|Quest Log)/, "It's in the <imp>Quest Log</imp>."],
+    [/What Next\?.*feature tells/m, "If you get lost, press [L1]. The <imp>Field Report</imp> shows your quest and which way to go."],
+    [/found in the <imp>(?:Game State|Quest Log)/, "Every quest you take on is kept in <imp>Collections</imp>, under Quests."],
     [/Battle Guide.*explains/m, "The <imp>Battle Guide</imp> explains how battles work, and what's new in Tectonic."],
     [/found in the <imp>Documents/, "It's under <imp>Guides</imp> in the Start menu."]
   ].freeze unless const_defined?(:SHORTER, false)
@@ -19579,7 +19579,7 @@ if !DeckIntro.const_defined?(:HOOKED, false)
     DeckIntro::NEWS.each { |line| pbMessage(DeckUI.iconize(_INTL(line))) } if look   # The last thing before it's about you
     message = "So, what do you look like? You can change everything about this later, too." if look
     shorter = DeckIntro::SHORTER.find { |line, _words| message =~ line } if !commands
-    message = _INTL(shorter[1]) if shorter
+    message = DeckUI.iconize(_INTL(shorter[1])) if shorter
     DeckIntro.now.say(message)
     if !look && !commands
       parts = DeckIntro.pages(message)
@@ -27415,12 +27415,13 @@ module DeckTips
     bmp = sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
     bmp.fill_rect(bmp.rect, Color.new(0, 0, 0, 100))
     pbSetSystemFont(bmp)
-    lines = DeckStyle.count_lines(bmp, text, 432)
+    text = DeckUI.iconize(text.sub(/\ANew: /, ""))
+    lines = DeckStyle.count_lines(bmp, text, 412)
     tall = 56 + lines * 26
     top = (384 - tall) / 4 * 2
     DeckStyle.box(bmp, 32, top, 448, tall, DeckTheme[:edge], DeckTheme[:box])
-    DeckUI.tiny_text(bmp, 48, top + 12, "NEW", DeckTheme[:good])
-    DeckStyle.write_marked(bmp, 48, top + 24, 420, lines * 26 + 8, text.sub(/\ANew: /, ""))
+    DeckUI.tiny_text(bmp, 48, top + 12, "TIP", DeckTheme[:good])
+    DeckStyle.write_marked(bmp, 48, top + 24, 420, lines * 26 + 8, text)
     reader = Object.new
     reader.define_singleton_method(:deck_hints) { [[:A, "Got It"]] }
     before = DeckStyle.reader
@@ -40078,7 +40079,7 @@ class PokemonTrainerCard_Scene
     $PokemonGlobal.startTime = Time.now if !$PokemonGlobal.startTime
     rows = [["ID No.", format("%05d", $Trainer.public_ID)], ["Time", getSaveDurationLabel], ["", "$#{$Trainer.money.to_s_formatted}"],
             ["Since", $PokemonGlobal.startTime.strftime("%b '%y")]]
-    rows.push(["Level Cap", getLevelCap.to_s]) if LEVEL_CAPS_USED && getLevelCap.to_i > 0
+    rows.push(["Level Cap", getLevelCap.to_s]) if LEVEL_CAPS_USED && getLevelCap.to_i > 0 && !$Trainer.party.empty?   # It's set with your first Pokémon
     rows.each_with_index do |(name, value), i|
       y = 250 + i * (rows.length > 4 ? 24 : 29)
       # Money can fill the whole line, and its sign says what it is
@@ -47501,6 +47502,12 @@ class DeckCollectionsTwo
       y += 26
     end
     y += 4
+    story = cat == :quests && $main_quest_tracker ? $main_quest_tracker.getCurrentStageName.to_s.gsub(/<\/?\w+>/, "") : ""
+    if !story.empty?   # The story comes first, even with nothing else going on
+      DeckStyle.write(bmp, PAGE_X, y, PAGE_WIDE, _INTL("Main Story"), :gold)
+      DeckEffects.write(bmp, PAGE_X, y + 26, PAGE_WIDE, story, :text)
+      y += 58
+    end
     heading, none = case cat
                     when :quests then [_INTL("In progress"), _INTL("No quests right now")]
                     when :achievements then [@close ? _INTL("Almost there") : _INTL("In progress"), _INTL("Nothing started yet")]
@@ -72756,4 +72763,86 @@ module Graphics
       deck_update_before_written(*args)
     end
   end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.21: THE FIRST HOUR. A new save doesn't get pop-ups for what another save on the
+# same Deck did, the Quest Log opens on the story until there are quests, and people call things
+# what the menus call them
+#===============================================================================
+module DeckFirstHour
+  # Tectonic's medals and the photos belong to the Deck, not to one save
+  SHARED = ["Completionist", "Shutterbug", "Achiever", "Photographer", "Photo Tour"].freeze unless const_defined?(:SHARED, false)
+
+  module_function
+
+  # Once for each new save, before its first medal
+  def settle
+    return if !$PokemonGlobal || !$Trainer || $PokemonGlobal.instance_variable_get(:@deck_settled)
+    $PokemonGlobal.instance_variable_set(:@deck_settled, true)
+    return if !$Trainer.party.empty? || $Trainer.badge_count > 0
+    DeckPlus.ranked_rows.each do |row|
+      next if !SHARED.include?(row[:name])
+      (1..row[:rank]).each { |rank| DeckPlus.known.push("#{row[:name]}:#{rank}") }
+    end
+    DeckPlus.known.concat(DeckPlus.medals.select { |row| row[2] && SHARED.include?(row[1]) }.map { |row| row[1] })
+    DeckPlus.known.uniq!
+    DeckCharm.known_titles.concat((SHARED & DeckCharm.earned_titles) - DeckCharm.known_titles)
+  rescue StandardError => e
+    DeckUI.note_error("New save's medals", e)
+  end
+end
+
+module DeckPlus
+  class << self
+    alias_method :deck_tick_before_settle, :tick if !method_defined?(:deck_tick_before_settle)
+    def tick
+      DeckFirstHour.settle
+      deck_tick_before_settle
+    end
+  end
+end
+
+class QuestList_Scene
+  alias_method :deck_start_before_story, :deck_pbStartScene if !method_defined?(:deck_start_before_story)
+  def deck_pbStartScene(*args)
+    result = deck_start_before_story(*args)
+    if next_tab? && @tab == 1 && @quests[1] && @quests[1].empty?
+      @tab = 0
+      draw_sheet
+    end
+    return result
+  end
+end
+
+alias deck_first_hour_messages globalMessageReplacements if !defined?(deck_first_hour_messages)
+def globalMessageReplacements(message)
+  message = deck_first_hour_messages(message)
+  return message if message.frozen?
+  message.gsub!("look them up in your MasterDex, using the <imp>search feature</imp>.", "look them up in your MasterDex, under <imp>Guides</imp>.")
+  return message
+end
+
+# The tips, with the buttons shown and nothing that isn't there any more. Settings says it all itself
+module DeckTips
+  words = WORDS.reject { |key, _words| key == :settings }.merge(
+    :pc      => "[R2] changes what you see about each Pokémon: details, gifts, tags, moves, evolutions or origin.",
+    :party   => "Level Up uses stored Exp. and Exp. Candies to reach the level you pick. [Y] moves Pokémon around.",
+    :journey => "Everything worth remembering is kept here. [L1] and [R1] show just Pokémon, badges, medals or photos.",
+    :album   => "[Y] sorts your photos by place. On a photo, it hides or shows where and when you took it.",
+    :tags    => "Tags are labels you make up. Protect one in Manage Tags, and Pokémon with it can't be donated."
+  )
+  remove_const(:WORDS)
+  WORDS = words.freeze
+end
+
+# What perfecting means, the first time it happens
+alias deck_perfect_messages globalMessageReplacements if !defined?(deck_perfect_messages)
+def globalMessageReplacements(message)
+  message = deck_perfect_messages(message)
+  return message if message.frozen? || !message.include?("You perfected the fight!") || !$PokemonGlobal || !$Trainer
+  told = $PokemonGlobal.instance_variable_get(:@deck_perfect_told)
+  $PokemonGlobal.instance_variable_set(:@deck_perfect_told, true)
+  message.sub!("You perfected the fight!", "You perfected the fight! You get a bonus when nobody on your team faints.") if !told && $Trainer.badge_count == 0
+  return message
 end
