@@ -19068,7 +19068,7 @@ class DeckIntro
 
   # What's said, what there is to see, and whose words they are
   LINES = [
-    [/features to help/, :world, :tips], [/What Next\?|Field Report/, :lost, :tips], [/in the <imp>(?:Game State|Quest Log)|in <imp>Collections/, :found, :tips], [/Battle Guide/, :battle, :tips],
+    [/features to help/, :world, :tips], [/What Next\?|Field Report/, :lost, :tips], [/in the <imp>(?:Game State|Quest Log)|under <imp>Quests/, :found, :tips], [/Battle Guide/, :battle, :tips],
     [/under <imp>Guides/, :books, :tips], [/the DexNav/, :search, :tips], [/stay as Prime/, :prime, :tips], [/try again right away/, :again, :tips],
     [/in Guides, under/, :again, :tips], [/what do you look like/, :looks, :tips], [/Ring ring/, :ring, :phone], [/arrange for a ship/, :professor, :professor],
     [/What was your name/, :professor, :professor], [/So you're/, :professor, :professor], [/what is your name, then/, :professor, :professor],
@@ -19081,7 +19081,7 @@ class DeckIntro
   SHORTER = [
     [/features to help/, "Pokémon Tectonic has features to help you find your way in its open world."],
     [/What Next\?.*feature tells/m, "If you get lost, press [L1]. The <imp>Field Report</imp> shows your quest and which way to go."],
-    [/found in the <imp>(?:Game State|Quest Log)/, "Every quest you take on is kept in <imp>Collections</imp>, under Quests."],
+    [/found in the <imp>(?:Game State|Quest Log)/, "Every quest you take on is kept under <imp>Quests</imp> in the Start menu."],
     [/Battle Guide.*explains/m, "The <imp>Battle Guide</imp> explains how battles work, and what's new in Tectonic."],
     [/found in the <imp>Documents/, "It's under <imp>Guides</imp> in the Start menu."]
   ].freeze unless const_defined?(:SHORTER, false)
@@ -46721,7 +46721,7 @@ class DeckCollectionsTwo
   ROW = 26 unless const_defined?(:ROW, false)
   SHOWN = 9 unless const_defined?(:SHOWN, false)
   CATS = [[:next, "Next Up"], [:areas, "Areas"], [:trainers, "Trainers"], [:pokemon, "Pokémon"], [:legends, "Legendaries"],
-          [:shiny, "Shiny Record"], [:quests, "Quests"]].freeze unless const_defined?(:CATS, false)   # Achievements are in Records
+          [:shiny, "Shiny Record"]].freeze unless const_defined?(:CATS, false)   # Quests have their own row in the Start menu   # Achievements are in Records
   LISTS = [:next, :areas, :trainers].freeze unless const_defined?(:LISTS, false)
   ABOUT = { :next => "What you're closest to finishing.", :areas => "Earn up to three stars in every area.",
             :trainers => "Beat every trainer without a faint.", :pokemon => "Catch every kind of Pokémon.",
@@ -62441,7 +62441,7 @@ module DeckCharm
 end
 
 class DeckAchievements
-  WIDE = 7 unless const_defined?(:WIDE, false)
+  WIDE = 6 unless const_defined?(:WIDE, false)
   TALL = 3 unless const_defined?(:TALL, false)
 
   def initialize
@@ -62625,17 +62625,17 @@ class DeckAchievements
     @right_top = row if row < @right_top
     @right_top = [[@right_top, rows - TALL].min, 0].max
     (list[@right_top * WIDE, WIDE * TALL] || []).each_with_index do |entry, i|
-      x, y = 8 + i % WIDE * 70, 50 + i / WIDE * 80
+      x, y = 12 + i % WIDE * 80, 52 + i / WIDE * 80
       here = @right_top * WIDE + i == @right
-      DeckStyle.box(bmp, x, y, 68, 80, DeckTheme[:edge], DeckTheme[:lit]) if here
-      DeckMedals.draw(bmp, x, y + 2, entry, secret?(entry))
-      if starred?(entry) && !bars? then DeckUI.shown_badge(bmp, x + 50, y + 2)   # On the card
-      elsif starred?(entry) then DeckUI.pushpin(bmp, x + 48, y + 2)   # Pinned
+      DeckStyle.box(bmp, x, y, 76, 76, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])   # Like the big one in Your Journey
+      DeckMedals.draw(bmp, x + 4, y + 2, entry, secret?(entry))
+      if starred?(entry) && !bars? then DeckUI.shown_badge(bmp, x + 58, y + 2)   # On the card
+      elsif starred?(entry) then DeckUI.pushpin(bmp, x + 56, y + 2)   # Pinned
       end
       far = bars? && !secret?(entry) && !DeckPin.finished?(entry) ? DeckPin.progress(entry) : nil
       next if !far || far[0] < 1   # How far along, under it
-      bmp.fill_rect(x + 10, y + 72, 48, 4, DeckTheme[here ? :page : :slot])
-      bmp.fill_rect(x + 10, y + 72, [48 * far[0] / far[1] / 2 * 2, 2].max, 4, DeckTheme[:edge])
+      bmp.fill_rect(x + 14, y + 70, 50, 4, DeckTheme[:page])
+      bmp.fill_rect(x + 14, y + 70, [50 * far[0] / far[1] / 2 * 2, 2].max, 4, DeckTheme[:edge])
     end
     if rows > TALL   # How far down you are
       bmp.fill_rect(500, 54, 4, 232, DeckTheme[:slot])
@@ -65135,7 +65135,8 @@ module DeckQuestLog
       pbSEPlay("GUI menu open")
       draw(sprite.bitmap, list, here)
       reader = Object.new
-      reader.define_singleton_method(:deck_hints) { list.length > 1 ? [[:DPAD, here == 0 ? "Quests" : "Quest"], [:B, "Close"]] : [[:B, "Close"]] }
+      reader.define_singleton_method(:deck_hints) { list.length > 1 ? [[:DPAD, here == 0 ? "Quests" : "Quest"], [:A, "Quests"], [:B, "Close"]] : [[:A, "Quests"], [:B, "Close"]] }
+      onward = false
       before = DeckStyle.reader
       DeckStyle.reader = reader
       DeckUI.during(:townmap) do
@@ -65143,7 +65144,11 @@ module DeckQuestLog
           Graphics.update
           Input.update
           $scene.spriteset.update if $scene.respond_to?(:spriteset) && $scene.spriteset rescue nil
-          if Input.trigger?(Input::BACK) || Input.trigger?(Input::USE) || DeckUI.trigger?(DeckUI.shown(:VIEW))
+          if Input.trigger?(Input::USE)
+            pbPlayDecisionSE
+            onward = true
+            break
+          elsif Input.trigger?(Input::BACK) || DeckUI.trigger?(DeckUI.shown(:VIEW))
             pbPlayCloseMenuSE
             break
           elsif list.length > 1 && (Input.trigger?(Input::LEFT) || Input.trigger?(Input::RIGHT))
@@ -65161,6 +65166,7 @@ module DeckQuestLog
         sprite.dispose
         viewport.dispose
       end
+      DeckQuestBook.new.main if onward
     end
 
     # [heading, color, name, what to do, the way there, its arrow]
@@ -72226,7 +72232,7 @@ end
 
 #===============================================================================
 # Tectonic+ 1.6.14: A FIELD REPORT ON ONE PAGE: the main story, and the one quest you've pinned. With every
-# active quest to flip through it was too much. They're all still in Collections, where Y pins one
+# active quest to flip through it was too much. They're all in Quests, where Y pins one
 #===============================================================================
 module DeckQuestLog
   class << self
@@ -72288,7 +72294,7 @@ module DeckQuestLog
       y = top + 40
       [story, quest].compact.each { |one| y = draw_block(bmp, one, y, all[:pitch]) }
       if all[:hint]
-        DeckStyle.write(bmp, left, y - 3, wide, _INTL("Pin a quest with Y, in Collections."), :faint)
+        DeckStyle.write(bmp, left, y - 3, wide, _INTL("Pin a quest with {1}, in Quests.", DeckUI.iconize("[Y]")), :faint)
         y += 28
       end
       if !counts.empty?
@@ -73041,5 +73047,409 @@ module DeckStyle
       DeckUI.note_error("Portrait", e)
       return deck_portrait_before_kept(pokemon, *rest)
     end
+  end
+end
+
+#===============================================================================
+# Tectonic+ 1.6.23: QUESTS, IN THE START MENU. The story is always first, then the quest you've pinned, then
+# the others, each with whoever asked you. Below is where to go and which way it is, and A tells the story of
+# it. It's also one press from the Field Report, and it takes the old Quest Log's place everywhere
+#===============================================================================
+class DeckQuestBook
+  PAGES = [[:now, "Quests", 6], [:done, "Finished", 12]].freeze unless const_defined?(:PAGES, false)
+  SHOWN = 3 unless const_defined?(:SHOWN, false)
+  TALL = 42 unless const_defined?(:TALL, false)
+  # Who asked, by the name of their picture on the map. Those you only know as ??? stay that way
+  FACES = {
+    :QUEST_GYM_AVATARS_1 => "Leader_Lambert", :QUEST_GYM_AVATARS_2 => "Leader_Eko", :QUEST_GYM_AVATARS_3 => "Leader_Helena",
+    :QUEST_GYM_AVATARS_4 => "Leader_Rafael", :QUEST_GYM_AVATARS_5 => "Leader_Zoe", :QUEST_GYM_AVATARS_6 => "Leader_Noel",
+    :QUEST_GYM_AVATARS_7 => "Leader_Victoire", :QUEST_GYM_AVATARS_8 => "Leader_Samorn", :QUEST_LOST_GROWLITHE => "SCHOOLKID_M2",
+    :QUEST_DIGIT_SLIPS => "RANGER_M", :QUEST_POKEMON_MASTER => "NPC05", :QUEST_SUS_PACKAGE => "NPC_095",
+    :QUEST_MEMORY_LANE => "COWGIRL", :QUEST_AGRAVELER => "SCIENTIST_M2", :QUEST_ABSOLUS => "WORKER3",
+    :QUEST_AEGIS_FRAUD => "POKEMONBREEDER_F2", :QUEST_MALASADAS => "DRAGONTAMER", :QUEST_NOVO_WREATHS => "LADY",
+    :QUEST_CROBAT => "RANGER_F2", :QUEST_BEARTIC => "RANGER_M3", :QUEST_MAROMATISSE => "RANGER_M2",
+    :QUEST_MONKES => "RANGER_F4", :QUEST_LEGEND_DRAGON_ISLE => "SAMORNHUSBAND", :QUEST_LEGEND_VOLCANION2 => "SEEKER_Nora",
+    :QUEST_BATTLE_LAB => "SCIENTIST_F2", :QUEST_SHOW_LEGEND => "SOCIALITE3", :QUEST_LEGEND_VICTINI => "SCHOOLKID_M",
+    :QUEST_LEGEND_MAGEARNA => "FAIRYTALEGIRL", :QUEST_LEGEND_LUGIA => "NPC38", :QUEST_LEGEND_EVENTIDE => "FORMERCHAMP_Chara",
+    :QUEST_LEGEND_ATOLL => "FORMERCHAMP_Vincent", :QUEST_LEGEND_GENIES => "TOOLSNERD", :QUEST_JOVAN => "TOOLSNERD",
+    :QUEST_FORMER_ANSEL => "FORMERCHAMP_Ansel", :QUEST_FORMER_PRAVEEN => "FORMERCHAMP_Ansel", :QUEST_FORMER_SCILLA => "FORMERCHAMP_Scilla",
+    :QUEST_FORMER_CHARA => "FORMERCHAMP_Scilla", :QUEST_FORMER_ELISE => "FORMERCHAMP_Elise", :QUEST_FORMER_VINCENT => "FORMERCHAMP_Elise",
+    :QUEST_FORMER_CASEY => "FORMERCHAMP_Casey", :QUEST_STONES_KILNA => "RANGER_F", :QUEST_STONES_SVAIT => "RICHBOY2",
+    :QUEST_LEGEND_CLONE => "DRHEKATA", :QUEST_VANYA_TAO_TRIO => "CHAMPION_Vanya",
+    :QUEST_HIDE_AND_SEEK => "DP_Beta000", :QUEST_IMOGENE => "TRAINER_ImogeneB", :QUEST_ALESSA => "Trainer_Alessa",
+    :QUEST_SKYLER => "Trainer_Skyler", :QUEST_KEONI => "Trainer_Keoni", :QUEST_EIFION => "Trainer_Eifion",
+    :QUEST_CANDY => "Trainer_Candy"
+  }.freeze unless const_defined?(:FACES, false)
+
+  class << self
+    attr_accessor :last
+
+    def fresh
+      log = $PokemonGlobal && $PokemonGlobal.quests
+      return log && log.active_quests ? log.active_quests.count { |quest| quest.new } : 0
+    rescue StandardError
+      return 0
+    end
+  end
+
+  def initialize
+    @page = @here = @top = @age = 0
+    @spots = {}
+    @faces = {}
+    @maps = {}
+  end
+
+  def kind; return PAGES[@page][0]; end
+  def now; return list[@here]; end
+  def pinned?(one); return one[:quest] && one[:state] == :active && $PokemonGlobal.quests.selected_quest_id == one[:quest].id; end
+
+  def list
+    return @lists[kind] if @lists && @lists[kind]
+    @lists ||= {}
+    log = $PokemonGlobal.quests
+    found = []
+    if kind == :now
+      found.push({ :state => :story, :name => DeckStory.name, :words => DeckStory.help }) if DeckStory.stage
+      DeckQuestLog.quests.each { |quest| found.push(about(quest, :active)) }   # The pinned one is first
+    else
+      every = log.completed_quests.map { |quest| [quest, :done] } + log.failed_quests.map { |quest| [quest, :failed] }
+      every.sort_by { |quest, _state| -quest.time.to_i }.each { |quest, state| found.push(about(quest, state)) }
+    end
+    return @lists[kind] = found
+  rescue StandardError => e
+    DeckUI.note_error("Quests", e)
+    return @lists[kind] = found || []
+  end
+
+  def about(quest, state)
+    place = state == :active ? $quest_data.getStageLocation(quest.id, quest.stage).to_s : quest.location.to_s
+    return { :state => state, :quest => quest, :name => $quest_data.getName(quest.id), :place => plain(place),
+             :words => state == :active ? plain($quest_data.getStageDescription(quest.id, quest.stage)) : nil,
+             :story => plain($quest_data.getQuestDescription(quest.id, quest.stage)), :giver => plain($quest_data.getQuestGiver(quest.id)),
+             :prize => plain($quest_data.getQuestReward(quest.id)) }
+  end
+
+  def plain(words)
+    words = words.to_s.strip
+    return ["", "nil", "???"].include?(words) ? nil : words
+  end
+
+  #--- Running
+
+  def main
+    pbFadeOutIn do
+      @viewport = Viewport.new(0, 0, Graphics.width, Graphics.height)
+      @viewport.z = 99_999
+      @sprite = Sprite.new(@viewport)
+      @sprite.bitmap = Bitmap.new(Graphics.width, Graphics.height)
+      @walker = Sprite.new(@viewport)
+      @walker.z = 1
+      hints
+      draw
+    end
+    DeckUI.during(:quest_book) { run }
+  ensure
+    pbFadeOutIn do
+      @faces.each_value { |one| one.dispose if one && !one.disposed? }
+      DeckPlacePicture.forget
+      if @sprite
+        @walker.dispose
+        @sprite.bitmap.dispose
+        @sprite.dispose
+        @viewport.dispose
+      end
+    end
+  end
+
+  def hints
+    found = [[:L1, ""], [:R1, "Page"]]
+    found.push([:A, @told ? "What to Do" : "Story"]) if now && now[:state] == :active
+    found.push([:Y, pinned?(now) ? "Unpin" : "Pin"]) if now && now[:state] == :active
+    DeckUI::HINTS[:quest_book] = found + [[:B, "Back"]]
+  end
+
+  def run
+    resting = 0
+    loop do
+      Graphics.update
+      Input.update
+      walk
+      side = Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::LEFT) ? -1 : Input.trigger?(Input::JUMPDOWN) || Input.trigger?(Input::RIGHT) ? 1 : 0
+      step = Input.repeat?(Input::UP) ? -1 : Input.repeat?(Input::DOWN) ? 1 : 0
+      if Input.trigger?(Input::BACK)
+        pbPlayCloseMenuSE
+        break
+      elsif side != 0
+        @spots[kind] = [@here, @top]
+        @page = (@page + side) % PAGES.length
+        @here, @top = @spots[kind] || [0, 0]
+        @told = false
+        pbSEPlay("GUI summary change page")
+      elsif Input.trigger?(Input::USE) && now && now[:state] == :active
+        @told = !@told
+        pbPlayDecisionSE
+      elsif Input.trigger?(Input::SPECIAL) && now && now[:state] == :active then pin
+      elsif step != 0 && list.length > 1
+        there = DeckWrap.row(@here, step, 1, list.length)
+        next if there == @here
+        @here = there
+        @told = false
+        pbPlayCursorSE
+      else   # The place is painted once the cursor rests, so going down the list stays smooth
+        resting += 1
+        draw if resting == 4 && @waiting
+        next
+      end
+      resting = 0
+      hints
+      draw(false)
+    end
+  end
+
+  def pin
+    one = now
+    log = $PokemonGlobal.quests
+    pinned?(one) ? pbPlayCancelSE : pbPlayDecisionSE
+    log.selected_quest_id = pinned?(one) ? 0 : one[:quest].id
+    @lists = nil
+    @here = list.index { |other| other[:quest].equal?(one[:quest]) && other[:quest] } || 0
+  end
+
+  # Whoever you're on walks in place
+  def walk
+    return if !@walker.visible || DeckUI.setting(:motion) != 0
+    @age += 1
+    @walker.src_rect.x = @age / [Graphics.frame_rate / 6, 1].max % 4 * @walker.src_rect.width
+  end
+
+  #--- Drawing
+
+  def face(one)
+    name = one[:quest] && FACES[one[:quest].id]
+    return nil if !name
+    return @faces[name] if @faces.key?(name)
+    return @faces[name] = pbResolveBitmap("Graphics/Characters/" + name) ? Bitmap.new("Graphics/Characters/" + name) : nil
+  rescue StandardError
+    return @faces[name] = nil
+  end
+
+  # How much is empty over someone's head, and how tall they are, in every step they take
+  def span(picture)
+    @sizes ||= {}
+    return @sizes[picture.object_id] if @sizes[picture.object_id]
+    wide, tall = picture.width, picture.height / 4
+    dots = picture.raw_data.unpack("N*")
+    rows = (0...tall).select { |y| dots[y * wide, wide].any? { |dot| dot & 0xFF > 60 } }
+    rows = [0, tall - 1] if rows.empty?
+    return @sizes[picture.object_id] = [rows[0] / 2 * 2, (rows[-1] - rows[0] / 2 * 2 + 2) / 2 * 2]
+  end
+
+  def cap?; return LEVEL_CAPS_USED && getLevelCap.to_i > 0 && !$Trainer.party.empty?; end
+
+  # Mostly nothing, or nothing but black
+  def empty?(picture)
+    dots = picture.raw_data.unpack("N*")
+    return dots.count { |dot| dot & 0xFF > 60 && dot >> 8 != 0 } < dots.length / 3
+  end
+
+  def middle(bmp, x, y, wide, words, ink)
+    return DeckStyle.write(bmp, x, y, wide, words, ink, 1) if bmp.text_size(words).width <= wide
+    DeckEffects.write(bmp, x, y, wide, words, ink)
+  end
+
+  def icon(bmp, number, x, y, strong)
+    sheet = (Bitmap.new("Graphics/Pictures/collections_plus") rescue nil)
+    return if !sheet
+    bmp.blt(x, y, sheet, Rect.new(number * 28, 0, 28, 28), strong)
+    sheet.dispose
+  end
+
+  def draw(ready = true)
+    bmp = @sprite.bitmap
+    bmp.clear
+    bmp.fill_rect(bmp.rect, DeckTheme[:page])
+    pbSetSystemFont(bmp)
+    DeckStyle.box(bmp, 4, 8, 504, 210, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 222, 504, 154, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 12, 14, 488, 36, DeckTheme[:edge], DeckTheme[:box])
+    DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckTheme[:accent], nil)
+    DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckTheme[:accent], nil)
+    DeckStyle.write(bmp, 150, 16, 212, _INTL(PAGES[@page][1]), :accent, 1)
+    done, all = DeckCollections.summary(:quests)
+    DeckStyle.write(bmp, 366, 16, 100, kind == :done ? "#{done}/#{all}" : _INTL("{1} active", list.count { |one| one[:state] == :active }), :text, 2)
+    PAGES.each_with_index do |(_kind, _name, number), i|
+      x = 224 + i * 36
+      DeckStyle.box(bmp, x - 2, 54, 32, 32, DeckStyle[:edge], DeckStyle[:lit]) if i == @page
+      icon(bmp, number, x, 56, i == @page ? 255 : 150)
+    end
+    @walker.visible = @waiting = false
+    if list.empty?
+      DeckStyle.write(bmp, 16, 134, 480, kind == :done ? _INTL("Nothing finished yet") : _INTL("No quests right now"), :soft, 1)
+      return DeckStyle.write_block(bmp, 24, 250, 464, 100, kind == :done ? _INTL("Every quest you finish is kept here, to look back on.") : _INTL("Talk to people wherever you go. Some of them could use a hand."), true)
+    end
+    @top = @top.clamp(@here - SHOWN + 1, @here).clamp(0, [list.length - SHOWN, 0].max)
+    list[@top, SHOWN].each_with_index { |one, i| draw_row(bmp, one, 88 + i * TALL, @top + i == @here) }
+    if list.length > SHOWN
+      bmp.fill_rect(498, 90, 4, 122, DeckStyle[:slot])
+      size = [122 * SHOWN / list.length / 2 * 2, 12].max
+      bmp.fill_rect(498, 90 + (122 - size) * @top / (list.length - SHOWN) / 2 * 2, 4, size, DeckStyle[:soft])
+    end
+    one = now
+    one[:state] == :active && !@told || one[:state] == :story ? draw_next(bmp, one, ready) : draw_story(bmp, one)
+    one[:quest].new = false if one[:quest]
+  end
+
+  def draw_row(bmp, one, y, here)
+    DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+    picture = face(one)
+    if picture
+      from, tall = span(picture)
+      wide, tall = picture.width / 4, [tall, 38].min   # Head and shoulders, for the tall ones
+      x = 50 - wide / 4 * 2
+      top = y + 2 + (38 - tall) / 2 * 2
+      if here
+        @walker.bitmap = picture
+        @walker.src_rect.set(0, from, wide, tall)
+        @walker.x, @walker.y = x, top
+        @walker.visible = true
+      else bmp.blt(x, top, picture, Rect.new(0, from, wide, tall), one[:state] == :active ? 255 : 170)
+      end
+    elsif one[:state] == :done then DeckUI.paint(bmp, DeckThree::TICK, 40, y + 14, 2, DeckTheme[:good], nil)
+    else DeckUI.paint(bmp, DeckQuestLog::MARK, 44, y + 12, 2, one[:state] == :story ? DeckStyle[:gold] : DeckTheme[one[:state] == :active ? :accent : :faint], nil)
+    end
+    tag, color = if one[:state] == :story then [_INTL("Main Story"), :gold]
+                 elsif one[:state] == :done then [_INTL("Done"), :good]
+                 elsif one[:state] == :failed then [_INTL("Failed"), :faint]
+                 elsif pinned?(one) then [_INTL("Pinned"), :good]
+                 elsif one[:quest].new then [_INTL("New"), :good]
+                 end
+    side = tag ? bmp.text_size(tag).width + 4 : 0
+    DeckStyle.write(bmp, 486 - side, y + 5, side, tag, color, 2) if tag
+    DeckUI.pushpin(bmp, 462 - side, y + 11) if pinned?(one)
+    DeckEffects.write(bmp, 84, y + 5, 392 - side - (pinned?(one) ? 26 : 0), one[:name], here ? :here : :soft)
+  end
+
+  # Where the place is, if you've been there. "Velenz, Rafael's House" is a house in Velenz
+  def map_of(place)
+    return nil if !place
+    return @maps[place] if @maps.key?(place)
+    names = [place, *place.split(",").map(&:strip).reverse].map(&:downcase).uniq
+    ids = pbLoadMapInfos.keys
+    @called ||= ids.group_by { |id| (pbGetMapNameFromId(id) rescue "").to_s.downcase }
+    found = names.map { |name| (@called[name] || []).find { |id| $PokemonGlobal.visitedMaps[id] } }.compact.first
+    return @maps[place] = found
+  rescue StandardError
+    return @maps[place] = nil
+  end
+
+  # What to do, and which way it is
+  def draw_next(bmp, one, ready)
+    if one[:state] == :story
+      place = DeckStory::WHERE[DeckStory.stage]
+      way, arrow = DeckStory.way
+    else
+      place = one[:place]
+      place = nil if place == "Makya"   # That's everywhere
+      words, arrow = DeckQuestLog.way_to(place)
+      way = place ? (words.to_s.empty? ? place : "#{place}: #{words}") : _INTL("Anywhere in Makya")
+    end
+    left, room = 182, 312
+    help = DeckStyle.wrap(bmp, one[:words].to_s, room)
+    going = way ? DeckStyle.wrap(bmp, way, room - (arrow ? 22 : 0)) : []
+    beside = help.length + going.length <= 6
+    map = beside ? map_of(place) : nil
+    picture = map && (ready || DeckPlacePicture.ready?(map)) ? DeckPlacePicture.of(map) : nil
+    picture = nil if picture && empty?(picture)
+    @maps[place] = map = nil if map && !picture && (ready || DeckPlacePicture.ready?(map))   # Some are too small for one
+    if !map   # Nothing to show, so the words have it all
+      left, room = 18, 476
+      help = DeckStyle.wrap(bmp, one[:words].to_s, room)
+      going = way ? DeckStyle.wrap(bmp, way, room - (arrow ? 22 : 0)) : []
+    else
+      DeckStyle.box(bmp, 12, 230, 156, 96, DeckTheme[:edge], DeckTheme[:slot])
+      if picture
+        bmp.blt(14, 232, picture, picture.rect)
+      else @waiting = true
+      end
+      if one[:giver] then middle(bmp, 14, 334, 152, _INTL("For {1}", one[:giver]), :soft)
+      elsif one[:state] == :story && cap? then middle(bmp, 14, 334, 152, _INTL("Level Cap {1}", getLevelCap), :soft)
+      end
+    end
+    y = 226
+    help.each { |line| DeckStyle.write(bmp, left, y, room, line, :text); y += 24 }
+    y += 2 if help.length + going.length < 6
+    DeckUI.paint(bmp, arrow, left, y + 9, 2, DeckTheme[:accent], nil) if arrow
+    going.each { |line| DeckStyle.write(bmp, left + (arrow ? 22 : 0), y, room - (arrow ? 22 : 0), line, :accent); y += 24 }
+    return if map
+    DeckStyle.write(bmp, 18, 342, 300, _INTL("For {1}", one[:giver]), :soft) if one[:giver] && y <= 344
+    DeckStyle.write(bmp, 18, 342, 300, _INTL("Level Cap {1}", getLevelCap), :soft) if one[:state] == :story && cap? && y <= 344
+  end
+
+  # What it's about, who it's for and what you get
+  def draw_story(bmp, one)
+    picture = face(one)
+    left = 18
+    if picture
+      left = 122
+      DeckStyle.box(bmp, 12, 230, 96, 96, DeckTheme[:slot], DeckTheme[:slot])
+      from, tall = span(picture)
+      wide = picture.width / 4
+      bmp.blt((60 - wide / 2) / 2 * 2, (278 - tall / 2) / 2 * 2, picture, Rect.new(0, from, wide, tall))
+    end
+    room = 494 - left
+    time = one[:quest].time
+    day = time.respond_to?(:strftime) ? time.strftime(time.year == Time.now.year ? "%b %-d" : "%b %-d, %Y") : nil
+    words = { :active => "Started {1}", :done => "Finished {1}", :failed => "Failed {1}" }[one[:state]]
+    last = [!picture && one[:giver] ? _INTL("For {1}", one[:giver]) : nil, one[:prize] ? _INTL("Reward: {1}", one[:prize]) : nil, day && !picture ? _INTL(words, day) : nil].compact.join(", ")
+    if picture   # Under them, as some stories take up all the room there is
+      middle(bmp, 12, 326, 96, one[:giver] || "", :soft)
+      middle(bmp, 12, 348, 96, day, :faint) if day
+    end
+    lines = DeckStyle.wrap(bmp, one[:story].to_s, room)
+    pitch = lines.length > 5 ? 20 : 24
+    lines.each_with_index { |line, i| DeckStyle.write(bmp, left, 226 + i * pitch, room, line, :text) }
+    DeckEffects.write(bmp, left, 348, room, last, :soft)
+  end
+end
+
+class QuestList_Screen
+  alias_method :deck_start_before_book, :pbStartScreen if !method_defined?(:deck_start_before_book)
+  def pbStartScreen
+    return deck_start_before_book if !DeckStyle.on?
+    DeckQuestBook.new.main
+  end
+end
+
+# In the Start menu, under the Bag
+class TilingCardsPauseMenu_Scene
+  alias_method :deck_buttons_before_quests, :initializeMenuButtons if !method_defined?(:deck_buttons_before_quests)
+  def initializeMenuButtons
+    deck_buttons_before_quests
+    return if !DeckStyle.on? || !@cardButtons || @cardButtons.key?(:QUESTS) || !$Trainer
+    entry = { :label => _INTL("Quests"), :press_proc => proc { |scene|
+      pbPlayDecisionSE
+      begin
+        scene.deck_visible(false) if scene.respond_to?(:deck_visible)
+        DeckQuestBook.new.main
+      ensure
+        scene.deck_visible(true) if scene.respond_to?(:deck_visible)
+      end
+      scene.drawButtons
+    } }
+    buttons = {}
+    @cardButtons.each do |key, button|
+      buttons[key] = button
+      buttons[:QUESTS] = entry if key == :BAG
+    end
+    buttons[:QUESTS] ||= entry
+    @cardButtons = buttons
+  end
+
+  alias_method :deck_draw_before_quests, :deck_drawButtons if !method_defined?(:deck_draw_before_quests)
+  def deck_drawButtons
+    deck_draw_before_quests
+    at = @closed ? nil : @buttons.index(:QUESTS)
+    return if !at || (many = DeckQuestBook.fresh) == 0
+    DeckStyle.write(@sprites["list"].bitmap, @wide - 104, (@head || 22) + at * @row + (@row - 32) / 2, 90, _INTL("{1} new", many), :accent, 2)
   end
 end
