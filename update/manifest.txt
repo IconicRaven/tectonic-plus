@@ -1,5 +1,5 @@
 version 1.6.20
-Data/PluginScripts.rxdata	2543991	3477813961
+Data/PluginScripts.rxdata	2544440	2156557929
 Graphics/Characters/Followers shiny/ARCANINE.png	5080	2821951609
 Graphics/Characters/Followers shiny/AZUMARILL.png	3885	4066683062
 Graphics/Characters/Followers shiny/AZURILL.png	2797	2993466296
@@ -271,7 +271,7 @@ Plugins/Tectonic Plus/Intro/rock_2.png	740	3428063313
 Plugins/Tectonic Plus/Intro/shadow.png	129	4226745936
 Plugins/Tectonic Plus/Intro/wake.png	351	2651445962
 Plugins/Tectonic Plus/LICENSE.txt	21154	2812976987
-Plugins/Tectonic Plus/TectonicPlus.rb	3320229	2616166823
+Plugins/Tectonic Plus/TectonicPlus.rb	3321510	3329156199
 Plugins/Tectonic Plus/Title/credits.png	5679	2479253551
 Plugins/Tectonic Plus/Title/credits.txt	12	272630381
 Plugins/Tectonic Plus/Title/edges.png	4626	44423844

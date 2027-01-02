@@ -4551,15 +4551,31 @@ module DeckUI
       file.fsync
     end
     File.rename(path + ".new", path)
+    # The new name has to be on the disk as well, or a power cut could bring the old save back
+    File.open(File.dirname(path)) { |folder| folder.fsync } rescue nil
   end
 
   def write_save_aside(path, data)
     @save_failed = false
     @save_thread = Thread.new do
       write_save(path, data)
+      Thread.current[:written] = true
     rescue SystemCallError, IOError
       @save_failed = true
     end
+  end
+
+  # For what may only happen once the save is really on the disk. An autosave is still being written when the
+  # game goes on, and it can fail
+  def once_written(lost = nil, &block)
+    return block.call if !@save_thread
+    (@once_written ||= []).push([@save_thread, block, lost])
+  end
+
+  def check_written
+    return if !@once_written || @once_written.empty?
+    ready, @once_written = @once_written.partition { |thread, _block, _lost| !thread.alive? }
+    ready.each { |thread, block, lost| thread[:written] ? block.call : lost && lost.call }
   end
 
   # Anything that reads or writes saves waits for this first.
@@ -59206,8 +59222,13 @@ module DeckHome
     # A saved game has everything that came before it, so now the other side may let go of it
     def saved
       return if !$PokemonGlobal || !partner
-      @safe = had.dup
-      @hurry = true
+      kept = had.dup
+      whose = state
+      DeckUI.once_written do
+        next if !partner || !state.equal?(whose)
+        @safe = kept
+        @hurry = true
+      end
     end
 
     #--- Some news does something too. True if it doesn't need to be shown
@@ -73441,8 +73462,9 @@ module DeckOnline
     # What's in a saved game doesn't have to stay on the server
     def saved
       return if !@session || (@unsaved || []).empty?
-      say("mail-got", @unsaved.join(","))
-      @unsaved = []
+      ids, @unsaved = @unsaved, []
+      session = @session
+      DeckUI.once_written(proc { @unsaved = ids + (@unsaved || []) if @session == session }) { say("mail-got", ids.join(",")) if @session == session }
     end
 
     #--- Home Link with someone who isn't on your Wi-Fi. The same small calls, through the server
@@ -74611,6 +74633,16 @@ module DeckUI
     def open_banner(heading, text, kind)
       @banner_kind = kind
       deck_open_banner_before_aside(heading, text, kind)
+    end
+  end
+end
+
+module Graphics
+  class << self
+    alias_method :deck_update_before_written, :update if !method_defined?(:deck_update_before_written)
+    def update(*args)
+      DeckUI.check_written
+      deck_update_before_written(*args)
     end
   end
 end

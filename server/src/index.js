@@ -99,7 +99,7 @@ export class Lobby extends DurableObject {
     let me = this.here.get(code);
     if (!me || me.session !== session) {   // Just started playing, or playing on another Deck now
       if (me && me.wake) me.wake();
-      me = { session, count: 0, done: 0, box: [], wake: null, told: new Set() };
+      me = { session, count: 0, done: 0, box: [], wake: null, told: new Map() };
       this.here.set(code, me);
     }
     me.heard = Date.now();
@@ -143,10 +143,10 @@ export class Lobby extends DurableObject {
     });
   }
 
-  // A few at a time, and each once while they're playing. It stays here until their game has it saved
+  // A few at a time, and not again right away. It stays here until their game has it saved
   mail(code, me) {
     const rows = this.sql.exec("SELECT id, sender, name, kind, body FROM mail WHERE whose = ? ORDER BY at LIMIT ?", code, MOST_MAIL + 20).toArray();
-    return rows.filter((one) => !me.told.has(one.id)).slice(0, 8).map((one) => { me.told.add(one.id); return line("post", one.id, one.sender, one.name, one.kind, one.body); });
+    return rows.filter((one) => !(Date.now() - me.told.get(one.id) < 300_000)).slice(0, 8).map((one) => { me.told.set(one.id, Date.now()); return line("post", one.id, one.sender, one.name, one.kind, one.body); });
   }
 
   post(id, whose, sender, name, kind, body) {
