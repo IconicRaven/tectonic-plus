@@ -1,3 +1,6 @@
+Version 1.6.20
+- Saves are safer. Mail from your Home Link partner is only marked as received once your save is really written, so a dead battery or a full card at the wrong moment can't lose it.
+
 Version 1.6.19
 - Every move says what it really does. Moves that only do damage say "No added effect.", moves that hit everyone say they hit allies too, and a few that never explained themselves now do.
 - Battle Info: everything on the field and on each side fits without moving along. It says who goes 1st, 2nd and so on, and the stats have room between them.
