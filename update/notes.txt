@@ -1,4 +1,4 @@
-Version 1.6.20
+Version 1.6.21
 - Play with friends anywhere! Link in the Start menu has a new Online page. Get a Friend Code, add friends, and trade or battle over the internet.
 - Mail: send Pokémon, items, notes and trainers to online friends, even while they're not playing.
 - Home Link works from anywhere with a partner who's also an online friend.
@@ -6,6 +6,9 @@ Version 1.6.20
 - Watch a friend's battle while they play it.
 - Tournaments with friends, for three to eight players.
 - The Trainer Board: battle trainers other players made, and put up your own.
+
+Version 1.6.20
+- Saves are safer. Mail from your Home Link partner is only marked as received once your save is really written, so a dead battery or a full card at the wrong moment can't lose it.
 
 Version 1.6.19
 - Every move says what it really does. Moves that only do damage say "No added effect.", moves that hit everyone say they hit allies too, and a few that never explained themselves now do.
