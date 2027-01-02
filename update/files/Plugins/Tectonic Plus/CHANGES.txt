@@ -1,4 +1,4 @@
-Version 1.6.21
+Version 1.6.22
 - Play with friends anywhere! Link in the Start menu has a new Online page. Get a Friend Code, add friends, and trade or battle over the internet.
 - Mail: send Pokémon, items, notes and trainers to online friends, even while they're not playing.
 - Home Link works from anywhere with a partner who's also an online friend.
@@ -6,6 +6,15 @@ Version 1.6.21
 - Watch a friend's battle while they play it.
 - Tournaments with friends, for three to eight players.
 - The Trainer Board: battle trainers other players made, and put up your own.
+
+Version 1.6.21
+- The first hour, checked as a new player: the opening and the Professor now call things what the menus call them, and say where they are.
+- The opening tells you about the Field Report, for when you get lost.
+- The Quest Log opens on the story until you've taken on a quest, and Quests in Collections shows the story too.
+- A new save no longer gets medal pop-ups for what another save on the same Deck did.
+- The one-time tips show the buttons to press, fit on one page, and are called Tips.
+- The first time you perfect a fight, it says what that means.
+- The Trainer Card leaves the Level Cap out until you have a Pokémon.
 
 Version 1.6.20
 - Saves are safer. Mail from your Home Link partner is only marked as received once your save is really written, so a dead battery or a full card at the wrong moment can't lose it.
