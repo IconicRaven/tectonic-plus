@@ -1,4 +1,4 @@
-Version 1.6.24
+Version 1.6.25
 - Play with friends anywhere! Wi-Fi Link in the Start menu has a new Online page. Get a Friend Code, add friends, and trade or battle over the internet.
 - Mail: send Pokémon, items, notes and trainers to online friends, even while they're not playing.
 - Home Link works from anywhere with a partner who's also an online friend.
@@ -6,6 +6,9 @@ Version 1.6.24
 - Watch a friend's battle while they play it.
 - Tournaments with friends, for three to eight players.
 - The Trainer Board: battle trainers other players made, and put up your own.
+
+Version 1.6.24
+- Medals are smaller in the Medals menu, so you see 40 at once. The one you're on is big in the box below, like in Your Journey.
 
 Version 1.6.23
 - Quests are in the Start menu now! The main story is always first, then your pinned quest. Each quest shows who asked you, a picture of where to go, and which way it is. Press [A] to read what it's about.
