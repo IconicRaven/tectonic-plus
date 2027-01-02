@@ -1,3 +1,9 @@
+Version 1.6.22
+- Link in the Start menu is now called Wi-Fi Link.
+- Going through doors and between places takes about half as long.
+- Walking around takes much less work, which helps the battery.
+- The Trainer Card, Medals, Collections, Pokémon summaries and Learn Moves open faster, and going back to a Pokémon you just looked at is instant.
+
 Version 1.6.21
 - The first hour, checked as a new player: the opening and the Professor now call things what the menus call them, and say where they are.
 - The opening tells you about the Field Report, for when you get lost.
