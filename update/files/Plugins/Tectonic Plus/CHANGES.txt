@@ -1,3 +1,7 @@
+Version 1.6.26
+- Retreat News and Today's Adventure match Today now. Alondra's note shows a big picture of whoever it's about, and what they found for you is on the list.
+- Today's Adventure shows your whole day in six numbers, and the best moments one at a time, each with its own picture. Use the D-pad to look through them.
+
 Version 1.6.25
 - Today is one list now: your three goals and who's been spotted, each with a picture. The box below shows where to go, which way it is and how far along you are. Your stamps are along the top.
 - The Donation Log matches it. Each reward shows what it does, and everyone you've donated has their picture, where you caught them and what they brought you.
