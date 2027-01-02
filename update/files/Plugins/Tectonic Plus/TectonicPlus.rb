@@ -62410,6 +62410,31 @@ module DeckMedals
       end
     end
 
+    # At half its size, one dot for each of the game's. They're kept, as there are so many on a page
+    def draw_small(bmp, x, y, entry, secret = false)
+      key = DeckPin.key(entry)
+      key = "P:Achiever" if !PLACES.key?(key)
+      look = [key, secret ? :secret : entry[:done] ? [entry[:rank].to_i, 1].max : :plain]
+      colors = [:line, :page, :faint].map { |name| tint = DeckTheme[name]; [tint.red, tint.green, tint.blue] }
+      if @small_ink != colors
+        (@small || {}).each_value { |one| one.dispose if !one.disposed? }
+        @small = {}
+        @small_ink = colors
+      end
+      if !@small[look] || @small[look].disposed?
+        from, part = secret ? [shape(1, PLACES.keys.index(key)), nil] : entry[:done] ? [picture, spot(PLACES[key] + (entry[:rank] ? look[1] - 1 : 0))] : [shape(0, PLACES.keys.index(key)), nil]
+        whole = Bitmap.new(SIZE, SIZE)
+        whole.blt(0, 0, from, part || Rect.new(0, 0, SIZE, SIZE))
+        dots = whole.raw_data.unpack("N*")
+        whole.dispose
+        half = Bitmap.new(SIZE / 2, SIZE / 2)
+        half.raw_data = Array.new(SIZE / 2) { |down| Array.new(SIZE / 2) { |across| dots[down * 2 * SIZE + across * 2] } }.flatten.pack("N*")
+        @small[look] = half
+      end
+      bmp.blt(x, y, @small[look], Rect.new(0, 0, SIZE / 2, SIZE / 2))
+      DeckUI.paint(bmp, QUESTION, x + 11, y + 8, 2, DeckTheme[:faint], nil) if secret
+    end
+
     # The medal for a pop-up, from the name on it, or nil
     def for_banner(name)
       name = name.to_s
@@ -62441,8 +62466,8 @@ module DeckCharm
 end
 
 class DeckAchievements
-  WIDE = 6 unless const_defined?(:WIDE, false)
-  TALL = 3 unless const_defined?(:TALL, false)
+  WIDE = 10 unless const_defined?(:WIDE, false)
+  TALL = 4 unless const_defined?(:TALL, false)
 
   def initialize
     @left = @right = @right_top = 0
@@ -62612,12 +62637,14 @@ class DeckAchievements
     left = (from + to - (@cats.length * step - 4)) / 4 * 2
     @cats.each_index { |i| bmp.fill_rect(left + i * step, 24, step - 4, 4, DeckTheme[i == @left ? :accent : :line]) }
     DeckStyle.write(bmp, 320, 12, 174, heading, :text, 2)
-    # The medals
-    DeckStyle.box(bmp, 4, 48, 504, 244, DeckTheme[:edge], DeckTheme[:box])
+    # The medals, small, with the one you're on big below, like in Your Journey
+    DeckStyle.box(bmp, 4, 48, 504, 212, DeckTheme[:edge], DeckTheme[:box])
+    DeckStyle.box(bmp, 4, 264, 504, 112, DeckTheme[:edge], DeckTheme[:box])
     if list.empty?
       words = DeckPin.hide? && !cat[2].empty? ? _INTL("All earned") : _INTL("None yet")
-      DeckStyle.write(bmp, 4, 154, 504, words, :faint, 1)
-      return DeckFoot.draw(bmp, cat[1], cat[0] == :progress ? _INTL("The ones you've started are here.") : (DeckPin.only_earned? ? _INTL("You haven't earned one of these yet. Press X to see them.") : _INTL("Press X to see the earned ones.")), :text, :soft)
+      DeckStyle.write(bmp, 4, 138, 504, words, :faint, 1)
+      more = cat[0] == :progress ? _INTL("The ones you've started are here.") : (DeckPin.only_earned? ? _INTL("You haven't earned one of these yet. Press X to see them.") : _INTL("Press X to see the earned ones."))
+      return DeckStyle.write_block(bmp, 24, 280, 464, 80, more, true)
     end
     rows = (list.length + WIDE - 1) / WIDE
     row = @right / WIDE
@@ -62625,42 +62652,39 @@ class DeckAchievements
     @right_top = row if row < @right_top
     @right_top = [[@right_top, rows - TALL].min, 0].max
     (list[@right_top * WIDE, WIDE * TALL] || []).each_with_index do |entry, i|
-      x, y = 12 + i % WIDE * 80, 52 + i / WIDE * 80
+      x, y = 12 + i % WIDE * 48, 54 + i / WIDE * 50
       here = @right_top * WIDE + i == @right
-      DeckStyle.box(bmp, x, y, 76, 76, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])   # Like the big one in Your Journey
-      DeckMedals.draw(bmp, x + 4, y + 2, entry, secret?(entry))
-      if starred?(entry) && !bars? then DeckUI.shown_badge(bmp, x + 58, y + 2)   # On the card
-      elsif starred?(entry) then DeckUI.pushpin(bmp, x + 56, y + 2)   # Pinned
+      DeckStyle.box(bmp, x, y, 46, 48, DeckTheme[here ? :edge : :slot], DeckTheme[here ? :lit : :slot])
+      DeckMedals.draw_small(bmp, x + 6, y + 4, entry, secret?(entry))
+      if starred?(entry) && !bars? then DeckUI.shown_badge(bmp, x + 28, y + 2)   # On the card
+      elsif starred?(entry) then DeckUI.pushpin(bmp, x + 28, y + 2)   # Pinned
       end
       far = bars? && !secret?(entry) && !DeckPin.finished?(entry) ? DeckPin.progress(entry) : nil
       next if !far || far[0] < 1   # How far along, under it
-      bmp.fill_rect(x + 14, y + 70, 50, 4, DeckTheme[:page])
-      bmp.fill_rect(x + 14, y + 70, [50 * far[0] / far[1] / 2 * 2, 2].max, 4, DeckTheme[:edge])
+      bmp.fill_rect(x + 6, y + 40, 34, 4, DeckTheme[:page])
+      bmp.fill_rect(x + 6, y + 40, [34 * far[0] / far[1] / 2 * 2, 2].max, 4, DeckTheme[:edge])
     end
     if rows > TALL   # How far down you are
-      bmp.fill_rect(500, 54, 4, 232, DeckTheme[:slot])
-      size = [232 * TALL / rows / 2 * 2, 12].max
-      bmp.fill_rect(500, 54 + (232 - size) * @right_top / (rows - TALL) / 2 * 2, 4, size, DeckTheme[:edge])
+      bmp.fill_rect(498, 54, 4, 198, DeckTheme[:slot])
+      size = [198 * TALL / rows / 2 * 2, 12].max
+      bmp.fill_rect(498, 54 + (198 - size) * @right_top / (rows - TALL) / 2 * 2, 4, size, DeckTheme[:edge])
     end
     # The one you're on
     entry = list[@right]
     hidden = secret?(entry)
-    DeckStyle.box(bmp, 4, 296, 504, 80, DeckTheme[:edge], DeckTheme[:box])
-    pbSetSystemFont(bmp)
-    lines = (hidden ? _INTL("Keep playing to find out.") : about(entry)).split("\n").flat_map { |line| DeckStyle.wrap(bmp, line, 476) }
-    top = lines.length > 1 ? 296 : 304
+    DeckStyle.box(bmp, 12, 272, 96, 96, DeckTheme[:slot], DeckTheme[:slot])
+    DeckMedals.draw(bmp, 26, 286, entry, hidden)
     tag = @said ? [@said, DeckTheme[:soft]] : hidden ? nil : beside(entry)
     wide = tag ? bmp.text_size(tag[0]).width + 4 : 0
-    DeckStyle.roll_text(bmp, 18, top, 476 - wide - (tag ? 12 : 0), hidden ? "???" : entry[:data].name, entry[:done] ? :accent : :text)
+    name = hidden ? "???" : entry[:data].name
+    under = tag && bmp.text_size(name).width > 362 - wide   # No room beside the name, so it goes at the bottom
+    DeckEffects.write(bmp, 122, 268, under || !tag ? 372 : 362 - wide, name, entry[:done] ? :accent : :text)
+    lines = (hidden ? _INTL("Keep playing to find out.") : about(entry)).split("\n").flat_map { |line| DeckStyle.wrap(bmp, line, 372) }
+    pitch = lines.length > (under ? 2 : 3) ? 20 : 24
+    lines.first(4).each_with_index { |line, i| DeckStyle.write(bmp, 122, (pitch == 20 ? 290 : 294) + i * pitch, 372, line, :soft) }
     if tag
       bmp.font.color = tag[1]
-      bmp.draw_text(494 - wide, top, wide, 32, tag[0], 2)
-    end
-    if lines.length > 1
-      DeckStyle.write(bmp, 18, 320, 476, lines[0], :soft)
-      DeckStyle.roll_text(bmp, 18, 344, 476, lines[1..-1].join(" "), :soft)
-    else
-      DeckStyle.write(bmp, 18, 332, 476, lines[0].to_s, :soft)
+      under ? bmp.draw_text(122, 348, 372, 32, tag[0], 0) : bmp.draw_text(494 - wide, 268, wide, 32, tag[0], 2)
     end
   end
 end
@@ -71812,11 +71836,9 @@ class DeckAchievements
     @ultra.dispose if @ultra && !@ultra.disposed?
     @ultra = nil
     return if !@view || !DeckUltra.moving?
-    list = shown_list
-    at = list.index { |entry| DeckPin.key(entry) == DeckUltra::KEY && entry[:done] }
-    row = at && at / WIDE - @right_top
-    return if !at || !row.between?(0, TALL - 1)
-    @ultra = DeckUltra.sprite(@view, 8 + at % WIDE * 70, 52 + row * 80, 2)
+    entry = shown_list[@right]
+    return if !entry || !entry[:done] || DeckPin.key(entry) != DeckUltra::KEY
+    @ultra = DeckUltra.sprite(@view, 26, 286, 2)   # The big one moves
     DeckUltra.follow(@ultra)
   end
 end

@@ -1,3 +1,6 @@
+Version 1.6.24
+- Medals are smaller in the Medals menu, so you see 40 at once. The one you're on is big in the box below, like in Your Journey.
+
 Version 1.6.23
 - Quests are in the Start menu now! The main story is always first, then your pinned quest. Each quest shows who asked you, a picture of where to go, and which way it is. Press [A] to read what it's about.
 - Press [A] on the Field Report to go straight to Quests.
