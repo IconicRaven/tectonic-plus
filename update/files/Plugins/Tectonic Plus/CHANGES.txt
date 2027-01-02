@@ -1,3 +1,7 @@
+Version 1.6.25
+- Today is one list now: your three goals and who's been spotted, each with a picture. The box below shows where to go, which way it is and how far along you are. Your stamps are along the top.
+- The Donation Log matches it. Each reward shows what it does, and everyone you've donated has their picture, where you caught them and what they brought you.
+
 Version 1.6.24
 - Medals are smaller in the Medals menu, so you see 40 at once. The one you're on is big in the box below, like in Your Journey.
 

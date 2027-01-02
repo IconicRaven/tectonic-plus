@@ -73475,3 +73475,371 @@ class TilingCardsPauseMenu_Scene
     DeckStyle.write(@sprites["list"].bitmap, @wide - 104, (@head || 22) + at * @row + (@row - 32) / 2, 90, _INTL("{1} new", many), :accent, 2)
   end
 end
+
+#===============================================================================
+# Tectonic+ 1.6.25: TODAY AND THE DONATION LOG, like Your Journey and Quests. A list with a picture on every
+# line, and the one you're on in full below. Today has the three goals, who's been spotted and the stamps
+# on one page, and says where to go. The Donation Log shows each reward and everyone you've given away
+#===============================================================================
+module DeckListPage
+  SHOWN = 4 unless const_defined?(:SHOWN, false)
+  TALL = 42 unless const_defined?(:TALL, false)
+
+  def list_frame(bmp, title, side, turns, ink = :text)
+    DeckStyle.box(bmp, 12, 14, 488, 36, DeckTheme[:edge], DeckTheme[:box])
+    if turns
+      DeckUI.paint(bmp, DeckPoint::ARROW.map(&:reverse), 24, 25, 2, DeckTheme[:accent], nil)
+      DeckUI.paint(bmp, DeckPoint::ARROW, 480, 25, 2, DeckTheme[:accent], nil)
+    end
+    DeckStyle.write(bmp, 156, 16, 200, title, :accent, 1)
+    DeckStyle.write(bmp, 336, 16, turns ? 130 : 152, side, ink, 2)
+  end
+
+  def list_icon(bmp, number, x, y, strong = 255)
+    @sheet = Bitmap.new("Graphics/Pictures/collections_plus") if !@sheet || @sheet.disposed?
+    bmp.blt(x, y, @sheet, Rect.new(number * 28, 0, 28, 28), strong)
+  end
+
+  def list_bar(bmp, count)
+    return if count <= SHOWN
+    bmp.fill_rect(498, 92, 4, 160, DeckTheme[:slot])
+    size = [160 * SHOWN / count / 2 * 2, 12].max
+    bmp.fill_rect(498, 92 + (160 - size) * @above / (count - SHOWN) / 2 * 2, 4, size, DeckTheme[:soft])
+  end
+
+  # Somebody's little picture, kept while the page is open
+  def list_small(bmp, file, y)
+    @smalls ||= {}
+    @smalls[file] = (Bitmap.new(file) rescue nil) if !@smalls.key?(file)
+    picture = @smalls[file]
+    bmp.blt((48 - picture.height / 2) / 2 * 2, (y + 14 - picture.height / 2) / 2 * 2, picture, Rect.new(0, 0, picture.height, picture.height)) if picture
+  end
+
+  def list_line(bmp, y, here, name, side, ink, quiet = false)
+    DeckPoint.mid(bmp, 8, y + TALL / 2) if here
+    wide = side ? bmp.text_size(side).width + 4 : 0
+    DeckStyle.write(bmp, 486 - wide, y + 5, wide, side, ink, 2) if side
+    DeckEffects.write(bmp, 84, y + 5, 392 - wide, name, here ? :here : quiet ? :faint : :soft)
+  end
+
+  def list_big_item(bmp, item)
+    DeckStyle.box(bmp, 12, 272, 96, 96, DeckTheme[:slot], DeckTheme[:slot])
+    @icons ||= {}
+    @icons[item] = (Bitmap.new(GameData::Item.icon_filename(item)) rescue nil) if !@icons.key?(item)
+    bmp.stretch_blt(Rect.new(12, 272, 96, 96), @icons[item], Rect.new(0, 0, 48, 48)) if @icons[item]
+  end
+
+  def list_words(bmp, x, y, wide, words, most, ink = :text)
+    lines = DeckStyle.wrap(bmp, words, wide)
+    pitch = lines.length > most ? 20 : 24
+    y -= 4 if pitch == 20
+    lines.first(most + 1).each_with_index { |line, i| DeckStyle.write(bmp, x, y + i * pitch, wide, line, ink) }
+    return y + [lines.length, most + 1].min * pitch
+  end
+
+  def list_done
+    [@smalls, @icons].each { |kept| kept.each_value { |one| one.dispose if one && !one.disposed? } if kept }
+    @smalls = @icons = nil
+    @sheet.dispose if @sheet && !@sheet.disposed?
+    @sheet = nil
+  end
+end
+
+class DeckGoalsPage
+  include DeckItemPictures
+  include DeckListPage
+
+  # What stands for each kind of goal: an item, one of the small icons, or else somebody
+  ITEMS = { :catch => :POKEBALL, :wild => :POKEBALL, :here => :POKEBALL, :places => :POKEBALL, :type => :POKEBALL, :steps => :HEAVYDUTYBOOTS, :wish => :STARPIECE,
+            :streak => :FOCUSSASH, :many => :LEFTOVERS, :few => :MUSCLEBAND, :unhurt => :SHELLBELL, :first => :QUICKBALL, :full => :HEALBALL, :fast => :CHOICESCARF,
+            :crits => :SCOPELENS, :super => :EXPERTBELT, :status => :POISONORB }.freeze unless const_defined?(:ITEMS, false)
+  ICONS = { :trainers => 2, :photo => 11, :photo_at => 11 }.freeze unless const_defined?(:ICONS, false)
+  PLACED = %i[wild trainers here photo_at].freeze unless const_defined?(:PLACED, false)   # Somewhere to go
+
+  # The goals, then who's been spotted
+  def rows; return DeckThree.goals + (DeckSpotted.data ? [{ :kind => :today }] : []); end
+  def goal?; return @here < DeckThree.goals.length; end
+
+  def main
+    DeckThree.check
+    @ready = true
+    open_sheet([[8, 252], [264, 112]])
+    show_hints
+    resting = 0
+    DeckUI.during(:goals) do
+      loop do
+        Graphics.update
+        Input.update
+        pbUpdateSpriteHash(@sprites)
+        if Input.trigger?(Input::BACK) then break
+        elsif Input.trigger?(Input::USE) && DeckThree.full?
+          pbPlayDecisionSE
+          DeckThree.claim
+          again
+        elsif Input.trigger?(Input::ACTION)
+          pbPlayDecisionSE
+          pbFadeOutIn { DeckTodayScreen.new.main }
+        elsif (Input.trigger?(Input::JUMPUP) || Input.trigger?(Input::JUMPDOWN)) && DeckNews.any?
+          pbSEPlay("GUI summary change page")
+          pbFadeOutIn { DeckNewsPage.new.main }
+          again
+        elsif Input.trigger?(Input::SPECIAL) && can_swap?
+          pbPlayDecisionSE
+          if pbConfirmMessage(_INTL("Swap this goal for another? You can do that once a day."))
+            DeckThree.swap(@here)
+            again
+          end
+        elsif (step = Input.repeat?(Input::UP) ? -1 : Input.repeat?(Input::DOWN) ? 1 : 0) != 0 && rows.length > 1
+          there = DeckWrap.row(@here, step, 1, rows.length)
+          next if there == @here
+          @here = there
+          pbPlayCursorSE
+          resting = 0
+          @ready = false
+          again
+        else   # A place is painted once the cursor rests
+          resting += 1
+          @ready = true if resting == 4
+          draw_sheet if resting == 4 && @waiting
+        end
+      end
+    end
+    pbPlayCloseMenuSE
+    close_sheet
+  ensure
+    DeckPlacePicture.forget
+    list_done
+  end
+
+  def can_swap?
+    one = DeckThree.goals[@here]
+    return one && !one[:done] && !DeckThree.book[:swapped] ? true : false
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    full = DeckThree.full?
+    list_frame(bmp, _INTL("Today"), full ? _INTL("Gift ready!") : (Time.now - DeckThree::EARLY).strftime("%a, %b %-d"), DeckNews.any?, full ? :good : :text)
+    DeckThree::CARD.times do |i|
+      got = i < DeckThree.stamps
+      DeckStyle.box(bmp, 132 + i * 36, 54, 32, 32, DeckTheme[got ? :edge : :line], DeckTheme[got ? :lit : :slot])
+      DeckStar.big(bmp, 132 + i * 36, 54, true) if got
+    end
+    @waiting = false
+    if rows.empty?
+      DeckStyle.write(bmp, 16, 152, 480, _INTL("Nothing yet"), :soft, 1)
+      return list_words(bmp, 24, 276, 464, _INTL("Goals start once you've been to a few more places."), 3, :soft)
+    end
+    @here = @here.clamp(0, rows.length - 1)
+    rows.each_with_index { |one, i| draw_goal(bmp, one, 90 + i * TALL, i == @here) }
+    draw_about(bmp, rows[@here])
+  end
+
+  def who(one)
+    return ((DeckCharm.follower || [])[1] rescue nil) if one[:kind] == :buddy   # [on the map, the Pokémon]
+    return one[:who] ? DeckThree.someone(one[:who]) || nil : nil
+  end
+
+  def item_for(one); return one[:kind] == :ball ? one[:ball] : ITEMS[one[:kind]]; end
+
+  def draw_goal(bmp, one, y, here)
+    if one[:kind] == :today
+      list_small(bmp, GameData::Species.icon_filename(DeckSpotted.data.species, DeckSpotted.data.form), y)
+      return list_line(bmp, y, here, _INTL("Lots of {1}", DeckSpotted.name), DeckSpotted.today[:name], :soft)
+    end
+    if one[:done] then DeckUI.paint(bmp, DeckThree::TICK, 40, y + 14, 2, DeckTheme[:good], nil)
+    else
+      if ICONS[one[:kind]] then list_icon(bmp, ICONS[one[:kind]], 34, y + 6)
+      elsif item_for(one) then draw_icon(bmp, item_for(one), 48, y + 20)
+      elsif one[:kind] == :spotted && DeckSpotted.data then list_small(bmp, GameData::Species.icon_filename(DeckSpotted.data.species, DeckSpotted.data.form), y)
+      elsif who(one) then list_small(bmp, GameData::Species.icon_filename_from_pokemon(who(one)), y)
+      else DeckUI.paint(bmp, DeckSpotted::PAW, 40, y + 12, 2, DeckTheme[:accent], nil)
+      end
+    end
+    count = one[:done] ? _INTL("Done") : "#{DeckPlus.commas(DeckThree.progress(one))}/#{DeckPlus.commas(one[:need])}"
+    told = DeckThree.words(one)
+    told = DeckThree.short(one) if bmp.text_size(told).width > (380 - bmp.text_size(count).width) * 6 / 5
+    list_line(bmp, y, here, told, count, one[:done] ? :good : :text)
+  end
+
+  def map_of(one)
+    return DeckSpotted.today && DeckSpotted.today[:map] if [:today, :spotted].include?(one[:kind])
+    return nil if !PLACED.include?(one[:kind])
+    return DeckSpotted.places[one[:name]]&.first if one[:kind] != :trainers
+    people = DeckTrainers.in_area(one[:name]).select { |who| $PokemonGlobal.visitedMaps[who.map] }
+    left = people.find { |who| DeckTrainers.perfect([who]) == 0 } || people.first
+    return left && left.map
+  end
+
+  # What helps with it
+  def advice(one)
+    return _INTL("Spotted today. They'll be gone tomorrow.") if one[:kind] == :today
+    left = one[:need] - DeckThree.progress(one)
+    case one[:kind]
+    when :spotted then return _INTL("There are lots of them today in {1}.", DeckSpotted.today ? DeckSpotted.today[:name] : "")
+    when :trainers
+      many = DeckThree.unbeaten(one[:name]).length
+      return many > 0 ? _INTL("{1} left there. Win with nobody fainting.", many) : _INTL("Win with nobody fainting.")
+    when :wild
+      done, of = DeckThree.wild_of(one[:name])
+      return of - done == 1 ? _INTL("One that lives there is new to you.") : _INTL("{1} that live there are new to you.", of - done)
+    when :catch then return _INTL("Anyone counts, even ones you've caught before.")
+    when :here then return _INTL("Anyone you catch there counts.")
+    when :photo_at then return DeckUI.iconize(_INTL("Press [RS] while you're there."))
+    when :places
+      seen = one[:seen] || []
+      return seen.empty? ? _INTL("Each place counts once.") : _INTL("So far: {1}.", seen.join(", "))
+    when :lead then return _INTL("Put them first in your party before the battle.")
+    when :streak then return _INTL("If anyone faints, the count starts over.")
+    when :many then return _INTL("At least three of yours have to battle each time.")
+    when :few then return _INTL("Go with no more than three in your party.")
+    when :unhurt then return _INTL("End the battle with as much HP as you began.")
+    when :buddy then return who(one) ? _INTL("{1} is with you, so just walk around.", who(one).name) : _INTL("Have someone follow you, then just walk around.")
+    when :type then return _INTL("Anywhere, and ones you've caught before count too.")
+    when :ball then return _INTL("You have {1} in your Bag.", $PokemonBag.pbQuantity(one[:ball]))
+    when :first then return _INTL("The first Ball you throw has to be the one.")
+    when :full then return _INTL("It has to have all its HP when you catch it.")
+    when :fast then return _INTL("Knock everyone out before the second turn.")
+    when :crits then return _INTL("Any battle counts. {1} to go.", left)
+    when :super then return _INTL("Use types they're weak to. {1} to go.", left)
+    when :status then return _INTL("Burns, poison and the like. {1} to go.", left)
+    when :steps then return _INTL("Just walk around. {1} to go.", DeckPlus.commas(left))
+    when :photo then return DeckUI.iconize(_INTL("Press [RS] while you're out and about."))
+    when :wish then return _INTL("It's in the PC, at any Pokémon Center.")
+    when :chain then return _INTL("Meet the same Pokémon again and again. Your best today is {1}.", DeckThree.progress(one))
+    when :level then return who(one) ? _INTL("Lv. {1} now.", who(one).level) : _INTL("They aren't with you now.")
+    when :evolve then return who(one) ? _INTL("Lv. {1} now, {2} to go.", who(one).level, [one[:at] - who(one).level, 0].max) : _INTL("They aren't with you now.")
+    end
+    return ""
+  end
+
+  def draw_about(bmp, one)
+    map = map_of(one)
+    picture = map && (@ready || DeckPlacePicture.ready?(map)) ? DeckPlacePicture.of(map) : nil
+    left, room = 18, 476
+    if map && (picture || !@ready)
+      left, room = 182, 312
+      DeckStyle.box(bmp, 12, 272, 156, 96, DeckTheme[:edge], DeckTheme[:slot])
+      picture ? bmp.blt(14, 274, picture, picture.rect) : @waiting = true
+    elsif !map
+      left, room = 122, 372
+      if item_for(one) then list_big_item(bmp, item_for(one))
+      else
+        DeckStyle.box(bmp, 12, 272, 96, 96, DeckTheme[:slot], DeckTheme[:slot])
+        face = who(one) && DeckStyle.portrait(who(one), 88, 88)
+        if face
+          bmp.blt((60 - face.width / 2) / 2 * 2, (320 - face.height / 2) / 2 * 2, face, face.rect)
+          face.dispose
+        elsif ICONS[one[:kind]]
+          @sheet = Bitmap.new("Graphics/Pictures/collections_plus") if !@sheet || @sheet.disposed?
+          bmp.stretch_blt(Rect.new(32, 292, 56, 56), @sheet, Rect.new(ICONS[one[:kind]] * 28, 0, 28, 28))
+        else DeckUI.paint(bmp, DeckSpotted::PAW, 44, 304, 4, DeckTheme[:accent], nil)
+        end
+      end
+    end
+    y = 268
+    if one[:done]
+      y = list_words(bmp, left, y, room, _INTL("Done! That's a stamp."), 2, :good)
+    else y = list_words(bmp, left, y, room, advice(one), 2)
+    end
+    if map && !one[:done]
+      way, arrow = DeckQuestLog.way_to(PLACED.include?(one[:kind]) ? one[:name] : DeckSpotted.today[:name])
+      if !way.to_s.empty?
+        DeckUI.paint(bmp, arrow, left, y + 9, 2, DeckTheme[:accent], nil) if arrow
+        DeckEffects.write(bmp, left + (arrow ? 22 : 0), y, room - (arrow ? 22 : 0), way, :accent)
+      end
+    end
+    return if one[:kind] == :today
+    bmp.fill_rect(left, 358, room, 8, DeckTheme[:slot])
+    DeckLively.fill(bmp, left, 358, room * DeckThree.progress(one) / one[:need] / 2 * 2, 8, DeckTheme[one[:done] ? :good : :edge])
+  end
+end
+
+class DeckDonateLog
+  include DeckListPage
+  remove_const(:ROWS)
+  remove_const(:BOXES)
+  ROWS = { :rewards => 4, :log => 4 }.freeze
+  BOXES = { :rewards => [[8, 252], [264, 112]], :log => [[8, 252], [264, 112]] }.freeze
+
+  alias_method :deck_main_before_list, :main if !method_defined?(:deck_main_before_list)
+  def main
+    deck_main_before_list
+  ensure
+    list_done
+  end
+
+  def draw_sheet
+    bmp = blank_sheet
+    list_frame(bmp, _INTL("Donation Log"), _INTL("{1} given", deck_commas(DeckDonate.given[:count])), true)
+    [[:rewards, 12], [:log, 3]].each_with_index do |(page, number), i|
+      here = page == @page
+      DeckStyle.box(bmp, 222 + i * 36, 54, 32, 32, DeckTheme[:edge], DeckTheme[:lit]) if here
+      list_icon(bmp, number, 224 + i * 36, 56, here ? 255 : 150)
+    end
+    @page == :rewards ? draw_rewards(bmp) : draw_log(bmp)
+  end
+
+  def draw_rewards(bmp)
+    @steps[@above, rows].each_with_index { |step, i| draw_step(bmp, step, @above + i == @here, 90 + i * TALL) }
+    list_bar(bmp, @steps.length)
+    step = @steps[@here]
+    item, _many = DeckDonate.reward(step)[0]
+    list_big_item(bmp, item)
+    DeckStyle.write(bmp, 122, 268, 372, _INTL("For {1} donated", deck_commas(step)), :accent)
+    list_words(bmp, 122, 294, 372, GameData::Item.get(item).description, 3, :soft)
+  end
+
+  def draw_step(bmp, step, here, y)
+    items = DeckDonate.reward(step)
+    draw_icon(bmp, items[0][0], 48, y + 20) if items[0]
+    words = items.map { |item, many| GameData::Item.get(item).name + (many > 1 ? " x#{many}" : "") }.join(" + ")
+    side, ink = if DeckDonate.claimed?(step) then [_INTL("Claimed"), :faint]
+                elsif DeckDonate.ready?(step) then [_INTL("Claim"), :good]
+                elsif step == DeckDonate.next_step then [_INTL("{1} to go", deck_commas(step - DeckDonate.given[:count])), :text]
+                else [deck_commas(step), :faint]
+                end
+    list_line(bmp, y, here, words, side, ink, DeckDonate.claimed?(step))
+  end
+
+  def draw_log(bmp)
+    if @log.empty?
+      DeckStyle.write(bmp, 16, 152, 480, _INTL("Nobody yet"), :soft, 1)
+      return list_words(bmp, 24, 276, 464, _INTL("Everyone you donate from the PC is remembered here."), 3, :soft)
+    end
+    @log[@above, rows].each_with_index do |one, i|
+      y = 90 + i * TALL
+      here = @above + i == @here
+      file = DeckTeamColors.as(one[:color]) { GameData::Species.icon_filename(one[:species], one[:form].to_i, one[:gender].to_i, one[:shiny]) } rescue nil
+      list_small(bmp, file, y) if file
+      list_line(bmp, y, here, one[:name], one[:at] ? Time.at(one[:at]).strftime("%b %-d") : nil, :soft)
+      draw_star(bmp, 90 + [bmp.text_size(one[:name]).width, 300].min, y + 14) if one[:shiny]
+    end
+    list_bar(bmp, @log.length)
+    draw_one(bmp, @log[@here])
+  end
+
+  def draw_one(bmp, one)
+    DeckStyle.box(bmp, 12, 272, 96, 96, DeckTheme[:slot], DeckTheme[:slot])
+    picture = @pictures[one.object_id]
+    bmp.blt((60 - picture.width / 2) / 2 * 2, (320 - picture.height / 2) / 2 * 2, picture, picture.rect) if picture
+    kind = GameData::Species.get(one[:species]).name
+    level = _INTL("Lv. {1}", one[:level])
+    wide = bmp.text_size(level).width + 4
+    DeckStyle.write(bmp, 494 - wide, 268, wide, level, :soft, 2)
+    DeckEffects.write(bmp, 122, 268, 362 - wide, one[:name] == kind ? kind : _INTL("{1} the {2}", one[:name], kind), :accent)
+    place = DeckJourney.place(:map => one[:met]).to_s
+    got = (one[:got] || []).map { |item, many| "#{many} #{many > 1 ? GameData::Item.get(item).name_plural : GameData::Item.get(item).name}" }
+    lines = [place.empty? ? nil : [_INTL("Caught in {1}", place), :text], got.empty? ? nil : [_INTL("Brought you {1}", got.join(", ")), :text],
+             [one[:at] ? _INTL("Donated {1}", Time.at(one[:at]).strftime("%b %-d, %Y")) : _INTL("Donated before the log began"), :soft]].compact
+    lines.each_with_index { |(words, ink), i| DeckEffects.write(bmp, 122, 294 + i * 24, 372, words, ink) }
+  end
+
+  def picture_of(one)
+    source = DeckTeamColors.as(one[:color]) { GameData::Species.front_sprite_bitmap(one[:species], one[:form].to_i, one[:gender].to_i, one[:shiny]) }
+    return source && DeckStyle.trim(source, 92, 92)
+  rescue StandardError => e
+    DeckUI.note_error("Donation picture", e)
+    return nil
+  end
+end
